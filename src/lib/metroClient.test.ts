@@ -25,3 +25,14 @@ test('accepts a successful empty announcements list', async () => {
   });
   assert.deepEqual(result, []);
 });
+
+test('requests the selected line or general announcements from the site API', async () => {
+  await fetchMetroClientList('announcements', 7, async (url) => {
+    assert.equal(url, '/api/metro/duyurular?hatId=7');
+    return Response.json([]);
+  });
+  await fetchMetroClientList('announcements', 'general', async (url) => {
+    assert.equal(url, '/api/metro/duyurular?scope=general');
+    return Response.json([]);
+  });
+});

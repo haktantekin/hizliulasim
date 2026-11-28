@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Breadcrumb from '@/components/ui/Breadcrumb';
 import DataSourceNotice from '@/components/ui/DataSourceNotice';
 import RayliSistemlerClient from '@/components/metro/RayliSistemlerClient';
+import MetroGeneralAnnouncements from '@/components/metro/MetroGeneralAnnouncements';
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://hizliulasim.com';
 
@@ -40,6 +41,7 @@ export default function RayliSistemlerPage() {
       />
 
       <RayliSistemlerClient />
+      <MetroGeneralAnnouncements />
 
       <DataSourceNotice
         sources={['metroIstanbul']}

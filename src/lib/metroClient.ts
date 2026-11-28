@@ -6,12 +6,14 @@ const ROUTES = {
 };
 
 export async function fetchMetroClientList<T>(
-  dataset: keyof typeof ROUTES, lineId?: number, fetchImpl: typeof fetch = fetch,
+  dataset: keyof typeof ROUTES, scope?: number | 'general', fetchImpl: typeof fetch = fetch,
 ): Promise<T[]> {
   let url = ROUTES[dataset];
-  if (dataset === 'stations' && lineId !== undefined) {
-    if (!Number.isSafeInteger(lineId) || lineId < 1) throw new Error('Geçersiz Metro İstanbul hat kimliği.');
-    url += `?hatId=${lineId}`;
+  if ((dataset === 'stations' || dataset === 'announcements') && typeof scope === 'number') {
+    if (!Number.isSafeInteger(scope) || scope < 1) throw new Error('Geçersiz Metro İstanbul hat kimliği.');
+    url += `?hatId=${scope}`;
+  } else if (dataset === 'announcements' && scope === 'general') {
+    url += '?scope=general';
   }
   const response = await fetchImpl(url);
   if (!response.ok) throw new Error(`Metro İstanbul HTTP ${response.status}`);

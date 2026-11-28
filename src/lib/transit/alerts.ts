@@ -82,14 +82,16 @@ function decodeHtmlEntities(value: string): string {
   });
 }
 
+export function metroAnnouncementText(value: unknown): string {
+  if (typeof value !== 'string') return '';
+  return decodeHtmlEntities(value.replace(/<[^>]*>/gu, ' ')).replace(/\s+/gu, ' ').trim();
+}
+
 function cleanText(value: unknown, maximum: number, { html = false } = {}): string | null {
   if (typeof value !== 'string' || value.length > maximum * 4 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(value)) {
     return null;
   }
-  const withoutMarkup = html ? value.replace(/<[^>]*>/gu, ' ') : value;
-  const text = decodeHtmlEntities(withoutMarkup)
-    .replace(/\s+/gu, ' ')
-    .trim();
+  const text = html ? metroAnnouncementText(value) : decodeHtmlEntities(value).replace(/\s+/gu, ' ').trim();
   return text.length > 0 && text.length <= maximum ? text : null;
 }
 
@@ -165,12 +167,17 @@ function normalizeSearch(value: string): string {
     .toLowerCase();
 }
 
+export function metroLineCodes(value: unknown): string[] {
+  if (typeof value !== 'string') return [];
+  const text = value.toLocaleUpperCase('tr-TR').replace(/İ/gu, 'I');
+  const matches = text.matchAll(/(?:^|[^\p{L}\p{N}])(M\d{1,2}[A-Z]?|TF\d{1,2}|T\d{1,2}|F\d{1,2})(?=$|[^\p{L}\p{N}])/gu);
+  return Array.from(matches, match => match[1]);
+}
+
 function metroLineCode(...values: unknown[]): string | null {
   for (const value of values) {
-    if (typeof value !== 'string') continue;
-    const normalized = value.toLocaleUpperCase('tr-TR').replace(/İ/gu, 'I');
-    const match = /(?:^|[^A-Z0-9])(M\d{1,2}[A-Z]?|TF\d{1,2}|T\d{1,2}|F\d{1,2})(?=$|[^A-Z0-9])/u.exec(normalized);
-    if (match) return match[1];
+    const [code] = metroLineCodes(value);
+    if (code) return code;
   }
   return null;
 }

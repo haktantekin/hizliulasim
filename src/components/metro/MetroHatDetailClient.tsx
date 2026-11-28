@@ -4,8 +4,9 @@ import { useState, useEffect } from 'react';
 import dynamic from 'next/dynamic';
 import type { MetroLine, MetroStation, MetroAnnouncement } from '@/types/metro';
 import { fetchMetroClientList } from '@/lib/metroClient';
+import MetroAnnouncementList from './MetroAnnouncementList';
 import {
-  Loader2, Clock, CircleDot, AlertTriangle, Megaphone,
+  Loader2, Clock, CircleDot, Megaphone,
   MapPin,
 } from 'lucide-react';
 
@@ -26,45 +27,6 @@ const StationMap = dynamic(() => import('./StationMap'), {
 
 interface Props {
   hatKodu: string;
-}
-
-function normalizeText(value: string): string {
-  return value
-    .toLocaleUpperCase('tr-TR')
-    .replace(/İ/g, 'I')
-    .replace(/Ş/g, 'S')
-    .replace(/Ğ/g, 'G')
-    .replace(/Ü/g, 'U')
-    .replace(/Ö/g, 'O')
-    .replace(/Ç/g, 'C');
-}
-
-function hasLineMetadata(announcement: MetroAnnouncement): boolean {
-  const hasLineId = typeof announcement.LineId === 'number' && announcement.LineId > 0;
-  const hasLineName = Boolean((announcement.LineName || '').trim());
-  return hasLineId || hasLineName;
-}
-
-function matchesLine(announcement: MetroAnnouncement, lineId: number, lineCode: string): boolean {
-  if (announcement.LineId === lineId) return true;
-
-  const normalizedCode = normalizeText(lineCode);
-  const fields = [announcement.LineName, announcement.Title, announcement.Content]
-    .filter(Boolean)
-    .map(v => normalizeText(v as string));
-
-  return fields.some(value => value.includes(normalizedCode));
-}
-
-function toPlainText(value: string): string {
-  const withoutTags = value.replace(/<[^>]*>/g, ' ');
-  if (typeof document === 'undefined') {
-    return withoutTags.replace(/\s+/g, ' ').trim();
-  }
-
-  const textarea = document.createElement('textarea');
-  textarea.innerHTML = withoutTags;
-  return textarea.value.replace(/\s+/g, ' ').trim();
 }
 
 export default function MetroHatDetailClient({ hatKodu }: Props) {
@@ -100,7 +62,7 @@ export default function MetroHatDetailClient({ hatKodu }: Props) {
         // Fetch stations, announcements in parallel
         const [stationsResult, announcementsResult] = await Promise.allSettled([
           fetchMetroClientList<MetroStation>('stations', found.Id),
-          fetchMetroClientList<MetroAnnouncement>('announcements'),
+          fetchMetroClientList<MetroAnnouncement>('announcements', found.Id),
         ]);
 
         if (cancelled) return;
@@ -110,15 +72,7 @@ export default function MetroHatDetailClient({ hatKodu }: Props) {
         const stationsData = stationsResult.status === 'fulfilled' ? stationsResult.value : [];
         setStations(stationsData.sort((a, b) => (a.Order ?? 0) - (b.Order ?? 0)));
 
-        // Some Metro API responses omit LineId/LineName. In that case, keep announcements visible.
-        const allAnn = announcementsResult.status === 'fulfilled' ? announcementsResult.value : [];
-        const hasAnyLineMetadata = allAnn.some(hasLineMetadata);
-
-        setAnnouncements(
-          hasAnyLineMetadata
-            ? allAnn.filter(a => matchesLine(a, found.Id, hatKodu))
-            : allAnn
-        );
+        setAnnouncements(announcementsResult.status === 'fulfilled' ? announcementsResult.value : []);
       } catch {
         if (!cancelled) setError(true);
       } finally {
@@ -255,32 +209,9 @@ export default function MetroHatDetailClient({ hatKodu }: Props) {
       )}
 
       {activeTab === 'announcements' && (
-        <div className="space-y-2">
-          {announcements.map(ann => (
-            <div
-              key={ann.Id}
-              className="bg-orange-50 border border-orange-100 rounded-xl p-4"
-            >
-              <div className="flex items-start gap-2">
-                <AlertTriangle className="w-4 h-4 text-orange-500 flex-none mt-0.5" />
-                <div>
-                  <p className="text-sm font-medium text-orange-800">{toPlainText(ann.Title || '')}</p>
-                  {ann.Content && (
-                    <p className="text-xs text-orange-600 mt-1 line-clamp-3">
-                      {toPlainText(ann.Content)}
-                    </p>
-                  )}
-                </div>
-              </div>
-            </div>
-          ))}
-
-          {announcements.length === 0 && (
-            <div className="text-center py-8 text-gray-400 text-sm">
-              {announcementsUnavailable ? 'Duyuru bilgisi şu anda alınamadı.' : 'Şu an aktif duyuru bulunmuyor.'}
-            </div>
-          )}
-        </div>
+        <MetroAnnouncementList announcements={announcements} emptyMessage={announcementsUnavailable
+          ? 'Duyuru bilgisi şu anda alınamadı.'
+          : 'Bu hat için duyuru bulunmuyor.'} />
       )}
     </div>
   );

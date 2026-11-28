@@ -59,9 +59,9 @@ export interface MetroAnnouncement {
   Title: string;
   Content: string;
   StartDate: string;
-  EndDate: string;
-  LineId: number;
-  LineName: string;
+  EndDate?: string | null;
+  LineId?: number | null;
+  LineName?: string | null;
 }
 
 export interface MetroTicketPrice {
