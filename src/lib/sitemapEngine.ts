@@ -1,3 +1,5 @@
+import { ANKARA_BUS_PATH, ankaraBusLinePath, isEgoLineCode } from './egoBus.ts';
+
 export type SitemapCategory = {
   id: number;
   slug: string;
@@ -119,12 +121,14 @@ export function buildSitemapGroups({
   categories,
   cmsItems,
   busCodes,
+  ankaraBusCodes = [],
 }: {
   baseUrl: string;
   staticPaths: string[];
   categories: SitemapCategory[];
   cmsItems: SitemapCmsItem[];
   busCodes: string[];
+  ankaraBusCodes?: string[];
 }): SitemapGroup[] {
   const staticUrls = new Set(
     staticPaths
@@ -175,6 +179,11 @@ export function buildSitemapGroups({
   addEntry('/otobus-hatlari', 'otobus-hatlari');
   for (const code of new Set(busCodes.map((value) => value.trim().toLowerCase()).filter(Boolean))) {
     if (/^[a-z0-9-]+$/.test(code)) addEntry(`/otobus-hatlari/${code}`, 'otobus-hatlari');
+  }
+  addEntry(ANKARA_BUS_PATH, 'otobus-hatlari');
+  addEntry('/otobus-hatlari/istanbul', 'otobus-hatlari');
+  for (const code of new Set(ankaraBusCodes)) {
+    if (isEgoLineCode(code)) addEntry(ankaraBusLinePath(code), 'otobus-hatlari');
   }
 
   const grouped = new Map<string, SitemapEntry[]>();

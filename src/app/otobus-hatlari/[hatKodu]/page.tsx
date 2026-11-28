@@ -79,6 +79,7 @@ export default async function BusRouteDetailPage({
         className="mb-4"
         items={[
           { label: 'Otobüs Hatları', href: '/otobus-hatlari' },
+          { label: 'İstanbul', href: '/otobus-hatlari/istanbul' },
           { label: upperCode },
         ]}
       />

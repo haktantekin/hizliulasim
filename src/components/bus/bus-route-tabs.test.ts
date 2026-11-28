@@ -35,3 +35,15 @@ test('does not offer the nearest-stop tab without stop data', async () => {
     ],
   );
 });
+
+test('keeps live vehicles available when stops have no coordinates', async () => {
+  const { buildBusRouteTabs } = await import('./bus-route-tabs.ts');
+  assert.deepEqual(
+    buildBusRouteTabs({ lineCode: '442', stopCount: 24, hasWpContent: false, hasNearestStop: false }),
+    [
+      { id: 'schedule', label: '442 Sefer Saatleri' },
+      { id: 'route', label: 'Güzergah' },
+      { id: 'live', label: 'Canlı Araçlar' },
+    ],
+  );
+});

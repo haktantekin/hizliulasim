@@ -1,115 +1,62 @@
-import { fetchCategoryBySlug, fetchCategories, fetchPosts } from '@/services/wordpress';
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
-import BusPostsClient from './BusPostsClient';
+import Link from 'next/link';
+import { ChevronRight, MapPinned } from 'lucide-react';
 import StructuredData from '@/components/seo/StructuredData';
+import Breadcrumb from '@/components/ui/Breadcrumb';
 import DataSourceNotice from '@/components/ui/DataSourceNotice';
+import { ANKARA_BUS_PATH } from '@/lib/egoBus';
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://hizliulasim.com';
-const DEFAULT_IMAGE = 'https://cms.hizliulasim.com/wp-content/uploads/2026/02/otobus-hatlari.jpeg';
-const CATEGORY_SLUG = 'otobus-hatlari';
+const PATH = '/otobus-hatlari';
+const DESCRIPTION = 'İstanbul İETT ve Ankara EGO otobüs hatlarını, güzergâh duraklarını ve hareket saatlerini inceleyin.';
+const CITIES = [
+  { name: 'İstanbul', href: '/otobus-hatlari/istanbul', detail: 'İETT otobüs hatları' },
+  { name: 'Ankara', href: ANKARA_BUS_PATH, detail: 'EGO, ÖHO ve ÖTA otobüs hatları' },
+];
 
-export async function generateMetadata(): Promise<Metadata> {
-  const category = await fetchCategoryBySlug(CATEGORY_SLUG);
+export const metadata: Metadata = {
+  title: 'Otobüs Hatları',
+  description: DESCRIPTION,
+  alternates: { canonical: PATH },
+};
 
-  if (!category) {
-    return {
-      title: 'Otobüs Hatları | Hızlı Ulaşım',
-      description: 'İstanbul İETT otobüs hatları, güzergahları ve sefer saatleri.',
-    };
-  }
-
-  const description = category.description || 'İstanbul İETT otobüs hatları, güzergahları, sefer saatleri ve canlı araç konumları.';
-
-  return {
-    title: category.name,
-    description,
-    alternates: { canonical: `${SITE_URL}/${CATEGORY_SLUG}` },
-    openGraph: {
-      title: `${category.name} | Hızlı Ulaşım`,
-      description,
-      url: `${SITE_URL}/${CATEGORY_SLUG}`,
-      type: 'website',
-      siteName: 'Hızlı Ulaşım',
-      locale: 'tr_TR',
-      images: [{ url: DEFAULT_IMAGE, width: 1200, height: 630, alt: 'İETT Otobüs Hatları' }],
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title: `${category.name} | Hızlı Ulaşım`,
-      description,
-      images: [DEFAULT_IMAGE],
-    },
-  };
-}
-
-export default async function OtobusHatlariPage() {
-  const category = await fetchCategoryBySlug(CATEGORY_SLUG);
-  if (!category) notFound();
-
-  const [allCategories, initialPosts] = await Promise.all([
-    fetchCategories(),
-    fetchPosts({ categoryId: category.id, per_page: 20, orderby: 'title', order: 'asc' }),
-  ]);
-
-  const subCategories = allCategories.filter(c => c.parentId === category.id);
-
+export default function OtobusHatlariPage() {
   return (
-    <>
-      <StructuredData
-        id={`schema-collection-${category.slug}`}
-        data={{
-            '@context': 'https://schema.org',
-            '@type': 'CollectionPage',
-            name: category.name,
-            description: category.description || `${category.name} kategorisindeki yazılar`,
-            url: `${SITE_URL}/${CATEGORY_SLUG}`,
-            isPartOf: { '@type': 'WebSite', name: 'Hızlı Ulaşım', url: SITE_URL },
-            ...(initialPosts.length > 0 && {
-              mainEntity: {
-                '@type': 'ItemList',
-                numberOfItems: initialPosts.length,
-                itemListElement: initialPosts.slice(0, 10).map((post, i) => ({
-                  '@type': 'ListItem',
-                  position: i + 1,
-                  url: (() => {
-                    const catId = post.categoryIds?.[0];
-                    const cat = catId ? allCategories.find(c => c.id === catId) : null;
-                    const parent = cat?.parentId ? allCategories.find(c => c.id === cat.parentId) : null;
-                    if (parent && cat) return `${SITE_URL}/${parent.slug}/${cat.slug}/${post.slug}`;
-                    if (cat) return `${SITE_URL}/${cat.slug}/${post.slug}`;
-                    return `${SITE_URL}/${CATEGORY_SLUG}/${post.slug}`;
-                  })(),
-                  name: post.title,
-                })),
-              },
-            }),
-        }}
-      />
-      <StructuredData
-        id={`schema-breadcrumb-${category.slug}`}
-        data={{
-            '@context': 'https://schema.org',
-            '@type': 'BreadcrumbList',
-            itemListElement: [
-              { '@type': 'ListItem', position: 1, name: 'Ana Sayfa', item: SITE_URL },
-              { '@type': 'ListItem', position: 2, name: 'Kategoriler', item: `${SITE_URL}/kategoriler` },
-              { '@type': 'ListItem', position: 3, name: category.name, item: `${SITE_URL}/${CATEGORY_SLUG}` },
-            ],
-        }}
-      />
-      <BusPostsClient
-        category={category}
-        allCategories={allCategories}
-        subCategories={subCategories}
-        initialPosts={initialPosts}
-      />
-      <div className="container mx-auto px-4 pb-6">
-        <DataSourceNotice
-          sources={['iett', 'ibbOpenData']}
-          note="Otobüs hattı, durak, sefer ve güzergâh verileri İETT ile İBB Açık Veri kaynaklarından sağlanır."
-        />
-      </div>
-    </>
+    <main className="container mx-auto px-4 py-8">
+      <StructuredData id="schema-bus-directory" data={{
+        '@context': 'https://schema.org',
+        '@type': 'CollectionPage',
+        name: 'Otobüs Hatları',
+        description: DESCRIPTION,
+        url: `${SITE_URL}${PATH}`,
+        mainEntity: {
+          '@type': 'ItemList',
+          numberOfItems: CITIES.length,
+          itemListElement: CITIES.map((city, index) => ({
+            '@type': 'ListItem', position: index + 1, name: city.name, url: `${SITE_URL}${city.href}`,
+          })),
+        },
+      }} />
+      <h1 className="text-xl font-bold text-brand-soft-blue">Otobüs Hatları</h1>
+      <p className="mt-1 text-sm text-gray-600">Otobüs hatlarını ve hareket saatlerini görmek için bir il seçin.</p>
+      <Breadcrumb className="my-5" items={[{ label: 'Otobüs Hatları' }]} />
+
+      <section aria-labelledby="bus-cities-heading">
+        <h2 id="bus-cities-heading" className="mb-3 text-lg font-semibold text-gray-900">İller</h2>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+          {CITIES.map((city) => (
+            <Link key={city.href} href={city.href} prefetch={false} className="group flex items-center gap-4 rounded-xl border border-gray-200 bg-white p-5 transition hover:border-brand-light-blue hover:shadow-sm">
+              <span className="rounded-full bg-blue-50 p-3 text-brand-soft-blue"><MapPinned size={24} aria-hidden="true" /></span>
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold text-gray-900 group-hover:text-brand-soft-blue">{city.name}</span>
+                <span className="mt-1 block text-xs text-gray-500">{city.detail}</span>
+              </span>
+              <ChevronRight size={18} aria-hidden="true" className="text-gray-300 group-hover:text-brand-soft-blue" />
+            </Link>
+          ))}
+        </div>
+      </section>
+      <DataSourceNotice sources={['iett', 'ibbOpenData', 'egoTimetables']} />
+    </main>
   );
 }

@@ -156,13 +156,13 @@ export default function BusPostsClient({ category, allCategories, subCategories,
     <>
     <div className="container mx-auto px-4 py-8">
       <div className="mb-2">
-        <h1 className="text-xl font-bold mb-1 text-brand-soft-blue">{category.name}</h1>
+        <h1 className="text-xl font-bold mb-1 text-brand-soft-blue">İstanbul Otobüs Hatları</h1>
         <p className="text-sm text-gray-400 mb-2 font-light">
-          {category.description || `${category.name} kategorisindeki yazılar`}
+          {category.description || 'İstanbul İETT otobüs hatları, güzergâhları ve sefer saatleri.'}
         </p>
       </div>
 
-      <Breadcrumb className="mb-4" items={[{ label: 'Kategoriler', href: '/kategoriler' }]} />
+      <Breadcrumb className="mb-4" items={[{ label: 'Otobüs Hatları', href: '/otobus-hatlari' }, { label: 'İstanbul' }]} />
 
       <div className="mt-3 mb-6">
         <form onSubmit={onSubmitSearch} className="relative">

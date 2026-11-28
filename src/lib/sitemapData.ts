@@ -85,18 +85,21 @@ export async function loadSitemapGroups({
   cmsFeedUrl = CMS_FEED_URL,
   fetchImpl = fetch,
   getBusCodes,
+  getAnkaraBusCodes = async () => [],
 }: {
   baseUrl?: string;
   apiBaseUrl?: string;
   cmsFeedUrl?: string;
   fetchImpl?: SitemapFetch;
   getBusCodes: () => Promise<string[]>;
+  getAnkaraBusCodes?: () => Promise<string[]>;
 }): Promise<SitemapGroup[]> {
   const normalizedApiBaseUrl = apiBaseUrl.replace(/\/+$/, '');
-  const [categories, cmsFeedItems, busCodes] = await Promise.all([
+  const [categories, cmsFeedItems, busCodes, ankaraBusCodes] = await Promise.all([
     fetchCategories(fetchImpl, normalizedApiBaseUrl),
     fetchCmsItems(fetchImpl, cmsFeedUrl),
     getBusCodes().catch(() => []),
+    getAnkaraBusCodes().catch(() => []),
   ]);
 
   const cmsItems = cmsFeedItems ?? buildFallbackPostEntries({
@@ -111,5 +114,6 @@ export async function loadSitemapGroups({
     categories,
     cmsItems,
     busCodes,
+    ankaraBusCodes,
   });
 }

@@ -1,4 +1,5 @@
 import { getStaticHatlar } from '@/services/iett-static';
+import { getEgoBusLines } from '@/services/ego-bus';
 import { loadSitemapGroups } from '@/lib/sitemapData';
 import { serializeUrlSet } from '@/lib/sitemapEngine';
 
@@ -16,6 +17,9 @@ export async function GET(
   const groupName = name.slice(0, -4);
   const groups = await loadSitemapGroups({
     getBusCodes: async () => (await getStaticHatlar({})).data.map((line) => line.SHATKODU),
+    ...(groupName === 'otobus-hatlari' && {
+      getAnkaraBusCodes: async () => (await getEgoBusLines()).map(({ code }) => code),
+    }),
   });
   const group = groups.find((item) => item.name === groupName);
   if (!group) {

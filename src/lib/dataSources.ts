@@ -1,3 +1,5 @@
+import { EGO_LIVE_URL, EGO_TIMETABLE_URL } from './egoBus.ts';
+
 export const DATA_SOURCES = {
   iett: {
     name: 'İETT',
@@ -25,6 +27,20 @@ export const DATA_SOURCES = {
     url: 'https://data.ibb.gov.tr/license',
     displayUrl: 'data.ibb.gov.tr/license',
     description: 'İBB Açık Veri Portalı üzerinden yayımlanan verilerin kullanım koşulları',
+    official: true,
+  },
+  egoTimetables: {
+    name: 'EGO Genel Müdürlüğü – Hareket Saatleri',
+    url: EGO_TIMETABLE_URL,
+    displayUrl: 'ego.gov.tr',
+    description: 'Ankara otobüs hatları, planlanan kalkış saatleri ve sıralı güzergâh durakları',
+    official: true,
+  },
+  egoLive: {
+    name: 'EGO Cep’te – Otobüs Nerede?',
+    url: EGO_LIVE_URL,
+    displayUrl: 'ego.gov.tr',
+    description: 'Ankara otobüslerinin EGO tarafından bildirilen canlı konum bilgileri',
     official: true,
   },
   ibbToilets: {

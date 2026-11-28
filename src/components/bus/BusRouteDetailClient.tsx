@@ -18,6 +18,7 @@ import { loadBusRouteDetailResponses } from './bus-route-detail-data';
 import IettLineAlerts from '@/components/iett/IettLineAlerts';
 import { buildBusRouteTabs, type BusRouteTabId } from './bus-route-tabs';
 import LiveVehiclePanel from './LiveVehiclePanel';
+import { BusRouteDaySelector, BusRouteInfoCards, BusRouteStopCard, BusRouteTabBar, BusRouteTimeGrid } from './BusRouteDetailParts';
 
 const RouteMap = dynamic(() => import('./RouteMap'), {
   ssr: false,
@@ -267,63 +268,25 @@ export default function BusRouteDetailClient({ hatKodu, wpContent }: Props) {
       </div>
       <AuthModal isOpen={authModalOpen} onClose={() => setAuthModalOpen(false)} />
 
-      {/* Hat Info Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <div className="bg-brand-light-blue/30 rounded-xl p-4 text-center">
-          <Bus className="w-5 h-5 mx-auto mb-1 text-brand-soft-blue" />
-          <div className="text-xs text-gray-500">Hat Kodu</div>
-          <div className="font-bold text-brand-soft-blue">{hat.SHATKODU}</div>
-        </div>
-        <div className="bg-brand-light-blue/30 rounded-xl p-4 text-center">
-          <Route className="w-5 h-5 mx-auto mb-1 text-brand-soft-blue" />
-          <div className="text-xs text-gray-500">Hat Uzunluğu</div>
-          <div className="font-bold text-brand-soft-blue">{hat.HAT_UZUNLUGU.toFixed(1)} km</div>
-        </div>
-        <div className="bg-brand-light-blue/30 rounded-xl p-4 text-center">
-          <Clock className="w-5 h-5 mx-auto mb-1 text-brand-soft-blue" />
-          <div className="text-xs text-gray-500">Sefer Süresi</div>
-          <div className="font-bold text-brand-soft-blue">{formatDuration(hat.SEFER_SURESI)}</div>
-        </div>
-        <div className="bg-brand-light-blue/30 rounded-xl p-4 text-center">
-          <Info className="w-5 h-5 mx-auto mb-1 text-brand-soft-blue" />
-          <div className="text-xs text-gray-500">Tarife</div>
-          <div className="font-bold text-brand-soft-blue text-sm">{hat.TARIFE}</div>
-        </div>
-      </div>
+      <BusRouteInfoCards items={[
+        { label: 'Hat Kodu', value: hat.SHATKODU, icon: Bus },
+        { label: 'Hat Uzunluğu', value: `${hat.HAT_UZUNLUGU.toFixed(1)} km`, icon: Route },
+        { label: 'Sefer Süresi', value: formatDuration(hat.SEFER_SURESI), icon: Clock },
+        { label: 'Tarife', value: hat.TARIFE, icon: Info, compact: true },
+      ]} />
       <IettDataFreshness freshness={freshness} className="text-right" />
       <IettLineAlerts lineCode={hat.SHATKODU} />
 
-      {/* Tabs */}
-      <div className="flex border-b border-gray-200 overflow-x-auto">
-        {buildBusRouteTabs({
+      <BusRouteTabBar
+        tabs={buildBusRouteTabs({
           lineCode: hat.SHATKODU,
           stopCount: duraklar.length,
           hasWpContent: Boolean(wpContent),
-        }).map((tab) => (
-          <button
-            key={tab.id}
-            onClick={() => setActiveTab(tab.id)}
-            className={`flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${
-              activeTab === tab.id
-                ? 'border-brand-soft-blue text-brand-soft-blue'
-                : 'border-transparent text-gray-500 hover:text-gray-700'
-            }`}
-          >
-            {tab.label}
-            {tab.id === 'schedule' && (
-              <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[11px] text-brand-soft-blue">{scheduleDataLabel}</span>
-            )}
-            {tab.id === 'route' && duraklar.length > 0 && (
-              <span className="bg-brand-soft-blue/10 text-brand-soft-blue text-xs px-1.5 py-0.5 rounded-full">
-                {duraklar.length}
-              </span>
-            )}
-            {tab.id === 'live' && (
-              <span className="rounded-full bg-green-50 px-2 py-0.5 text-[11px] text-green-700">Canlı</span>
-            )}
-          </button>
-        ))}
-      </div>
+        })}
+        activeTab={activeTab}
+        stopCount={duraklar.length}
+        onChange={setActiveTab}
+      />
 
       {/* Tab Content */}
       {activeTab === 'info' && wpContent && (
@@ -374,21 +337,8 @@ export default function BusRouteDetailClient({ hatKodu, wpContent }: Props) {
           </div>
           {/* Day Type Selector */}
           {dayTypes.length > 0 && (
-            <div className="flex gap-2">
-              {dayTypes.map((dt) => (
-                <button
-                  key={dt}
-                  onClick={() => setSelectedDayType(dt)}
-                  className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-                    selectedDayType === dt
-                      ? 'bg-brand-soft-blue text-white'
-                      : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-                  }`}
-                >
-                  {DAY_TYPE_LABELS[dt] || dt}
-                </button>
-              ))}
-            </div>
+            <BusRouteDaySelector days={dayTypes.map(value => ({ value, label: DAY_TYPE_LABELS[value] || value }))}
+              selected={selectedDayType} onChange={setSelectedDayType} />
           )}
 
           {filteredSchedule.length === 0 ? (
@@ -428,16 +378,7 @@ export default function BusRouteDetailClient({ hatKodu, wpContent }: Props) {
                     )}
                   </button>
                   <div className="px-4 pb-4">
-                    <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10 gap-1.5">
-                      {displayTimes.map((time, idx) => (
-                        <div
-                          key={`${groupKey}-${idx}`}
-                          className="bg-gray-50 text-center py-1.5 px-2 rounded text-sm font-mono text-gray-700"
-                        >
-                          {time}
-                        </div>
-                      ))}
-                    </div>
+                    <BusRouteTimeGrid times={displayTimes} />
                     {!isExpanded && group.times.length > 12 && (
                       <button
                         onClick={() => toggleGroup(groupKey)}
@@ -626,73 +567,20 @@ function RouteStopsTab({ paths, duraklar, userLocation }: { paths: IettStaticPat
       {/* Stops list - timeline style */}
       <div className="relative">
         {filteredStops.map((stop, idx) => {
-          const isFirst = idx === 0;
-          const isLast = idx === filteredStops.length - 1;
-          const isUserStop = stop.DURAKKODU === userStopCode;
-          // Check if this stop is a past stop (shown in showPastStops mode)
           const globalIdx = allDirectionStops.findIndex((d) => d.DURAKKODU === stop.DURAKKODU);
-          const isPast = userStopCode && userStopIndex > 0 && globalIdx < userStopIndex;
-
           return (
-            <div key={`${stop.DURAKKODU}-${idx}`} className={`flex gap-3 group ${isPast ? 'opacity-40' : ''}`}>
-              {/* Timeline line + dot */}
-              <div className="flex flex-col items-center w-6 flex-shrink-0">
-                <div
-                  className={`w-0.5 flex-1 ${isFirst ? 'bg-transparent' : isPast ? 'bg-gray-100' : 'bg-gray-200'}`}
-                />
-                <div
-                  className={`rounded-full flex-shrink-0 border-2 flex items-center justify-center ${
-                    isUserStop
-                      ? 'w-4 h-4 bg-brand-orange border-brand-orange'
-                      : isFirst || isLast
-                        ? 'w-3 h-3 bg-brand-soft-blue border-brand-soft-blue'
-                        : 'w-3 h-3 bg-white border-gray-300 group-hover:border-brand-soft-blue'
-                  }`}
-                />
-                <div
-                  className={`w-0.5 flex-1 ${isLast ? 'bg-transparent' : isPast ? 'bg-gray-100' : 'bg-gray-200'}`}
-                />
-              </div>
-
-              {/* Stop info */}
-              <div className={`flex-1 pb-3 ${isLast ? 'pb-0' : ''}`}>
-                <Link
-                  href={`/otobus-duraklari/${buildDurakSlug(stop.DURAKADI, stop.DURAKKODU)}`}
-                  className={`block border rounded-lg p-3 transition-all ${
-                    isUserStop
-                      ? 'bg-orange-50 border-brand-orange/30 shadow-sm'
-                      : 'bg-white border-gray-100 group-hover:border-brand-soft-blue/30 group-hover:shadow-sm'
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className={`font-medium text-sm transition-colors ${
-                        isUserStop
-                          ? 'text-brand-orange'
-                          : 'text-gray-900 group-hover:text-brand-soft-blue'
-                      }`}>
-                        {stop.DURAKADI}
-                      </div>
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-gray-500 mt-1">
-                        <span className="font-mono">{stop.DURAKKODU}</span>
-                        {stop.ILCEADI && (
-                          <>
-                            <span>•</span>
-                            <span>{stop.ILCEADI}</span>
-                          </>
-                        )}
-                      </div>
-                      {isUserStop && (
-                        <span className="inline-block mt-1.5 text-xs text-brand-orange font-medium">📍 Bulunduğunuz durak</span>
-                      )}
-                    </div>
-                    <div className="text-xs text-gray-400 font-mono flex-shrink-0">
-                      {stop.SIRANO}
-                    </div>
-                  </div>
-                </Link>
-              </div>
-            </div>
+            <BusRouteStopCard
+              key={`${stop.DURAKKODU}-${idx}`}
+              code={stop.DURAKKODU}
+              name={stop.DURAKADI}
+              detail={stop.ILCEADI}
+              order={stop.SIRANO}
+              href={`/otobus-duraklari/${buildDurakSlug(stop.DURAKADI, stop.DURAKKODU)}`}
+              first={idx === 0}
+              last={idx === filteredStops.length - 1}
+              selected={stop.DURAKKODU === userStopCode}
+              passed={userStopIndex > 0 && globalIdx < userStopIndex}
+            />
           );
         })}
       </div>
