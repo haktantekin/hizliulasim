@@ -6,6 +6,8 @@ import { Search, X, Loader2, Car, MapPin, Clock, ParkingCircle, Heart } from 'lu
 import { useAppSelector } from '@/store/hooks';
 import { useUpdateFavorite } from '@/hooks/useAuth';
 import AuthModal from '@/components/ui/AuthModal';
+import { ISPARK_FETCHED_AT_HEADER } from '@/lib/isparkSnapshot';
+import IsparkFees from './IsparkFees';
 
 type ParkTypeFilter = 'ALL' | 'AÇIK OTOPARK' | 'KAPALI OTOPARK' | 'YOL ÜSTÜ';
 type LocationStatus = 'idle' | 'loading' | 'active' | 'denied' | 'error';
@@ -19,6 +21,10 @@ interface ReverseDistrictResponse {
   district?: string;
 }
 
+const fetchedAtFormat = new Intl.DateTimeFormat('tr-TR', {
+  dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Istanbul',
+});
+
 function normalizeDistrictName(value: string): string {
   return value
     .toLocaleLowerCase('tr-TR')
@@ -30,6 +36,7 @@ function normalizeDistrictName(value: string): string {
 
 export default function OtoparkListClient() {
   const [parks, setParks] = useState<ISPARKPark[]>([]);
+  const [fetchedAt, setFetchedAt] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [search, setSearch] = useState('');
@@ -57,6 +64,7 @@ export default function OtoparkListClient() {
         if (cancelled) return;
         data.sort((a, b) => a.parkName.localeCompare(b.parkName, 'tr'));
         setParks(data);
+        setFetchedAt(res.headers.get(ISPARK_FETCHED_AT_HEADER));
       } catch {
         if (!cancelled) setError(true);
       } finally {
@@ -222,6 +230,12 @@ export default function OtoparkListClient() {
   return (
     <>
     <div className="space-y-5">
+      {fetchedAt && (
+        <p className="text-xs text-gray-600">
+          Doluluk ve açık/kapalı durumu son çekime aittir.{' '}
+          <time dateTime={fetchedAt}>{fetchedAtFormat.format(new Date(fetchedAt))}</time>
+        </p>
+      )}
       {/* Stats Cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <div className="bg-white border border-gray-100 rounded-xl p-4 text-center">
@@ -461,6 +475,7 @@ export default function OtoparkListClient() {
                             İlk {park.freeTime} dakika ücretsiz
                           </div>
                         )}
+                        <IsparkFees parkId={park.parkID} />
                       </div>
                     </div>
                   </div>

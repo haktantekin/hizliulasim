@@ -170,7 +170,7 @@ export default function EngelsizOtoparklarPage() {
         </div>
         <p className="text-sm text-gray-500">
           İstanbul İSPARK otoparkları ve engelli park yeri bilgileri.
-          Anlık doluluk durumu ve konum bilgileri.
+          Son kaydedilen doluluk durumu ve konum bilgileri.
         </p>
       </div>
 

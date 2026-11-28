@@ -20,6 +20,8 @@ const STATIC_PATHS = [
   '/gezi',
   '/kesfet',
   '/tuvaletler',
+  '/otopark-ucretleri',
+  '/otopark-ucretleri/istanbul',
   '/iletisim',
   '/gizlilik-politikasi',
   '/cerez-politikasi',

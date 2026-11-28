@@ -91,6 +91,7 @@ settings.json
 !src/lib/minibusDirectory.test.ts
 !src/lib/minibusLinesFallback.test.ts
 !src/lib/egoBus.test.ts
+!src/lib/isparkSnapshot.test.ts
 !src/lib/uiLayers.test.ts
 !src/components/bus/bus-route-tabs.test.ts
 !src/lib/auth/google.test.ts

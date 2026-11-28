@@ -93,7 +93,7 @@ export default function DistrictIsparkWidget() {
         }
 
         if (!ilce) {
-          throw new Error('İlçe bilgisi boşAnlık doluluk bilgileri ve güncel ücret tarifeleri geldi');
+          throw new Error('İlçe bilgisi alınamadı.');
         }
 
         const isparkRes = await fetch('/api/ispark', { cache: 'no-store' });
@@ -183,6 +183,10 @@ export default function DistrictIsparkWidget() {
       )}
 
       {district && !loading && !error && visibleParks.length > 0 && (
+        <p className="mt-2 text-xs text-gray-500">Doluluk son İSPARK çekimine aittir.</p>
+      )}
+
+      {district && !loading && !error && visibleParks.length > 0 && (
         <div className="mt-3 -mx-1 px-1 overflow-x-auto">
           <div className="flex gap-3 min-w-max pb-1">
             {visibleParks.map((park) => {
@@ -192,7 +196,7 @@ export default function DistrictIsparkWidget() {
               return (
                 <Link
                   key={park.parkID}
-                  href="/otopark-ucretleri"
+                  href="/otopark-ucretleri/istanbul"
                   className="w-[250px] flex-shrink-0 border border-gray-200 rounded-xl p-3 hover:border-brand-soft-blue/40 hover:shadow-sm transition-all"
                 >
                   <div className="text-sm font-semibold text-gray-900 line-clamp-2 min-h-[40px]">{park.parkName}</div>

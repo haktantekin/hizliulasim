@@ -15,7 +15,7 @@ const sections = [
     href: '/engelsiz-erisim/engelsiz-otoparklar',
     icon: ParkingCircle,
     label: 'Engelsiz Otoparklar',
-    desc: 'İSPARK otoparkları arasında engelli park yeri bilgisi ve anlık doluluk durumu.',
+    desc: 'İSPARK otoparkları, engelli park yerleri ve son kaydedilen doluluk durumu.',
     color: 'bg-purple-50 text-purple-700 border-purple-200',
   },
   {
