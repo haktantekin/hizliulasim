@@ -2,23 +2,16 @@ import type { Metadata } from 'next';
 import Breadcrumb from '@/components/ui/Breadcrumb';
 import DataSourceNotice from '@/components/ui/DataSourceNotice';
 import MetroHatDetailClient from '@/components/metro/MetroHatDetailClient';
+import { getMetroSnapshot } from '@/services/metro';
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://hizliulasim.com';
-const METRO_API = 'https://api.ibb.gov.tr/MetroIstanbul/api/MetroMobile/V2/GetLines';
 
 export const revalidate = 300;
 
 export async function generateStaticParams() {
   try {
-    const res = await fetch(METRO_API);
-    if (!res.ok) return [];
-    const data = await res.json();
-    const lines = Array.isArray(data) ? data : data?.Data || [];
-    return lines
-      .filter((l: { Name?: string }) => l.Name)
-      .map((l: { Name: string }) => ({
-        hatKodu: l.Name,
-      }));
+    const { lines } = await getMetroSnapshot();
+    return lines.map(line => ({ hatKodu: line.Name }));
   } catch {
     return [];
   }

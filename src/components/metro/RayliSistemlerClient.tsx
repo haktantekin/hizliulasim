@@ -3,6 +3,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import type { MetroLine, MetroRailwayGroup } from '@/types/metro';
+import { fetchMetroClientList } from '@/lib/metroClient';
 import {
   Search, X, Loader2, Clock, ChevronDown, ChevronUp,
 } from 'lucide-react';
@@ -28,7 +29,7 @@ export default function RayliSistemlerClient() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [search, setSearch] = useState('');
-  const [expandedGroup, setExpandedGroup] = useState<string | null>(null);
+  const [expandedGroup, setExpandedGroup] = useState<string | null>();
 
   useEffect(() => {
     let cancelled = false;
@@ -36,25 +37,14 @@ export default function RayliSistemlerClient() {
       try {
         setLoading(true);
         setError(false);
-        const [groupsRes, linesRes] = await Promise.all([
-          fetch('/api/metro/gruplar'),
-          fetch('/api/metro'),
-        ]);
-
-        if (!groupsRes.ok || !linesRes.ok) throw new Error('API error');
-
         const [groupsData, linesData] = await Promise.all([
-          groupsRes.json(),
-          linesRes.json(),
+          fetchMetroClientList<MetroRailwayGroup>('groups').catch(() => []),
+          fetchMetroClientList<MetroLine>('lines'),
         ]);
 
         if (cancelled) return;
-        setGroups(Array.isArray(groupsData) ? groupsData : []);
-        setLines(Array.isArray(linesData) ? linesData : []);
-        // Expand first group by default
-        if (Array.isArray(groupsData) && groupsData.length > 0) {
-          setExpandedGroup(groupsData[0].Name || null);
-        }
+        setGroups(groupsData);
+        setLines(linesData);
       } catch {
         if (!cancelled) setError(true);
       } finally {
@@ -75,7 +65,7 @@ export default function RayliSistemlerClient() {
   // Build grouped lines: join groups (Record<id,name>) with full line objects
   const groupedLines = useMemo(() => {
     if (groups.length > 0 && lines.length > 0) {
-      return groups
+      return [...groups]
         .sort((a, b) => {
           const ai = GROUP_ORDER.indexOf(a.Name);
           const bi = GROUP_ORDER.indexOf(b.Name);
@@ -100,9 +90,9 @@ export default function RayliSistemlerClient() {
       const name = line.Name || '';
       let group = 'Diğer';
       if (name.startsWith('M')) group = 'Metro Hatları';
+      else if (name.startsWith('TF')) group = 'Teleferik Hatları';
       else if (name.startsWith('T')) group = 'Tramvay Hatları';
       else if (name.startsWith('F')) group = 'Füniküler Hatları';
-      else if (name.startsWith('TF')) group = 'Teleferik Hatları';
       if (!map.has(group)) map.set(group, []);
       map.get(group)!.push(line);
     }
@@ -187,7 +177,8 @@ export default function RayliSistemlerClient() {
       {/* Grouped lines */}
       <div className="space-y-3">
         {filteredGroups.map(group => {
-          const isExpanded = expandedGroup === group.name || !!search.trim();
+          const expanded = expandedGroup === undefined ? groupedLines[0]?.name : expandedGroup;
+          const isExpanded = expanded === group.name || !!search.trim();
           return (
             <div key={group.name} className="bg-white border border-gray-100 rounded-xl overflow-hidden">
               <button

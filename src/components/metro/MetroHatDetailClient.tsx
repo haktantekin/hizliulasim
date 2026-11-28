@@ -1,8 +1,9 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect } from 'react';
 import dynamic from 'next/dynamic';
 import type { MetroLine, MetroStation, MetroAnnouncement } from '@/types/metro';
+import { fetchMetroClientList } from '@/lib/metroClient';
 import {
   Loader2, Clock, CircleDot, AlertTriangle, Megaphone,
   MapPin,
@@ -70,6 +71,8 @@ export default function MetroHatDetailClient({ hatKodu }: Props) {
   const [line, setLine] = useState<MetroLine | null>(null);
   const [stations, setStations] = useState<MetroStation[]>([]);
   const [announcements, setAnnouncements] = useState<MetroAnnouncement[]>([]);
+  const [stationsUnavailable, setStationsUnavailable] = useState(false);
+  const [announcementsUnavailable, setAnnouncementsUnavailable] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [activeTab, setActiveTab] = useState<'stations' | 'announcements'>('stations');
@@ -82,10 +85,7 @@ export default function MetroHatDetailClient({ hatKodu }: Props) {
         setError(false);
 
         // First fetch all lines to find this line's data
-        const linesRes = await fetch('/api/metro');
-        if (!linesRes.ok) throw new Error('Lines API error');
-        const linesData = await linesRes.json();
-        const allLines: MetroLine[] = Array.isArray(linesData) ? linesData : [];
+        const allLines = await fetchMetroClientList<MetroLine>('lines');
         const found = allLines.find(
           l => (l.Name || '').toUpperCase() === hatKodu.toUpperCase()
         );
@@ -98,24 +98,20 @@ export default function MetroHatDetailClient({ hatKodu }: Props) {
         if (!cancelled) setLine(found);
 
         // Fetch stations, announcements in parallel
-        const [stationsRes, announcementsRes] = await Promise.all([
-          fetch(`/api/metro/istasyonlar?hatId=${found.Id}`),
-          fetch('/api/metro/duyurular'),
+        const [stationsResult, announcementsResult] = await Promise.allSettled([
+          fetchMetroClientList<MetroStation>('stations', found.Id),
+          fetchMetroClientList<MetroAnnouncement>('announcements'),
         ]);
-
-        const stationsData = stationsRes.ok ? await stationsRes.json() : [];
-        const announcementsData = announcementsRes.ok ? await announcementsRes.json() : [];
 
         if (cancelled) return;
 
-        setStations(
-          (Array.isArray(stationsData) ? stationsData : []).sort(
-            (a: MetroStation, b: MetroStation) => (a.Order ?? 0) - (b.Order ?? 0)
-          )
-        );
+        setStationsUnavailable(stationsResult.status === 'rejected');
+        setAnnouncementsUnavailable(announcementsResult.status === 'rejected');
+        const stationsData = stationsResult.status === 'fulfilled' ? stationsResult.value : [];
+        setStations(stationsData.sort((a, b) => (a.Order ?? 0) - (b.Order ?? 0)));
 
         // Some Metro API responses omit LineId/LineName. In that case, keep announcements visible.
-        const allAnn: MetroAnnouncement[] = Array.isArray(announcementsData) ? announcementsData : [];
+        const allAnn = announcementsResult.status === 'fulfilled' ? announcementsResult.value : [];
         const hasAnyLineMetadata = allAnn.some(hasLineMetadata);
 
         setAnnouncements(
@@ -183,10 +179,12 @@ export default function MetroHatDetailClient({ hatKodu }: Props) {
               Son sefer: {line.LastTime}
             </div>
           )}
-          <div className="flex items-center gap-1">
-            <CircleDot className="w-4 h-4" />
-            {stations.length} İstasyon
-          </div>
+          {!stationsUnavailable && (
+            <div className="flex items-center gap-1">
+              <CircleDot className="w-4 h-4" />
+              {stations.length} İstasyon
+            </div>
+          )}
         </div>
       </div>
 
@@ -250,7 +248,7 @@ export default function MetroHatDetailClient({ hatKodu }: Props) {
 
           {stations.length === 0 && (
             <div className="text-center py-8 text-gray-400 text-sm">
-              İstasyon bilgisi henüz mevcut değil.
+              {stationsUnavailable ? 'İstasyon bilgisi şu anda alınamadı.' : 'İstasyon bilgisi henüz mevcut değil.'}
             </div>
           )}
         </div>
@@ -279,7 +277,7 @@ export default function MetroHatDetailClient({ hatKodu }: Props) {
 
           {announcements.length === 0 && (
             <div className="text-center py-8 text-gray-400 text-sm">
-              Şu an aktif duyuru bulunmuyor.
+              {announcementsUnavailable ? 'Duyuru bilgisi şu anda alınamadı.' : 'Şu an aktif duyuru bulunmuyor.'}
             </div>
           )}
         </div>

@@ -1,34 +1,12 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { metroJson } from '@/services/metro';
 
-export const revalidate = 3600; // 1 hour cache
+export function GET(request: Request) {
+  const hatId = new URL(request.url).searchParams.get('hatId');
+  if (!hatId) return metroJson(snapshot => snapshot.stations, 'İstasyon bilgileri alınamadı');
 
-const BASE_URL = 'https://api.ibb.gov.tr/MetroIstanbul/api/MetroMobile/V2';
-
-export async function GET(request: NextRequest) {
-  const hatId = request.nextUrl.searchParams.get('hatId');
-
-  try {
-    const url = hatId
-      ? `${BASE_URL}/GetStationById/${hatId}`
-      : `${BASE_URL}/GetStations`;
-
-    const response = await fetch(url, {
-      next: { revalidate: 3600 },
-    });
-
-    if (!response.ok) {
-      throw new Error(`Metro Stations API error: ${response.status}`);
-    }
-
-    const data = await response.json();
-    const stations = Array.isArray(data) ? data : data?.Data || data?.value || [];
-
-    return NextResponse.json(stations);
-  } catch (error) {
-    console.error('Metro Stations API error:', error);
-    return NextResponse.json(
-      { error: 'İstasyon bilgileri alınamadı' },
-      { status: 500 }
-    );
+  const id = Number(hatId);
+  if (!/^\d+$/.test(hatId) || !Number.isSafeInteger(id) || id < 1) {
+    return Response.json({ error: 'Geçersiz hat kimliği' }, { status: 400 });
   }
+  return metroJson(snapshot => snapshot.stations.filter(station => station.LineId === id), 'İstasyon bilgileri alınamadı');
 }
