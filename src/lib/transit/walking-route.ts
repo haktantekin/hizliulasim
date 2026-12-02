@@ -97,8 +97,13 @@ export function buildWalkingItineraryFromGoogle(
   const durationSeconds = readNumber(leg.duration);
   const distanceMeters = readNumber(leg.distance);
   const durationMinutes = Math.max(1, Math.round(durationSeconds / 60));
-  const arrival = new Date(query.departureAt.getTime() + durationSeconds * 1000);
-  const departureTime = istanbulClock(query.departureAt);
+  const durationMs = durationSeconds * 1000;
+  const departure = query.arrivalAt ? new Date(query.arrivalAt.getTime() - durationMs) : query.departureAt;
+  if (query.arrivalAt && departure.getTime() < Math.max(query.departureAt.getTime(), generatedAt.getTime())) {
+    throw new WalkingRouteError('NO_ROUTE');
+  }
+  const arrival = query.arrivalAt ?? new Date(departure.getTime() + durationMs);
+  const departureTime = istanbulClock(departure);
   const arrivalTime = istanbulClock(arrival);
 
   return {
@@ -107,6 +112,7 @@ export function buildWalkingItineraryFromGoogle(
     transferCount: 0,
     departureTime,
     arrivalTime,
+    ...(query.arrivalAt && { departureAt: departure.toISOString(), arrivalAt: arrival.toISOString() }),
     steps: [{
       kind: 'walk', mode: 'walking', durationMinutes, distanceMeters: Math.round(distanceMeters),
       departureTime, arrivalTime, geometryQuality: 'exact', geometry: decodeGooglePolyline(polyline),
@@ -117,7 +123,7 @@ export function buildWalkingItineraryFromGoogle(
     ],
     metadata: {
       dataVersion: 'google-directions', generatedAt: generatedAt.toISOString(),
-      serviceDate: istanbulDate(query.departureAt), approximateWalking: false, geometryQuality: 'exact',
+      serviceDate: istanbulDate(departure), approximateWalking: false, geometryQuality: 'exact',
     },
   };
 }

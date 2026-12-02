@@ -9,7 +9,9 @@ import { clearTransitSnapshotCacheForTests, loadActiveSnapshot } from './snapsho
 import { manifestFixture, multimodalManifestFixture } from './test-fixtures.ts';
 import {
   getAllowedTransitModes,
+  getArriveByConnectionPaths,
   rankJourneys,
+  routeTransitArriveBy,
   routeTransitTopology,
   routeTransitSnapshot,
   scanTransitConnections,
@@ -910,4 +912,141 @@ test('returns on timeout even while a shard read is pending', async (t) => {
   } finally {
     release();
   }
+});
+
+function arriveBy(seconds: number, overrides: Partial<QueryFixture> = {}) {
+  return { ...query(overrides), arrivalAt: new Date(+departureAt + seconds * 1000) };
+}
+
+test('arrive by finds the latest safe start and reports the real arrival before the requested time', async (t) => {
+  const storage = publishedStorage(t);
+  storage.publish(publishedManifest(), 'arrive_latest', { [bucket(serviceClass, 8)]: { connections: [
+    connection('early', 'A', 'Z', 8 * hour + 100, 8 * hour + 200),
+    connection('best', 'A', 'Z', 8 * hour + 390, 8 * hour + 450),
+    connection('no-pickup', 'A', 'Z', 8 * hour + 400, 8 * hour + 460, { pickupType: 1 }),
+    connection('no-dropoff', 'A', 'Z', 8 * hour + 410, 8 * hour + 470, { dropOffType: 1 }),
+    connection('late-walk', 'A', 'Z', 8 * hour + 430, 8 * hour + 490),
+  ] } });
+  const options = arriveBy(520, { access: [walk('A', 55, 50)], egress: [walk('Z', 44, 40)] });
+  const snapshot = await loadActiveSnapshot();
+  const result = await routeTransitArriveBy(snapshot, options);
+  assert.equal(result.status, 'ok');
+  const journey = result.journeys[0];
+  assert.deepEqual(trips(journey), ['best']);
+  assert.deepEqual(journey.map((item) => [item.kind === 'walk' ? item.role : item.kind,
+    item.departureEpochMs - +departureAt, item.arrivalEpochMs - +departureAt]), [
+    ['access', 310_000, 360_000], ['ride', 390_000, 450_000], ['egress', 450_000, 490_000],
+  ]);
+  const tooEarly = await routeTransitArriveBy(snapshot, { ...options, departureAt: new Date(+departureAt + 310_001) });
+  assert.equal(tooEarly.status, 'no-route');
+});
+
+test('arrive by preserves same-stop transfer buffers and merges equal-time edges of the same trip', async (t) => {
+  const storage = publishedStorage(t);
+  storage.publish(publishedManifest(), 'arrive_same_stop', { [bucket(serviceClass, 8)]: { connections: [
+    connection('first', 'A', 'B', 8 * hour + 180, 8 * hour + 320),
+    connection('short-change', 'A', 'B', 8 * hour + 190, 8 * hour + 321),
+    connection('second', 'B', 'X', 8 * hour + 380, 8 * hour + 380, { dropOffType: 1, stopSequence: 3, arrivalStopSequence: 5 }),
+    connection('second', 'X', 'Z', 8 * hour + 380, 8 * hour + 430, { pickupType: 1, stopSequence: 5, arrivalStopSequence: 6 }),
+  ] } });
+  const result = await routeTransitArriveBy(await loadActiveSnapshot(), arriveBy(440, { egress: [walk('Z', 11, 10)] }));
+  assert.equal(result.status, 'ok');
+  const journey = result.journeys[0];
+  assert.deepEqual(trips(journey), ['first', 'second']);
+  const lastRide = journey[2];
+  assert.equal(lastRide.kind, 'ride');
+  assert.deepEqual([lastRide.stopIds, lastRide.stopSequence, lastRide.arrivalStopSequence], [['B', 'X', 'Z'], 3, 6]);
+  assert.equal(journey.at(-1)?.arrivalEpochMs, +departureAt + 440_000);
+});
+
+test('arrive by respects directional inter-stop changes, allowed modes and forward walk times', async (t) => {
+  const storage = publishedStorage(t);
+  storage.publish(publishedManifest(2), 'arrive_directed', { [bucket(serviceClass, 8)]: { connections: [
+    connection('metro-direct', 'A', 'Z', 8 * hour + 32, 8 * hour + 440, { mode: 'metro' }),
+    connection('bus', 'A', 'B', 8 * hour + 40, 8 * hour + 100, { mode: 'bus' }),
+    connection('short-change', 'A', 'B', 8 * hour + 70, 8 * hour + 150, { mode: 'bus' }),
+    connection('metro', 'C', 'Z', 8 * hour + 260, 8 * hour + 400, { mode: 'metro' }),
+    connection('reverse-bus', 'X', 'C', 8 * hour + 265, 8 * hour + 350, { mode: 'bus' }),
+    connection('reverse-metro', 'B', 'Y', 8 * hour + 470, 8 * hour + 510, { mode: 'metro' }),
+  ] } }, [stationTransfer]);
+  const snapshot = await loadActiveSnapshot();
+  const mixed = await routeTransitArriveBy(snapshot, arriveBy(440));
+  assert.equal(mixed.status, 'ok');
+  assert.deepEqual(trips(mixed.journeys[0]), ['bus', 'metro']);
+  assert.deepEqual(mixed.journeys[0][2], {
+    kind: 'walk', role: 'transfer', fromStopId: 'B', toStopId: 'C', distanceMeters: 56, walkingSeconds: 51,
+    departureEpochMs: +departureAt + 100_000, arrivalEpochMs: +departureAt + 211_000, evidence: stationTransfer.evidence,
+  });
+  assert.equal(mixed.diagnostics.transferGraphLoaded, true);
+  const metro = await routeTransitArriveBy(snapshot, arriveBy(440, { allowedModes: getAllowedTransitModes('metro') }));
+  assert.equal(metro.status, 'ok');
+  assert.deepEqual(trips(metro.journeys[0]), ['metro-direct']);
+  const invalidDirection = await routeTransitArriveBy(snapshot, arriveBy(520, { access: [walk('X')], egress: [walk('Y')] }));
+  assert.equal(invalidDirection.status, 'no-route');
+});
+
+test('arrive by permits a transfer from the last ride to egress and preserves v1 edge direction', async (t) => {
+  const storage = publishedStorage(t);
+  storage.publish(publishedManifest(), 'arrive_final_walk', { [bucket(serviceClass, 8)]: { connections: [
+    connection('first', 'A', 'B', 8 * hour + 45, 8 * hour + 100),
+    connection('second', 'C', 'Z', 8 * hour + 300, 8 * hour + 400),
+  ] } }, [stationTransfer]);
+  const snapshot = await loadActiveSnapshot();
+  const finalTransfer = await routeTransitArriveBy(snapshot, arriveBy(221, { egress: [walk('C', 11, 10)] }));
+  assert.equal(finalTransfer.status, 'ok');
+  assert.deepEqual(trips(finalTransfer.journeys[0]), ['first']);
+  assert.equal(finalTransfer.journeys[0].at(-1)?.arrivalEpochMs, +departureAt + 221_000);
+  const noInitialTransfer = await routeTransitArriveBy(snapshot, arriveBy(450, { access: [walk('B')] }));
+  assert.equal(noInitialTransfer.status, 'no-route');
+});
+
+test('arrive by uses dated overnight services and excludes removed service dates', async (t) => {
+  const storage = publishedStorage(t);
+  const manifest = publishedManifest();
+  manifest.indexes.serviceClasses[serviceClass].calendar.removedDates = ['2026-11-12'];
+  const overnight = bucket(serviceClass, 24);
+  const firstHour = bucket(serviceClass, 0);
+  storage.publish(manifest, 'arrive_overnight', {
+    [overnight]: { connections: [connection('overnight', 'A', 'Z', 24 * hour + 120, 24 * hour + 300)] },
+    [firstHour]: { connections: [connection('cancelled', 'A', 'Z', 150, 230)] },
+  });
+  const result = await routeTransitArriveBy(await loadActiveSnapshot(), {
+    ...query({ departureAt: new Date('2026-11-11T20:55:00Z') }), arrivalAt: new Date('2026-11-11T21:06:00Z'),
+  });
+  assert.equal(result.status, 'ok');
+  assert.deepEqual(trips(result.journeys[0]), ['overnight']);
+  const ride = result.journeys[0][1];
+  assert.equal(ride.kind, 'ride');
+  assert.equal(ride.serviceDate, '2026-11-11');
+  assert.equal(ride.arrivalEpochMs, Date.parse('2026-11-11T21:05:00Z'));
+  assert.equal(storage.reads.some((path) => path.endsWith(`${firstHour}.json.gz`)), false);
+});
+
+test('arrive by preflights the latest bucket and skips older buckets once departure cannot improve', async (t) => {
+  const storage = publishedStorage(t);
+  const manifest = publishedManifest();
+  const latest = bucket(serviceClass, 9);
+  storage.publish(manifest, 'arrive_buckets', {
+    [bucket(serviceClass, 8)]: { connections: null },
+    [latest]: { connections: [connection('latest', 'A', 'Z', 9 * hour + 300, 9 * hour + 400)] },
+  });
+  const request = arriveBy(hour + 500);
+  assert.deepEqual(getArriveByConnectionPaths(manifest, request.departureAt, request.arrivalAt, {}, () => {}),
+    [`connections/${latest}.json.gz`]);
+  const result = await routeTransitArriveBy(await loadActiveSnapshot(), request);
+  assert.equal(result.status, 'ok');
+  assert.equal(result.diagnostics.connectionBuckets, 1);
+});
+
+test('arrive by caps the backwards search at six hours, including the origin boarding buffer', async (t) => {
+  const storage = publishedStorage(t);
+  storage.publish(publishedManifest(), 'arrive_horizon', { [bucket(serviceClass, 8)]: { connections: [
+    connection('outside', 'A', 'Z', 8 * hour + 299, 8 * hour + 430),
+    connection('boundary', 'A', 'Z', 8 * hour + 330, 8 * hour + 440),
+  ] } });
+  const request = arriveBy(6 * hour + 300, { departureAt: new Date(+departureAt - hour * 1000) });
+  const result = await routeTransitArriveBy(await loadActiveSnapshot(), request);
+  assert.equal(result.status, 'ok');
+  assert.deepEqual(trips(result.journeys[0]), ['boundary']);
+  assert.equal(result.journeys[0][0].departureEpochMs, +departureAt + 300_000);
 });

@@ -102,6 +102,21 @@ test('ignores legacy departure parameters because searches always use the button
   assert.deepEqual(parseTransitPlannerUrl(new URLSearchParams({ t: state.departureAt })), {});
 });
 
+test('round-trips an arrive-by instant without publishing historical departure search time', () => {
+  const url = new URL(buildTransitPlannerUrl({ ...state, arrivalAt: '2026-11-10T09:00:00+03:00' }), 'https://hizliulasim.com');
+  assert.equal(url.searchParams.get('by'), '2026-11-10T06:00:00.000Z');
+  assert.equal(url.searchParams.get('t'), null);
+  assert.equal(parseTransitPlannerUrl(url.searchParams).arrivalAt, '2026-11-10T06:00:00.000Z');
+});
+
+test('ignores malformed or repeated arrive-by parameters without dropping the destination', () => {
+  const params = new URLSearchParams({ d: '41,29', by: '2026-02-29T10:00:00Z' });
+  assert.deepEqual(parseTransitPlannerUrl(params), { destination: { name: 'Hedef', latitude: 41, longitude: 29 } });
+  params.set('by', '2026-11-10T10:00:00Z');
+  params.append('by', '2026-11-10T11:00:00Z');
+  assert.equal(parseTransitPlannerUrl(params).arrivalAt, undefined);
+});
+
 test('ignores unsupported preferences and malformed or out-of-range alternative indices', () => {
   for (const a of ['-1', '3', '1.0', '01', ' 1', '1e0', '9007199254740992']) {
     assert.deepEqual(parseTransitPlannerUrl(new URLSearchParams({ p: 'quickest', a })), {});

@@ -3,6 +3,7 @@ import type {
   RoutePreference, RouteTravelMode, TransitBoardingPoint, TransitItinerary, TransitMode, TransitProviderCoverage,
 } from './contracts.ts';
 import { coordinatesInRouteSearchArea } from './route-search-area.ts';
+import { formatIstanbulTimeInput, getArrivalInputError, parseIstanbulTimeInput } from './planner-time.ts';
 import type { PlannerLocation, ShareablePlannerState } from './share-url.ts';
 
 const modes = {
@@ -179,7 +180,7 @@ export type PlannerRoute =
   | ({ kind: 'loading'; id: number } & Omit<ShareablePlannerState, 'selectedAlternative'>)
   | {
     kind: 'success'; departureAt: string; alternatives: TransitItinerary[]; selectedAlternative: number;
-    selectedStep: number | null; providerCoverage?: TransitProviderCoverage[];
+    selectedStep: number | null; arrivalAt?: string; providerCoverage?: TransitProviderCoverage[];
   }
   | { kind: 'error'; message: string };
 
@@ -188,6 +189,7 @@ export interface PlannerState {
   destination: PlannerEndpoint;
   destinationLocked: boolean;
   departureAt: string;
+  arrivalInput: string | null;
   preference: RoutePreference;
   travelMode: RouteTravelMode;
   requestedAlternative: number;
@@ -209,6 +211,7 @@ export type PlannerAction =
   | { type: 'route-to-saved'; destination: PlannerLocation; departureAt: string }
   | { type: 'set-preference'; preference: RoutePreference }
   | { type: 'set-travel-mode'; travelMode: RouteTravelMode }
+  | { type: 'set-arrival-input'; value: string | null }
   | { type: 'submit-route'; departureAt: string }
   | {
     type: 'route-succeeded'; id: number; departureAt: string; alternatives: TransitItinerary[];
@@ -253,14 +256,21 @@ function selectedEndpoint(location?: PlannerLocation, usesCurrentLocation = loca
 }
 
 function calculateRoute(state: PlannerState, departureAt: string): PlannerState {
-  const { origin, destination, preference, travelMode } = state;
+  const { origin, destination, preference, travelMode, arrivalInput } = state;
   if (!origin.value || !destination.value) return { ...state, route: { kind: 'idle' } };
+  const arrival = arrivalInput === null ? undefined : parseIstanbulTimeInput(arrivalInput);
+  const now = Date.parse(departureAt);
+  if (arrivalInput !== null && (!Number.isFinite(now) || getArrivalInputError(arrival, now))) return state;
+  const arrivalAt = arrival === undefined ? undefined : new Date(arrival).toISOString();
   const id = state.serial + 1;
   return {
     ...state,
     serial: id,
     departureAt,
-    route: { kind: 'loading', id, origin: origin.value, destination: destination.value, departureAt, preference, travelMode },
+    route: {
+      kind: 'loading', id, origin: origin.value, destination: destination.value, departureAt, preference, travelMode,
+      ...(arrivalAt && { arrivalAt }),
+    },
   };
 }
 
@@ -272,11 +282,13 @@ export function createPlannerState(
   initialState: Partial<ShareablePlannerState> = {},
   fixedDestination?: PlannerLocation,
 ): PlannerState {
+  const arrival = initialState.arrivalAt ? Date.parse(initialState.arrivalAt) : NaN;
   return {
     origin: selectedEndpoint(initialState.origin),
     destination: selectedEndpoint(fixedDestination ?? initialState.destination),
     destinationLocked: fixedDestination !== undefined,
     departureAt: initialState.departureAt ?? '',
+    arrivalInput: Number.isFinite(arrival) ? formatIstanbulTimeInput(arrival) : null,
     preference: initialState.preference ?? 'fastest',
     travelMode: initialState.travelMode ?? 'transit',
     requestedAlternative: initialState.selectedAlternative ?? 0,
@@ -378,6 +390,8 @@ export function reducePlanner(state: PlannerState, action: PlannerAction): Plann
       return state.preference === action.preference ? state : invalidateRoute({ ...state, preference: action.preference });
     case 'set-travel-mode':
       return state.travelMode === action.travelMode ? state : invalidateRoute({ ...state, travelMode: action.travelMode });
+    case 'set-arrival-input':
+      return state.arrivalInput === action.value ? state : invalidateRoute({ ...state, arrivalInput: action.value });
     case 'submit-route':
       return calculateRoute(state, action.departureAt);
     case 'route-succeeded': {
@@ -398,6 +412,7 @@ export function reducePlanner(state: PlannerState, action: PlannerAction): Plann
           alternatives,
           selectedAlternative: Number.isInteger(index) && alternatives[index] ? index : 0,
           selectedStep: null,
+          ...(route.arrivalAt && { arrivalAt: route.arrivalAt }),
           ...(action.providerCoverage && { providerCoverage: action.providerCoverage }),
         },
       };

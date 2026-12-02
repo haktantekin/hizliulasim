@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useId, useMemo, useReducer, useRef, useState, type CSSProperties, type Dispatch, type ReactNode } from 'react';
 import { ArrowLeft, ArrowLeftRight, ChevronUp, Info, Maximize2, Navigation } from 'lucide-react';
 import { requestTransitRoutes, TransitRouteError } from '@/lib/transit/client';
+import { formatIstanbulPlannerTime, getArrivalInputError, parseIstanbulTimeInput } from '@/lib/transit/planner-time';
 import {
   createPlannerState,
   getCurrentDepartureAt,
@@ -152,6 +153,7 @@ function useRouteRequest(route: PlannerRoute, dispatch: Dispatch<PlannerAction>)
           origin: [origin.latitude, origin.longitude],
           destination: [destination.latitude, destination.longitude],
           departureAt,
+          ...(request.arrivalAt && { arrivalAt: new Date(request.arrivalAt) }),
           preference,
           travelMode,
         }, signal);
@@ -229,12 +231,13 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
     reducePlanner, { initialState, fixedDestination },
     (props) => createPlannerState(props.initialState, props.fixedDestination),
   );
-  const { origin, destination, destinationLocked, preference, travelMode, route } = state;
+  const { origin, destination, destinationLocked, preference, travelMode, route, arrivalInput } = state;
   const compact = variant !== 'full';
   const { screenRef, searchRef, resultsRef, insets, navigationOffset } = useMapOverlayInsets(!compact);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [mobileLayerSlot, setMobileLayerSlot] = useState<HTMLDivElement | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [arrivalClock, setArrivalClock] = useState<number>();
   const [nearbyAnchor, setNearbyAnchor] = useState<PlannerLocation | null>(null);
   const [savedPanel, setSavedPanel] = useState<TransitSavedPanelView | null>(null);
   const [savedMessage, setSavedMessage] = useState('');
@@ -255,8 +258,22 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
   useLocationLookup('destination', savedPanel?.kind === 'place' ? shortcutLocation.lookup : idleLookup, editShortcut);
   useRouteRequest(route, dispatch);
 
+  const routeByArrival = arrivalInput !== null;
+  useEffect(() => {
+    if (!routeByArrival) return;
+    const updateClock = () => setArrivalClock(Date.now());
+    const initial = window.setTimeout(updateClock, 0);
+    const tick = window.setInterval(updateClock, 30_000);
+    return () => {
+      window.clearTimeout(initial);
+      window.clearInterval(tick);
+    };
+  }, [routeByArrival]);
+
   const currentLocationButtons = getCurrentLocationButtonVisibility(variant, origin, destination);
   const canCalculate = Boolean(origin.value && destination.value);
+  const arrival = arrivalInput === null ? undefined : parseIstanbulTimeInput(arrivalInput);
+  const arrivalError = routeByArrival ? getArrivalInputError(arrival, arrivalClock) : undefined;
   const activeItinerary = route.kind === 'success' ? route.alternatives[route.selectedAlternative] : null;
   const googleWalking = !compact && activeItinerary?.metadata.dataVersion === 'google-directions';
   const journey = useTransitJourney(compact || googleWalking ? null : activeItinerary);
@@ -368,6 +385,18 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
     }
   }
 
+  function submitRoute(type: 'submit-route' | 'retry-route') {
+    const now = new Date();
+    if (routeByArrival) {
+      setArrivalClock(now.getTime());
+      if (getArrivalInputError(arrival, now.getTime())) return;
+    }
+    setDetailsOpen(false);
+    setNearbyAnchor(null);
+    setSavedPanel(null);
+    dispatch({ type, departureAt: getCurrentDepartureAt(now) });
+  }
+
   const controls = (
     <>
       <div className={`grid items-start ${fieldLayout}`}>
@@ -399,29 +428,48 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
       <TransitPlannerOptions
         travelMode={travelMode}
         onTravelModeChange={(value) => dispatch({ type: 'set-travel-mode', travelMode: value })}
+        arrivalInput={arrivalInput}
+        arrivalClock={arrivalClock}
+        arrivalError={arrivalError}
+        onArrivalInputChange={(value) => {
+          if (value !== null) setArrivalClock(Date.now());
+          dispatch({ type: 'set-arrival-input', value });
+        }}
       />
       <TransitPlannerStatus
         route={route}
-        canCalculate={canCalculate}
+        canCalculate={canCalculate && !arrivalError}
         onCancel={() => dispatch({ type: 'cancel-route' })}
-        onSubmit={() => {
-          setDetailsOpen(false);
-          setNearbyAnchor(null);
-          setSavedPanel(null);
-          dispatch({ type: 'submit-route', departureAt: getCurrentDepartureAt() });
-        }}
-        onRetry={() => {
-          setDetailsOpen(false);
-          setNearbyAnchor(null);
-          setSavedPanel(null);
-          dispatch({ type: 'retry-route', departureAt: getCurrentDepartureAt() });
-        }}
+        onSubmit={() => submitRoute('submit-route')}
+        onRetry={() => submitRoute('retry-route')}
       />
     </>
   );
 
+  const arrivalSummary = route.kind === 'success' && route.arrivalAt && activeItinerary && (
+    <dl className="grid gap-0.5 rounded-lg bg-blue-50 px-2.5 py-2 text-xs leading-snug text-brand-dark-blue">
+      <div className="flex flex-wrap justify-between gap-x-2">
+        <dt>Hedef varış</dt>
+        <dd className="font-semibold tabular-nums"><time dateTime={route.arrivalAt}>{formatIstanbulPlannerTime(route.arrivalAt)}</time></dd>
+      </div>
+      <div className="flex flex-wrap justify-between gap-x-2">
+        <dt>Önerilen çıkış</dt>
+        <dd className="font-semibold tabular-nums"><time dateTime={activeItinerary.departureAt ?? activeItinerary.departureTime}>
+          {activeItinerary.departureAt ? formatIstanbulPlannerTime(activeItinerary.departureAt) : activeItinerary.departureTime}
+        </time></dd>
+      </div>
+      {activeItinerary.arrivalAt && (
+        <div className="flex flex-wrap justify-between gap-x-2">
+          <dt>Planlanan varış</dt>
+          <dd className="font-semibold tabular-nums"><time dateTime={activeItinerary.arrivalAt}>{formatIstanbulPlannerTime(activeItinerary.arrivalAt)}</time></dd>
+        </div>
+      )}
+    </dl>
+  );
+
   const result = route.kind === 'success' && activeItinerary && (
     <div className="grid gap-2">
+      {arrivalSummary && <div className={compact ? undefined : 'hidden md:block'}>{arrivalSummary}</div>}
       {route.alternatives.length > 1 ? (
         <TransitAlternatives
           alternatives={route.alternatives}
@@ -466,6 +514,7 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
             origin: origin.value,
             destination: destination.value,
             departureAt: route.departureAt,
+            arrivalAt: route.arrivalAt,
             preference,
             travelMode,
             selectedAlternative: route.selectedAlternative,
@@ -590,6 +639,7 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
                   Adımlar <ChevronUp aria-hidden="true" className={`size-4 ${detailsOpen ? 'rotate-180' : ''}`} />
                 </button>
               </div>
+              {arrivalSummary && <div className="md:hidden">{arrivalSummary}</div>}
               {canStartJourney && (
                 <button ref={journeyStartButton} type="button" onClick={startJourney}
                   className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-brand-soft-blue px-3 text-sm font-bold text-white hover:bg-brand-dark-blue focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue">

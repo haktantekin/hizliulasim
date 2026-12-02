@@ -78,6 +78,56 @@ test('posts the seven route contract fields without putting coordinates in the r
   assert.equal(init?.signal, signal);
 });
 
+test('posts only the arrival instant for arrive-by routes and preserves exact itinerary times', async (t) => {
+  const arrivalAt = new Date('2026-11-10T08:00:00.000Z');
+  const timedPayload = { ...payload, itineraries: [{ ...itinerary,
+    departureAt: '2026-11-10T10:31:17+03:00', arrivalAt: '2026-11-10T07:44:04.000Z',
+  }] };
+  const fetchRoute = t.mock.method(globalThis, 'fetch', async () => Response.json(timedPayload));
+
+  assert.deepEqual(await requestTransitRoutes({ ...input, arrivalAt }), timedPayload);
+  const [url, init] = fetchRoute.mock.calls[0].arguments as Parameters<typeof fetch>;
+  assert.equal(url, '/api/transit/route');
+  assert.deepEqual(JSON.parse(String(init?.body)), {
+    originLat: 41.00123, originLng: 28.99988, destinationLat: 41.02123, destinationLng: 29.02123,
+    arrivalAt: arrivalAt.toISOString(), preference: 'less-walking', travelMode: 'transit',
+  });
+});
+
+test('rejects an invalid arrive-by instant before fetching', async (t) => {
+  const fetchRoute = t.mock.method(globalThis, 'fetch', async () => Response.json(payload));
+
+  await assert.rejects(requestTransitRoutes({ ...input, arrivalAt: new Date(NaN) }), { code: 'INVALID_REQUEST' });
+  assert.equal(fetchRoute.mock.callCount(), 0);
+});
+
+test('rejects missing, impossible, and reversed exact itinerary times', async (t) => {
+  let exactTimes: { departureAt?: string; arrivalAt?: string };
+  t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({ ...payload, itineraries: [{ ...itinerary, ...exactTimes }] }));
+  for (const times of [
+    { departureAt: '2026-11-10T07:00:00.000Z' },
+    { departureAt: '2026-11-10T07:00:00', arrivalAt: '2026-11-10T07:10:00Z' },
+    { departureAt: '2026-11-31T07:00:00Z', arrivalAt: '2026-12-01T07:10:00Z' },
+    { departureAt: '2026-11-10T07:11:00Z', arrivalAt: '2026-11-10T07:10:00Z' },
+  ]) {
+    exactTimes = times;
+    await assert.rejects(requestTransitRoutes(input), { code: 'DATA_UNAVAILABLE' });
+  }
+});
+
+test('requires exact itinerary times at or before the arrival deadline', async (t) => {
+  const request = { ...input, arrivalAt: new Date('2026-11-10T08:00:00.000Z') };
+  let route = itinerary;
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ ...payload, itineraries: [route] }));
+
+  await assert.rejects(requestTransitRoutes(request), { code: 'DATA_UNAVAILABLE' });
+  route = { ...itinerary, departureAt: '2026-11-10T07:45:00Z', arrivalAt: '2026-11-10T08:00:00.001Z' };
+  await assert.rejects(requestTransitRoutes(request), { code: 'DATA_UNAVAILABLE' });
+  route = { ...route, arrivalAt: '2026-11-10T11:00:00+03:00' };
+  assert.deepEqual((await requestTransitRoutes(request)).itineraries, [route]);
+});
+
 test('accepts validated provider coverage and estimated multimodal ride metadata', async (t) => {
   const providerCoverage = [
     { provider: 'iett', modes: ['bus'], retrievedAt: '2026-11-10T12:00:00Z', status: 'current', sourceSha256: '1'.repeat(64) },
@@ -172,6 +222,15 @@ for (const [status, code, safeCopy] of [
     });
   });
 }
+
+test('explains that an arrive-by search found no route reaching the selected time', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({ error: { code: 'NO_ROUTE', message: 'private upstream response' } }, { status: 404 }));
+
+  await assert.rejects(requestTransitRoutes({ ...input, arrivalAt: new Date('2026-11-10T08:00:00Z') }), {
+    code: 'NO_ROUTE', message: 'Seçtiğiniz varış saatine yetişen bir rota bulunamadı.',
+  });
+});
 
 test('preserves the abort reason when an in-flight request is cancelled', async (t) => {
   const controller = new AbortController();

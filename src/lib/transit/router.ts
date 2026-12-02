@@ -359,6 +359,7 @@ class ConnectionScan {
   readonly hasEndpoints: boolean;
   private readonly input: RouterQuery;
   private readonly limits: RouterLimits;
+  private readonly reverse: boolean;
   private readonly byStop = new Map<string, ScanLabel[]>();
   private readonly onboard = new Map<string, ScanLabel[]>();
   private readonly destinations: ScanLabel[] = [];
@@ -368,11 +369,12 @@ class ConnectionScan {
   private nextLabelIndex = 0;
   private readonly rootReferences = new Map<ScanLabel, number>();
 
-  constructor(input: RouterQuery, limits: RouterLimits) {
+  constructor(input: RouterQuery, limits: RouterLimits, reverseEndEpochMs?: number) {
     this.input = input;
     this.limits = limits;
+    this.reverse = reverseEndEpochMs !== undefined;
     this.departureEpochMs = input.departureAt.getTime();
-    this.endEpochMs = this.departureEpochMs + limits.horizonSeconds * 1000;
+    this.endEpochMs = reverseEndEpochMs ?? this.departureEpochMs + limits.horizonSeconds * 1000;
     if (!Number.isFinite(this.departureEpochMs) || !Number.isFinite(new Date(this.endEpochMs).getTime())) {
       throw new RangeError('Invalid transit departure time');
     }
@@ -386,16 +388,17 @@ class ConnectionScan {
       + (this.egress.values().next().value?.walkingSeconds ?? Infinity);
     this.hasEndpoints = access.length > 0 && this.egress.size > 0;
 
+    const boardingBufferMs = this.reverse ? 0 : boardingBufferSeconds * 1000;
     for (const walk of access) {
       assertStopWalk(walk);
       const arrival = this.departureEpochMs + walk.walkingSeconds * 1000;
-      if (arrival + boardingBufferSeconds * 1000 >= this.endEpochMs) continue;
+      if (arrival + boardingBufferMs >= this.endEpochMs) continue;
       const segment: WalkSegment = {
         kind: 'walk', role: 'access', fromCoordinate: input.origin, toStopId: walk.stopId,
         departureEpochMs: this.departureEpochMs, arrivalEpochMs: arrival,
         distanceMeters: walk.distanceMeters, walkingSeconds: walk.walkingSeconds,
       };
-      const label = this.addLabel(walk.stopId, arrival + boardingBufferSeconds * 1000, 0, walk.walkingSeconds, null, segment);
+      const label = this.addLabel(walk.stopId, arrival + boardingBufferMs, 0, walk.walkingSeconds, null, segment);
       this.retainAtStop(label);
     }
   }
@@ -483,14 +486,15 @@ class ConnectionScan {
   private considerEgress(parent: ArrivalLabel): void {
     const walk = this.egress.get(parent.stopId);
     if (!walk) return;
-    const arrival = parent.arrivalEpochMs + walk.walkingSeconds * 1000;
+    const departure = parent.arrivalEpochMs + (this.reverse ? boardingBufferSeconds * 1000 : 0);
+    const arrival = departure + walk.walkingSeconds * 1000;
     if (arrival > this.endEpochMs) return;
     const walkingSeconds = parent.walkingSeconds + walk.walkingSeconds;
     if (this.destinations.some((label) => label.arrivalEpochMs <= arrival
       && label.walkingSeconds <= walkingSeconds && label.boardings <= parent.boardings)) return;
     const segment: WalkSegment = {
       kind: 'walk', role: 'egress', fromStopId: parent.stopId, toCoordinate: this.input.destination,
-      departureEpochMs: parent.arrivalEpochMs, arrivalEpochMs: arrival,
+      departureEpochMs: departure, arrivalEpochMs: arrival,
       distanceMeters: walk.distanceMeters, walkingSeconds: walk.walkingSeconds,
     };
     const label = this.addLabel(parent.stopId, arrival, parent.boardings, walkingSeconds, parent, segment);
@@ -504,6 +508,11 @@ class ConnectionScan {
     return this.retainAtStop(label);
   }
 
+  expandAccessTransfers(): void {
+    // The forward scan permits one foot transfer from the last ride to the final walk.
+    for (const label of [...this.byStop.values()].flat()) this.expandTransfers(label);
+  }
+
   expandTransfers(label: ScanLabel): void {
     for (const edge of this.transfers.get(label.stopId) ?? []) {
       const arrival = label.arrivalEpochMs + edge.seconds * 1000;
@@ -514,7 +523,7 @@ class ConnectionScan {
         departureEpochMs: label.arrivalEpochMs, arrivalEpochMs: arrival, distanceMeters: edge.distanceMeters, walkingSeconds,
       };
       const transferred = this.addLabel(edge.toStopId, arrival, label.boardings, label.walkingSeconds + walkingSeconds, label, segment);
-      this.considerEgress(transferred);
+      if (!this.reverse) this.considerEgress(transferred);
       this.retainAtStop(transferred);
     }
   }
@@ -689,6 +698,25 @@ export function getStartupConnectionPaths(manifest: TransitManifest, departureAt
   return [...paths];
 }
 
+function arriveByWindow(earliest: Date, arrivalAt: Date, limits: RouterLimits): { start: number; end: number } {
+  const end = arrivalAt.getTime();
+  const start = Math.max(earliest.getTime(), end - limits.horizonSeconds * 1000);
+  if (!Number.isFinite(start) || !Number.isFinite(end)) throw new RangeError('Invalid transit arrival window');
+  return { start, end };
+}
+
+/** Preflight the latest dated departure buckets before starting a backward scan. */
+export function getArriveByConnectionPaths(manifest: TransitManifest, earliest: Date, arrivalAt: Date,
+  overrides: Partial<RouterLimits>, checkTime: () => void): string[] {
+  const limits = routerLimits(overrides);
+  const { start, end } = arriveByWindow(earliest, arrivalAt, limits);
+  if (start >= end) return [];
+  const buckets = selectBuckets(manifest, start, end, checkTime).reverse();
+  const latestStart = buckets[0]?.startEpochMs;
+  return [...new Set(buckets.slice(0, limits.maxBuckets)
+    .filter((bucket) => bucket.startEpochMs === latestStart).map(({ path }) => path))];
+}
+
 function selectTopologyBuckets(manifest: TransitManifest, departureAt: Date, overrides: Partial<RouterLimits>,
   checkTime: () => void): Bucket[] {
   const limits = routerLimits(overrides);
@@ -765,7 +793,7 @@ export async function* streamScheduledStopDepartures(snapshot: LoadedSnapshot, s
   }
 }
 
-interface SnapshotRouterOptions {
+export interface SnapshotRouterOptions {
   /** Monotonic milliseconds. Useful for deterministic deadline tests. */
   clock?: () => number;
   /** Keeps a smaller caller budget in force throughout the scan. */
@@ -774,12 +802,11 @@ interface SnapshotRouterOptions {
   diagnostics?: SnapshotRouterResult['diagnostics'];
 }
 
-/** Route against the captured version, loading only the next relevant connection bucket(s). */
-export async function routeTransitSnapshot(snapshot: LoadedSnapshot, input: RouterQuery,
+async function runSnapshotRouter(limits: RouterLimits,
   { clock = () => performance.now(), checkTime: checkRequestTime,
-    diagnostics = { connectionBuckets: 0, connectionShards: 0, transferShards: 0 } }: SnapshotRouterOptions = {}
+    diagnostics = { connectionBuckets: 0, connectionShards: 0, transferShards: 0 } }: SnapshotRouterOptions,
+  run: (checkTime: () => void, diagnostics: SnapshotRouterResult['diagnostics']) => Promise<RouterResult>,
 ): Promise<SnapshotRouterResult> {
-  const limits = routerLimits(input.limits);
   const wallTimeMs = limits.wallTimeMs;
   const deadline = wallTimeMs === null ? null : clock() + wallTimeMs;
   let expired = false;
@@ -789,26 +816,89 @@ export async function routeTransitSnapshot(snapshot: LoadedSnapshot, input: Rout
     if (expired || (deadline !== null && clock() >= deadline)) throw new BudgetExceeded('timeout');
   };
 
-  async function run(): Promise<RouterResult> {
+  try {
+    if (wallTimeMs === null) return { ...await run(checkTime, diagnostics), diagnostics };
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        expired = true;
+        reject(new BudgetExceeded('timeout'));
+      }, wallTimeMs);
+    });
+    return { ...await Promise.race([run(checkTime, diagnostics), timeout]), diagnostics };
+  } catch (error) {
+    if (expired || (deadline !== null && clock() >= deadline)) {
+      return { status: 'budget-exceeded', budget: 'timeout', diagnostics };
+    }
+    return { ...budgetResult(error), diagnostics };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function createTransferNeighborhoodReader(snapshot: LoadedSnapshot, limits: RouterLimits, checkTime: () => void,
+  diagnostics: SnapshotRouterResult['diagnostics']) {
+  const loadedTransferCells = new Set<string>();
+  const transferReadPaths = new Set<string>();
+  const readTransfers = createTransferCandidateLoader(snapshot, (path) => {
+    checkTime();
+    if (transferReadPaths.has(path)) return;
+    if (limits.maxTransferShards !== null && transferReadPaths.size >= limits.maxTransferShards) {
+      throw new BudgetExceeded('transfer-shards');
+    }
+    transferReadPaths.add(path);
+    diagnostics.transferShards = transferReadPaths.size;
+  });
+  let stopsByGridPath: Map<string, string[]> | undefined;
+  let cellsByGridPath: Map<string, string> | undefined;
+
+  return (gridPath: string): Promise<TransitTransfer[]> | undefined => {
+    if (loadedTransferCells.has(gridPath)) return;
+    if (!stopsByGridPath) {
+      stopsByGridPath = new Map<string, string[]>();
+      cellsByGridPath = new Map(Object.entries(snapshot.manifest.indexes.stopGrid).map(([cell, path]) => [path, cell]));
+      for (const [id, path] of Object.entries(snapshot.manifest.indexes.stops)) {
+        checkTime();
+        const ids = stopsByGridPath.get(path) ?? [];
+        ids.push(id);
+        stopsByGridPath.set(path, ids);
+      }
+    }
+    checkTime();
+    // Transfers are within one neighboring cell. The outer ring reads ahead for later labels.
+    const [latitude, longitude] = cellsByGridPath!.get(gridPath)!.split('_').map(Number);
+    const paths: string[] = [];
+    for (let latitudeOffset = -2; latitudeOffset <= 2; latitudeOffset++) {
+      for (let longitudeOffset = -2; longitudeOffset <= 2; longitudeOffset++) {
+        const cell = `${latitude + latitudeOffset}_${longitude + longitudeOffset}`;
+        const path = snapshot.manifest.indexes.stopGrid[cell];
+        if (path && !loadedTransferCells.has(path)) paths.push(path);
+      }
+    }
+    for (const path of paths) loadedTransferCells.add(path);
+    return readTransfers(paths.flatMap((path) => stopsByGridPath!.get(path)!));
+  };
+}
+
+function validateTripSuccessor(previous: TransitConnection, next: TransitConnection): void {
+  if (previous.arrival > next.departure || previous.arrivalStopSequence !== next.stopSequence
+    || previous.toStopId !== next.fromStopId || !sameVehicle(previous, next)) {
+    throw new TransitSnapshotError('INVALID_SHARD');
+  }
+}
+
+/** Route against the captured version, loading only the next relevant connection bucket(s). */
+export function routeTransitSnapshot(snapshot: LoadedSnapshot, input: RouterQuery,
+  options: SnapshotRouterOptions = {}): Promise<SnapshotRouterResult> {
+  const limits = routerLimits(input.limits);
+
+  return runSnapshotRouter(limits, options, async (checkTime, diagnostics) => {
     checkTime();
     const scan = new ConnectionScan(input, limits);
     if (!scan.hasEndpoints) return scan.result();
     const buckets = selectBuckets(snapshot.manifest, scan.departureEpochMs, scan.endEpochMs, checkTime);
     const previousByTrip = new Map<string, TransitConnection>();
     const connectionReadPaths = new Set<string>();
-    const loadedTransferCells = new Set<string>();
-    const transferReadPaths = new Set<string>();
-    const readTransfers = createTransferCandidateLoader(snapshot, (path) => {
-      checkTime();
-      if (transferReadPaths.has(path)) return;
-      if (limits.maxTransferShards !== null && transferReadPaths.size >= limits.maxTransferShards) {
-        throw new BudgetExceeded('transfer-shards');
-      }
-      transferReadPaths.add(path);
-      diagnostics.transferShards = transferReadPaths.size;
-    });
-    let stopsByGridPath: Map<string, string[]> | undefined;
-    let cellsByGridPath: Map<string, string> | undefined;
+    const readTransferNeighborhood = createTransferNeighborhoodReader(snapshot, limits, checkTime, diagnostics);
 
     interface BucketCursor {
       iterator: AsyncIterator<ConnectionInstance>;
@@ -817,44 +907,11 @@ export async function routeTransitSnapshot(snapshot: LoadedSnapshot, input: Rout
 
     const active: BucketCursor[] = [];
 
-    async function loadTransfers(gridPath: string) {
-      if (!stopsByGridPath) {
-        stopsByGridPath = new Map<string, string[]>();
-        cellsByGridPath = new Map(Object.entries(snapshot.manifest.indexes.stopGrid).map(([cell, path]) => [path, cell]));
-        for (const [id, path] of Object.entries(snapshot.manifest.indexes.stops)) {
-          checkTime();
-          const ids = stopsByGridPath.get(path) ?? [];
-          ids.push(id);
-          stopsByGridPath.set(path, ids);
-        }
-      }
-      checkTime();
-      // Load a bounded 5x5 neighborhood as one concurrent batch. Transfer edges never
-      // leave the inner 3x3 area; the outer ring is safe read-ahead for later labels.
-      const [latitude, longitude] = cellsByGridPath!.get(gridPath)!.split('_').map(Number);
-      const paths: string[] = [];
-      for (let latitudeOffset = -2; latitudeOffset <= 2; latitudeOffset++) {
-        for (let longitudeOffset = -2; longitudeOffset <= 2; longitudeOffset++) {
-          const cell = `${latitude + latitudeOffset}_${longitude + longitudeOffset}`;
-          const path = snapshot.manifest.indexes.stopGrid[cell];
-          if (path && !loadedTransferCells.has(path)) paths.push(path);
-        }
-      }
-      for (const path of paths) loadedTransferCells.add(path);
-      const transfers = await readTransfers(paths.flatMap((path) => stopsByGridPath!.get(path)!));
-      checkTime();
-      scan.addTransfers(transfers);
-    }
-
     function validateTripContinuity(instance: ConnectionInstance) {
       const record = instance.connection;
       const key = tripKey(instance.serviceDate, record.tripId);
       const previous = previousByTrip.get(key);
-      if (previous && (previous.arrival > record.departure
-        || previous.arrivalStopSequence !== record.stopSequence
-        || previous.toStopId !== record.fromStopId || !sameVehicle(previous, record))) {
-        throw new TransitSnapshotError('INVALID_SHARD');
-      }
+      if (previous) validateTripSuccessor(previous, record);
       previousByTrip.set(key, record);
     }
 
@@ -884,7 +941,12 @@ export async function routeTransitSnapshot(snapshot: LoadedSnapshot, input: Rout
           if (expandable.length > 0 && instance.arrivalEpochMs < scan.endEpochMs
             && scan.canImprove(instance.arrivalEpochMs)) {
             const gridPath = snapshot.manifest.indexes.stops[instance.connection.toStopId];
-            if (!loadedTransferCells.has(gridPath)) await loadTransfers(gridPath);
+            const transfers = readTransferNeighborhood(gridPath);
+            if (transfers) {
+              const edges = await transfers;
+              checkTime();
+              scan.addTransfers(edges);
+            }
             for (const label of expandable) scan.expandTransfers(label);
           }
         }
@@ -928,25 +990,151 @@ export async function routeTransitSnapshot(snapshot: LoadedSnapshot, input: Rout
     const result = scan.result();
     checkTime();
     return result;
-  }
+  });
+}
 
-  try {
-    if (wallTimeMs === null) return { ...await run(), diagnostics };
-    const timeout = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => {
-        expired = true;
-        reject(new BudgetExceeded('timeout'));
-      }, wallTimeMs);
-    });
-    return { ...await Promise.race([run(), timeout]), diagnostics };
-  } catch (error) {
-    if (expired || (deadline !== null && clock() >= deadline)) {
-      return { status: 'budget-exceeded', budget: 'timeout', diagnostics };
+const reverseSequence = (sequence: number) => Number.MAX_SAFE_INTEGER - sequence;
+
+function reverseConnection(instance: ConnectionInstance, deadline: number): ConnectionInstance {
+  const { connection } = instance;
+  return {
+    serviceDate: instance.serviceDate,
+    departureEpochMs: deadline - instance.arrivalEpochMs,
+    arrivalEpochMs: deadline - instance.departureEpochMs,
+    connection: {
+      ...connection,
+      fromStopId: connection.toStopId, toStopId: connection.fromStopId,
+      stopSequence: reverseSequence(connection.arrivalStopSequence), arrivalStopSequence: reverseSequence(connection.stopSequence),
+      pickupType: connection.dropOffType, dropOffType: connection.pickupType,
+    },
+  };
+}
+
+function restoreJourney(reversed: JourneySegment[], deadline: number): JourneySegment[] {
+  const journey: JourneySegment[] = [];
+  for (const segment of [...reversed].reverse()) {
+    const departureEpochMs = deadline - segment.arrivalEpochMs;
+    const arrivalEpochMs = deadline - segment.departureEpochMs;
+    if (segment.kind === 'ride') {
+      journey.push({ ...segment, departureEpochMs, arrivalEpochMs,
+        fromStopId: segment.toStopId, toStopId: segment.fromStopId, stopIds: [...segment.stopIds].reverse(),
+        stopSequence: reverseSequence(segment.arrivalStopSequence), arrivalStopSequence: reverseSequence(segment.stopSequence) });
+      continue;
     }
-    return { ...budgetResult(error), diagnostics };
-  } finally {
-    clearTimeout(timer);
+    const { distanceMeters, walkingSeconds } = segment;
+    if (segment.role === 'egress') {
+      journey.push({ kind: 'walk', role: 'access', fromCoordinate: segment.toCoordinate, toStopId: segment.fromStopId,
+        departureEpochMs, arrivalEpochMs, distanceMeters, walkingSeconds });
+      continue;
+    }
+    // Use the available slack as waiting time at a boarding stop, not before a walk.
+    const start = journey.at(-1)!.arrivalEpochMs;
+    const times = { departureEpochMs: start, arrivalEpochMs: start + (arrivalEpochMs - departureEpochMs) };
+    journey.push(segment.role === 'transfer'
+      ? { kind: 'walk', role: 'transfer', fromStopId: segment.toStopId, toStopId: segment.fromStopId,
+        evidence: segment.evidence, ...times, distanceMeters, walkingSeconds }
+      : { kind: 'walk', role: 'egress', fromStopId: segment.toStopId, toCoordinate: segment.fromCoordinate,
+        ...times, distanceMeters, walkingSeconds });
   }
+  return journey;
+}
+
+/** Find the latest origin departure using published service dates and scheduled connection times. */
+export function routeTransitArriveBy(snapshot: LoadedSnapshot, input: RouterQuery & { arrivalAt: Date },
+  options: SnapshotRouterOptions = {}): Promise<SnapshotRouterResult> {
+  const limits = routerLimits(input.limits);
+  return runSnapshotRouter(limits, options, async (checkTime, diagnostics) => {
+    checkTime();
+    const { start, end } = arriveByWindow(input.departureAt, input.arrivalAt, limits);
+    if (start >= end || !input.access.length || !input.egress.length) return { status: 'no-route' };
+    const buckets = selectBuckets(snapshot.manifest, start, end, checkTime).reverse();
+    if (!buckets.length) return { status: 'no-route' };
+    const scan = new ConnectionScan({ ...input, departureAt: new Date(0),
+      origin: input.destination, destination: input.origin, access: input.egress, egress: input.access }, limits, end - start);
+    const readTransferNeighborhood = createTransferNeighborhoodReader(snapshot, limits, checkTime, diagnostics);
+    const addReverseTransfers = (transfers: readonly TransitTransfer[]) => scan.addTransfers(transfers.map((edge) => ({
+      ...edge, fromStopId: edge.toStopId, toStopId: edge.fromStopId,
+    })));
+
+    function readTransferEdges(stopId: string): Promise<TransitTransfer[]> | undefined {
+      const path = snapshot.manifest.indexes.stops[stopId];
+      return snapshot.manifest.schemaVersion === 1 && path ? readTransferNeighborhood(path) : undefined;
+    }
+
+    if (snapshot.manifest.schemaVersion === 2) {
+      const transfers = await loadSnapshotTransferGraph(snapshot);
+      checkTime();
+      diagnostics.transferGraphLoaded = true;
+      addReverseTransfers(transfers);
+    } else {
+      for (const walk of input.egress) {
+        const edges = readTransferEdges(walk.stopId);
+        if (edges) {
+          const transfers = await edges;
+          checkTime();
+          addReverseTransfers(transfers);
+        }
+      }
+    }
+    scan.expandAccessTransfers();
+
+    const nextByTrip = new Map<string, TransitConnection>();
+    const connectionPaths = new Set<string>();
+    const pending: ConnectionInstance[] = [];
+    let index = 0;
+
+    async function drainFrom(inclusiveStart: number, routeConnections: boolean) {
+      pending.sort((a, b) => compareConnections(b, a));
+      let consumed = 0;
+      while (consumed < pending.length && pending[consumed].departureEpochMs >= inclusiveStart) {
+        checkTime();
+        const instance = pending[consumed++];
+        const { connection } = instance;
+        const key = tripKey(instance.serviceDate, connection.tripId);
+        const next = nextByTrip.get(key);
+        if (next) validateTripSuccessor(connection, next);
+        nextByTrip.set(key, connection);
+
+        const canBoardInWindow = instance.departureEpochMs >= start && instance.arrivalEpochMs <= end;
+        if (!routeConnections || !canBoardInWindow || !scan.canImprove(end - instance.departureEpochMs)
+          || (input.allowedModes && !input.allowedModes.has(connection.mode ?? 'bus'))) continue;
+        const alighted = scan.advance(reverseConnection(instance, end)).filter((label) => scan.alight(label));
+        if (alighted.length === 0) continue;
+        const edges = readTransferEdges(connection.fromStopId);
+        if (edges) {
+          const transfers = await edges;
+          checkTime();
+          addReverseTransfers(transfers);
+        }
+        for (const label of alighted) scan.expandTransfers(label);
+      }
+      pending.splice(0, consumed);
+    }
+
+    // Any trip used after an edge in the forward journey departs at or after that edge arrives.
+    // Descending departure order therefore works with existing buckets, even for overtaking trips.
+    while (index < buckets.length) {
+      checkTime();
+      const groupStart = buckets[index].startEpochMs;
+      if (!scan.canImprove(end - (groupStart + hourMs))) break;
+      while (index < buckets.length && buckets[index].startEpochMs === groupStart) {
+        if (diagnostics.connectionBuckets >= limits.maxBuckets) throw new BudgetExceeded('buckets');
+        const bucket = buckets[index++];
+        diagnostics.connectionBuckets++;
+        connectionPaths.add(bucket.path);
+        diagnostics.connectionShards = connectionPaths.size;
+        for await (const connection of streamBucket(snapshot, bucket, snapshot.manifest, checkTime)) pending.push(connection);
+      }
+      // Historic offset changes can overlap consecutive bucket ranges. Keep only the overlapping records.
+      const nextEnd = index < buckets.length ? buckets[index].startEpochMs + hourMs : -Infinity;
+      await drainFrom(nextEnd, true);
+    }
+    await drainFrom(-Infinity, false);
+    const result = scan.result();
+    checkTime();
+    return result.status === 'ok' ? { ...result, journeys: result.journeys.map((journey) => restoreJourney(journey, end)) }
+      : result;
+  });
 }
 
 interface TopologyEdge {

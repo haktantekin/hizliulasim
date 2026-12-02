@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { TransitItinerary, TransitMode } from './contracts.ts';
 import { buildTransitMapModel } from './map-model.ts';
+import { formatIstanbulTimeInput, getArrivalInputError, getArrivalTimeInputBounds, parseIstanbulTimeInput } from './planner-time.ts';
 import * as presentation from './presentation.ts';
 
 const {
@@ -173,6 +174,45 @@ const departureAt = '2026-11-10T07:00:00.000Z';
 function submit(state: ReturnType<typeof createPlannerState>, instant = departureAt) {
   return reducePlanner(state, { type: 'submit-route', departureAt: instant });
 }
+
+test('converts Istanbul wall time over the UTC date boundary and rejects invalid calendar values', () => {
+  const arrival = parseIstanbulTimeInput('2026-11-11T01:15');
+  assert.ok(arrival !== undefined);
+  assert.equal(arrival, Date.parse('2026-11-10T22:15:00Z'));
+  assert.equal(formatIstanbulTimeInput(arrival), '2026-11-11T01:15');
+  assert.equal(parseIstanbulTimeInput('2026-02-29T12:00'), undefined);
+  assert.equal(parseIstanbulTimeInput('9999-12-31T23:59'), undefined);
+  assert.equal(parseIstanbulTimeInput('2026-11-11T01:15Z'), undefined);
+  assert.equal(getArrivalInputError(arrival, Date.parse('2026-11-10T22:16:00Z')), 'Varış saati gelecekte olmalı.');
+  assert.deepEqual(getArrivalTimeInputBounds(Date.parse('2026-11-10T20:59:32Z')), {
+    min: '2026-11-11T00:00', max: '2026-11-17T23:59',
+  });
+});
+
+test('preserves an Istanbul arrive-by selection in route results and resets it when choosing now', () => {
+  const desiredArrival = '2026-11-10T09:00:00.000Z';
+  let state = createPlannerState({ origin, destination, arrivalAt: desiredArrival });
+  assert.equal(state.arrivalInput, '2026-11-10T12:00');
+  state = submit(state);
+  assert.equal(state.route.kind, 'loading');
+  assert.equal(state.route.arrivalAt, desiredArrival);
+  state = reducePlanner(state, { type: 'route-succeeded', id: state.route.id, departureAt, alternatives: [itinerary] });
+  assert.equal(state.route.kind, 'success');
+  assert.equal(state.route.arrivalAt, desiredArrival);
+  state = reducePlanner(state, { type: 'set-arrival-input', value: null });
+  assert.equal(state.route.kind, 'idle');
+  state = submit(state);
+  assert.equal(state.route.kind, 'loading');
+  assert.equal(state.route.arrivalAt, undefined);
+});
+
+test('does not issue a route request for a missing, past or out-of-window arrival', () => {
+  const state = createPlannerState({ origin, destination });
+  for (const value of ['', '2026-11-10T09:00', '2026-11-17T10:01']) {
+    const edited = reducePlanner(state, { type: 'set-arrival-input', value });
+    assert.equal(submit(edited).route.kind, 'idle', value);
+  }
+});
 
 test('turns the now button clock into an explicit departure instant', () => {
   assert.equal(getCurrentDepartureAt(new Date('2026-11-12T08:34:56.789Z')), '2026-11-12T08:34:56.789Z');

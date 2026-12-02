@@ -11,6 +11,7 @@ import {
 } from '../test-storage.ts';
 import { createTransitRouteHandler } from './handler.ts';
 import { dynamic, POST, runtime } from './route.ts';
+import type { TransitItinerary, TransitRouteRequest } from '../../../../lib/transit/contracts.ts';
 
 const params: Record<string, unknown> = {
   originLat: 41.000987, originLng: 28.999913,
@@ -38,6 +39,10 @@ const routeRequest = (
 const routeHandler = (options: Parameters<typeof createTransitRouteHandler>[0] = {}) => {
   const logs: unknown[] = [];
   return { get: createTransitRouteHandler({ now, log: (entry) => logs.push(entry), ...options }), logs };
+};
+const arriveBy = (arrivalAt: string) => (body: Record<string, unknown>) => {
+  delete body.departureAt;
+  body.arrivalAt = arrivalAt;
 };
 
 async function expectError(response: Response, status: number, code: string) {
@@ -129,6 +134,36 @@ test('returns v2 provider coverage after preflighting the compact transfer graph
   assert.equal(storage.reads.filter((path) => path === 'versions/multimodal_test/transfers/graph.json.gz').length, 1);
 });
 
+test('arrive-by routes use scheduled ride times and return the actual door-to-door instants', async (t) => {
+  const storage = fixtureStorage(t);
+  storage.publish('current', 'current_test', { schemaVersion: 2 });
+  const requestedArrival = '2026-11-10T07:30:00Z';
+  const earliest = new Date('2026-11-10T07:00:00Z');
+  const { get, logs } = routeHandler({ now: () => earliest });
+  const response = await get(routeRequest(arriveBy(requestedArrival)));
+
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'private, no-store');
+  const { itineraries } = await response.json();
+  assert.equal(itineraries.length, 1);
+  const [journey] = itineraries;
+  assert.equal(journey.steps[1].departureTime, '10:05');
+  assert.ok(Date.parse(journey.departureAt) >= earliest.getTime());
+  assert.ok(Date.parse(journey.departureAt) < Date.parse('2026-11-10T07:05:00Z'));
+  assert.ok(Date.parse(journey.arrivalAt) > Date.parse('2026-11-10T07:20:00Z'));
+  assert.ok(Date.parse(journey.arrivalAt) < Date.parse(requestedArrival));
+  assert.doesNotMatch(JSON.stringify(logs), /arrivalAt|departureAt|2026-11-10T07/u);
+});
+
+test('reports when the chosen arrival time leaves no scheduled journey', async (t) => {
+  const storage = fixtureStorage(t);
+  storage.publish('current', 'current_test');
+  const response = await routeHandler().get(routeRequest(arriveBy('2026-11-10T07:15:00Z')));
+
+  await expectError(response.clone(), 404, 'NO_ROUTE');
+  assert.equal((await response.json()).error.message, 'Seçtiğiniz varış saatine yetişen bir rota bulunamadı.');
+});
+
 test('filters static alternatives by the requested vehicle family', async (t) => {
   const storage = fixtureStorage(t);
   storage.publish('current', 'current_test');
@@ -150,7 +185,7 @@ test('delegates walking requests without reading the transit snapshot', async (t
     metadata: { dataVersion: 'google-directions', generatedAt: checkedAt, serviceDate: '2026-11-10',
       approximateWalking: false, geometryQuality: 'exact' as const },
   };
-  const walkingRoute = t.mock.fn(async () => walkingItinerary);
+  const walkingRoute = t.mock.fn<(query: TransitRouteRequest) => Promise<TransitItinerary>>(async () => walkingItinerary);
   const { get } = routeHandler({ walkingRoute });
 
   const response = await get(routeRequest((body) => { body.travelMode = 'walking'; }));
@@ -158,6 +193,17 @@ test('delegates walking requests without reading the transit snapshot', async (t
   assert.equal(response.status, 200);
   assert.deepEqual((await response.json()).itineraries, [walkingItinerary]);
   assert.equal(walkingRoute.mock.callCount(), 1);
+
+  const arrivalAt = '2026-11-10T07:30:00Z';
+  const arrivalResponse = await get(routeRequest((body) => {
+    arriveBy(arrivalAt)(body);
+    body.travelMode = 'walking';
+  }));
+  assert.equal(arrivalResponse.status, 200);
+  assert.equal(walkingRoute.mock.callCount(), 2);
+  const [walkingQuery] = walkingRoute.mock.calls[1].arguments;
+  assert.equal(walkingQuery.departureAt.toISOString(), checkedAt);
+  assert.equal(walkingQuery.arrivalAt?.toISOString(), '2026-11-10T07:30:00.000Z');
   assert.deepEqual(reads, []);
 });
 
@@ -175,6 +221,8 @@ test('default route continues after the former wall-clock deadline', async (t) =
 
 const invalidBodies: [string, (body: Record<string, unknown>) => void][] = [
   ['missing parameter', (body) => delete body.departureAt],
+  ['both route time fields', (body) => { body.arrivalAt = '2026-11-10T07:30:00Z'; }],
+  ['past arrival', arriveBy('2026-11-09T21:59:59Z')],
   ['unexpected parameter', (body) => { body.originName = 'private place'; }],
   ['malformed coordinate', (body) => { body.originLng = '0x1d'; }],
   ['coordinate outside İstanbul', (body) => { body.destinationLat = 43; }],

@@ -1,7 +1,7 @@
 import { parseRouteRequest, type TransitItinerary } from '../../../../lib/transit/contracts.ts';
 import { buildItinerary } from '../../../../lib/transit/itinerary.ts';
-import { DEFAULT_ROUTER_LIMITS, getAllowedTransitModes, getTopologyConnectionPaths, routeTransitTopology,
-  type RouterLimits, type StopWalk } from '../../../../lib/transit/router.ts';
+import { DEFAULT_ROUTER_LIMITS, getAllowedTransitModes, getArriveByConnectionPaths, getTopologyConnectionPaths,
+  routeTransitArriveBy, routeTransitTopology, type RouterLimits, type StopWalk } from '../../../../lib/transit/router.ts';
 import { loadActiveSnapshotWithPreflight, TransitSnapshotError } from '../../../../lib/transit/snapshot-source.ts';
 import { estimateWalk, findNearbyStops, getNearbyStopGridPaths, loadNearbyStopGrid,
   type NearbyStop } from '../../../../lib/transit/spatial.ts';
@@ -15,6 +15,7 @@ const errors = {
 } as const;
 
 const MAX_ROUTE_REQUEST_BYTES = 1024;
+const noArriveByRouteMessage = 'Seçtiğiniz varış saatine yetişen bir rota bulunamadı.';
 
 type RouteErrorCode = keyof typeof errors;
 type RouteOutcome = 'ok' | RouteErrorCode;
@@ -23,9 +24,9 @@ function json(body: unknown, status = 200): Response {
   return Response.json(body, { status, headers: { 'Cache-Control': 'private, no-store' } });
 }
 
-function errorResponse(code: RouteErrorCode): Response {
+function errorResponse(code: RouteErrorCode, arriveBy: boolean): Response {
   const { status, message } = errors[code];
-  return json({ error: { code, message } }, status);
+  return json({ error: { code, message: code === 'NO_ROUTE' && arriveBy ? noArriveByRouteMessage : message } }, status);
 }
 
 function stopWalk({ stop, distanceMeters }: NearbyStop): StopWalk {
@@ -68,11 +69,12 @@ export function createTransitRouteHandler({
     let originCandidates = 0;
     let destinationCandidates = 0;
     let alternatives = 0;
+    let arriveBy = false;
 
     function fail(code: RouteErrorCode, reason: string = code) {
       outcome = code;
       errorCode = reason;
-      return errorResponse(code);
+      return errorResponse(code, arriveBy);
     }
 
     async function run() {
@@ -95,6 +97,8 @@ export function createTransitRouteHandler({
       } catch {
         return fail('INVALID_REQUEST');
       }
+      const { arrivalAt } = query;
+      arriveBy = arrivalAt !== undefined;
 
       checkTime();
       if (query.travelMode === 'walking') {
@@ -109,7 +113,9 @@ export function createTransitRouteHandler({
       const points = [query.origin, query.destination];
       const snapshot = await loadActiveSnapshotWithPreflight((manifest) => [
         ...getNearbyStopGridPaths(manifest, points).values(),
-        ...getTopologyConnectionPaths(manifest, query.departureAt, limits, checkTime),
+        ...(arrivalAt
+          ? getArriveByConnectionPaths(manifest, query.departureAt, arrivalAt, limits, checkTime)
+          : getTopologyConnectionPaths(manifest, query.departureAt, limits, checkTime)),
         ...(manifest.schemaVersion === 2 ? [manifest.indexes.transferGraph] : []),
       ], { checkTime, signal: abort.signal, connectionPreflight: 'compressed',
         onFallback: (reason) => { fallbackReason = reason; } });
@@ -126,10 +132,13 @@ export function createTransitRouteHandler({
       checkTime();
       if (!access.length || !egress.length) return fail('NO_ROUTE');
 
-      const result = await routeTransitTopology(snapshot, {
+      const routingQuery = {
         ...query, access, egress, limits, allowedModes: getAllowedTransitModes(query.travelMode),
-      },
-        { clock, checkTime, diagnostics });
+      };
+      const routingOptions = { clock, checkTime, diagnostics };
+      const result = arrivalAt
+        ? await routeTransitArriveBy(snapshot, { ...routingQuery, arrivalAt }, routingOptions)
+        : await routeTransitTopology(snapshot, routingQuery, routingOptions);
       checkTime();
       if (result.status === 'budget-exceeded') return fail('ROUTE_TIMEOUT', result.budget);
       if (result.status === 'no-route') return fail('NO_ROUTE');
@@ -138,6 +147,10 @@ export function createTransitRouteHandler({
       for (const journey of result.journeys.slice(0, maxAlternatives)) {
         checkTime();
         const itinerary = await buildItinerary(journey, snapshot, { now });
+        if (arrivalAt) {
+          itinerary.departureAt = new Date(journey[0].departureEpochMs).toISOString();
+          itinerary.arrivalAt = new Date(journey[journey.length - 1].arrivalEpochMs).toISOString();
+        }
         itineraries.push(itinerary);
       }
       checkTime();

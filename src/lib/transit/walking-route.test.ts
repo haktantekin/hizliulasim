@@ -48,9 +48,9 @@ test('converts a walking Directions route into the shared transit itinerary shap
 });
 
 test('requests walking directions only after being called and keeps the key out of the result', async (t) => {
-  const fetcher = t.mock.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => Response.json(googlePayload));
+  const fetcher = t.mock.fn<typeof fetch>(async () => Response.json(googlePayload));
   const itinerary = await requestGoogleWalkingItinerary(query, {
-    apiKey: 'secret-key', fetcher: fetcher as typeof fetch, now: () => new Date('2026-11-10T07:00:01.000Z'),
+    apiKey: 'secret-key', fetcher, now: () => new Date('2026-11-10T07:00:01.000Z'),
   });
   assert.equal(fetcher.mock.callCount(), 1);
   const [url, init] = fetcher.mock.calls[0].arguments;
@@ -60,4 +60,23 @@ test('requests walking directions only after being called and keeps the key out 
   assert.equal(requestUrl.searchParams.get('key'), 'secret-key');
   assert.equal(init?.cache, 'no-store');
   assert.doesNotMatch(JSON.stringify(itinerary), /secret-key/u);
+});
+
+test('subtracts the exact walking duration from a requested arrival after midnight in Istanbul', () => {
+  const now = new Date('2026-11-10T20:50:00.000Z');
+  const result = buildWalkingItineraryFromGoogle(googlePayload, {
+    ...query, departureAt: now, arrivalAt: new Date('2026-11-10T21:05:00.000Z'),
+  }, now);
+  assert.equal(result.departureAt, '2026-11-10T20:55:00.000Z');
+  assert.equal(result.arrivalAt, '2026-11-10T21:05:00.000Z');
+  assert.equal(result.departureTime, '23:55');
+  assert.equal(result.arrivalTime, '00:05');
+  assert.equal(result.metadata.serviceDate, '2026-11-10');
+});
+
+test('rejects walking routes that would require leaving before the current time', () => {
+  const now = new Date('2026-11-10T21:00:00.000Z');
+  assert.throws(() => buildWalkingItineraryFromGoogle(googlePayload, {
+    ...query, departureAt: now, arrivalAt: new Date('2026-11-10T21:05:00.000Z'),
+  }, now), { code: 'NO_ROUTE' });
 });

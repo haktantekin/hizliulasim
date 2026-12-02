@@ -42,7 +42,7 @@ export default function TransitPlannerStatus({ route, canCalculate, onCancel, on
             <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
             {route.message}
           </p>
-          <button type="button" onClick={onRetry} className={buttonClass}>Tekrar dene</button>
+          <button type="button" onClick={onRetry} disabled={!canCalculate} className={`${buttonClass} disabled:opacity-40`}>Tekrar dene</button>
         </div>
       )}
     </div>

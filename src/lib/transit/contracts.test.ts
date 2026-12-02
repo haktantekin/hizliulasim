@@ -359,3 +359,26 @@ test('rejects a departure more than seven days ahead by absolute time', () => {
   const departureAt = '2026-11-17T15:00:00.001+03:00';
   assert.throws(() => parseRouteRequest(requestBody({ departureAt }), now));
 });
+
+test('uses the request time as the earliest departure and accepts arrivals through exactly seven days ahead', () => {
+  for (const [arrivalAt, instant] of [
+    ['2026-11-10T15:00:00+03:00', '2026-11-10T12:00:00.000Z'],
+    ['2026-11-17T15:00:00+03:00', '2026-11-17T12:00:00.000Z'],
+  ]) {
+    assert.deepEqual(parseRouteRequest(requestBody({ departureAt: null, arrivalAt }), now), {
+      origin: [41.01, 29.01], destination: [41.05, 29.04],
+      departureAt: now, arrivalAt: new Date(instant), preference: 'fastest', travelMode: 'transit',
+    });
+  }
+});
+
+test('requires exactly one route time and rejects past, impossible, and over-horizon arrivals', () => {
+  assert.throws(() => parseRouteRequest(requestBody({ arrivalAt: '2026-11-10T17:00:00+03:00' }), now));
+  assert.throws(() => parseRouteRequest(requestBody({ departureAt: null }), now));
+  for (const arrivalAt of [
+    '2026-11-10T14:59:59.999+03:00', '2026-11-17T15:00:00.001+03:00',
+    '2026-11-12T15:00', '2026-11-31T15:00:00+03:00',
+  ]) {
+    assert.throws(() => parseRouteRequest(requestBody({ departureAt: null, arrivalAt }), now), /Invalid arrivalAt/u);
+  }
+});

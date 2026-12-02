@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
+import { isServiceDate, MAX_ROUTE_DEPARTURE_AHEAD_MS, parseInstant } from './iso-time.ts';
 import { routeSearchBounds } from './route-search-area.ts';
 
 export const TRANSIT_SCHEMA_VERSION = 1;
-export const MAX_ROUTE_DEPARTURE_AHEAD_MS = 7 * 24 * 60 * 60 * 1000;
+export { MAX_ROUTE_DEPARTURE_AHEAD_MS } from './iso-time.ts';
 
 export type Coordinate = [latitude: number, longitude: number];
 export type RoutePreference = 'fastest' | 'less-walking' | 'fewer-transfers';
@@ -190,7 +191,9 @@ export interface TransitContentLink {
 export interface TransitRouteRequest {
   origin: Coordinate;
   destination: Coordinate;
+  /** Requested departure, or the earliest possible start for an arrive-by search. */
   departureAt: Date;
+  arrivalAt?: Date;
   preference: RoutePreference;
   travelMode: RouteTravelMode;
 }
@@ -241,6 +244,8 @@ export interface TransitItinerary {
   transferCount: number;
   departureTime: string;
   arrivalTime: string;
+  departureAt?: string;
+  arrivalAt?: string;
   steps: TransitLeg[];
   keyPoints: TransitBoardingPoint[];
   metadata: {
@@ -257,8 +262,6 @@ const sha256Pattern = /^[a-f0-9]{64}$/;
 const filePathPattern = /^[A-Za-z0-9_-][A-Za-z0-9._-]*(?:\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$/;
 const connectionBucketPattern = /^([a-f0-9]{64})-(?:[0-6]\d|7[01])$/;
 const gridCellPattern = /^(?:0|-?[1-9]\d*)_(?:0|-?[1-9]\d*)$/;
-const datePattern = /^\d{4}-\d{2}-\d{2}$/;
-const instantPattern = /^(\d{4}-\d{2}-\d{2})T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/;
 const transitProviders = ['iett', 'metro', 'tcdd', 'sehirhatlari', 'minibus'] as const satisfies readonly TransitProvider[];
 const providerModes = ['bus', 'metro', 'tram', 'rail', 'ferry', 'funicular', 'cable_car', 'minibus'] as const;
 const providerDefinitions: Record<TransitProvider, { host: string; modes: readonly TransitProviderMode[] }> = {
@@ -287,18 +290,6 @@ function isIntegerAtLeast(value: unknown, minimum: number): value is number {
 
 function isInRange(value: unknown, min: number, max: number): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
-}
-
-function isServiceDate(value: unknown): value is string {
-  if (typeof value !== 'string' || !datePattern.test(value) || value.startsWith('0000')) return false;
-  const date = new Date(`${value}T00:00:00Z`);
-  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
-}
-
-function parseInstant(value: unknown): number {
-  if (typeof value !== 'string') return NaN;
-  const match = instantPattern.exec(value);
-  return match && isServiceDate(match[1]) ? Date.parse(value) : NaN;
 }
 
 function isDateRange(start: unknown, end: unknown): boolean {
@@ -501,7 +492,7 @@ export function parseManifest(value: unknown): TransitManifest {
 }
 
 const routeRequestFields = [
-  'originLat', 'originLng', 'destinationLat', 'destinationLng', 'departureAt', 'preference', 'travelMode',
+  'originLat', 'originLng', 'destinationLat', 'destinationLng', 'preference', 'travelMode',
 ] as const;
 
 function readRouteString(body: Record<string, unknown>, name: string): string {
@@ -521,8 +512,9 @@ function parseCoordinate(body: Record<string, unknown>, name: string, min: numbe
 }
 
 export function parseRouteRequest(value: unknown, now = new Date()): TransitRouteRequest {
-  if (!isRecord(value) || Object.keys(value).length !== routeRequestFields.length
-    || routeRequestFields.some((field) => !Object.hasOwn(value, field))) {
+  if (!isRecord(value) || Object.keys(value).length !== routeRequestFields.length + 1
+    || routeRequestFields.some((field) => !Object.hasOwn(value, field))
+    || Object.hasOwn(value, 'departureAt') === Object.hasOwn(value, 'arrivalAt')) {
     throw new TypeError('Invalid route request body');
   }
   const origin: Coordinate = [
@@ -533,9 +525,12 @@ export function parseRouteRequest(value: unknown, now = new Date()): TransitRout
     parseCoordinate(value, 'destinationLat', ...routeSearchBounds.latitude),
     parseCoordinate(value, 'destinationLng', ...routeSearchBounds.longitude),
   ];
-  const departure = parseInstant(readRouteString(value, 'departureAt'));
-  if (!Number.isFinite(departure) || departure > now.getTime() + MAX_ROUTE_DEPARTURE_AHEAD_MS) {
-    throw new TypeError('Invalid departureAt');
+  const timeField = Object.hasOwn(value, 'arrivalAt') ? 'arrivalAt' : 'departureAt';
+  const time = parseInstant(readRouteString(value, timeField));
+  const requestedAt = now.getTime();
+  if (!Number.isFinite(time) || time > requestedAt + MAX_ROUTE_DEPARTURE_AHEAD_MS
+    || (timeField === 'arrivalAt' && time < requestedAt)) {
+    throw new TypeError(`Invalid ${timeField}`);
   }
 
   const preference = readRouteString(value, 'preference');
@@ -548,5 +543,8 @@ export function parseRouteRequest(value: unknown, now = new Date()): TransitRout
     throw new TypeError('Invalid travelMode');
   }
 
-  return { origin, destination, departureAt: new Date(departure), preference, travelMode };
+  return { origin, destination, preference, travelMode,
+    ...(timeField === 'arrivalAt'
+      ? { departureAt: new Date(requestedAt), arrivalAt: new Date(time) }
+      : { departureAt: new Date(time) }) };
 }

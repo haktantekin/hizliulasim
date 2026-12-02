@@ -1,4 +1,5 @@
 import type { RoutePreference, RouteTravelMode } from './contracts.ts';
+import { parseInstant } from './iso-time.ts';
 import { canonicalizeRouteCoordinates, coordinatesInRouteSearchArea } from './route-search-area.ts';
 
 export interface PlannerLocation {
@@ -11,6 +12,7 @@ export interface ShareablePlannerState {
   origin: PlannerLocation;
   destination: PlannerLocation;
   departureAt: string;
+  arrivalAt?: string;
   preference: RoutePreference;
   travelMode: RouteTravelMode;
   selectedAlternative?: number;
@@ -37,6 +39,13 @@ function isTravelMode(value: string | undefined): value is RouteTravelMode {
 
 function isAlternativeIndex(value: number | undefined): value is number {
   return value !== undefined && Number.isInteger(value) && value >= 0 && value <= maxAlternativeIndex;
+}
+
+function readArrivalAt(value: string | undefined): string | undefined {
+  const arrival = parseInstant(value);
+  if (!Number.isFinite(arrival)) return undefined;
+  const canonical = new Date(arrival).toISOString();
+  return canonical.length === 24 ? canonical : undefined;
 }
 
 function readLocation(
@@ -71,6 +80,8 @@ export function buildTransitPlannerUrl(state: ShareablePlannerState): string {
   if (isPreference(state.preference)) params.set('p', state.preference);
   if (isTravelMode(state.travelMode)) params.set('m', state.travelMode);
   if (isAlternativeIndex(state.selectedAlternative)) params.set('a', String(state.selectedAlternative));
+  const arrivalAt = readArrivalAt(state.arrivalAt);
+  if (arrivalAt) params.set('by', arrivalAt);
   const query = params.toString();
   return query ? `/yol-tarifi?${query}` : '/yol-tarifi';
 }
@@ -89,10 +100,12 @@ export function parseTransitPlannerUrl(params: URLSearchParams): Partial<Shareab
   const preference = getSingleParam(params, 'p');
   const travelMode = getSingleParam(params, 'm');
   const alternative = getSingleParam(params, 'a');
+  const arrivalAt = readArrivalAt(getSingleParam(params, 'by'));
   if (origin) state.origin = origin;
   if (destination) state.destination = destination;
   if (isPreference(preference)) state.preference = preference;
   if (isTravelMode(travelMode)) state.travelMode = travelMode;
+  if (arrivalAt) state.arrivalAt = arrivalAt;
   if (alternative && /^\d$/u.test(alternative) && isAlternativeIndex(Number(alternative))) {
     state.selectedAlternative = Number(alternative);
   }

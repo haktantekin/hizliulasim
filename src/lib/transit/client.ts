@@ -1,4 +1,5 @@
 import type { TransitBoardingPoint, TransitItinerary, TransitProviderCoverage, TransitProviderMode, TransitRouteRequest, TransitStopReference } from './contracts.ts';
+import { parseInstant } from './iso-time.ts';
 import { canonicalizeRouteCoordinates } from './route-search-area.ts';
 
 const errorMessages = {
@@ -7,14 +8,15 @@ const errorMessages = {
   DATA_UNAVAILABLE: 'Toplu taşıma verileri şu anda kullanılamıyor.',
   ROUTE_TIMEOUT: 'Rota araması zaman sınırına ulaştı. Tekrar deneyin.',
 } as const;
+const noArriveByRouteMessage = 'Seçtiğiniz varış saatine yetişen bir rota bulunamadı.';
 
 export type TransitRouteErrorCode = keyof typeof errorMessages;
 
 export class TransitRouteError extends Error {
   readonly code: TransitRouteErrorCode;
 
-  constructor(code: TransitRouteErrorCode) {
-    super(errorMessages[code]);
+  constructor(code: TransitRouteErrorCode, arriveBy = false) {
+    super(code === 'NO_ROUTE' && arriveBy ? noArriveByRouteMessage : errorMessages[code]);
     this.name = 'TransitRouteError';
     this.code = code;
   }
@@ -118,11 +120,18 @@ function isProviderCoverage(value: unknown): value is TransitProviderCoverage[] 
   return seen.size === Object.keys(providerModes).length;
 }
 
-function isItinerary(value: unknown): boolean {
+function hasValidExactTiming(departureAt: unknown, arrivalAt: unknown, arrivalDeadline?: number): boolean {
+  if (departureAt === undefined && arrivalAt === undefined) return arrivalDeadline === undefined;
+  const arrival = parseInstant(arrivalAt);
+  return parseInstant(departureAt) <= arrival && (arrivalDeadline === undefined || arrival <= arrivalDeadline);
+}
+
+function isItinerary(value: unknown, arrivalDeadline?: number): boolean {
   return isRecord(value)
     && isNonnegativeNumber(value.durationMinutes) && isNonnegativeNumber(value.walkingMinutes)
     && isNonnegativeNumber(value.transferCount)
     && typeof value.departureTime === 'string' && typeof value.arrivalTime === 'string'
+    && hasValidExactTiming(value.departureAt, value.arrivalAt, arrivalDeadline)
     && Array.isArray(value.steps) && value.steps.length > 0 && value.steps.every(isStep)
     && Array.isArray(value.keyPoints) && value.keyPoints.every(isPoint)
     && isRecord(value.metadata) && typeof value.metadata.dataVersion === 'string'
@@ -130,7 +139,7 @@ function isItinerary(value: unknown): boolean {
     && typeof value.metadata.approximateWalking === 'boolean' && isGeometryQuality(value.metadata.geometryQuality);
 }
 
-function isRouteResponse(value: unknown): value is TransitRouteResponse {
+function isRouteResponse(value: unknown, arrivalDeadline?: number): value is TransitRouteResponse {
   if (!isRecord(value) || !isRecord(value.metadata) || !isRecord(value.diagnostics)) return false;
   const { metadata, diagnostics, itineraries } = value;
   return typeof metadata.dataVersion === 'string' && typeof metadata.usedFallback === 'boolean'
@@ -138,7 +147,8 @@ function isRouteResponse(value: unknown): value is TransitRouteResponse {
     && isNonnegativeNumber(diagnostics.connectionBuckets) && isNonnegativeNumber(diagnostics.connectionShards)
     && isNonnegativeNumber(diagnostics.originCandidates) && isNonnegativeNumber(diagnostics.destinationCandidates)
     && (diagnostics.transferGraphLoaded === undefined || typeof diagnostics.transferGraphLoaded === 'boolean')
-    && Array.isArray(itineraries) && itineraries.length > 0 && itineraries.every(isItinerary);
+    && Array.isArray(itineraries) && itineraries.length > 0
+    && itineraries.every((itinerary) => isItinerary(itinerary, arrivalDeadline));
 }
 
 function getErrorCode(value: unknown): TransitRouteErrorCode {
@@ -155,7 +165,9 @@ export async function requestTransitRoutes(
   signal?.throwIfAborted();
   const origin = canonicalizeRouteCoordinates(...input.origin);
   const destination = canonicalizeRouteCoordinates(...input.destination);
-  if (!origin || !destination || !Number.isFinite(input.departureAt.getTime()) || !travelModes.has(input.travelMode)) {
+  const { arrivalAt } = input;
+  const requestedTime = arrivalAt ?? input.departureAt;
+  if (!origin || !destination || !Number.isFinite(requestedTime.getTime()) || !travelModes.has(input.travelMode)) {
     throw new TransitRouteError('INVALID_REQUEST');
   }
 
@@ -164,7 +176,7 @@ export async function requestTransitRoutes(
     originLng: origin[1],
     destinationLat: destination[0],
     destinationLng: destination[1],
-    departureAt: input.departureAt.toISOString(),
+    ...(arrivalAt ? { arrivalAt: arrivalAt.toISOString() } : { departureAt: requestedTime.toISOString() }),
     preference: input.preference,
     travelMode: input.travelMode,
   });
@@ -186,7 +198,7 @@ export async function requestTransitRoutes(
   }
 
   signal?.throwIfAborted();
-  if (!response.ok) throw new TransitRouteError(getErrorCode(payload));
-  if (!isRouteResponse(payload)) throw new TransitRouteError('DATA_UNAVAILABLE');
+  if (!response.ok) throw new TransitRouteError(getErrorCode(payload), arrivalAt !== undefined);
+  if (!isRouteResponse(payload, arrivalAt?.getTime())) throw new TransitRouteError('DATA_UNAVAILABLE');
   return payload;
 }
