@@ -33,11 +33,13 @@ export interface TransitExploreMapViewProps {
   onUnavailable: () => void;
   mapInsets: TransitMapInsets;
   currentPosition: TransitMapPosition | null;
+  focusPosition: TransitMapPosition | null;
   onControlsReady: (controls: TransitMapControls | null) => void;
 }
 
 export const EMPTY_TRANSIT_MAP_INSETS: TransitMapInsets = { top: 0, right: 0, bottom: 0, left: 0 };
 
+export const TRANSIT_MAP_DESKTOP_QUERY = '(min-width: 48rem)';
 export const TRANSIT_EXPLORE_CENTER: Coordinate = [41.015, 28.979];
 export const TRANSIT_POINT_LAYERS = {
   guides: { label: 'Nasıl Gidilir', color: '#304269' },

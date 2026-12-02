@@ -8,7 +8,7 @@ import type { TransitItinerary } from '@/lib/transit/contracts';
 import { buildTransitMapModel } from '@/lib/transit/map-model';
 import type { TransitPointLayer } from '@/lib/transit/points';
 import {
-  EMPTY_TRANSIT_MAP_INSETS, readTransitExplorePoints, TRANSIT_POINT_LAYERS,
+  EMPTY_TRANSIT_MAP_INSETS, readTransitExplorePoints, TRANSIT_MAP_DESKTOP_QUERY, TRANSIT_POINT_LAYERS,
   type TransitExploreMapViewProps, type TransitExplorePoint, type TransitMapControls,
   type TransitMapInsets, type TransitMapPosition,
 } from './transit-explore-map';
@@ -35,7 +35,9 @@ const emptyPoints: TransitExplorePoint[] = [];
 type PointLayerStatus = { kind: 'loading' | 'error' } | { kind: 'ready'; points: TransitExplorePoint[] };
 
 function usePointLayer(layer: TransitPointLayer) {
-  const [enabled, setEnabled] = useState(true);
+  const [enabled, setEnabled] = useState(() =>
+    layer !== 'toilets' || window.matchMedia(TRANSIT_MAP_DESKTOP_QUERY).matches,
+  );
   const [status, setStatus] = useState<PointLayerStatus>({ kind: 'loading' });
 
   useEffect(() => {
@@ -70,6 +72,7 @@ interface TransitExploreMapProps {
   accessToken?: string;
   itinerary: TransitItinerary | null;
   selectedStep: number | null;
+  journeyPosition: TransitMapPosition | null;
   mapInsets?: TransitMapInsets;
   layerControlsTarget?: HTMLElement | null;
   onSelectDestination: TransitExploreMapViewProps['onSelectDestination'];
@@ -80,7 +83,7 @@ interface TransitExploreMapProps {
 const toolButton = 'grid size-10 shrink-0 place-items-center rounded-xl bg-white text-brand-dark-blue shadow-md ring-1 ring-slate-900/10 transition-colors hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue disabled:cursor-wait disabled:text-gray-400';
 
 export default function TransitExploreMap({
-  accessToken, itinerary, selectedStep, onSelectDestination, onOpenNearby, nearbyButtonRef,
+  accessToken, itinerary, selectedStep, journeyPosition, onSelectDestination, onOpenNearby, nearbyButtonRef,
   mapInsets = EMPTY_TRANSIT_MAP_INSETS, layerControlsTarget,
 }: TransitExploreMapProps) {
   const guides = usePointLayer('guides');
@@ -91,7 +94,7 @@ export default function TransitExploreMap({
   const [mapboxUnavailable, setMapboxUnavailable] = useState(false);
   const [leafletUnavailable, setLeafletUnavailable] = useState(false);
   const [controls, setControls] = useState<TransitMapControls | null>(null);
-  const [currentPosition, setCurrentPosition] = useState<TransitMapPosition | null>(null);
+  const [focusPosition, setFocusPosition] = useState<TransitMapPosition | null>(null);
   const [locating, setLocating] = useState(false);
   const [locationMessage, setLocationMessage] = useState('');
   const locationRequest = useRef(0);
@@ -110,7 +113,8 @@ export default function TransitExploreMap({
     top: mapInsets.top && !inlineLayerControls ? mapInsets.top + 48 : mapInsets.top,
     bottom: mapInsets.bottom + 36,
   }), [mapInsets, inlineLayerControls]);
-  const view = { model, points, onSelectDestination, onOpenNearby: openNearbyFromPin, mapInsets: cameraInsets, currentPosition, onControlsReady: setControls };
+  const currentPosition = journeyPosition ?? focusPosition;
+  const view = { model, points, onSelectDestination, onOpenNearby: openNearbyFromPin, mapInsets: cameraInsets, currentPosition, focusPosition, onControlsReady: setControls };
   const loadingLayers = layers.filter(({ enabled, status }) => enabled && status === 'loading');
   const failedLayers = layers.filter(({ enabled, status }) => enabled && status === 'error');
   const overlayStyle = {
@@ -131,7 +135,7 @@ export default function TransitExploreMap({
     navigator.geolocation.getCurrentPosition(
       ({ coords: { latitude, longitude, accuracy } }) => {
         if (request !== locationRequest.current) return;
-        setCurrentPosition({ latitude, longitude, accuracy });
+        setFocusPosition({ latitude, longitude, accuracy });
         setLocating(false);
         if (showNearby) onOpenNearby({ latitude, longitude, name: 'Konumum' });
       },

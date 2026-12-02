@@ -21,7 +21,7 @@ import {
 type Leaflet = typeof import('leaflet');
 type PointLayer = keyof TransitExploreMapViewProps['points'];
 type MapState = { leaflet: Leaflet; map: LeafletMap };
-type CameraState = Pick<TransitExploreMapViewProps, 'model' | 'currentPosition'> & {
+type CameraState = Pick<TransitExploreMapViewProps, 'model' | 'focusPosition'> & {
   padding: TransitMapInsets;
   width: number;
   height: number;
@@ -182,6 +182,7 @@ export default function TransitLeafletView({
   onUnavailable,
   mapInsets,
   currentPosition,
+  focusPosition,
   onControlsReady,
 }: TransitExploreMapViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -295,16 +296,16 @@ export default function TransitLeafletView({
       const previous = cameraRef.current;
       const layoutChanged = !previous || previous.width !== width || previous.height !== height
         || hasTransitMapInsetsChanged(previous.padding, padding);
-      const shouldLocate = currentPosition && currentPosition !== previous?.currentPosition;
+      const shouldLocate = focusPosition && focusPosition !== previous?.focusPosition;
       const bounds = model?.bounds;
       const shouldFitRoute = bounds && (model !== previous?.model || (!previous.overridden && layoutChanged));
       const shouldCenterCity = !bounds && !previous?.model && !previous?.overridden && layoutChanged;
-      const camera = { model, currentPosition, padding, width, height, overridden: previous?.overridden ?? false };
+      const camera = { model, focusPosition, padding, width, height, overridden: previous?.overridden ?? false };
       cameraRef.current = camera;
       applyingCamera.current = true;
       try {
         if (shouldLocate) {
-          const position: LatLngTuple = [currentPosition.latitude, currentPosition.longitude];
+          const position: LatLngTuple = [focusPosition.latitude, focusPosition.longitude];
           centerAt(map, position, Math.max(map.getZoom(), 15), padding);
           camera.overridden = true;
         } else if (shouldFitRoute) {
@@ -330,7 +331,7 @@ export default function TransitLeafletView({
     const observer = new ResizeObserver(updateCamera);
     observer.observe(map.getContainer());
     return () => observer.disconnect();
-  }, [currentPosition, mapInsets, mapState, model]);
+  }, [focusPosition, mapInsets, mapState, model]);
 
   return (
     <>

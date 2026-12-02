@@ -3,7 +3,7 @@
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useCallback, useEffect, useId, useReducer, useRef, useState, type CSSProperties, type Dispatch, type ReactNode } from 'react';
-import { ArrowLeft, ArrowLeftRight, ChevronUp, Info, Maximize2 } from 'lucide-react';
+import { ArrowLeft, ArrowLeftRight, ChevronUp, Info, Maximize2, Navigation } from 'lucide-react';
 import { requestTransitRoutes, TransitRouteError } from '@/lib/transit/client';
 import {
   createPlannerState,
@@ -21,13 +21,15 @@ import {
 import { buildTransitPlannerUrl, type PlannerLocation, type ShareablePlannerState } from '@/lib/transit/share-url';
 import TransitAlternatives from './TransitAlternatives';
 import TransitItinerary from './TransitItinerary';
+import TransitJourneyPanel from './TransitJourneyPanel';
 import TransitLocationField from './TransitLocationField';
 import TransitNearbyDepartures from './TransitNearbyDepartures';
 import TransitPlannerOptions from './TransitPlannerOptions';
 import TransitPlannerStatus from './TransitPlannerStatus';
 import TransitRouteMapLoader from './TransitRouteMapLoader';
 import TransitSummary from './TransitSummary';
-import type { TransitExplorePoint, TransitMapInsets } from './transit-explore-map';
+import { useTransitJourney } from './useTransitJourney';
+import { TRANSIT_MAP_DESKTOP_QUERY, type TransitExplorePoint, type TransitMapInsets } from './transit-explore-map';
 import styles from './TransitPlanner.module.css';
 
 const TransitExploreMap = dynamic(() => import('./TransitExploreMap'), {
@@ -35,7 +37,6 @@ const TransitExploreMap = dynamic(() => import('./TransitExploreMap'), {
   loading: () => <p role="status" className="absolute inset-0 grid place-items-center text-sm text-gray-600">Harita yükleniyor…</p>,
 });
 
-const desktopOverlay = '(min-width: 48rem)';
 const emptyInsets = { top: 0, right: 0, bottom: 0, left: 0 } satisfies TransitMapInsets;
 
 export interface TransitPlannerProps {
@@ -189,7 +190,7 @@ function useMapOverlayInsets(enabled: boolean) {
         const navigationBounds = navigation?.getBoundingClientRect();
         const navigationOffset = navigationBounds?.height ? Math.max(0, Math.ceil(bounds.bottom - navigationBounds.top)) : 0;
         const sheetOffset = resultBounds.height > 0 ? Math.ceil(bounds.bottom - resultBounds.top + 8) : 0;
-        const wide = window.matchMedia(desktopOverlay).matches;
+        const wide = window.matchMedia(TRANSIT_MAP_DESKTOP_QUERY).matches;
         const next = {
           top: wide ? 0 : Math.ceil(searchBounds.bottom - bounds.top + 8),
           right: 0,
@@ -225,7 +226,7 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
   const { origin, destination, destinationLocked, preference, travelMode, route } = state;
   const compact = variant !== 'full';
   const { screenRef, searchRef, resultsRef, insets, navigationOffset } = useMapOverlayInsets(!compact);
-  const [searchOpen, setSearchOpen] = useState(true);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [mobileLayerSlot, setMobileLayerSlot] = useState<HTMLDivElement | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [nearbyAnchor, setNearbyAnchor] = useState<PlannerLocation | null>(null);
@@ -233,6 +234,7 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
   const detailsId = useId();
   const detailsToggle = useRef<HTMLButtonElement>(null);
   const nearbyButton = useRef<HTMLButtonElement>(null);
+  const journeyStartButton = useRef<HTMLButtonElement>(null);
   useLocationLookup('origin', origin.lookup, dispatch);
   useLocationLookup('destination', destination.lookup, dispatch);
   useRouteRequest(route, dispatch);
@@ -241,6 +243,10 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
   const canCalculate = Boolean(origin.value && destination.value);
   const activeItinerary = route.kind === 'success' ? route.alternatives[route.selectedAlternative] : null;
   const googleWalking = !compact && activeItinerary?.metadata.dataVersion === 'google-directions';
+  const journey = useTransitJourney(compact || googleWalking ? null : activeItinerary);
+  const journeyStep = journey.description;
+  const showRouteResult = !nearbyAnchor && !journeyStep;
+  const canStartJourney = Boolean(!googleWalking && activeItinerary?.steps.length);
   const googleWalkingUrl = googleWalking && origin.value && destination.value
     ? `https://www.google.com/maps/dir/?${new URLSearchParams({
       api: '1',
@@ -255,7 +261,7 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
   const selectMapDestination = useCallback(({ name, latitude, longitude }: TransitExplorePoint) => {
     dispatch({ type: 'select-map-point', role: 'destination', value: { name, latitude, longitude } });
     setNearbyAnchor(null);
-    setSearchOpen(true);
+    setMobileSearchOpen(true);
   }, []);
 
   function closeNearby() {
@@ -263,8 +269,18 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
     nearbyButton.current?.focus({ preventScroll: true });
   }
 
+  function startJourney() {
+    setMobileSearchOpen(false);
+    journey.start();
+  }
+
+  function stopJourney() {
+    journey.stop();
+    requestAnimationFrame(() => journeyStartButton.current?.focus({ preventScroll: true }));
+  }
+
   function collapseMobileDetails() {
-    if (!compact && !window.matchMedia(desktopOverlay).matches) {
+    if (!compact && !window.matchMedia(TRANSIT_MAP_DESKTOP_QUERY).matches) {
       setDetailsOpen(false);
       detailsToggle.current?.focus({ preventScroll: true });
     }
@@ -382,20 +398,20 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
   if (compact) return <div className="grid gap-4">{controls}{result}</div>;
 
   const summary = activeItinerary && getItinerarySummary(activeItinerary);
-  const headerButton = `grid ${searchOpen ? 'size-9' : 'size-8 md:size-9'} shrink-0 cursor-pointer place-items-center rounded-lg text-brand-dark-blue hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-brand-soft-blue`;
+  const headerButton = `grid ${mobileSearchOpen ? 'size-9' : 'size-8 md:size-9'} shrink-0 cursor-pointer place-items-center rounded-lg text-brand-dark-blue hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-brand-soft-blue`;
 
   return (
     <div ref={screenRef} className="relative h-full w-full" style={{ '--transit-navigation-offset': `${navigationOffset}px` } as CSSProperties}>
       <div className={styles.overlay}>
-        <div ref={searchRef} className={`${styles.search} ${searchOpen ? '' : 'flex items-center justify-between gap-1.5 md:block'}`}>
-          <section aria-label="Rota planlayıcı" className={`pointer-events-auto grid gap-2 rounded-2xl border border-gray-200 bg-white shadow-lg ${searchOpen ? 'p-3' : 'shrink-0 p-1 md:p-3'}`}>
+        <div ref={searchRef} className={`${styles.search} ${mobileSearchOpen ? '' : 'flex items-center justify-between gap-1.5 md:block'}`}>
+          <section aria-label="Rota planlayıcı" className={`pointer-events-auto grid gap-2 rounded-2xl border border-gray-200 bg-white shadow-lg ${mobileSearchOpen ? 'p-3' : 'shrink-0 p-1 md:p-3'}`}>
             <div className="flex items-center gap-1.5">
               <Link href="/" className={headerButton} aria-label="Ana sayfaya dön" title="Ana sayfaya dön">
                 <ArrowLeft aria-hidden="true" className="size-5" />
               </Link>
-              <h1 className={`leading-tight font-bold whitespace-nowrap text-brand-dark-blue ${searchOpen ? 'text-lg' : 'text-[13px] md:text-lg'}`}>Yol Tarifi</h1>
+              <h1 className={`leading-tight font-bold whitespace-nowrap text-brand-dark-blue ${mobileSearchOpen ? 'text-lg' : 'text-[13px] md:text-lg'}`}>Yol Tarifi</h1>
               {sourceNotice && (
-                <details className={`relative ml-auto ${searchOpen ? '' : 'hidden md:block'}`}>
+                <details className={`relative ml-auto ${mobileSearchOpen ? '' : 'hidden md:block'}`}>
                   <summary aria-label="Veri kaynakları" title="Veri kaynakları" className={`${headerButton} list-none [&::-webkit-details-marker]:hidden`}>
                     <Info aria-hidden="true" className="size-5" />
                   </summary>
@@ -404,21 +420,21 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
               )}
               <button
                 type="button"
-                aria-label={searchOpen ? 'Yol tarifi alanını kapat' : 'Yol tarifi alanını aç'}
-                aria-expanded={searchOpen}
+                aria-label={mobileSearchOpen ? 'Yol tarifi alanını kapat' : 'Yol tarifi alanını aç'}
+                aria-expanded={mobileSearchOpen}
                 aria-controls={searchId}
-                title={searchOpen ? 'Yol tarifi alanını kapat' : 'Yol tarifi alanını aç'}
-                onClick={() => setSearchOpen((current) => !current)}
-                className={`${headerButton} ${sourceNotice && searchOpen ? '' : 'ml-auto'} md:hidden`}
+                title={mobileSearchOpen ? 'Yol tarifi alanını kapat' : 'Yol tarifi alanını aç'}
+                onClick={() => setMobileSearchOpen((current) => !current)}
+                className={`${headerButton} ${sourceNotice && mobileSearchOpen ? '' : 'ml-auto'} md:hidden`}
               >
-                <ChevronUp aria-hidden="true" className={searchOpen ? 'size-5' : 'size-4 rotate-180'} />
+                <ChevronUp aria-hidden="true" className={mobileSearchOpen ? 'size-5' : 'size-4 rotate-180'} />
               </button>
             </div>
-            <div id={searchId} className={`${searchOpen ? 'grid' : 'hidden md:grid'} gap-2`}>{controls}</div>
+            <div id={searchId} className={`${mobileSearchOpen ? 'grid' : 'hidden md:grid'} gap-2`}>{controls}</div>
           </section>
-          {!searchOpen && <div ref={setMobileLayerSlot} className="shrink-0 md:hidden" />}
+          {!mobileSearchOpen && <div ref={setMobileLayerSlot} className="shrink-0 md:hidden" />}
         </div>
-        <section ref={resultsRef} aria-label={nearbyAnchor ? undefined : 'Rota sonucu'} className={`${styles.results} ${nearbyAnchor ? styles.nearbyResults : ''} rounded-2xl border border-gray-200 bg-white shadow-lg`}>
+        <section ref={resultsRef} aria-label={showRouteResult ? 'Rota sonucu' : undefined} className={`${styles.results} ${showRouteResult ? (canStartJourney ? styles.withJourneyStart : '') : styles.singleResult} rounded-2xl border border-gray-200 bg-white shadow-lg`}>
           {nearbyAnchor && (
             <TransitNearbyDepartures
               key={`${nearbyAnchor.latitude},${nearbyAnchor.longitude},${nearbyAnchor.name}`}
@@ -426,28 +442,39 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
               onClose={closeNearby}
             />
           )}
-          {!nearbyAnchor && summary && (
-            <div className="flex items-center justify-between gap-2 p-3 md:hidden">
-              <div className="min-w-0 text-sm text-gray-700">
-                <p className="flex flex-wrap items-baseline gap-x-2">
-                  <strong className="text-base text-brand-dark-blue">{summary.duration}</strong>
-                  <span className="whitespace-nowrap tabular-nums">{summary.departureTime} → {summary.arrivalTime}</span>
-                </p>
-                <p className="text-xs">{summary.walking} · {summary.transfers}</p>
+          {!nearbyAnchor && journeyStep && (
+            <TransitJourneyPanel {...journeyStep} status={journey.status} onBack={journey.back} onAdvance={journey.advance} onStop={stopJourney} />
+          )}
+          {showRouteResult && summary && (
+            <div className={`grid gap-2 p-3 ${canStartJourney ? '' : 'md:hidden'}`}>
+              <div className="flex items-center justify-between gap-2 md:hidden">
+                <div className="min-w-0 text-sm text-gray-700">
+                  <p className="flex flex-wrap items-baseline gap-x-2">
+                    <strong className="text-base text-brand-dark-blue">{summary.duration}</strong>
+                    <span className="whitespace-nowrap tabular-nums">{summary.departureTime} → {summary.arrivalTime}</span>
+                  </p>
+                  <p className="text-xs">{summary.walking} · {summary.transfers}</p>
+                </div>
+                <button
+                  ref={detailsToggle}
+                  type="button"
+                  aria-expanded={detailsOpen}
+                  aria-controls={detailsId}
+                  onClick={() => setDetailsOpen((current) => !current)}
+                  className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-lg bg-brand-light-blue/40 px-2.5 text-sm font-semibold text-brand-dark-blue focus-visible:outline-2 focus-visible:outline-brand-soft-blue"
+                >
+                  Adımlar <ChevronUp aria-hidden="true" className={`size-4 ${detailsOpen ? 'rotate-180' : ''}`} />
+                </button>
               </div>
-              <button
-                ref={detailsToggle}
-                type="button"
-                aria-expanded={detailsOpen}
-                aria-controls={detailsId}
-                onClick={() => setDetailsOpen((current) => !current)}
-                className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-lg bg-brand-light-blue/40 px-2.5 text-sm font-semibold text-brand-dark-blue focus-visible:outline-2 focus-visible:outline-brand-soft-blue"
-              >
-                Adımlar <ChevronUp aria-hidden="true" className={`size-4 ${detailsOpen ? 'rotate-180' : ''}`} />
-              </button>
+              {canStartJourney && (
+                <button ref={journeyStartButton} type="button" onClick={startJourney}
+                  className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-brand-soft-blue px-3 text-sm font-bold text-white hover:bg-brand-dark-blue focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue">
+                  <Navigation aria-hidden="true" className="size-4" /> Yolculuğu Başlat
+                </button>
+              )}
             </div>
           )}
-          {!nearbyAnchor && result && (
+          {showRouteResult && result && (
             <div id={detailsId} className={`${detailsOpen ? 'block' : 'hidden'} min-h-0 overflow-y-auto overscroll-contain p-3 pt-0 md:block md:pt-3`}>
               {result}
             </div>
@@ -457,12 +484,13 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
       <TransitExploreMap
         accessToken={mapboxAccessToken}
         itinerary={googleWalking ? null : activeItinerary}
-        selectedStep={route.kind === 'success' ? route.selectedStep : null}
+        selectedStep={journeyStep ? journeyStep.stepIndex : route.kind === 'success' ? route.selectedStep : null}
+        journeyPosition={journey.position}
         onSelectDestination={selectMapDestination}
         onOpenNearby={setNearbyAnchor}
         nearbyButtonRef={nearbyButton}
         mapInsets={insets}
-        layerControlsTarget={!searchOpen && insets.top > 0 ? mobileLayerSlot : null}
+        layerControlsTarget={!mobileSearchOpen && insets.top > 0 ? mobileLayerSlot : null}
       />
     </div>
   );

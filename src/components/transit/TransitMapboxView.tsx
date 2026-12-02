@@ -283,7 +283,7 @@ type MapView = { map: MapboxMap; popup: mapboxgl.Popup };
 type Props = TransitExploreMapViewProps & { accessToken: string };
 
 export default function TransitMapboxView({
-  accessToken, model, onUnavailable, points, onSelectDestination, onOpenNearby, mapInsets, currentPosition, onControlsReady,
+  accessToken, model, onUnavailable, points, onSelectDestination, onOpenNearby, mapInsets, currentPosition, focusPosition, onControlsReady,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const currentMap = useRef<MapboxMap | null>(null);
@@ -554,23 +554,29 @@ export default function TransitMapboxView({
 
   useEffect(() => {
     if (!view || currentMap.current !== view.map || !currentPosition) return;
-    const { map, popup } = view;
+    const { map } = view;
     const center = new mapboxgl.LngLat(currentPosition.longitude, currentPosition.latitude);
     const marker = new mapboxgl.Marker({ element: createTransitLocationMarker() }).setLngLat(center).addTo(map);
     const source = map.getSource<GeoJSONSource>(locationSource);
     source?.setData(locationAccuracyGeometry(center, currentPosition.accuracy));
-    popup.remove();
-    cameraMode.current = 'location';
-    const radius = Math.min(20_000, Math.max(20, currentPosition.accuracy || 0));
-    map.fitBounds(center.toBounds(radius), {
-      padding: getCameraPadding(map, latestInsets.current, 36), retainPadding: false,
-      maxZoom: 16, duration: 0,
-    });
     return () => {
       marker.remove();
       if (currentMap.current === map) source?.setData({ type: 'FeatureCollection', features: [] });
     };
   }, [view, currentPosition]);
+
+  useEffect(() => {
+    if (!view || currentMap.current !== view.map || !focusPosition) return;
+    const { map, popup } = view;
+    const center = new mapboxgl.LngLat(focusPosition.longitude, focusPosition.latitude);
+    popup.remove();
+    cameraMode.current = 'location';
+    const radius = Math.min(20_000, Math.max(20, focusPosition.accuracy || 0));
+    map.fitBounds(center.toBounds(radius), {
+      padding: getCameraPadding(map, latestInsets.current, 36), retainPadding: false,
+      maxZoom: 16, duration: 0,
+    });
+  }, [view, focusPosition]);
 
   return (
     <>

@@ -535,6 +535,10 @@ export async function buildItinerary(journey: JourneySegment[], snapshot: Loaded
       board: boardingPoint('board', getRequired(assets.stops, leg.fromStopId), assets.links),
       alight: boardingPoint('alight', getRequired(assets.stops, leg.toStopId), assets.links),
       stopCount: leg.stopIds.length - 1,
+      stops: leg.stopIds.map((stopId) => {
+        const stop = getRequired(assets.stops, stopId);
+        return { stopId, name: stop.name, coordinate: stopCoordinate(stop) };
+      }),
       ...(leg.durationSecondsEstimated !== undefined && { estimatedDuration: leg.durationSecondsEstimated }),
       distanceMeters: stepDistance(geometry), geometry, geometryQuality, ...times,
     };

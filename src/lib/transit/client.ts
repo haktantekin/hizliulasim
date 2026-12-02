@@ -1,4 +1,4 @@
-import type { TransitItinerary, TransitProviderCoverage, TransitProviderMode, TransitRouteRequest } from './contracts.ts';
+import type { TransitBoardingPoint, TransitItinerary, TransitProviderCoverage, TransitProviderMode, TransitRouteRequest, TransitStopReference } from './contracts.ts';
 import { canonicalizeRouteCoordinates } from './route-search-area.ts';
 
 const errorMessages = {
@@ -48,7 +48,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-function isNonnegativeNumber(value: unknown): boolean {
+function isNonnegativeNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0;
 }
 
@@ -62,13 +62,27 @@ function isGeometryQuality(value: unknown): boolean {
   return value === 'exact' || value === 'approximate';
 }
 
-function isPoint(value: unknown): boolean {
+function isPoint(value: unknown): value is TransitBoardingPoint {
   return isRecord(value) && typeof value.name === 'string' && isCoordinate(value.coordinate)
     && typeof value.role === 'string' && pointRoles.has(value.role)
     && (value.code === undefined || typeof value.code === 'string')
     && (value.stopId === undefined || typeof value.stopId === 'string')
     && (value.contentLink === undefined || (isRecord(value.contentLink)
       && typeof value.contentLink.title === 'string' && typeof value.contentLink.canonicalUrl === 'string'));
+}
+
+function isStopReference(value: unknown): value is TransitStopReference {
+  return isRecord(value) && typeof value.stopId === 'string' && value.stopId.trim() !== ''
+    && typeof value.name === 'string' && isCoordinate(value.coordinate);
+}
+
+function hasRideStopSequence(value: unknown, stopCount: number, board: TransitBoardingPoint, alight: TransitBoardingPoint): boolean {
+  if (!Array.isArray(value) || value.length < 2 || value.length !== stopCount + 1 || !value.every(isStopReference)) return false;
+  const first = value[0];
+  const last = value[value.length - 1];
+  return first.stopId === board.stopId && last.stopId === alight.stopId
+    && first.coordinate[0] === board.coordinate[0] && first.coordinate[1] === board.coordinate[1]
+    && last.coordinate[0] === alight.coordinate[0] && last.coordinate[1] === alight.coordinate[1];
 }
 
 function isStep(value: unknown): boolean {
@@ -82,6 +96,7 @@ function isStep(value: unknown): boolean {
   return value.kind === 'ride' && typeof value.mode === 'string' && rideModes.has(value.mode as TransitProviderMode)
     && typeof value.lineCode === 'string' && typeof value.color === 'string'
     && isNonnegativeNumber(value.stopCount) && isPoint(value.board) && isPoint(value.alight)
+    && (value.stops === undefined || hasRideStopSequence(value.stops, value.stopCount, value.board, value.alight))
     && (value.estimatedDuration === undefined || typeof value.estimatedDuration === 'boolean');
 }
 

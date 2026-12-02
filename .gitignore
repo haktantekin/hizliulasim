@@ -96,6 +96,7 @@ settings.json
 !src/lib/metroSnapshot.test.ts
 !src/lib/metroAnnouncements.test.ts
 !src/lib/uiLayers.test.ts
+!src/lib/transit/journey.test.ts
 !src/components/bus/bus-route-tabs.test.ts
 !src/lib/auth/google.test.ts
 !src/app/api/auth/google/route.test.ts

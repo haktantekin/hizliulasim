@@ -42,6 +42,23 @@ const payload = {
   diagnostics: { connectionBuckets: 1, connectionShards: 1, originCandidates: 2, destinationCandidates: 3 },
 };
 
+const orderedStops = [
+  { stopId: 'board', name: 'Çarşı', coordinate: [41, 29] },
+  { stopId: 'after', name: 'Park', coordinate: [41.01, 29.01] },
+  { stopId: 'alight', name: 'İskele', coordinate: [41.02, 29.02] },
+];
+
+function payloadWithStops(stops = orderedStops) {
+  const ride = {
+    ...itinerary.steps[0],
+    stopCount: 2,
+    board: { role: 'board', ...orderedStops[0] },
+    alight: { role: 'alight', ...orderedStops[2] },
+    stops,
+  };
+  return { ...payload, itineraries: [{ ...itinerary, steps: [ride] }] };
+}
+
 test('posts the seven route contract fields without putting coordinates in the request URL', async (t) => {
   const fetchRoute = t.mock.method(globalThis, 'fetch', async () => Response.json(payload));
   const signal = new AbortController().signal;
@@ -78,6 +95,13 @@ test('accepts validated provider coverage and estimated multimodal ride metadata
   t.mock.method(globalThis, 'fetch', async () => Response.json(multimodalPayload));
 
   assert.deepEqual(await requestTransitRoutes(input), multimodalPayload);
+});
+
+test('preserves each stop in the ride sequence', async (t) => {
+  const orderedPayload = payloadWithStops();
+  t.mock.method(globalThis, 'fetch', async () => Response.json(orderedPayload));
+
+  assert.deepEqual(await requestTransitRoutes(input), orderedPayload);
 });
 
 test('rejects unknown or incomplete provider coverage', async (t) => {
@@ -178,6 +202,8 @@ for (const [description, makeResponse] of [
   ['a missing itinerary envelope', () => Response.json({ routes: [] })],
   ['an empty itinerary envelope', () => Response.json({ ...payload, itineraries: [] })],
   ['a malformed itinerary', () => Response.json({ ...payload, itineraries: [{ ...itinerary, steps: [null] }] })],
+  ['a ride stop sequence with missing stops', () => Response.json(payloadWithStops([orderedStops[0], orderedStops[2]]))],
+  ['a reversed ride stop sequence', () => Response.json(payloadWithStops([...orderedStops].reverse()))],
   ['a network failure', () => { throw new Error('private upstream response'); }],
 ] as const) {
   test(`uses a safe data-unavailable error for ${description}`, async (t) => {

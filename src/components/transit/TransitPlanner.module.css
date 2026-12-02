@@ -27,7 +27,7 @@
   display: none;
 }
 
-.nearbyResults {
+.singleResult {
   grid-template-rows: minmax(0, 1fr);
 }
 
@@ -43,5 +43,9 @@
     grid-template-rows: minmax(0, 1fr);
     align-self: start;
     max-height: 100%;
+  }
+
+  .withJourneyStart {
+    grid-template-rows: auto minmax(0, 1fr);
   }
 }

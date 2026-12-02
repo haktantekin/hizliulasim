@@ -149,6 +149,17 @@ test('assembles walk, board and alight across a coalesced bus and a metro ride',
   assert.deepEqual(rides.map(({ board, alight, lineCode, stopCount }) => [board.stopId, alight.stopId, lineCode, stopCount]), [
     ['0', 'alight', '500T', 2], ['station', 'last', 'M1', 1],
   ]);
+  assert.deepEqual(rides.map(({ stops }) => stops), [
+    [
+      { stopId: '0', name: 'Durak 0', coordinate: board },
+      { stopId: 'middle', name: 'Durak middle', coordinate: middle },
+      { stopId: 'alight', name: 'Durak alight', coordinate: alight },
+    ],
+    [
+      { stopId: 'station', name: 'Durak station', coordinate: station },
+      { stopId: 'last', name: 'Durak last', coordinate: last },
+    ],
+  ]);
   assert.deepEqual(rides[0].board, { role: 'board', stopId: '0', name: 'Durak 0', code: 'alias', coordinate: board, contentLink: stationLink });
   assert.equal(rides[0].alight.role, 'alight');
   assert.equal(rides[1].alight.role, 'alight');

@@ -204,6 +204,12 @@ export interface TransitBoardingPoint {
   contentLink?: TransitContentLink;
 }
 
+export interface TransitStopReference {
+  stopId: string;
+  name: string;
+  coordinate: Coordinate;
+}
+
 interface TransitLegDetails {
   durationMinutes: number;
   distanceMeters: number;
@@ -223,6 +229,8 @@ export type TransitLeg = TransitLegDetails & (
       board: TransitBoardingPoint;
       alight: TransitBoardingPoint;
       stopCount: number;
+      /** Ordered stops from boarding through alighting, when supplied by the route provider. */
+      stops?: TransitStopReference[];
       estimatedDuration?: boolean;
     }
 );
