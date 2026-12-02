@@ -679,9 +679,11 @@ test('reuses immutable manifest bytes while reading the production pointer fresh
   assert.equal(requests.filter((url) => url.endsWith('/manifest.json')).length, 1);
 });
 
-test('retries transient neighborhood reads once when requested and keeps 404 failures final', async (t) => {
+test('retries transient scheduled route reads once when requested and keeps 404 failures final', async (t) => {
   const root = await setupStorage(t, false);
-  await writePointer(root, 'current', await stageVersion(root, 'current_v1'));
+  await writePointer(root, 'current', await stageVersion(root, 'current_v1', {
+    fileBytes: { [connectionPath]: gzipSync('{"connections":[]}') },
+  }));
   process.env.TRANSIT_DATA_BASE_URL = 'https://snapshot.example.test/';
   const missingTransferPath = Object.values(manifestFixture.indexes.transfers)[0];
   const attempts = new Map<string, number>();
@@ -689,16 +691,47 @@ test('retries transient neighborhood reads once when requested and keeps 404 fai
     const relative = new URL(input).pathname.slice(1);
     const count = (attempts.get(relative) ?? 0) + 1;
     attempts.set(relative, count);
-    if (relative.endsWith(stopPath) && count === 1) return new Response(null, { status: 503 });
+    if (count === 1 && (relative.endsWith(stopPath) || relative.endsWith(connectionPath))) {
+      return new Response(null, { status: 503 });
+    }
     if (relative.endsWith(missingTransferPath)) return new Response(null, { status: 404 });
     return new Response(await readFile(join(root, relative)));
   });
 
-  const snapshot = await snapshotSource.loadActiveSnapshotWithPreflight(() => [], { retryNeighborhoodReads: true });
+  const snapshot = await snapshotSource.loadActiveSnapshotWithPreflight(() => [], { scheduledRouteReads: true });
   assert.equal((await loadSnapshotShard<StopShard>(snapshot, stopPath)).stops[0].name, 'Durak current_v1');
   assert.equal(attempts.get(`versions/current_v1/${stopPath}`), 2);
+  assert.deepEqual(await collectConnections(snapshot), []);
+  assert.equal(attempts.get(`versions/current_v1/${connectionPath}`), 2);
   await assert.rejects(loadSnapshotShard(snapshot, missingTransferPath), { code: 'READ_FAILED' });
   assert.equal(attempts.get(`versions/current_v1/${missingTransferPath}`), 1);
+});
+
+test('keeps preflighted timetable data cached through neighborhood reads', async (t) => {
+  const root = await setupStorage(t, false);
+  const neighborhood = Array.from({ length: 9 }, (_, index) => `transfers/${sha256(String(index))}.json.gz`);
+  const transferBytes = gzipSync('{"transfers":[]}');
+  await writePointer(root, 'current', await stageVersion(root, 'current_v1', {
+    fileBytes: { [connectionPath]: gzipSync('{"connections":[]}') },
+    updateManifest(manifest) {
+      for (const path of neighborhood) manifest.files[path] = { bytes: transferBytes.length, sha256: sha256(transferBytes) };
+    },
+  }));
+  process.env.TRANSIT_DATA_BASE_URL = 'https://snapshot.example.test/';
+  let timetableReads = 0;
+  t.mock.method(globalThis, 'fetch', async (input: URL | string) => {
+    const relative = new URL(input).pathname.slice(1);
+    if (relative.endsWith(connectionPath)) timetableReads++;
+    if (neighborhood.some((path) => relative.endsWith(path))) return new Response(transferBytes);
+    return new Response(await readFile(join(root, relative)));
+  });
+
+  const snapshot = await snapshotSource.loadActiveSnapshotWithPreflight(() => [connectionPath], {
+    connectionPreflight: 'compressed', scheduledRouteReads: true,
+  });
+  for (const path of neighborhood) assert.deepEqual(await loadSnapshotShard(snapshot, path), { transfers: [] });
+  assert.deepEqual(await collectConnections(snapshot), []);
+  assert.equal(timetableReads, 1);
 });
 
 test('cancels an HTTP shard stream as soon as it exceeds the declared size', async (t) => {

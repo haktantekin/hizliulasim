@@ -27,13 +27,16 @@ const maxJsonContainers = 500_000;
 const maxJsonCommas = 3_000_000;
 const maxJsonStringLength = 64 * 1024;
 const httpTimeoutMs = 10_000;
+const timetableHttpTimeoutMs = 35_000;
 const neighborhoodAssetPath = /^versions\/[^/]+\/(?:stops-grid|transfers)\//u;
+const timetableAssetPath = /^versions\/[^/]+\/connections\//u;
 const contentLinksPath = 'content-links.json.gz';
 const sha256Pattern = /^[a-f0-9]{64}$/;
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 const inflateRaw = promisify(zlib.inflateRaw);
 const manifestBytesCache = new SnapshotCache<Buffer>(4, 32 * mib);
-const compressedShardCache = new SnapshotCache<Buffer>(8, 64 * mib);
+const compressedTimetableCache = new SnapshotCache<Buffer>(8, 64 * mib);
+const compressedShardCache = new SnapshotCache<Buffer>(8, 4 * mib);
 const shardCache = new SnapshotCache<Buffer>(2_048, 64 * mib);
 const snapshotStorage = Symbol('snapshotStorage');
 
@@ -51,11 +54,13 @@ const snapshotErrorMessages: Partial<Record<SnapshotErrorCode, string>> = {
 
 export class TransitSnapshotError extends Error {
   readonly code: SnapshotErrorCode;
+  readonly remoteReadFailure?: string;
 
-  constructor(code: SnapshotErrorCode) {
+  constructor(code: SnapshotErrorCode, remoteReadFailure?: string) {
     super(snapshotErrorMessages[code] ?? `Transit snapshot validation failed (${code})`);
     this.name = 'TransitSnapshotError';
     this.code = code;
+    this.remoteReadFailure = remoteReadFailure;
   }
 }
 
@@ -75,7 +80,7 @@ export type SnapshotConnectionStreamOptions = SnapshotReadOptions;
 interface SnapshotPreflightOptions extends SnapshotReadOptions {
   onFallback?: (reason: SnapshotErrorCode) => void;
   connectionPreflight?: 'full' | 'compressed';
-  retryNeighborhoodReads?: boolean;
+  scheduledRouteReads?: boolean;
 }
 
 export interface LoadedSnapshot {
@@ -184,10 +189,10 @@ async function readLocalFile(root: string, path: string, limit: number, checkTim
 }
 
 async function readHttpFile(base: URL, path: string, limit: number, immutable: boolean,
-  options: SnapshotReadOptions, retry = false): Promise<Buffer> {
+  options: SnapshotReadOptions, timeoutMs = httpTimeoutMs, retry = false): Promise<Buffer> {
   const { checkTime, signal } = options;
   const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), httpTimeoutMs);
+  const timer = setTimeout(() => abort.abort(), timeoutMs);
   try {
     checkTime?.();
     const response = await fetch(new URL(path, base), {
@@ -201,11 +206,13 @@ async function readHttpFile(base: URL, path: string, limit: number, immutable: b
     });
     if (retry && !signal?.aborted && (response.status === 429 || response.status >= 500)) {
       void response.body?.cancel().catch(() => {});
-      return readHttpFile(base, path, limit, immutable, options);
+      return readHttpFile(base, path, limit, immutable, options, timeoutMs);
     }
     const contentEncoding = response.headers.get('content-encoding');
-    if (!response.ok || !response.body || (contentEncoding !== null && contentEncoding !== 'identity')) {
-      throw new TransitSnapshotError('READ_FAILED');
+    if (!response.ok) throw new TransitSnapshotError('READ_FAILED', `HTTP_${response.status}`);
+    if (!response.body) throw new TransitSnapshotError('READ_FAILED', 'EMPTY_BODY');
+    if (contentEncoding !== null && contentEncoding !== 'identity') {
+      throw new TransitSnapshotError('READ_FAILED', 'UNEXPECTED_ENCODING');
     }
     const contentLength = response.headers.get('content-length');
     if (contentLength !== null && Number(contentLength) > limit) throw new TransitSnapshotError('SIZE_LIMIT');
@@ -236,8 +243,10 @@ async function readHttpFile(base: URL, path: string, limit: number, immutable: b
     }
   } catch (error) {
     if (retry && !signal?.aborted && (abort.signal.aborted || error instanceof TypeError)) {
-      return readHttpFile(base, path, limit, immutable, options);
+      return readHttpFile(base, path, limit, immutable, options, timeoutMs);
     }
+    if (!signal?.aborted && abort.signal.aborted) throw new TransitSnapshotError('READ_FAILED', 'ASSET_TIMEOUT');
+    if (!signal?.aborted && error instanceof TypeError) throw new TransitSnapshotError('READ_FAILED', 'FETCH_FAILED');
     throw error;
   } finally {
     clearTimeout(timer);
@@ -266,8 +275,12 @@ async function getStorage(options: SnapshotPreflightOptions = {}): Promise<Snaps
     return {
       cacheScope: base.href,
       checkTime,
-      read: (path, limit, immutable) => readHttpFile(base, path, limit, immutable, options,
-        immutable && options.retryNeighborhoodReads === true && neighborhoodAssetPath.test(path)),
+      read: (path, limit, immutable) => {
+        const scheduled = immutable && options.scheduledRouteReads === true;
+        const timetable = scheduled && timetableAssetPath.test(path);
+        return readHttpFile(base, path, limit, immutable, options, timetable ? timetableHttpTimeoutMs : httpTimeoutMs,
+          timetable || (scheduled && neighborhoodAssetPath.test(path)));
+      },
     };
   } catch {
     throw new TransitSnapshotError('DATA_UNAVAILABLE');
@@ -439,12 +452,14 @@ async function readCompressedShard(snapshot: LoadedSnapshot, relativePath: strin
   streamCheck(options, storage);
   const metadata = shardMetadata(snapshot, relativePath);
   const key = shardKey(snapshot, relativePath);
-  let compressed = compressedShardCache.get(key);
+  // Small neighborhood reads must not evict the timetable just checked by preflight.
+  const cache = relativePath.startsWith('connections/') ? compressedTimetableCache : compressedShardCache;
+  let compressed = cache.get(key);
   if (!compressed) {
     compressed = await readAsset(storage, `versions/${snapshot.version}/${relativePath}`, metadata.bytes, true);
     if (compressed.length !== metadata.bytes) throw new TransitSnapshotError('SIZE_LIMIT');
     if (sha256(compressed) !== metadata.sha256) throw new TransitSnapshotError('SHARD_HASH');
-    compressedShardCache.set(key, compressed, compressed.byteLength + 2 * key.length + 128);
+    cache.set(key, compressed, compressed.byteLength + 2 * key.length + 128);
   }
   streamCheck(options, storage);
   return compressed;
@@ -730,4 +745,5 @@ export function clearTransitSnapshotCacheForTests(): void {
   manifestBytesCache.clear();
   shardCache.clear();
   compressedShardCache.clear();
+  compressedTimetableCache.clear();
 }

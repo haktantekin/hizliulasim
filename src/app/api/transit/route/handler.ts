@@ -63,6 +63,7 @@ export function createTransitRouteHandler({
     let timer: ReturnType<typeof setTimeout> | undefined;
     let outcome: RouteOutcome = 'ok';
     let errorCode: string | undefined;
+    let remoteReadFailure: string | undefined;
     let fallbackReason: string | undefined;
     let version: string | null = null;
     let usedFallback = false;
@@ -118,7 +119,7 @@ export function createTransitRouteHandler({
           : getTopologyConnectionPaths(manifest, query.departureAt, limits, checkTime)),
         ...(manifest.schemaVersion === 2 ? [manifest.indexes.transferGraph] : []),
       ], { checkTime, signal: abort.signal, connectionPreflight: 'compressed',
-        retryNeighborhoodReads: arriveBy,
+        scheduledRouteReads: arriveBy,
         onFallback: (reason) => { fallbackReason = reason; } });
       version = snapshot.version;
       usedFallback = snapshot.usedFallback;
@@ -176,7 +177,10 @@ export function createTransitRouteHandler({
     } catch (error) {
       if (error === deadlineError || expired()) return fail('ROUTE_TIMEOUT', 'timeout');
       if (error instanceof WalkingRouteError) return fail(error.code, error.code);
-      if (error instanceof TransitSnapshotError) return fail('DATA_UNAVAILABLE', error.code);
+      if (error instanceof TransitSnapshotError) {
+        remoteReadFailure = error.remoteReadFailure;
+        return fail('DATA_UNAVAILABLE', error.code);
+      }
       return fail('DATA_UNAVAILABLE', 'INTERNAL_ERROR');
     } finally {
       clearTimeout(timer);
@@ -184,7 +188,8 @@ export function createTransitRouteHandler({
       log({ event: 'transit_route', outcome, elapsedMs: Math.round(clock() - started), version, usedFallback,
         connectionShards: diagnostics.connectionShards, transferShards: diagnostics.transferShards,
         originCandidates, destinationCandidates, alternatives,
-        ...(errorCode && { errorCode }), ...(fallbackReason && { fallbackReason }) });
+        ...(errorCode && { errorCode }), ...(remoteReadFailure && { remoteReadFailure }),
+        ...(fallbackReason && { fallbackReason }) });
     }
   };
 }
