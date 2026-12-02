@@ -324,6 +324,7 @@ export default function TransitMapboxView({
           container,
           accessToken,
           style: 'mapbox://styles/mapbox/light-v11',
+          language: 'tr',
           center: longitudeLatitude(TRANSIT_EXPLORE_CENTER),
           zoom: overviewZoom(container.clientWidth, latestInsets.current),
           maxPitch: 0,
@@ -334,6 +335,7 @@ export default function TransitMapboxView({
           locale: {
             'Map.Title': 'İstanbul ulaşım haritası',
             'AttributionControl.ToggleAttribution': 'Harita kaynakları',
+            'LogoControl.Title': 'Mapbox ana sayfası',
           },
         });
         map = instance;
