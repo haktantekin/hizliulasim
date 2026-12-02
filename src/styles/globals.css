@@ -123,10 +123,6 @@ body:has(main[data-transit-map-screen]) [data-site-content] {
   min-height: 0;
 }
 
-body:has(main[data-transit-map-screen]) [data-site-bottom-bar] {
-  bottom: calc(0.75rem + env(safe-area-inset-bottom));
-}
-
 main[data-transit-map-screen] :is(.leaflet-bottom, .mapboxgl-ctrl-bottom-left, .mapboxgl-ctrl-bottom-right) {
   bottom: var(--transit-map-attribution-bottom, 0px);
 }

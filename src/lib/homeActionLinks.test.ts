@@ -6,6 +6,7 @@ import { homeGuideItems, homeServiceItems } from './homeActionLinks.ts';
 test('ana sayfa rehber bağlantılarını üstte, günlük servis bağlantılarını içerik akışında gruplar', () => {
   assert.deepEqual(homeGuideItems.map((item) => item.href), [
     '/ulasim-rehberi',
+    '/yol-tarifi',
     '/otobus-hatlari',
     '/minibus-hatlari',
   ]);
@@ -13,7 +14,6 @@ test('ana sayfa rehber bağlantılarını üstte, günlük servis bağlantılar�
     '/rayli-sistemler',
     '/otopark-ucretleri',
     '/sarj-istasyonlari',
-    '/yol-tarifi',
     '/tuvaletler',
   ]);
 });

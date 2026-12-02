@@ -2,32 +2,28 @@
 
 import Link from 'next/link';
 import { Activity, CloudSun, MapPin, TriangleAlert, type LucideIcon } from 'lucide-react';
-import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 
-import type { DailyRecommendationsResponse } from '@/lib/recommendations/contracts';
-import DailyRecommendations from './DailyRecommendations';
+import type { WeatherContext } from '@/lib/recommendations/contracts';
 import {
-  createLatestRequestController,
-  buildDailyRecommendationPlaceholderSlots,
   buildDailySummarySlots,
-  initialDailyRecommendationsState,
   parseActiveAlertCount,
   parseActiveAlertTotal,
   parseDailyRecommendationsResponse,
   parseTrafficSummary,
-  reduceDailyRecommendationsState,
-  shouldAutoRefreshForPermission,
 } from './daily-recommendations-state';
 
 interface SummaryState {
+  weather: WeatherContext | null;
+  weatherLoaded: boolean;
   traffic: { index: number; label: string } | null;
   trafficLoaded: boolean;
   alertCount: number | null;
   alertsLoaded: boolean;
 }
 
-function temperatureLabel(data: DailyRecommendationsResponse | null): string | null {
-  const temperature = data?.context.weather?.temperatureC;
+function temperatureLabel(weather: WeatherContext | null): string | null {
+  const temperature = weather?.temperatureC;
   return typeof temperature === 'number' ? `${Math.round(temperature)}°` : null;
 }
 
@@ -61,76 +57,30 @@ function SummaryUnavailable({ metric }: { metric: keyof typeof summaryPresentati
   );
 }
 
-function RecommendationLoadingSkeleton({ slots }: { slots: Array<'best' | 'nearby' | 'free'> }) {
-  return (
-    <div role="status" aria-label="Bugünün önerileri yükleniyor" className="grid grid-cols-1 gap-3 md:grid-cols-3">
-      {slots.map((slot) => (
-        <article key={slot} className="min-h-[360px] overflow-hidden rounded-xl border border-gray-100 bg-white shadow-sm">
-          <div className="h-32 animate-pulse bg-gradient-to-br from-blue-50 to-orange-50" />
-          <div className="space-y-3 p-4">
-            <div className="h-5 w-24 animate-pulse rounded-full bg-slate-100" />
-            <div className="h-11 animate-pulse rounded bg-slate-100" />
-            <div className="h-10 animate-pulse rounded bg-slate-100" />
-            <div className="h-9 w-24 animate-pulse rounded-full bg-slate-100" />
-          </div>
-        </article>
-      ))}
-      <span className="sr-only">Bugünün önerileri hazırlanıyor.</span>
-    </div>
-  );
-}
-
 export default function TodayIstanbulPanel() {
-  const [state, dispatch] = useReducer(reduceDailyRecommendationsState, initialDailyRecommendationsState);
   const [summary, setSummary] = useState<SummaryState>({
+    weather: null,
+    weatherLoaded: false,
     traffic: null,
     trafficLoaded: false,
     alertCount: null,
     alertsLoaded: false,
   });
-  const requests = useRef<ReturnType<typeof createLatestRequestController> | null>(null);
-  if (requests.current === null) requests.current = createLatestRequestController();
-
-  const loadRecommendations = useCallback(async (location?: GeolocationCoordinates) => {
-    dispatch({ type: location ? 'location-start' : 'load-start' });
-    const signal = requests.current?.start();
-    const params = location
-      ? new URLSearchParams({ lat: String(location.latitude), lng: String(location.longitude) })
-      : null;
-    try {
-      const response = await fetch(`/api/recommendations/today${params ? `?${params}` : ''}`, {
-        cache: 'no-store',
-        signal,
-      });
-      if (!response.ok) throw new Error('Recommendations unavailable');
-      const parsed = parseDailyRecommendationsResponse(await response.json());
-      if (!parsed) throw new Error('Invalid recommendations');
-      if (!signal?.aborted) dispatch({ type: 'load-success', payload: parsed });
-    } catch {
-      if (!signal?.aborted) dispatch({ type: 'load-failure' });
-    }
-  }, []);
-
-  const locateAndRefresh = useCallback(() => {
-    if (!navigator.geolocation) {
-      dispatch({ type: 'location-denied' });
-      return;
-    }
-    dispatch({ type: 'location-start' });
-    navigator.geolocation.getCurrentPosition(
-      (position) => void loadRecommendations(position.coords),
-      () => dispatch({ type: 'location-denied' }),
-      { enableHighAccuracy: false, timeout: 8_000, maximumAge: 10 * 60 * 1_000 },
-    );
-  }, [loadRecommendations]);
-
-  useEffect(() => {
-    void loadRecommendations();
-    return () => requests.current?.dispose();
-  }, [loadRecommendations]);
 
   useEffect(() => {
     const controller = new AbortController();
+    async function loadWeather() {
+      let weather: WeatherContext | null = null;
+      try {
+        const response = await fetch('/api/recommendations/today', { cache: 'no-store', signal: controller.signal });
+        if (response.ok) weather = parseDailyRecommendationsResponse(await response.json())?.context.weather ?? null;
+      } catch {
+        // Weather is an optional, independently rendered summary metric.
+      }
+      if (!controller.signal.aborted) {
+        setSummary((current) => ({ ...current, weather, weatherLoaded: true }));
+      }
+    }
     async function loadTraffic() {
       let traffic: SummaryState['traffic'] = null;
       try {
@@ -159,40 +109,30 @@ export default function TodayIstanbulPanel() {
         setSummary((current) => ({ ...current, alertCount, alertsLoaded: true }));
       }
     }
+    void loadWeather();
     void loadTraffic();
     void loadAlerts();
     return () => controller.abort();
   }, []);
 
-  useEffect(() => {
-    if (!navigator.permissions?.query) return;
-    let active = true;
-    void navigator.permissions.query({ name: 'geolocation' }).then((permission) => {
-      if (active && shouldAutoRefreshForPermission(permission.state)) locateAndRefresh();
-    }).catch(() => undefined);
-    return () => { active = false; };
-  }, [locateAndRefresh]);
-
-  const weather = state.data?.context.weather ?? null;
-  const weatherTemperature = temperatureLabel(state.data);
-  const loading = (state.status === 'idle' || state.status === 'loading') && !state.data;
+  const { weather } = summary;
+  const weatherTemperature = temperatureLabel(weather);
   const summarySlots = buildDailySummarySlots({
-    weather: { loaded: !loading, available: weather !== null },
+    weather: { loaded: summary.weatherLoaded, available: weather !== null },
     traffic: { loaded: summary.trafficLoaded, available: summary.traffic !== null },
     alerts: { loaded: summary.alertsLoaded, available: summary.alertCount !== null },
   });
-  const recommendationPlaceholders = buildDailyRecommendationPlaceholderSlots(loading);
 
   return (
     <section aria-labelledby="today-istanbul-title" className="mt-5 overflow-hidden rounded-2xl border border-blue-100 bg-gradient-to-br from-slate-50 via-white to-orange-50 shadow-sm">
-      <div className="border-b border-blue-100/80 px-4 py-4 md:px-5">
+      <div className="px-4 py-4 md:px-5">
         <div className="flex items-center gap-2">
           <span className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-dark-blue text-white">
             <MapPin aria-hidden className="h-4 w-4" />
           </span>
           <div>
             <h2 id="today-istanbul-title" className="text-lg font-bold text-brand-soft-blue">Bugün İstanbul</h2>
-            <p className="text-xs text-gray-500">Günün koşulları ve sana uygun şehir önerileri</p>
+            <p className="text-xs text-gray-500">Hava durumu, trafik ve ulaşım uyarıları</p>
           </div>
         </div>
 
@@ -237,19 +177,6 @@ export default function TodayIstanbulPanel() {
             return <SummaryUnavailable key={slot.key} metric={slot.key} />;
           })}
         </div>
-      </div>
-
-      <div className="px-4 py-4 md:px-5 md:py-5">
-        {loading ? (
-          <RecommendationLoadingSkeleton slots={recommendationPlaceholders} />
-        ) : (
-            <DailyRecommendations
-              data={state.data}
-              status={state.status}
-              notice={state.notice}
-              onLocate={locateAndRefresh}
-            />
-        )}
       </div>
     </section>
   );
