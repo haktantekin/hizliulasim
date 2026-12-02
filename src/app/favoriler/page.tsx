@@ -1,15 +1,21 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useAppSelector } from '@/store/hooks';
 import { useUpdateFavorite } from '@/hooks/useAuth';
 import { useRouter } from 'next/navigation';
-import { useEffect } from 'react';
-import { Bus, ParkingCircle, Trash2, ExternalLink } from 'lucide-react';
+import { Bus, MapPin, ParkingCircle, Trash2, ExternalLink } from 'lucide-react';
 import Link from 'next/link';
 import Breadcrumb from '@/components/ui/Breadcrumb';
+import SavedTransitFavorites from './SavedTransitFavorites';
 
-type Tab = 'otobusler' | 'otoparklar';
+const favoriteTabs = [
+  { id: 'otobusler', label: 'Favori Otobüsler', icon: Bus },
+  { id: 'otoparklar', label: 'Otoparklar', icon: ParkingCircle },
+  { id: 'yerler-ve-duraklar', label: 'Yerler ve Duraklar', icon: MapPin },
+] as const;
+
+type Tab = typeof favoriteTabs[number]['id'];
 
 export default function FavorilerPage() {
   const router = useRouter();
@@ -43,29 +49,23 @@ export default function FavorilerPage() {
 
       <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
         {/* Tabs */}
-        <div className="flex border-b border-gray-100">
-          <button
-            onClick={() => setTab('otobusler')}
-            className={`flex-1 flex items-center justify-center gap-2 py-3 text-sm font-medium transition-colors ${
-              tab === 'otobusler'
-                ? 'text-brand-orange border-b-2 border-brand-orange'
-                : 'text-gray-500 hover:text-gray-700'
-            }`}
-          >
-            <Bus size={16} />
-            Favori Otobüsler
-          </button>
-          <button
-            onClick={() => setTab('otoparklar')}
-            className={`flex-1 flex items-center justify-center gap-2 py-3 text-sm font-medium transition-colors ${
-              tab === 'otoparklar'
-                ? 'text-brand-orange border-b-2 border-brand-orange'
-                : 'text-gray-500 hover:text-gray-700'
-            }`}
-          >
-            <ParkingCircle size={16} />
-            Otoparklar
-          </button>
+        <div role="group" aria-label="Favori türleri" className="grid grid-cols-3 border-b border-gray-100">
+          {favoriteTabs.map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={tab === id}
+              onClick={() => setTab(id)}
+              className={`flex min-w-0 flex-col items-center justify-center gap-1 border-b-2 px-1 py-3 text-center text-xs leading-tight font-medium transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-soft-blue sm:flex-row sm:gap-2 sm:px-2 sm:text-sm ${
+                tab === id
+                  ? 'border-brand-orange text-brand-orange'
+                  : 'border-transparent text-gray-500 hover:text-gray-700'
+              }`}
+            >
+              <Icon aria-hidden="true" className="size-4 shrink-0" />
+              {label}
+            </button>
+          ))}
         </div>
 
         {/* Content */}
@@ -155,6 +155,8 @@ export default function FavorilerPage() {
               )}
             </div>
           )}
+
+          {tab === 'yerler-ve-duraklar' && <SavedTransitFavorites />}
         </div>
       </div>
     </div>

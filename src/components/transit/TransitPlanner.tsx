@@ -2,7 +2,7 @@
 
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { useCallback, useEffect, useId, useReducer, useRef, useState, type CSSProperties, type Dispatch, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useMemo, useReducer, useRef, useState, type CSSProperties, type Dispatch, type ReactNode } from 'react';
 import { ArrowLeft, ArrowLeftRight, ChevronUp, Info, Maximize2, Navigation } from 'lucide-react';
 import { requestTransitRoutes, TransitRouteError } from '@/lib/transit/client';
 import {
@@ -19,6 +19,9 @@ import {
   type PlannerRoute,
 } from '@/lib/transit/presentation';
 import { buildTransitPlannerUrl, type PlannerLocation, type ShareablePlannerState } from '@/lib/transit/share-url';
+import type { NearbyDeparturesStop } from '@/lib/transit/nearby-departures-contract';
+import { getFavoriteStopId, type SavedTransitStop, type TransitShortcut } from '@/lib/transit/saved-transit';
+import { useAppSelector } from '@/store/hooks';
 import TransitAlternatives from './TransitAlternatives';
 import TransitItinerary from './TransitItinerary';
 import TransitJourneyPanel from './TransitJourneyPanel';
@@ -27,8 +30,10 @@ import TransitNearbyDepartures from './TransitNearbyDepartures';
 import TransitPlannerOptions from './TransitPlannerOptions';
 import TransitPlannerStatus from './TransitPlannerStatus';
 import TransitRouteMapLoader from './TransitRouteMapLoader';
+import TransitSavedShortcuts, { TransitSavedPanel, type TransitSavedPanelView } from './TransitSavedShortcuts';
 import TransitSummary from './TransitSummary';
 import { useTransitJourney } from './useTransitJourney';
+import { useSavedTransit } from './useSavedTransit';
 import { TRANSIT_MAP_DESKTOP_QUERY, type TransitExplorePoint, type TransitMapInsets } from './transit-explore-map';
 import styles from './TransitPlanner.module.css';
 
@@ -38,6 +43,7 @@ const TransitExploreMap = dynamic(() => import('./TransitExploreMap'), {
 });
 
 const emptyInsets = { top: 0, right: 0, bottom: 0, left: 0 } satisfies TransitMapInsets;
+const idleLookup = { kind: 'idle' } satisfies PlannerLookup;
 
 export interface TransitPlannerProps {
   variant: 'full' | 'home' | 'detail';
@@ -230,13 +236,23 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
   const [mobileLayerSlot, setMobileLayerSlot] = useState<HTMLDivElement | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [nearbyAnchor, setNearbyAnchor] = useState<PlannerLocation | null>(null);
+  const [savedPanel, setSavedPanel] = useState<TransitSavedPanelView | null>(null);
+  const [savedMessage, setSavedMessage] = useState('');
+  const [{ destination: shortcutLocation }, editShortcut] = useReducer(reducePlanner, {}, createPlannerState);
+  const { saved, ready, authLoading, error, isAccount, isSaving, retry, setPlace, toggleStop, removeStop } = useSavedTransit(!compact);
+  const favoriteStopIds = useMemo(() => new Set(saved.stops.map(({ id }) => id)), [saved.stops]);
   const searchId = useId();
   const detailsId = useId();
   const detailsToggle = useRef<HTMLButtonElement>(null);
   const nearbyButton = useRef<HTMLButtonElement>(null);
   const journeyStartButton = useRef<HTMLButtonElement>(null);
+  const shortcutControls = useRef<HTMLDivElement>(null);
+  const savedTrigger = useRef<TransitShortcut | 'stops'>('stops');
+  const activeSavedPanel = useRef<TransitSavedPanelView | null>(null);
+  useEffect(() => { activeSavedPanel.current = savedPanel; }, [savedPanel]);
   useLocationLookup('origin', origin.lookup, dispatch);
   useLocationLookup('destination', destination.lookup, dispatch);
+  useLocationLookup('destination', savedPanel?.kind === 'place' ? shortcutLocation.lookup : idleLookup, editShortcut);
   useRouteRequest(route, dispatch);
 
   const currentLocationButtons = getCurrentLocationButtonVisibility(variant, origin, destination);
@@ -245,7 +261,7 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
   const googleWalking = !compact && activeItinerary?.metadata.dataVersion === 'google-directions';
   const journey = useTransitJourney(compact || googleWalking ? null : activeItinerary);
   const journeyStep = journey.description;
-  const showRouteResult = !nearbyAnchor && !journeyStep;
+  const showRouteResult = !nearbyAnchor && !journeyStep && !savedPanel;
   const canStartJourney = Boolean(!googleWalking && activeItinerary?.steps.length);
   const googleWalkingUrl = googleWalking && origin.value && destination.value
     ? `https://www.google.com/maps/dir/?${new URLSearchParams({
@@ -261,8 +277,74 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
   const selectMapDestination = useCallback(({ name, latitude, longitude }: TransitExplorePoint) => {
     dispatch({ type: 'select-map-point', role: 'destination', value: { name, latitude, longitude } });
     setNearbyAnchor(null);
+    setSavedPanel(null);
     setMobileSearchOpen(true);
   }, []);
+
+  const openNearby = useCallback((anchor: PlannerLocation) => {
+    setSavedPanel(null);
+    setNearbyAnchor(anchor);
+  }, []);
+
+  function routeToSaved(destination: PlannerLocation) {
+    setSavedPanel(null);
+    setNearbyAnchor(null);
+    setDetailsOpen(false);
+    setMobileSearchOpen(true);
+    dispatch({ type: 'route-to-saved', destination, departureAt: getCurrentDepartureAt() });
+  }
+
+  function openSavedPanel(panel: TransitSavedPanelView) {
+    setSavedMessage('');
+    setNearbyAnchor(null);
+    setMobileSearchOpen(false);
+    setSavedPanel(panel);
+  }
+
+  function editSavedPlace(shortcut: TransitShortcut) {
+    const value = saved.places[shortcut];
+    editShortcut(value
+      ? { type: 'select-map-point', role: 'destination', value }
+      : { type: 'edit-location', role: 'destination', query: '' });
+    openSavedPanel({ kind: 'place', shortcut });
+  }
+
+  function useShortcut(shortcut: TransitShortcut) {
+    const value = saved.places[shortcut];
+    if (value) routeToSaved(value);
+    else {
+      savedTrigger.current = shortcut;
+      editSavedPlace(shortcut);
+    }
+  }
+
+  function closeSaved() {
+    setSavedPanel(null);
+    shortcutControls.current?.querySelector<HTMLButtonElement>(`[data-saved-shortcut="${savedTrigger.current}"]`)?.focus({ preventScroll: true });
+  }
+
+  async function saveShortcut() {
+    if (savedPanel?.kind !== 'place' || !shortcutLocation.value) return;
+    const didSave = await setPlace(savedPanel.shortcut, shortcutLocation.value);
+    if (activeSavedPanel.current !== savedPanel) return;
+    if (didSave) closeSaved();
+    else setSavedMessage('Adres kaydedilemedi. Tekrar deneyin.');
+  }
+
+  async function removeSavedPlace(shortcut: TransitShortcut) {
+    const didRemove = await setPlace(shortcut, null);
+    if (activeSavedPanel.current === savedPanel) setSavedMessage(didRemove ? '' : 'Adres kaldırılamadı. Tekrar deneyin.');
+  }
+
+  async function removeSavedStop({ id }: SavedTransitStop) {
+    const didRemove = await removeStop(id);
+    if (activeSavedPanel.current === savedPanel) setSavedMessage(didRemove ? '' : 'Durak kaldırılamadı. Tekrar deneyin.');
+  }
+
+  function toggleFavoriteStop(stop: NearbyDeparturesStop) {
+    const [latitude, longitude] = stop.coordinate;
+    return toggleStop({ id: getFavoriteStopId(stop), name: stop.name, latitude, longitude, ...(stop.stopCode && { stopCode: stop.stopCode }) });
+  }
 
   function closeNearby() {
     setNearbyAnchor(null);
@@ -325,11 +407,13 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
         onSubmit={() => {
           setDetailsOpen(false);
           setNearbyAnchor(null);
+          setSavedPanel(null);
           dispatch({ type: 'submit-route', departureAt: getCurrentDepartureAt() });
         }}
         onRetry={() => {
           setDetailsOpen(false);
           setNearbyAnchor(null);
+          setSavedPanel(null);
           dispatch({ type: 'retry-route', departureAt: getCurrentDepartureAt() });
         }}
       />
@@ -403,46 +487,86 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
   return (
     <div ref={screenRef} className="relative h-full w-full" style={{ '--transit-navigation-offset': `${navigationOffset}px` } as CSSProperties}>
       <div className={styles.overlay}>
-        <div ref={searchRef} className={`${styles.search} ${mobileSearchOpen ? '' : 'flex items-center justify-between gap-1.5 md:block'}`}>
-          <section aria-label="Rota planlayıcı" className={`pointer-events-auto grid gap-2 rounded-2xl border border-gray-200 bg-white shadow-lg ${mobileSearchOpen ? 'p-3' : 'shrink-0 p-1 md:p-3'}`}>
-            <div className="flex items-center gap-1.5">
-              <Link href="/" className={headerButton} aria-label="Ana sayfaya dön" title="Ana sayfaya dön">
-                <ArrowLeft aria-hidden="true" className="size-5" />
-              </Link>
-              <h1 className={`leading-tight font-bold whitespace-nowrap text-brand-dark-blue ${mobileSearchOpen ? 'text-lg' : 'text-[13px] md:text-lg'}`}>Yol Tarifi</h1>
-              {sourceNotice && (
-                <details className={`relative ml-auto ${mobileSearchOpen ? '' : 'hidden md:block'}`}>
-                  <summary aria-label="Veri kaynakları" title="Veri kaynakları" className={`${headerButton} list-none [&::-webkit-details-marker]:hidden`}>
-                    <Info aria-hidden="true" className="size-5" />
-                  </summary>
-                  <div className="absolute top-full right-0 z-40 w-[min(18rem,76vw)]">{sourceNotice}</div>
-                </details>
-              )}
-              <button
-                type="button"
-                aria-label={mobileSearchOpen ? 'Yol tarifi alanını kapat' : 'Yol tarifi alanını aç'}
-                aria-expanded={mobileSearchOpen}
-                aria-controls={searchId}
-                title={mobileSearchOpen ? 'Yol tarifi alanını kapat' : 'Yol tarifi alanını aç'}
-                onClick={() => setMobileSearchOpen((current) => !current)}
-                className={`${headerButton} ${sourceNotice && mobileSearchOpen ? '' : 'ml-auto'} md:hidden`}
-              >
-                <ChevronUp aria-hidden="true" className={mobileSearchOpen ? 'size-5' : 'size-4 rotate-180'} />
-              </button>
-            </div>
-            <div id={searchId} className={`${mobileSearchOpen ? 'grid' : 'hidden md:grid'} gap-2`}>{controls}</div>
-          </section>
-          {!mobileSearchOpen && <div ref={setMobileLayerSlot} className="shrink-0 md:hidden" />}
+        <div ref={searchRef} className={styles.search}>
+          <div className={mobileSearchOpen ? undefined : 'flex items-center justify-between gap-1.5 md:block'}>
+            <section aria-label="Rota planlayıcı" className={`pointer-events-auto grid gap-2 rounded-2xl border border-gray-200 bg-white shadow-lg ${mobileSearchOpen ? 'p-3' : 'shrink-0 p-1 md:p-3'}`}>
+              <div className="flex items-center gap-1.5">
+                <Link href="/" className={headerButton} aria-label="Ana sayfaya dön" title="Ana sayfaya dön">
+                  <ArrowLeft aria-hidden="true" className="size-5" />
+                </Link>
+                <h1 className={`leading-tight font-bold whitespace-nowrap text-brand-dark-blue ${mobileSearchOpen ? 'text-lg' : 'text-[13px] md:text-lg'}`}>Yol Tarifi</h1>
+                {sourceNotice && (
+                  <details className={`relative ml-auto ${mobileSearchOpen ? '' : 'hidden md:block'}`}>
+                    <summary aria-label="Veri kaynakları" title="Veri kaynakları" className={`${headerButton} list-none [&::-webkit-details-marker]:hidden`}>
+                      <Info aria-hidden="true" className="size-5" />
+                    </summary>
+                    <div className="absolute top-full right-0 z-40 w-[min(18rem,76vw)]">{sourceNotice}</div>
+                  </details>
+                )}
+                <button
+                  type="button"
+                  aria-label={mobileSearchOpen ? 'Yol tarifi alanını kapat' : 'Yol tarifi alanını aç'}
+                  aria-expanded={mobileSearchOpen}
+                  aria-controls={searchId}
+                  title={mobileSearchOpen ? 'Yol tarifi alanını kapat' : 'Yol tarifi alanını aç'}
+                  onClick={() => setMobileSearchOpen((current) => !current)}
+                  className={`${headerButton} ${sourceNotice && mobileSearchOpen ? '' : 'ml-auto'} md:hidden`}
+                >
+                  <ChevronUp aria-hidden="true" className={mobileSearchOpen ? 'size-5' : 'size-4 rotate-180'} />
+                </button>
+              </div>
+              <div id={searchId} className={`${mobileSearchOpen ? 'grid' : 'hidden md:grid'} gap-2`}>{controls}</div>
+            </section>
+            {!mobileSearchOpen && <div ref={setMobileLayerSlot} className="shrink-0 md:hidden" />}
+          </div>
+          <div ref={shortcutControls} className="mt-2 w-fit max-w-full">
+            <TransitSavedShortcuts saved={saved} ready={ready} authLoading={authLoading} onShortcut={useShortcut} onShowSaved={() => {
+              savedTrigger.current = 'stops';
+              openSavedPanel({ kind: 'stops' });
+            }} />
+          </div>
         </div>
         <section ref={resultsRef} aria-label={showRouteResult ? 'Rota sonucu' : undefined} className={`${styles.results} ${showRouteResult ? (canStartJourney ? styles.withJourneyStart : '') : styles.singleResult} rounded-2xl border border-gray-200 bg-white shadow-lg`}>
-          {nearbyAnchor && (
+          {savedPanel && (
+            <TransitSavedPanel
+              panel={savedPanel}
+              saved={saved}
+              ready={ready}
+              error={error}
+              isAccount={isAccount}
+              isSaving={isSaving}
+              onRetry={retry}
+              locationField={savedPanel.kind === 'place' && (
+                <TransitLocationField
+                  key={savedPanel.shortcut}
+                  role="destination"
+                  label={savedPanel.shortcut === 'home' ? 'Ev adresi' : 'İş adresi'}
+                  {...shortcutLocation}
+                  allowCurrentLocation={false}
+                  dispatch={editShortcut}
+                />
+              )}
+              canSave={Boolean(shortcutLocation.value)}
+              message={savedMessage}
+              onClose={closeSaved}
+              onSavePlace={saveShortcut}
+              onEditPlace={editSavedPlace}
+              onRemovePlace={removeSavedPlace}
+              onStopSelected={routeToSaved}
+              onRemoveStop={removeSavedStop}
+            />
+          )}
+          {!savedPanel && nearbyAnchor && (
             <TransitNearbyDepartures
               key={`${nearbyAnchor.latitude},${nearbyAnchor.longitude},${nearbyAnchor.name}`}
               anchor={nearbyAnchor}
               onClose={closeNearby}
+              favoriteStopIds={favoriteStopIds}
+              favoritesDisabled={!ready || isSaving}
+              onToggleFavoriteStop={toggleFavoriteStop}
             />
           )}
-          {!nearbyAnchor && journeyStep && (
+          {!savedPanel && !nearbyAnchor && journeyStep && (
             <TransitJourneyPanel {...journeyStep} status={journey.status} onBack={journey.back} onAdvance={journey.advance} onStop={stopJourney} />
           )}
           {showRouteResult && summary && (
@@ -487,7 +611,7 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
         selectedStep={journeyStep ? journeyStep.stepIndex : route.kind === 'success' ? route.selectedStep : null}
         journeyPosition={journey.position}
         onSelectDestination={selectMapDestination}
-        onOpenNearby={setNearbyAnchor}
+        onOpenNearby={openNearby}
         nearbyButtonRef={nearbyButton}
         mapInsets={insets}
         layerControlsTarget={!mobileSearchOpen && insets.top > 0 ? mobileLayerSlot : null}
@@ -497,9 +621,10 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
 }
 
 export default function TransitPlanner({ variant, fixedDestination, initialState, mapboxAccessToken, sourceNotice }: TransitPlannerProps) {
+  const accountId = useAppSelector((state) => variant === 'full' && state.user.isAuthenticated ? state.user.user?.id : null);
   if (variant === 'detail' && !isPlannerLocation(fixedDestination)) return null;
   const destinationKey = fixedDestination
     ? JSON.stringify([fixedDestination.latitude, fixedDestination.longitude, fixedDestination.name])
     : undefined;
-  return <PlannerControls key={destinationKey} variant={variant} fixedDestination={fixedDestination} initialState={initialState} mapboxAccessToken={mapboxAccessToken} sourceNotice={sourceNotice} />;
+  return <PlannerControls key={JSON.stringify([destinationKey, accountId])} variant={variant} fixedDestination={fixedDestination} initialState={initialState} mapboxAccessToken={mapboxAccessToken} sourceNotice={sourceNotice} />;
 }

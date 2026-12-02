@@ -1,11 +1,15 @@
 'use client';
 
-import { BusFront, LoaderCircle, RefreshCw, X } from 'lucide-react';
+import { BusFront, LoaderCircle, RefreshCw, Star, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { NearbyDeparturesResponse, NearbyDeparturesStop } from '@/lib/transit/nearby-departures-contract';
+import { getFavoriteStopId } from '@/lib/transit/saved-transit';
 
 interface TransitNearbyDeparturesProps {
   anchor: { latitude: number; longitude: number; name: string };
+  favoriteStopIds: ReadonlySet<string>;
+  favoritesDisabled: boolean;
+  onToggleFavoriteStop: (stop: NearbyDeparturesStop) => Promise<boolean>;
   onClose: () => void;
 }
 
@@ -22,7 +26,15 @@ const kilometers = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 1 });
 
 const iconButton = 'grid size-10 shrink-0 place-items-center rounded-lg text-brand-dark-blue hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-brand-soft-blue';
 
-function StopDepartures({ stop, now }: { stop: NearbyDeparturesStop; now: number }) {
+function StopDepartures({ stop, now, isFavorite, favoritesDisabled, onToggleFavoriteStop }: {
+  stop: NearbyDeparturesStop;
+  now: number;
+  isFavorite: boolean;
+  favoritesDisabled: boolean;
+  onToggleFavoriteStop: TransitNearbyDeparturesProps['onToggleFavoriteStop'];
+}) {
+  const errorId = useId();
+  const [favoriteError, setFavoriteError] = useState(false);
   const distance = stop.distanceMeters < 1_000
     ? `${meters.format(stop.distanceMeters)} m`
     : `${kilometers.format(stop.distanceMeters / 1_000)} km`;
@@ -36,10 +48,27 @@ function StopDepartures({ stop, now }: { stop: NearbyDeparturesStop; now: number
           <h3 className="text-sm leading-snug font-bold wrap-break-word">{stop.name}</h3>
           {stop.stopCode && <p className="text-xs text-gray-600">Durak {stop.stopCode}</p>}
         </div>
-        <span className="shrink-0 text-xs whitespace-nowrap text-gray-600" title="Kuş uçuşu uzaklık">
+        <span className="shrink-0 self-center text-xs whitespace-nowrap text-gray-600" title="Kuş uçuşu uzaklık">
           <span className="sr-only">Kuş uçuşu </span>{distance}
         </span>
+        <button
+          type="button"
+          title={isFavorite ? 'Favorilerden çıkar' : 'Favorilere ekle'}
+          aria-label={`Favori durak ${stop.name}${stop.stopCode ? ` (${stop.stopCode})` : ''}`}
+          aria-pressed={isFavorite}
+          aria-describedby={favoriteError ? errorId : undefined}
+          disabled={favoritesDisabled}
+          onClick={async () => setFavoriteError(!await onToggleFavoriteStop(stop))}
+          className={`${iconButton} disabled:opacity-50`}
+        >
+          <Star aria-hidden="true" className={`size-5 ${isFavorite ? 'fill-amber-400 text-amber-700' : ''}`} />
+        </button>
       </div>
+      {favoriteError && (
+        <p id={errorId} role="alert" className="border-b border-red-100 bg-red-50 px-3 py-2 text-xs text-red-800">
+          Favori kaydı güncellenemedi. Tekrar deneyin.
+        </p>
+      )}
       {upcoming.length > 0 ? (
         <ul className="divide-y divide-gray-100 px-3" aria-label={`${stop.name} yaklaşan seferleri`}>
           {upcoming.map(({ lineCode, direction, departureAt, source }) => {
@@ -71,7 +100,9 @@ function StopDepartures({ stop, now }: { stop: NearbyDeparturesStop; now: number
   );
 }
 
-export default function TransitNearbyDepartures({ anchor, onClose }: TransitNearbyDeparturesProps) {
+export default function TransitNearbyDepartures({
+  anchor, favoriteStopIds, favoritesDisabled, onToggleFavoriteStop, onClose,
+}: TransitNearbyDeparturesProps) {
   const { name, latitude, longitude } = anchor;
   const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -169,7 +200,16 @@ export default function TransitNearbyDepartures({ anchor, onClose }: TransitNear
         )}
         {current?.kind === 'success' && current.stops.length > 0 && (
           <ol className="grid gap-2" aria-label="Yakındaki İETT durakları">
-            {current.stops.map((stop) => <StopDepartures key={stop.stopId} stop={stop} now={now} />)}
+            {current.stops.map((stop) => (
+              <StopDepartures
+                key={stop.stopId}
+                stop={stop}
+                now={now}
+                isFavorite={favoriteStopIds.has(getFavoriteStopId(stop))}
+                favoritesDisabled={favoritesDisabled}
+                onToggleFavoriteStop={onToggleFavoriteStop}
+              />
+            ))}
           </ol>
         )}
       </div>

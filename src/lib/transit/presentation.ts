@@ -154,10 +154,12 @@ export interface PlannerPrediction {
   description: string;
 }
 
+type ShortcutRouteIntent = { destination: PlannerLocation; departureAt: string };
+
 type PendingLookup =
   | { kind: 'search'; id: number; query: string }
-  | { kind: 'details'; id: number; prediction: PlannerPrediction }
-  | { kind: 'geolocation'; id: number };
+  | { kind: 'details'; id: number; prediction: PlannerPrediction; shortcut?: ShortcutRouteIntent }
+  | { kind: 'geolocation'; id: number; shortcut?: ShortcutRouteIntent };
 
 export type PlannerLookup =
   | PendingLookup
@@ -204,6 +206,7 @@ export type PlannerAction =
     | { type: 'lookup-failed'; id: number; message: string }
   ))
   | { type: 'swap-locations' }
+  | { type: 'route-to-saved'; destination: PlannerLocation; departureAt: string }
   | { type: 'set-preference'; preference: RoutePreference }
   | { type: 'set-travel-mode'; travelMode: RouteTravelMode }
   | { type: 'submit-route'; departureAt: string }
@@ -329,9 +332,13 @@ function reduceLocation(state: PlannerState, action: Extract<PlannerAction, { ro
     case 'resolve-location': {
       if ((lookup.kind !== 'details' && lookup.kind !== 'geolocation') || lookup.id !== action.id) return state;
       const selection = selectedEndpoint(action.value, lookup.kind === 'geolocation');
-      return replaceEndpoint(state, role, selection.value ? selection : {
+      const next = replaceEndpoint(state, role, selection.value ? selection : {
         ...endpoint, lookup: selection.lookup, usesCurrentLocation: false,
       });
+      if (role === 'origin' && selection.value && lookup.shortcut?.destination === next.destination.value) {
+        return calculateRoute(next, lookup.shortcut.departureAt);
+      }
+      return next;
     }
     case 'lookup-failed':
       if (!('id' in lookup) || lookup.id !== action.id) return state;
@@ -346,6 +353,24 @@ export function reducePlanner(state: PlannerState, action: PlannerAction): Plann
   const { origin, destination, route } = state;
 
   switch (action.type) {
+    case 'route-to-saved': {
+      if (state.destinationLocked) return state;
+      const next = replaceEndpoint(state, 'destination', selectedEndpoint(action.destination, false));
+      if (!next.destination.value) return next;
+      if (origin.value && !origin.usesCurrentLocation) return calculateRoute(next, action.departureAt);
+      const shortcut = { destination: next.destination.value, departureAt: action.departureAt };
+      if (origin.lookup.kind === 'details') {
+        return { ...next, origin: { ...origin, lookup: { ...origin.lookup, shortcut } } };
+      }
+      const locating = reduceLocation(next, { type: 'locate', role: 'origin' });
+      return {
+        ...locating,
+        origin: {
+          ...locating.origin,
+          lookup: { kind: 'geolocation', id: locating.serial, shortcut },
+        },
+      };
+    }
     case 'swap-locations':
       if (state.destinationLocked || !origin.value || !destination.value) return state;
       return invalidateRoute({ ...state, origin: destination, destination: origin });

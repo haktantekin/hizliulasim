@@ -4,19 +4,19 @@ import type { PlannerAction, PlannerEndpoint, PlannerEndpointRole } from '@/lib/
 
 export interface TransitLocationFieldProps extends PlannerEndpoint {
   role: PlannerEndpointRole;
+  label?: string;
   allowCurrentLocation: boolean;
   locked?: boolean;
   dispatch: Dispatch<PlannerAction>;
 }
 
 export default function TransitLocationField({
-  role, value, query, lookup, allowCurrentLocation, locked, dispatch,
+  role, label = role === 'origin' ? 'Başlangıç' : 'Hedef', value, query, lookup, allowCurrentLocation, locked, dispatch,
 }: TransitLocationFieldProps) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
-  const label = role === 'origin' ? 'Başlangıç' : 'Hedef';
   const listId = `${id}-suggestions`;
   const statusId = `${id}-status`;
   const suggestions = lookup.kind === 'suggestions' ? lookup.predictions : [];

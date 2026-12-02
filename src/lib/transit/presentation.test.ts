@@ -536,3 +536,58 @@ test('uses the first alternative after the route inputs change', () => {
   assert.equal(result.route.kind, 'success');
   assert.equal(result.route.selectedAlternative, 0);
 });
+
+test('a saved destination immediately computes a route from a selected origin', () => {
+  const initial = createPlannerState({ origin });
+  const state = reducePlanner(initial, { type: 'route-to-saved', destination, departureAt });
+  assert.equal(state.route.kind, 'loading');
+  assert.equal(state.route.origin, origin);
+  assert.equal(state.route.destination, destination);
+});
+
+test('a saved destination waits for a fresh current position before computing a route', () => {
+  const oldPosition = { ...origin, name: 'Konumum' };
+  const initial = createPlannerState({ origin: oldPosition });
+  const locating = reducePlanner(initial, { type: 'route-to-saved', destination, departureAt });
+  assert.equal(locating.route.kind, 'idle');
+  assert.equal(locating.origin.lookup.kind, 'geolocation');
+
+  const freshPosition = { ...oldPosition, latitude: 41.041 };
+  const state = reducePlanner(locating, {
+    type: 'resolve-location', role: 'origin', id: locating.origin.lookup.id, value: freshPosition,
+  });
+  assert.equal(state.route.kind, 'loading');
+  assert.equal(state.route.origin, freshPosition);
+  assert.equal(state.route.destination, destination);
+});
+
+test('a saved destination waits for the selected origin address when its lookup is pending', () => {
+  const searching = reducePlanner(createPlannerState(), { type: 'edit-location', role: 'origin', query: origin.name });
+  assert.equal(searching.origin.lookup.kind, 'search');
+  const suggestions = reducePlanner(searching, {
+    type: 'suggestions', role: 'origin', id: searching.origin.lookup.id, predictions: [{ id: 'start', description: origin.name }],
+  });
+  const pending = reducePlanner(suggestions, { type: 'choose-place', role: 'origin', placeId: 'start' });
+  const state = reducePlanner(pending, { type: 'route-to-saved', destination, departureAt });
+  assert.equal(state.origin.lookup.kind, 'details');
+  assert.equal(state.route.kind, 'idle');
+  const resolved = reducePlanner(state, { type: 'resolve-location', role: 'origin', id: state.origin.lookup.id, value: origin });
+  assert.equal(resolved.route.kind, 'loading');
+  assert.equal(resolved.route.origin, origin);
+  assert.equal(resolved.route.destination, destination);
+});
+
+test('denied or superseded shortcut location requests do not compute an unintended route', () => {
+  const initial = createPlannerState();
+  const locating = reducePlanner(initial, { type: 'route-to-saved', destination, departureAt });
+  assert.equal(locating.origin.lookup.kind, 'geolocation');
+  const id = locating.origin.lookup.id;
+  const denied = reducePlanner(locating, { type: 'lookup-failed', role: 'origin', id, message: 'Konum izni verilmedi.' });
+  assert.equal(denied.route.kind, 'idle');
+  assert.equal(denied.destination.value, destination);
+
+  const edited = reducePlanner(locating, { type: 'edit-location', role: 'destination', query: 'Üsküdar' });
+  const resolved = reducePlanner(edited, { type: 'resolve-location', role: 'origin', id, value: origin });
+  assert.equal(resolved.route.kind, 'idle');
+  assert.equal(resolved.destination.query, 'Üsküdar');
+});

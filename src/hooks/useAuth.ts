@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { accountSavedTransitQueryKey } from '@/lib/transit/saved-transit';
 import { useAppDispatch } from '../store/hooks';
 import { setUser, setFavorites, setPreferences, logout as logoutAction, setUserLoading } from '../store/slices/userSlice';
 import {
@@ -113,6 +114,7 @@ export const useLogout = () => {
     onSuccess: () => {
       dispatch(logoutAction());
       queryClient.removeQueries({ queryKey: ['profile'] });
+      queryClient.removeQueries({ queryKey: accountSavedTransitQueryKey });
     },
   });
 };
@@ -126,6 +128,7 @@ export const useDeleteAccount = () => {
     onSuccess: () => {
       dispatch(logoutAction());
       queryClient.removeQueries({ queryKey: ['profile'] });
+      queryClient.removeQueries({ queryKey: accountSavedTransitQueryKey });
     },
   });
 };
