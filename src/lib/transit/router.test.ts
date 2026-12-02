@@ -1000,6 +1000,61 @@ test('arrive by permits a transfer from the last ride to egress and preserves v1
   assert.equal(noInitialTransfer.status, 'no-route');
 });
 
+function addTransferNeighborhoodStops(t: TestContext) {
+  stopGrids['4100_2900'].push({ stopId: 'TO', latitude: 41.001, longitude: 29, name: 'TO', stopCode: null });
+  stopGrids['4101_2900'].push({ stopId: 'CHANGE', latitude: 41.01995, longitude: 29, name: 'CHANGE', stopCode: null });
+  stopGrids['4102_2900'] = [{ stopId: 'OUTER', latitude: 41.02005, longitude: 29, name: 'OUTER', stopCode: null }];
+  stopGrids['4103_2900'] = [{ stopId: 'FAR', latitude: 41.031, longitude: 29, name: 'FAR', stopCode: null }];
+  t.after(() => {
+    stopGrids['4100_2900'].pop();
+    stopGrids['4101_2900'].pop();
+    delete stopGrids['4102_2900'];
+    delete stopGrids['4103_2900'];
+  });
+}
+
+test('arrive by skips the origin transfer neighborhood when a direct trip dominates any continuation', async (t) => {
+  addTransferNeighborhoodStops(t);
+  const storage = publishedStorage(t);
+  storage.publish(publishedManifest(), 'arrive_direct_transfer_reads', { [bucket(serviceClass, 8)]: { connections: [
+    connection('direct', 'OUTER', 'TO', 8 * hour + 210, 8 * hour + 300),
+  ] } });
+  const result = await routeTransitArriveBy(await loadActiveSnapshot(), arriveBy(330, {
+    access: [walk('OUTER')], egress: [walk('TO')],
+  }));
+  assert.equal(result.status, 'ok');
+  assert.deepEqual(trips(result.journeys[0]), ['direct']);
+  assert.equal(result.journeys[0][0].departureEpochMs, +departureAt + 180_000);
+  assert.equal(result.diagnostics.transferShards, 2);
+  assert.deepEqual(storage.reads.filter((path) => path.includes('/transfers/')), [
+    `versions/arrive_direct_transfer_reads/transfers/${hash('4100_2900')}.json.gz`,
+    `versions/arrive_direct_transfer_reads/transfers/${hash('4101_2900')}.json.gz`,
+  ]);
+});
+
+test('arrive by loads the missing incoming ring for an already-read neighboring transfer cell', async (t) => {
+  addTransferNeighborhoodStops(t);
+  const storage = publishedStorage(t);
+  const edge = { ...stationTransfer, fromStopId: 'OUTER', toStopId: 'CHANGE', distanceMeters: 12, seconds: 71 };
+  storage.publish(publishedManifest(), 'arrive_incoming_ring', { [bucket(serviceClass, 8)]: { connections: [
+    connection('first', 'A', 'OUTER', 8 * hour + 75, 8 * hour + 100),
+    connection('second', 'CHANGE', 'TO', 8 * hour + 200, 8 * hour + 300),
+  ] } }, [edge]);
+  const result = await routeTransitArriveBy(await loadActiveSnapshot(), arriveBy(320, { egress: [walk('TO')] }));
+  assert.equal(result.status, 'ok');
+  assert.deepEqual(trips(result.journeys[0]), ['first', 'second']);
+  assert.deepEqual(result.journeys[0][2], {
+    kind: 'walk', role: 'transfer', fromStopId: 'OUTER', toStopId: 'CHANGE',
+    departureEpochMs: +departureAt + 100_000, arrivalEpochMs: +departureAt + 171_000,
+    distanceMeters: 12, walkingSeconds: 11, evidence: edge.evidence,
+  });
+  assert.deepEqual(storage.reads.filter((path) => path.includes('/transfers/')), [
+    `versions/arrive_incoming_ring/transfers/${hash('4100_2900')}.json.gz`,
+    `versions/arrive_incoming_ring/transfers/${hash('4101_2900')}.json.gz`,
+    `versions/arrive_incoming_ring/transfers/${hash('4102_2900')}.json.gz`,
+  ]);
+});
+
 test('arrive by uses dated overnight services and excludes removed service dates', async (t) => {
   const storage = publishedStorage(t);
   const manifest = publishedManifest();

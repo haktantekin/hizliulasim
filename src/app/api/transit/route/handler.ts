@@ -118,6 +118,7 @@ export function createTransitRouteHandler({
           : getTopologyConnectionPaths(manifest, query.departureAt, limits, checkTime)),
         ...(manifest.schemaVersion === 2 ? [manifest.indexes.transferGraph] : []),
       ], { checkTime, signal: abort.signal, connectionPreflight: 'compressed',
+        retryNeighborhoodReads: arriveBy,
         onFallback: (reason) => { fallbackReason = reason; } });
       version = snapshot.version;
       usedFallback = snapshot.usedFallback;

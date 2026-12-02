@@ -679,6 +679,28 @@ test('reuses immutable manifest bytes while reading the production pointer fresh
   assert.equal(requests.filter((url) => url.endsWith('/manifest.json')).length, 1);
 });
 
+test('retries transient neighborhood reads once when requested and keeps 404 failures final', async (t) => {
+  const root = await setupStorage(t, false);
+  await writePointer(root, 'current', await stageVersion(root, 'current_v1'));
+  process.env.TRANSIT_DATA_BASE_URL = 'https://snapshot.example.test/';
+  const missingTransferPath = Object.values(manifestFixture.indexes.transfers)[0];
+  const attempts = new Map<string, number>();
+  t.mock.method(globalThis, 'fetch', async (input: URL | string) => {
+    const relative = new URL(input).pathname.slice(1);
+    const count = (attempts.get(relative) ?? 0) + 1;
+    attempts.set(relative, count);
+    if (relative.endsWith(stopPath) && count === 1) return new Response(null, { status: 503 });
+    if (relative.endsWith(missingTransferPath)) return new Response(null, { status: 404 });
+    return new Response(await readFile(join(root, relative)));
+  });
+
+  const snapshot = await snapshotSource.loadActiveSnapshotWithPreflight(() => [], { retryNeighborhoodReads: true });
+  assert.equal((await loadSnapshotShard<StopShard>(snapshot, stopPath)).stops[0].name, 'Durak current_v1');
+  assert.equal(attempts.get(`versions/current_v1/${stopPath}`), 2);
+  await assert.rejects(loadSnapshotShard(snapshot, missingTransferPath), { code: 'READ_FAILED' });
+  assert.equal(attempts.get(`versions/current_v1/${missingTransferPath}`), 1);
+});
+
 test('cancels an HTTP shard stream as soon as it exceeds the declared size', async (t) => {
   const root = await setupStorage(t, false);
   await writePointer(root, 'current', await stageVersion(root, 'current_v1', {

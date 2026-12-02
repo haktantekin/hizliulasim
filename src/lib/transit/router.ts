@@ -365,6 +365,7 @@ class ConnectionScan {
   private readonly destinations: ScanLabel[] = [];
   private readonly egress = new Map<string, StopWalk>();
   private readonly transfers = new Map<string, TransitTransfer[]>();
+  private readonly minimumEgressWalking: number;
   private readonly minimumWalking: number;
   private nextLabelIndex = 0;
   private readonly rootReferences = new Map<ScanLabel, number>();
@@ -384,8 +385,8 @@ class ConnectionScan {
       if (!this.egress.has(walk.stopId)) this.egress.set(walk.stopId, walk);
     }
     const access = [...input.access].sort(compareWalks);
-    this.minimumWalking = (access[0]?.walkingSeconds ?? Infinity)
-      + (this.egress.values().next().value?.walkingSeconds ?? Infinity);
+    this.minimumEgressWalking = this.egress.values().next().value?.walkingSeconds ?? Infinity;
+    this.minimumWalking = (access[0]?.walkingSeconds ?? Infinity) + this.minimumEgressWalking;
     this.hasEndpoints = access.length > 0 && this.egress.size > 0;
 
     const boardingBufferMs = this.reverse ? 0 : boardingBufferSeconds * 1000;
@@ -602,6 +603,16 @@ class ConnectionScan {
     // A later arrival cannot improve a route already at the walking and boarding lower bounds.
     return !this.destinations.some((label) => label.arrivalEpochMs <= nextDepartureEpochMs
       && label.walkingSeconds === this.minimumWalking && label.boardings === 1);
+  }
+
+  canImproveWithReverseTransfer(label: ArrivalLabel): boolean {
+    // After this transfer a reverse path still needs another ride and the origin boarding buffer and walk.
+    const earliestCompletion = label.arrivalEpochMs
+      + (transferBufferSeconds + boardingBufferSeconds + this.minimumEgressWalking) * 1000;
+    const minimumWalking = label.walkingSeconds + this.minimumEgressWalking;
+    return label.boardings < this.limits.maxBoardings && earliestCompletion <= this.endEpochMs
+      && !this.destinations.some((destination) => destination.arrivalEpochMs <= earliestCompletion
+        && destination.walkingSeconds <= minimumWalking && destination.boardings <= label.boardings + 1);
   }
 
   result(): RouterResult {
@@ -836,8 +847,11 @@ async function runSnapshotRouter(limits: RouterLimits,
 }
 
 function createTransferNeighborhoodReader(snapshot: LoadedSnapshot, limits: RouterLimits, checkTime: () => void,
-  diagnostics: SnapshotRouterResult['diagnostics']) {
+  diagnostics: SnapshotRouterResult['diagnostics'], direction: 'outgoing' | 'incoming' = 'outgoing') {
   const loadedTransferCells = new Set<string>();
+  const coveredCenters = new Set<string>();
+  const incoming = direction === 'incoming';
+  const radius = incoming ? 1 : 2;
   const transferReadPaths = new Set<string>();
   const readTransfers = createTransferCandidateLoader(snapshot, (path) => {
     checkTime();
@@ -852,7 +866,7 @@ function createTransferNeighborhoodReader(snapshot: LoadedSnapshot, limits: Rout
   let cellsByGridPath: Map<string, string> | undefined;
 
   return (gridPath: string): Promise<TransitTransfer[]> | undefined => {
-    if (loadedTransferCells.has(gridPath)) return;
+    if (incoming ? coveredCenters.has(gridPath) : loadedTransferCells.has(gridPath)) return;
     if (!stopsByGridPath) {
       stopsByGridPath = new Map<string, string[]>();
       cellsByGridPath = new Map(Object.entries(snapshot.manifest.indexes.stopGrid).map(([cell, path]) => [path, cell]));
@@ -864,16 +878,19 @@ function createTransferNeighborhoodReader(snapshot: LoadedSnapshot, limits: Rout
       }
     }
     checkTime();
-    // Transfers are within one neighboring cell. The outer ring reads ahead for later labels.
+    // Incoming edges can originate in any adjacent cell, including across an already-read center.
+    // Outgoing transfers keep the existing outer ring read-ahead.
     const [latitude, longitude] = cellsByGridPath!.get(gridPath)!.split('_').map(Number);
     const paths: string[] = [];
-    for (let latitudeOffset = -2; latitudeOffset <= 2; latitudeOffset++) {
-      for (let longitudeOffset = -2; longitudeOffset <= 2; longitudeOffset++) {
+    for (let latitudeOffset = -radius; latitudeOffset <= radius; latitudeOffset++) {
+      for (let longitudeOffset = -radius; longitudeOffset <= radius; longitudeOffset++) {
         const cell = `${latitude + latitudeOffset}_${longitude + longitudeOffset}`;
         const path = snapshot.manifest.indexes.stopGrid[cell];
         if (path && !loadedTransferCells.has(path)) paths.push(path);
       }
     }
+    if (incoming) coveredCenters.add(gridPath);
+    if (paths.length === 0) return;
     for (const path of paths) loadedTransferCells.add(path);
     return readTransfers(paths.flatMap((path) => stopsByGridPath!.get(path)!));
   };
@@ -1051,7 +1068,7 @@ export function routeTransitArriveBy(snapshot: LoadedSnapshot, input: RouterQuer
     if (!buckets.length) return { status: 'no-route' };
     const scan = new ConnectionScan({ ...input, departureAt: new Date(0),
       origin: input.destination, destination: input.origin, access: input.egress, egress: input.access }, limits, end - start);
-    const readTransferNeighborhood = createTransferNeighborhoodReader(snapshot, limits, checkTime, diagnostics);
+    const readTransferNeighborhood = createTransferNeighborhoodReader(snapshot, limits, checkTime, diagnostics, 'incoming');
     const addReverseTransfers = (transfers: readonly TransitTransfer[]) => scan.addTransfers(transfers.map((edge) => ({
       ...edge, fromStopId: edge.toStopId, toStopId: edge.fromStopId,
     })));
@@ -1098,7 +1115,8 @@ export function routeTransitArriveBy(snapshot: LoadedSnapshot, input: RouterQuer
         const canBoardInWindow = instance.departureEpochMs >= start && instance.arrivalEpochMs <= end;
         if (!routeConnections || !canBoardInWindow || !scan.canImprove(end - instance.departureEpochMs)
           || (input.allowedModes && !input.allowedModes.has(connection.mode ?? 'bus'))) continue;
-        const alighted = scan.advance(reverseConnection(instance, end)).filter((label) => scan.alight(label));
+        const alighted = scan.advance(reverseConnection(instance, end)).filter((label) => scan.alight(label))
+          .filter((label) => scan.canImproveWithReverseTransfer(label));
         if (alighted.length === 0) continue;
         const edges = readTransferEdges(connection.fromStopId);
         if (edges) {

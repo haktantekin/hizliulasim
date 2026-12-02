@@ -27,6 +27,7 @@ const maxJsonContainers = 500_000;
 const maxJsonCommas = 3_000_000;
 const maxJsonStringLength = 64 * 1024;
 const httpTimeoutMs = 10_000;
+const neighborhoodAssetPath = /^versions\/[^/]+\/(?:stops-grid|transfers)\//u;
 const contentLinksPath = 'content-links.json.gz';
 const sha256Pattern = /^[a-f0-9]{64}$/;
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
@@ -74,6 +75,7 @@ export type SnapshotConnectionStreamOptions = SnapshotReadOptions;
 interface SnapshotPreflightOptions extends SnapshotReadOptions {
   onFallback?: (reason: SnapshotErrorCode) => void;
   connectionPreflight?: 'full' | 'compressed';
+  retryNeighborhoodReads?: boolean;
 }
 
 export interface LoadedSnapshot {
@@ -182,7 +184,8 @@ async function readLocalFile(root: string, path: string, limit: number, checkTim
 }
 
 async function readHttpFile(base: URL, path: string, limit: number, immutable: boolean,
-  { checkTime, signal }: SnapshotReadOptions): Promise<Buffer> {
+  options: SnapshotReadOptions, retry = false): Promise<Buffer> {
+  const { checkTime, signal } = options;
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), httpTimeoutMs);
   try {
@@ -196,6 +199,10 @@ async function readHttpFile(base: URL, path: string, limit: number, immutable: b
       redirect: 'error',
       signal: signal ? AbortSignal.any([abort.signal, signal]) : abort.signal,
     });
+    if (retry && !signal?.aborted && (response.status === 429 || response.status >= 500)) {
+      void response.body?.cancel().catch(() => {});
+      return readHttpFile(base, path, limit, immutable, options);
+    }
     const contentEncoding = response.headers.get('content-encoding');
     if (!response.ok || !response.body || (contentEncoding !== null && contentEncoding !== 'identity')) {
       throw new TransitSnapshotError('READ_FAILED');
@@ -227,6 +234,11 @@ async function readHttpFile(base: URL, path: string, limit: number, immutable: b
     } finally {
       reader.releaseLock();
     }
+  } catch (error) {
+    if (retry && !signal?.aborted && (abort.signal.aborted || error instanceof TypeError)) {
+      return readHttpFile(base, path, limit, immutable, options);
+    }
+    throw error;
   } finally {
     clearTimeout(timer);
     abort.abort();
@@ -234,7 +246,7 @@ async function readHttpFile(base: URL, path: string, limit: number, immutable: b
 }
 
 // This module uses Node-only filesystem, crypto, and zlib imports and is a server entry point.
-async function getStorage(options: SnapshotReadOptions = {}): Promise<SnapshotStorage> {
+async function getStorage(options: SnapshotPreflightOptions = {}): Promise<SnapshotStorage> {
   const { checkTime } = options;
   checkTime?.();
   const local = process.env.TRANSIT_DATA_STORAGE_PATH?.trim();
@@ -254,7 +266,8 @@ async function getStorage(options: SnapshotReadOptions = {}): Promise<SnapshotSt
     return {
       cacheScope: base.href,
       checkTime,
-      read: (path, limit, immutable) => readHttpFile(base, path, limit, immutable, options),
+      read: (path, limit, immutable) => readHttpFile(base, path, limit, immutable, options,
+        immutable && options.retryNeighborhoodReads === true && neighborhoodAssetPath.test(path)),
     };
   } catch {
     throw new TransitSnapshotError('DATA_UNAVAILABLE');
