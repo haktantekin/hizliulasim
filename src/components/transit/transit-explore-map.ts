@@ -3,6 +3,7 @@ import type { TransitMapMarker, TransitMapModel } from '@/lib/transit/map-model'
 import type { TransitMapPoint, TransitPointLayer } from '@/lib/transit/points';
 import { getModePresentation } from '@/lib/transit/presentation';
 import { coordinatesInRouteSearchArea } from '@/lib/transit/route-search-area';
+import type { PlannerLocation } from '@/lib/transit/share-url';
 
 export type TransitExplorePoint = TransitMapPoint;
 
@@ -28,6 +29,7 @@ export interface TransitExploreMapViewProps {
   model: TransitMapModel | null;
   points: Record<TransitPointLayer, TransitExplorePoint[]>;
   onSelectDestination: (point: TransitExplorePoint) => void;
+  onOpenNearby: (anchor: PlannerLocation) => void;
   onUnavailable: () => void;
   mapInsets: TransitMapInsets;
   currentPosition: TransitMapPosition | null;
@@ -87,6 +89,7 @@ export function createTransitPointPopup(
   layer: TransitPointLayer,
   point: TransitExplorePoint,
   onSelectDestination: TransitExploreMapViewProps['onSelectDestination'],
+  onOpenNearby: TransitExploreMapViewProps['onOpenNearby'],
 ) {
   const content = document.createElement('div');
   content.className = 'grid min-w-36 max-w-60 gap-1 pt-1 text-sm text-gray-800';
@@ -107,6 +110,13 @@ export function createTransitPointPopup(
     onSelectDestination(point);
   });
   content.append(select);
+
+  const nearby = document.createElement('button');
+  nearby.type = 'button';
+  nearby.className = 'min-h-10 rounded-md border border-gray-200 bg-white px-3 text-xs font-semibold text-brand-dark-blue hover:bg-blue-50';
+  nearby.textContent = 'Yakındaki seferler';
+  nearby.addEventListener('click', () => onOpenNearby(point));
+  content.append(nearby);
 
   if (point.href) {
     const link = document.createElement('a');

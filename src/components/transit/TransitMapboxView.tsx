@@ -283,7 +283,7 @@ type MapView = { map: MapboxMap; popup: mapboxgl.Popup };
 type Props = TransitExploreMapViewProps & { accessToken: string };
 
 export default function TransitMapboxView({
-  accessToken, model, onUnavailable, points, onSelectDestination, mapInsets, currentPosition, onControlsReady,
+  accessToken, model, onUnavailable, points, onSelectDestination, onOpenNearby, mapInsets, currentPosition, onControlsReady,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const currentMap = useRef<MapboxMap | null>(null);
@@ -450,7 +450,13 @@ export default function TransitMapboxView({
         return;
       }
       const point = points[layer].find(({ id }) => id === feature.properties?.id);
-      if (point) showPopup(map, popup, center, createTransitPointPopup(layer, point, onSelectDestination));
+      if (point) {
+        const content = createTransitPointPopup(layer, point, onSelectDestination, (anchor) => {
+          popup.remove();
+          onOpenNearby(anchor);
+        });
+        showPopup(map, popup, center, content);
+      }
     }
 
     function setPointer() { map.getCanvas().style.cursor = 'pointer'; }
@@ -472,7 +478,7 @@ export default function TransitMapboxView({
       }
       clearPointer();
     };
-  }, [view, points, onSelectDestination]);
+  }, [view, points, onSelectDestination, onOpenNearby]);
 
   useEffect(() => {
     if (!view || currentMap.current !== view.map) return;

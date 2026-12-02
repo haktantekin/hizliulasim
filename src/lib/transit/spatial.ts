@@ -6,6 +6,8 @@ const gridRoundingScale = 1e9;
 const earthRadiusMeters = 6_371_000;
 const maxNearbyRadiusMeters = 350;
 const maxNearbyCandidates = 8;
+const departuresRadiusMeters = 800;
+const maxDepartureStops = 3;
 const walkingMetersPerSecond = 1.1;
 const boardingBufferSeconds = 30;
 const transferBufferSeconds = 60;
@@ -102,22 +104,18 @@ function isTransitStop(stop: unknown): stop is TransitStop {
     && isCoordinate([stop.latitude, stop.longitude]);
 }
 
-export function findNearbyStops(point: Coordinate, grid: StopGrid, options: NearbyStopOptions): NearbyStop[] {
-  const { radiusMeters = maxNearbyRadiusMeters, maxCandidates = maxNearbyCandidates } = options;
-  if (!Number.isFinite(radiusMeters) || radiusMeters <= 0
-    || !Number.isSafeInteger(maxCandidates) || maxCandidates <= 0) return [];
-
-  const radius = Math.min(radiusMeters, maxNearbyRadiusMeters);
+function collectNearbyStops(point: Coordinate, grid: StopGrid, radiusMeters: number, maxCandidates: number,
+  include: (stop: TransitStop) => boolean): NearbyStop[] {
   const closestById = new Map<string, NearbyStop>();
   for (const cell of getNearbyStopGridCells(point)) {
     const stops = grid[cell];
     if (!Array.isArray(stops)) continue;
     for (const stop of stops) {
-      if (!isTransitStop(stop)) continue;
+      if (!isTransitStop(stop) || !include(stop)) continue;
       const coordinate: Coordinate = [stop.latitude, stop.longitude];
       if (getStopGridCell(coordinate) !== cell) continue;
       const distanceMeters = haversineDistanceMeters(point, coordinate);
-      if (distanceMeters > radius) continue;
+      if (distanceMeters > radiusMeters) continue;
       const previous = closestById.get(stop.stopId);
       if (!previous || distanceMeters < previous.distanceMeters) {
         closestById.set(stop.stopId, { stop, distanceMeters });
@@ -127,7 +125,21 @@ export function findNearbyStops(point: Coordinate, grid: StopGrid, options: Near
 
   return [...closestById.values()]
     .sort((first, second) => first.distanceMeters - second.distanceMeters || compareIds(first.stop.stopId, second.stop.stopId))
-    .slice(0, Math.min(maxCandidates, maxNearbyCandidates));
+    .slice(0, maxCandidates);
+}
+
+export function findNearbyStops(point: Coordinate, grid: StopGrid, options: NearbyStopOptions): NearbyStop[] {
+  const { radiusMeters = maxNearbyRadiusMeters, maxCandidates = maxNearbyCandidates } = options;
+  if (!Number.isFinite(radiusMeters) || radiusMeters <= 0
+    || !Number.isSafeInteger(maxCandidates) || maxCandidates <= 0) return [];
+  return collectNearbyStops(point, grid, Math.min(radiusMeters, maxNearbyRadiusMeters),
+    Math.min(maxCandidates, maxNearbyCandidates), () => true);
+}
+
+export function findNearbyDepartureStops(point: Coordinate, grid: StopGrid, schemaVersion: TransitManifest['schemaVersion']): NearbyStop[] {
+  // At Istanbul's latitude, a 0.01° grid cell is over 800 m wide and tall.
+  return collectNearbyStops(point, grid, departuresRadiusMeters, maxDepartureStops,
+    (stop) => schemaVersion === 1 || stop.stopId.startsWith('iett:'));
 }
 
 export function estimateWalk(distanceMeters: number, speed = walkingMetersPerSecond): WalkEstimate {

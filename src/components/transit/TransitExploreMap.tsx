@@ -1,8 +1,8 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { LocateFixed, LoaderCircle, Minus, Plus } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { BusFront, LocateFixed, LoaderCircle, Minus, Plus } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import type { TransitItinerary } from '@/lib/transit/contracts';
 import { buildTransitMapModel } from '@/lib/transit/map-model';
@@ -73,12 +73,15 @@ interface TransitExploreMapProps {
   mapInsets?: TransitMapInsets;
   layerControlsTarget?: HTMLElement | null;
   onSelectDestination: TransitExploreMapViewProps['onSelectDestination'];
+  onOpenNearby: TransitExploreMapViewProps['onOpenNearby'];
+  nearbyButtonRef: RefObject<HTMLButtonElement | null>;
 }
 
 const toolButton = 'grid size-10 shrink-0 place-items-center rounded-xl bg-white text-brand-dark-blue shadow-md ring-1 ring-slate-900/10 transition-colors hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue disabled:cursor-wait disabled:text-gray-400';
 
 export default function TransitExploreMap({
-  accessToken, itinerary, selectedStep, onSelectDestination, mapInsets = EMPTY_TRANSIT_MAP_INSETS, layerControlsTarget,
+  accessToken, itinerary, selectedStep, onSelectDestination, onOpenNearby, nearbyButtonRef,
+  mapInsets = EMPTY_TRANSIT_MAP_INSETS, layerControlsTarget,
 }: TransitExploreMapProps) {
   const guides = usePointLayer('guides');
   const toilets = usePointLayer('toilets');
@@ -94,6 +97,12 @@ export default function TransitExploreMap({
   const locationRequest = useRef(0);
   const handleMapboxUnavailable = useCallback(() => setMapboxUnavailable(true), []);
   const handleLeafletUnavailable = useCallback(() => setLeafletUnavailable(true), []);
+  const openNearbyFromPin = useCallback<TransitExploreMapViewProps['onOpenNearby']>((anchor) => {
+    locationRequest.current++;
+    setLocating(false);
+    setLocationMessage('');
+    onOpenNearby(anchor);
+  }, [onOpenNearby]);
   const showingMapbox = accessToken && !mapboxUnavailable;
   const inlineLayerControls = Boolean(layerControlsTarget);
   const cameraInsets = useMemo(() => ({
@@ -101,7 +110,7 @@ export default function TransitExploreMap({
     top: mapInsets.top && !inlineLayerControls ? mapInsets.top + 48 : mapInsets.top,
     bottom: mapInsets.bottom + 36,
   }), [mapInsets, inlineLayerControls]);
-  const view = { model, points, onSelectDestination, mapInsets: cameraInsets, currentPosition, onControlsReady: setControls };
+  const view = { model, points, onSelectDestination, onOpenNearby: openNearbyFromPin, mapInsets: cameraInsets, currentPosition, onControlsReady: setControls };
   const loadingLayers = layers.filter(({ enabled, status }) => enabled && status === 'loading');
   const failedLayers = layers.filter(({ enabled, status }) => enabled && status === 'error');
   const overlayStyle = {
@@ -111,7 +120,7 @@ export default function TransitExploreMap({
 
   useEffect(() => () => { locationRequest.current++; }, []);
 
-  function locate() {
+  function locate(showNearby: boolean) {
     if (!navigator.geolocation) {
       setLocationMessage('Tarayıcınız konum paylaşımını desteklemiyor.');
       return;
@@ -124,12 +133,13 @@ export default function TransitExploreMap({
         if (request !== locationRequest.current) return;
         setCurrentPosition({ latitude, longitude, accuracy });
         setLocating(false);
+        if (showNearby) onOpenNearby({ latitude, longitude, name: 'Konumum' });
       },
       (error) => {
         if (request !== locationRequest.current) return;
         setLocating(false);
         setLocationMessage(error.code === 1
-          ? 'Konum izni verilmedi. Tarayıcı ayarlarından izin verebilirsiniz.'
+          ? 'Konum izni verilmedi. Bir harita pini seçebilir veya konum izni verebilirsiniz.'
           : 'Konumunuz alınamadı. Tekrar deneyebilirsiniz.');
       },
       { enableHighAccuracy: true, timeout: 10_000, maximumAge: 30_000 },
@@ -181,9 +191,14 @@ export default function TransitExploreMap({
             <div role="status" className={locationMessage || locating ? 'max-w-56 rounded-xl bg-white px-3 py-2 text-xs text-gray-700 shadow-md' : 'sr-only'}>
               {locationMessage || (locating ? 'Konumunuz alınıyor…' : currentPosition ? 'Konumunuz haritada gösteriliyor.' : '')}
             </div>
+            <button ref={nearbyButtonRef} type="button" title="Konumunuzun yakınındaki seferleri göster"
+              disabled={!controls || locating} onClick={() => locate(true)}
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-white px-2.5 text-xs font-bold text-brand-dark-blue shadow-md ring-1 ring-slate-900/10 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue disabled:text-gray-400">
+              <BusFront aria-hidden="true" className="size-4" /> Yakındaki seferler
+            </button>
             <div role="group" aria-label="Harita kontrolleri" className="flex items-end gap-1.5 md:flex-col">
               <button type="button" aria-label="Konumumu göster" title="Konumumu göster" aria-busy={locating}
-                disabled={!controls || locating} onClick={locate} className={toolButton}>
+                disabled={!controls || locating} onClick={() => locate(false)} className={toolButton}>
                 {locating ? <LoaderCircle aria-hidden className="size-[18px] motion-safe:animate-spin" /> : <LocateFixed aria-hidden className="size-[18px]" />}
               </button>
               <button type="button" aria-label="Yakınlaştır" title="Yakınlaştır" disabled={!controls} onClick={() => controls?.zoomIn()} className={toolButton}>

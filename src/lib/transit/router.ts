@@ -274,7 +274,7 @@ function pruneMetricDominatedHistories<T extends ArrivalLabel>(frontier: T[]): v
   }
 }
 
-interface ConnectionInstance extends SegmentTime {
+export interface ConnectionInstance extends SegmentTime {
   serviceDate: string;
   connection: TransitConnection;
 }
@@ -743,6 +743,26 @@ async function* streamBucket(snapshot: LoadedSnapshot, bucket: Bucket, manifest:
     yield instantiate(record, bucket.day);
   }
   if (records === 0) throw new TransitSnapshotError('INVALID_SHARD');
+}
+
+/** Read boarding departures from the dated schedule without running the journey planner. */
+export async function* streamScheduledStopDepartures(snapshot: LoadedSnapshot, stopIds: ReadonlySet<string>,
+  from: Date, until: Date, checkTime: () => void): AsyncGenerator<ConnectionInstance> {
+  const start = from.getTime();
+  const end = until.getTime();
+  const { manifest } = snapshot;
+  const buckets = selectBuckets(manifest, start, end, checkTime);
+  for (const bucket of buckets) {
+    checkTime();
+    if (manifest.schemaVersion === 2 && !manifest.indexes.serviceClasses[bucket.classId].serviceIds.some((id) => id.startsWith('iett:'))) continue;
+    for await (const instance of streamBucket(snapshot, bucket, manifest, checkTime)) {
+      const { connection, departureEpochMs } = instance;
+      if (departureEpochMs >= start && departureEpochMs <= end && connection.pickupType === 0
+        && stopIds.has(connection.fromStopId) && (manifest.schemaVersion === 1 || connection.routeId.startsWith('iett:'))) {
+        yield instance;
+      }
+    }
+  }
 }
 
 interface SnapshotRouterOptions {

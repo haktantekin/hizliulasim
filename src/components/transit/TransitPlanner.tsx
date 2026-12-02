@@ -22,6 +22,7 @@ import { buildTransitPlannerUrl, type PlannerLocation, type ShareablePlannerStat
 import TransitAlternatives from './TransitAlternatives';
 import TransitItinerary from './TransitItinerary';
 import TransitLocationField from './TransitLocationField';
+import TransitNearbyDepartures from './TransitNearbyDepartures';
 import TransitPlannerOptions from './TransitPlannerOptions';
 import TransitPlannerStatus from './TransitPlannerStatus';
 import TransitRouteMapLoader from './TransitRouteMapLoader';
@@ -227,9 +228,11 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
   const [searchOpen, setSearchOpen] = useState(true);
   const [mobileLayerSlot, setMobileLayerSlot] = useState<HTMLDivElement | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [nearbyAnchor, setNearbyAnchor] = useState<PlannerLocation | null>(null);
   const searchId = useId();
   const detailsId = useId();
   const detailsToggle = useRef<HTMLButtonElement>(null);
+  const nearbyButton = useRef<HTMLButtonElement>(null);
   useLocationLookup('origin', origin.lookup, dispatch);
   useLocationLookup('destination', destination.lookup, dispatch);
   useRouteRequest(route, dispatch);
@@ -251,8 +254,14 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
 
   const selectMapDestination = useCallback(({ name, latitude, longitude }: TransitExplorePoint) => {
     dispatch({ type: 'select-map-point', role: 'destination', value: { name, latitude, longitude } });
+    setNearbyAnchor(null);
     setSearchOpen(true);
   }, []);
+
+  function closeNearby() {
+    setNearbyAnchor(null);
+    nearbyButton.current?.focus({ preventScroll: true });
+  }
 
   function collapseMobileDetails() {
     if (!compact && !window.matchMedia(desktopOverlay).matches) {
@@ -299,10 +308,12 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
         onCancel={() => dispatch({ type: 'cancel-route' })}
         onSubmit={() => {
           setDetailsOpen(false);
+          setNearbyAnchor(null);
           dispatch({ type: 'submit-route', departureAt: getCurrentDepartureAt() });
         }}
         onRetry={() => {
           setDetailsOpen(false);
+          setNearbyAnchor(null);
           dispatch({ type: 'retry-route', departureAt: getCurrentDepartureAt() });
         }}
       />
@@ -407,8 +418,15 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
           </section>
           {!searchOpen && <div ref={setMobileLayerSlot} className="shrink-0 md:hidden" />}
         </div>
-        <section ref={resultsRef} aria-label="Rota sonucu" className={`${styles.results} rounded-2xl border border-gray-200 bg-white shadow-lg`}>
-          {summary && (
+        <section ref={resultsRef} aria-label={nearbyAnchor ? undefined : 'Rota sonucu'} className={`${styles.results} ${nearbyAnchor ? styles.nearbyResults : ''} rounded-2xl border border-gray-200 bg-white shadow-lg`}>
+          {nearbyAnchor && (
+            <TransitNearbyDepartures
+              key={`${nearbyAnchor.latitude},${nearbyAnchor.longitude},${nearbyAnchor.name}`}
+              anchor={nearbyAnchor}
+              onClose={closeNearby}
+            />
+          )}
+          {!nearbyAnchor && summary && (
             <div className="flex items-center justify-between gap-2 p-3 md:hidden">
               <div className="min-w-0 text-sm text-gray-700">
                 <p className="flex flex-wrap items-baseline gap-x-2">
@@ -429,7 +447,7 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
               </button>
             </div>
           )}
-          {result && (
+          {!nearbyAnchor && result && (
             <div id={detailsId} className={`${detailsOpen ? 'block' : 'hidden'} min-h-0 overflow-y-auto overscroll-contain p-3 pt-0 md:block md:pt-3`}>
               {result}
             </div>
@@ -441,6 +459,8 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
         itinerary={googleWalking ? null : activeItinerary}
         selectedStep={route.kind === 'success' ? route.selectedStep : null}
         onSelectDestination={selectMapDestination}
+        onOpenNearby={setNearbyAnchor}
+        nearbyButtonRef={nearbyButton}
         mapInsets={insets}
         layerControlsTarget={!searchOpen && insets.top > 0 ? mobileLayerSlot : null}
       />

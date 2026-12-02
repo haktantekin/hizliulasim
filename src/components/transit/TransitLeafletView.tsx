@@ -80,6 +80,7 @@ function usePointLayer(
   layer: PointLayer,
   points: TransitExplorePoint[],
   onSelectDestination: TransitExploreMapViewProps['onSelectDestination'],
+  onOpenNearby: TransitExploreMapViewProps['onOpenNearby'],
   insetsRef: RefObject<TransitMapInsets>,
 ) {
   useEffect(() => {
@@ -132,6 +133,9 @@ function usePointLayer(
           const popup = createTransitPointPopup(layer, properties, (point) => {
             marker.closePopup();
             onSelectDestination(point);
+          }, (anchor) => {
+            marker.closePopup();
+            onOpenNearby(anchor);
           });
           popup.addEventListener('keydown', (event) => {
             if (event.key !== 'Escape') return;
@@ -167,13 +171,14 @@ function usePointLayer(
       map.off('moveend', updateVisibleMarkers);
       group.remove();
     };
-  }, [insetsRef, layer, mapState, onSelectDestination, points]);
+  }, [insetsRef, layer, mapState, onOpenNearby, onSelectDestination, points]);
 }
 
 export default function TransitLeafletView({
   model,
   points,
   onSelectDestination,
+  onOpenNearby,
   onUnavailable,
   mapInsets,
   currentPosition,
@@ -221,8 +226,8 @@ export default function TransitLeafletView({
     };
   }, [onUnavailable]);
 
-  usePointLayer(mapState, 'guides', points.guides, onSelectDestination, insetsRef);
-  usePointLayer(mapState, 'toilets', points.toilets, onSelectDestination, insetsRef);
+  usePointLayer(mapState, 'guides', points.guides, onSelectDestination, onOpenNearby, insetsRef);
+  usePointLayer(mapState, 'toilets', points.toilets, onSelectDestination, onOpenNearby, insetsRef);
 
   useEffect(() => {
     if (!mapState || !model || !canDrawTransitMap(mapRef.current, mapState.map)) return;
