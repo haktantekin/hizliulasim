@@ -154,14 +154,18 @@ export default async function RootLayout({
         <ReduxProvider>
           <QueryProvider>
             <DrawerProvider>
-            <IettAlertBar initialAlerts={initialIettAlerts} />
-            <Header />
-            <div className="min-h-screen">
+            <div data-site-chrome className="contents">
+              <IettAlertBar initialAlerts={initialIettAlerts} />
+              <Header />
+            </div>
+            <div data-site-content className="min-h-screen">
               {children}
             </div>
-            <Footer />
-            {/* Spacer to avoid BottomBar overlaying the footer */}
-            <div aria-hidden className="h-16" />
+            <div data-site-chrome className="contents">
+              <Footer />
+              {/* Spacer to avoid BottomBar overlaying the footer */}
+              <div aria-hidden className="h-16" />
+            </div>
             <BottomBar />
             <CookieBanner />
             </DrawerProvider>

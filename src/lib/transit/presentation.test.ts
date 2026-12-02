@@ -246,6 +246,22 @@ test('preserves the locked destination through edits, geolocation, and swapping'
   assert.equal(reducePlanner(state, { type: 'swap-locations' }), state);
 });
 
+test('uses a pin as the destination and discards a superseded route response', () => {
+  const pending = submit(createPlannerState({ origin, destination }));
+  assert.equal(pending.route.kind, 'loading');
+  const point = { name: 'Galata Kulesi', latitude: 41.0256, longitude: 28.9741 };
+  const action = { type: 'select-map-point', role: 'destination', value: point } as const;
+  const state = reducePlanner(pending, action);
+  assert.deepEqual(state.destination.value, point);
+  assert.deepEqual(state.origin.value, origin);
+  assert.equal(state.route.kind, 'idle');
+  assert.equal(reducePlanner(state, {
+    type: 'route-succeeded', id: pending.route.id, departureAt, alternatives: [itinerary],
+  }), state);
+  const locked = createPlannerState({ origin }, destination);
+  assert.equal(reducePlanner(locked, action), locked);
+});
+
 test('rejects non-finite coordinates from an initial state or a location fix', () => {
   const invalid = { ...origin, latitude: Number.NaN };
   const initial = createPlannerState({ origin: invalid, destination });

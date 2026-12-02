@@ -1,9 +1,11 @@
-import { WPCategory, WPPost, WPAuthor, WPMedia, BlogCategory, BlogPost } from '../types/WordPress';
+import type { WPCategory, WPPost, WPAuthor, WPMedia, BlogCategory, BlogPost } from '../types/WordPress';
 import type { InternalLinkCandidate } from '../lib/internalLinking';
+import type { TransitMapPoint } from '../lib/transit/points.ts';
+import { coordinatesInRouteSearchArea } from '../lib/transit/route-search-area.ts';
 import {
   fetchAllWordPressCategories,
   fetchWordPressJsonWithFreshRetry,
-} from '../lib/wordpressCategories';
+} from '../lib/wordpressCategories.ts';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_WP_API_URL || 'https://cms.hizliulasim.com/wp-json/wp/v2';
 const WORDPRESS_REVALIDATE_SECONDS = 3600;
@@ -345,6 +347,75 @@ type WPInternalLinkPost = Pick<
   'id' | 'slug' | 'title' | 'excerpt' | 'categories' | 'date' | 'meta' | 'hizliulasim_meta'
 >;
 
+function readPostLocation(post: Pick<WPPost, 'meta' | 'hizliulasim_meta'>): BlogPost['location'] {
+  const meta = post.hizliulasim_meta ?? post.meta;
+  const readCoordinate = (value: string | string[] | undefined) => (
+    Number.parseFloat(String((Array.isArray(value) ? value[0] : value) ?? ''))
+  );
+  const latitude = readCoordinate(meta?._hizliulasim_latitude);
+  const longitude = readCoordinate(meta?._hizliulasim_longitude);
+  return Number.isFinite(latitude) && Number.isFinite(longitude) ? { latitude, longitude } : undefined;
+}
+
+type WPGuidePost = Pick<WPPost, 'id' | 'slug' | 'title' | 'categories' | 'meta' | 'hizliulasim_meta'>;
+
+export async function fetchTransitGuidePoints(fetchImpl = fetch): Promise<TransitMapPoint[]> {
+  const requestInit = {
+    headers: { Accept: 'application/json' },
+    next: { revalidate: WORDPRESS_REVALIDATE_SECONDS },
+    signal: AbortSignal.timeout(12_000),
+  };
+  const categories = await fetchAllWordPressCategories({
+    endpoint: `${API_BASE_URL}/categories`, fetchImpl, requestInit,
+  });
+  const root = categories.find(({ slug, parent }) => slug === 'ulasim-rehberi' && parent === 0);
+  if (!root) throw new Error('Guide category unavailable');
+
+  const childCategories = categories.filter(({ parent }) => parent === root.id).sort((a, b) => a.id - b.id);
+  const query = new URLSearchParams({
+    categories: [root.id, ...childCategories.map(({ id }) => id)].join(','),
+    status: 'publish',
+    per_page: '100',
+    orderby: 'id',
+    order: 'asc',
+    _fields: [
+      'id', 'slug', 'title', 'categories',
+      'hizliulasim_meta._hizliulasim_latitude', 'hizliulasim_meta._hizliulasim_longitude',
+      'meta._hizliulasim_latitude', 'meta._hizliulasim_longitude',
+    ].join(','),
+  });
+  const points = new Map<string, TransitMapPoint>();
+
+  let totalPages = 1;
+  for (let page = 1; page <= totalPages; page++) {
+    query.set('page', String(page));
+    const response = await fetchImpl(`${API_BASE_URL}/posts?${query}`, requestInit);
+    if (!response.ok) throw new Error(`WordPress guide page failed: ${response.status}`);
+    const posts: WPGuidePost[] = await response.json();
+    const totalPagesHeader = response.headers.get('X-WP-TotalPages');
+    const pageCount = Number(totalPagesHeader);
+    if (!Array.isArray(posts) || !totalPagesHeader || !Number.isInteger(pageCount) || pageCount < 0
+      || (page === 1 ? pageCount === 0 && posts.length > 0 : pageCount !== totalPages || posts.length === 0)) {
+      throw new Error('WordPress guide pagination is invalid');
+    }
+    totalPages = pageCount;
+
+    for (const post of posts) {
+      const location = readPostLocation(post);
+      if (!location || !coordinatesInRouteSearchArea(location.latitude, location.longitude)) continue;
+      const name = decodeHtml(stripHtml(post.title.rendered)).trim();
+      if (!name || !/^(?:[a-z0-9_-]|%[0-9a-f]{2})+$/i.test(post.slug)) continue;
+      const leaf = childCategories.find(({ id }) => post.categories.includes(id));
+      if (!leaf && !post.categories.includes(root.id)) continue;
+      const href = leaf ? `/${root.slug}/${leaf.slug}/${post.slug}` : `/${root.slug}/${post.slug}`;
+      const id = String(post.id);
+      points.set(id, { ...location, id, name, href });
+    }
+  }
+
+  return [...points.values()];
+}
+
 // Fetch a bounded, media-free candidate pool for server-rendered internal links.
 export const fetchInternalLinkCandidates = async ({
   categoryIds,
@@ -372,15 +443,7 @@ export const fetchInternalLinkCandidates = async ({
 
     const posts: WPInternalLinkPost[] = await response.json();
     return posts.map((post) => {
-      const meta = post.hizliulasim_meta ?? post.meta;
-      const rawLatitude = Array.isArray(meta?._hizliulasim_latitude)
-        ? meta._hizliulasim_latitude[0]
-        : meta?._hizliulasim_latitude;
-      const rawLongitude = Array.isArray(meta?._hizliulasim_longitude)
-        ? meta._hizliulasim_longitude[0]
-        : meta?._hizliulasim_longitude;
-      const latitude = Number.parseFloat(String(rawLatitude ?? ''));
-      const longitude = Number.parseFloat(String(rawLongitude ?? ''));
+      const location = readPostLocation(post);
 
       return {
         id: post.id,
@@ -390,9 +453,7 @@ export const fetchInternalLinkCandidates = async ({
         content: '',
         categoryIds: post.categories,
         publishedAt: post.date,
-        ...(Number.isFinite(latitude) && Number.isFinite(longitude)
-          ? { location: { latitude, longitude } }
-          : {}),
+        ...(location ? { location } : {}),
       };
     });
   } catch (error) {

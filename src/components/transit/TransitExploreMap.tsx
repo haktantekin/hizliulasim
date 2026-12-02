@@ -1,0 +1,208 @@
+'use client';
+
+import dynamic from 'next/dynamic';
+import { LocateFixed, LoaderCircle, Minus, Plus } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { createPortal } from 'react-dom';
+import type { TransitItinerary } from '@/lib/transit/contracts';
+import { buildTransitMapModel } from '@/lib/transit/map-model';
+import type { TransitPointLayer } from '@/lib/transit/points';
+import {
+  EMPTY_TRANSIT_MAP_INSETS, readTransitExplorePoints, TRANSIT_POINT_LAYERS,
+  type TransitExploreMapViewProps, type TransitExplorePoint, type TransitMapControls,
+  type TransitMapInsets, type TransitMapPosition,
+} from './transit-explore-map';
+
+function LoadingMap() {
+  return <p role="status" className="grid h-full place-items-center text-sm text-gray-600">Harita yükleniyor…</p>;
+}
+
+function UnavailableMap({ onUnavailable }: Pick<TransitExploreMapViewProps, 'onUnavailable'>) {
+  useEffect(onUnavailable, [onUnavailable]);
+  return null;
+}
+
+const MapboxView = dynamic(
+  () => import('./TransitMapboxView').catch(() => ({ default: UnavailableMap })),
+  { ssr: false, loading: LoadingMap },
+);
+const LeafletView = dynamic(
+  () => import('./TransitLeafletView').catch(() => ({ default: UnavailableMap })),
+  { ssr: false, loading: LoadingMap },
+);
+
+const emptyPoints: TransitExplorePoint[] = [];
+type PointLayerStatus = { kind: 'loading' | 'error' } | { kind: 'ready'; points: TransitExplorePoint[] };
+
+function usePointLayer(layer: TransitPointLayer) {
+  const [enabled, setEnabled] = useState(true);
+  const [status, setStatus] = useState<PointLayerStatus>({ kind: 'loading' });
+
+  useEffect(() => {
+    if (!enabled || status.kind !== 'loading') return;
+
+    const controller = new AbortController();
+    void (async () => {
+      try {
+        const response = await fetch(`/api/transit/points?layer=${layer}`, { signal: controller.signal });
+        if (!response.ok) throw new Error('Harita noktaları alınamadı');
+        const points = readTransitExplorePoints(await response.json());
+        if (!controller.signal.aborted) setStatus({ kind: 'ready', points });
+      } catch {
+        if (!controller.signal.aborted) setStatus({ kind: 'error' });
+      }
+    })();
+    return () => controller.abort();
+  }, [enabled, layer, status]);
+
+  return {
+    layer,
+    enabled,
+    label: TRANSIT_POINT_LAYERS[layer].label,
+    status: status.kind,
+    points: enabled && status.kind === 'ready' ? status.points : emptyPoints,
+    toggle: () => setEnabled((current) => !current),
+    retry: () => setStatus({ kind: 'loading' }),
+  };
+}
+
+interface TransitExploreMapProps {
+  accessToken?: string;
+  itinerary: TransitItinerary | null;
+  selectedStep: number | null;
+  mapInsets?: TransitMapInsets;
+  layerControlsTarget?: HTMLElement | null;
+  onSelectDestination: TransitExploreMapViewProps['onSelectDestination'];
+}
+
+const toolButton = 'grid size-10 shrink-0 place-items-center rounded-xl bg-white text-brand-dark-blue shadow-md ring-1 ring-slate-900/10 transition-colors hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue disabled:cursor-wait disabled:text-gray-400';
+
+export default function TransitExploreMap({
+  accessToken, itinerary, selectedStep, onSelectDestination, mapInsets = EMPTY_TRANSIT_MAP_INSETS, layerControlsTarget,
+}: TransitExploreMapProps) {
+  const guides = usePointLayer('guides');
+  const toilets = usePointLayer('toilets');
+  const layers = [guides, toilets];
+  const points = useMemo(() => ({ guides: guides.points, toilets: toilets.points }), [guides.points, toilets.points]);
+  const model = useMemo(() => itinerary ? buildTransitMapModel(itinerary, selectedStep) : null, [itinerary, selectedStep]);
+  const [mapboxUnavailable, setMapboxUnavailable] = useState(false);
+  const [leafletUnavailable, setLeafletUnavailable] = useState(false);
+  const [controls, setControls] = useState<TransitMapControls | null>(null);
+  const [currentPosition, setCurrentPosition] = useState<TransitMapPosition | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [locationMessage, setLocationMessage] = useState('');
+  const locationRequest = useRef(0);
+  const handleMapboxUnavailable = useCallback(() => setMapboxUnavailable(true), []);
+  const handleLeafletUnavailable = useCallback(() => setLeafletUnavailable(true), []);
+  const showingMapbox = accessToken && !mapboxUnavailable;
+  const inlineLayerControls = Boolean(layerControlsTarget);
+  const cameraInsets = useMemo(() => ({
+    ...mapInsets,
+    top: mapInsets.top && !inlineLayerControls ? mapInsets.top + 48 : mapInsets.top,
+    bottom: mapInsets.bottom + 36,
+  }), [mapInsets, inlineLayerControls]);
+  const view = { model, points, onSelectDestination, mapInsets: cameraInsets, currentPosition, onControlsReady: setControls };
+  const loadingLayers = layers.filter(({ enabled, status }) => enabled && status === 'loading');
+  const failedLayers = layers.filter(({ enabled, status }) => enabled && status === 'error');
+  const overlayStyle = {
+    '--transit-map-attribution-bottom': `max(env(safe-area-inset-bottom, 0px), ${mapInsets.bottom}px)`,
+    '--transit-map-attribution-left': `max(env(safe-area-inset-left, 0px), ${mapInsets.left}px)`,
+  } as CSSProperties;
+
+  useEffect(() => () => { locationRequest.current++; }, []);
+
+  function locate() {
+    if (!navigator.geolocation) {
+      setLocationMessage('Tarayıcınız konum paylaşımını desteklemiyor.');
+      return;
+    }
+    const request = ++locationRequest.current;
+    setLocating(true);
+    setLocationMessage('');
+    navigator.geolocation.getCurrentPosition(
+      ({ coords: { latitude, longitude, accuracy } }) => {
+        if (request !== locationRequest.current) return;
+        setCurrentPosition({ latitude, longitude, accuracy });
+        setLocating(false);
+      },
+      (error) => {
+        if (request !== locationRequest.current) return;
+        setLocating(false);
+        setLocationMessage(error.code === 1
+          ? 'Konum izni verilmedi. Tarayıcı ayarlarından izin verebilirsiniz.'
+          : 'Konumunuz alınamadı. Tekrar deneyebilirsiniz.');
+      },
+      { enableHighAccuracy: true, timeout: 10_000, maximumAge: 30_000 },
+    );
+  }
+
+  const layerButtons = (
+    <div role="group" aria-label="Harita katmanları" className={`pointer-events-auto flex justify-end gap-1 bg-white shadow-md ring-1 ring-slate-900/10 ${inlineLayerControls ? 'rounded-xl p-0.5' : 'flex-wrap rounded-2xl p-1'}`}>
+      {layers.map(({ layer, label, enabled, toggle }) => (
+        <button key={layer} type="button" aria-pressed={enabled} onClick={toggle}
+          className={`inline-flex items-center rounded-xl font-semibold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue ${inlineLayerControls ? 'min-h-8 gap-1 px-1.5 text-[11px]' : 'min-h-9 gap-1.5 px-2.5 text-xs sm:text-sm'} ${enabled ? 'bg-blue-50 text-brand-dark-blue' : 'text-gray-600 hover:bg-gray-50'}`}>
+          <span aria-hidden="true" className={inlineLayerControls ? 'size-1.5 rounded-full' : 'size-2 rounded-full'} style={{ backgroundColor: TRANSIT_POINT_LAYERS[layer].color, opacity: enabled ? 1 : 0.35 }} />
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+
+  return (
+    <section aria-label="İstanbul keşif ve rota haritası" className="absolute inset-0 isolate overflow-hidden bg-slate-100" style={overlayStyle}>
+      {leafletUnavailable ? (
+        <p role="status" className="grid h-full place-items-center p-4 text-center text-sm text-gray-600">
+          Harita yüklenemedi. Başlangıç ve hedef aramasıyla rota hesaplayabilirsiniz.
+        </p>
+      ) : (
+        <div className="absolute inset-0">
+          {showingMapbox
+            ? <MapboxView {...view} accessToken={accessToken} onUnavailable={handleMapboxUnavailable} />
+            : <LeafletView {...view} onUnavailable={handleLeafletUnavailable} />}
+        </div>
+      )}
+      {!leafletUnavailable && (
+        <>
+          {layerControlsTarget && createPortal(layerButtons, layerControlsTarget)}
+          <div className="pointer-events-none absolute right-[max(0.75rem,env(safe-area-inset-right))] z-10 grid max-w-[calc(100%-1.5rem)] justify-items-end gap-1.5"
+            style={{ top: `max(calc(env(safe-area-inset-top, 0px) + 0.75rem), ${mapInsets.top + 8}px)` }}>
+            {!layerControlsTarget && layerButtons}
+            {loadingLayers.length > 0 && <p role="status" className="rounded-lg bg-white/95 px-2 py-1 text-xs text-gray-600 shadow-sm">Harita noktaları yükleniyor…</p>}
+            {failedLayers.map(({ layer, label, retry }) => (
+              <p key={layer} role="status" className="pointer-events-auto flex flex-wrap items-center gap-x-2 rounded-lg bg-white/95 px-2 text-xs text-gray-700 shadow-sm">
+                {label} noktaları yüklenemedi.
+                <button type="button" aria-label={`${label} noktalarını tekrar yükle`} className="min-h-8 font-semibold underline underline-offset-2" onClick={retry}>Tekrar dene</button>
+              </p>
+            ))}
+          </div>
+
+          <div className="absolute right-[max(0.75rem,env(safe-area-inset-right))] z-10 grid justify-items-end gap-2"
+            style={{ bottom: `max(calc(env(safe-area-inset-bottom, 0px) + 2rem), ${mapInsets.bottom + 30}px)` }}>
+            <div role="status" className={locationMessage || locating ? 'max-w-56 rounded-xl bg-white px-3 py-2 text-xs text-gray-700 shadow-md' : 'sr-only'}>
+              {locationMessage || (locating ? 'Konumunuz alınıyor…' : currentPosition ? 'Konumunuz haritada gösteriliyor.' : '')}
+            </div>
+            <div role="group" aria-label="Harita kontrolleri" className="flex items-end gap-1.5 md:flex-col">
+              <button type="button" aria-label="Konumumu göster" title="Konumumu göster" aria-busy={locating}
+                disabled={!controls || locating} onClick={locate} className={toolButton}>
+                {locating ? <LoaderCircle aria-hidden className="size-[18px] motion-safe:animate-spin" /> : <LocateFixed aria-hidden className="size-[18px]" />}
+              </button>
+              <button type="button" aria-label="Yakınlaştır" title="Yakınlaştır" disabled={!controls} onClick={() => controls?.zoomIn()} className={toolButton}>
+                <Plus aria-hidden className="size-[18px]" />
+              </button>
+              <button type="button" aria-label="Uzaklaştır" title="Uzaklaştır" disabled={!controls} onClick={() => controls?.zoomOut()} className={toolButton}>
+                <Minus aria-hidden className="size-[18px]" />
+              </button>
+            </div>
+          </div>
+          {model?.hasApproximateGeometry && (
+            <p className="pointer-events-none absolute z-10 flex max-w-[min(12rem,calc(100%-10rem))] items-center gap-1.5 rounded-md bg-white/95 px-2 py-1 text-[11px] text-gray-700 shadow-sm md:max-w-none"
+              style={{ left: `max(calc(env(safe-area-inset-left, 0px) + 0.75rem), ${mapInsets.left + 8}px)`, bottom: `max(calc(env(safe-area-inset-bottom, 0px) + 2rem), ${mapInsets.bottom + 30}px)` }}>
+              <span aria-hidden="true" className="w-4 shrink-0 border-t-2 border-dashed border-gray-600" />
+              Kesik çizgi: Yaklaşık güzergâh
+            </p>
+          )}
+        </>
+      )}
+    </section>
+  );
+}

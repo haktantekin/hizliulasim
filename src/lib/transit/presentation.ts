@@ -198,6 +198,7 @@ export type PlannerAction =
     | { type: 'edit-location'; query: string }
     | { type: 'suggestions'; id: number; predictions: PlannerPrediction[] }
     | { type: 'choose-place'; placeId: string }
+    | { type: 'select-map-point'; value: PlannerLocation }
     | { type: 'locate' }
     | { type: 'resolve-location'; id: number; value: PlannerLocation }
     | { type: 'lookup-failed'; id: number; message: string }
@@ -323,6 +324,8 @@ function reduceLocation(state: PlannerState, action: Extract<PlannerAction, { ro
         value: null, query: endpoint.value ? '' : endpoint.query,
         lookup: { kind: 'geolocation', id }, usesCurrentLocation: true,
       });
+    case 'select-map-point':
+      return replaceEndpoint(state, role, selectedEndpoint(action.value, false));
     case 'resolve-location': {
       if ((lookup.kind !== 'details' && lookup.kind !== 'geolocation') || lookup.id !== action.id) return state;
       const selection = selectedEndpoint(action.value, lookup.kind === 'geolocation');

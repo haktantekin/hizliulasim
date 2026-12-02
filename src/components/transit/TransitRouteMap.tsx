@@ -1,10 +1,10 @@
 'use client';
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import type { Map as LeafletMap } from 'leaflet';
+import type { Map as LeafletMap, PopupOptions } from 'leaflet';
 import type { TransitItinerary } from '@/lib/transit/contracts';
 import { canDrawTransitMap } from '@/lib/transit/map-lifecycle';
-import { buildTransitMapModel, type TransitMapMarker } from '@/lib/transit/map-model';
+import { buildTransitMapModel, type TransitMapMarker, type TransitMapModel } from '@/lib/transit/map-model';
 import { getTransitPathStyle, TRANSIT_BASEMAP_OPACITY } from '@/lib/transit/map-style';
 import { getModePresentation } from '@/lib/transit/presentation';
 import MapFullscreenFrame from '@/components/maps/MapFullscreenFrame';
@@ -18,8 +18,14 @@ export interface TransitRouteMapProps {
 }
 
 type Leaflet = typeof import('leaflet');
+type GetPopupPadding = () => Pick<PopupOptions, 'autoPanPaddingTopLeft' | 'autoPanPaddingBottomRight'>;
 
-function addKeyPoint(leaflet: Leaflet, group: ReturnType<Leaflet['layerGroup']>, keyPoint: TransitMapMarker) {
+function addKeyPoint(
+  leaflet: Leaflet,
+  group: ReturnType<Leaflet['layerGroup']>,
+  keyPoint: TransitMapMarker,
+  getPopupPadding?: GetPopupPadding,
+) {
   const { points, coordinate, highlighted } = keyPoint;
   const tooltip = document.createElement('div');
   tooltip.className = 'grid max-w-60 gap-1 whitespace-normal';
@@ -88,7 +94,12 @@ function addKeyPoint(leaflet: Leaflet, group: ReturnType<Leaflet['layerGroup']>,
   });
   popup.append(list, close);
 
+  function updatePopupPadding() {
+    const options = marker.getPopup()?.options;
+    if (getPopupPadding && options) Object.assign(options, getPopupPadding());
+  }
   marker
+    .on('click', updatePopupPadding)
     .bindTooltip(tooltip, { direction: 'top', opacity: 1 })
     .bindPopup(popup, { closeButton: false })
     .on('popupopen', () => marker.closeTooltip())
@@ -98,12 +109,38 @@ function addKeyPoint(leaflet: Leaflet, group: ReturnType<Leaflet['layerGroup']>,
       icon?.addEventListener('keydown', (event) => {
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault();
+          updatePopupPadding();
           marker.openPopup();
           (list.querySelector('a') ?? close).focus();
         }
       });
     })
     .addTo(group);
+}
+
+export function drawLeafletTransitRoute(
+  leaflet: Leaflet,
+  map: LeafletMap,
+  model: TransitMapModel,
+  size: TransitRouteMapProps['size'],
+  getPopupPadding?: GetPopupPadding,
+) {
+  if (!model.bounds) return;
+
+  const group = leaflet.layerGroup();
+  const activeSegment = model.segments.find(({ highlighted }) => highlighted);
+  const segments = activeSegment
+    ? [...model.segments.filter(({ highlighted }) => !highlighted), activeSegment]
+    : model.segments;
+  for (const { coordinates, color, dashed, highlighted } of segments) {
+    if (coordinates.length < 2) continue;
+    const style = getTransitPathStyle({ size, dashed, highlighted, dimmed: Boolean(activeSegment) && !highlighted });
+    leaflet.polyline(coordinates, { ...style.casing, interactive: false }).addTo(group);
+    leaflet.polyline(coordinates, { color, ...style.route, interactive: false }).addTo(group);
+  }
+  for (const point of model.markers) addKeyPoint(leaflet, group, point, getPopupPadding);
+  group.addTo(map);
+  return () => { group.remove(); };
 }
 
 export default function TransitRouteMap({ itinerary, size, selectedAlternative, selectedStep }: TransitRouteMapProps) {
@@ -147,28 +184,9 @@ export default function TransitRouteMap({ itinerary, size, selectedAlternative, 
     if (!mapState || mapState === 'unavailable' || !model.bounds) return;
     const { leaflet, map } = mapState;
     if (!canDrawTransitMap(mapRef.current, map)) return;
-    const group = leaflet.layerGroup();
-    const activeSegment = model.segments.find(({ highlighted }) => highlighted);
-    const segments = activeSegment
-      ? [...model.segments.filter(({ highlighted }) => !highlighted), activeSegment]
-      : model.segments;
-    for (const { coordinates, color, dashed, highlighted } of segments) {
-      if (coordinates.length < 2) continue;
-      const style = getTransitPathStyle({ size, dashed, highlighted, dimmed: Boolean(activeSegment) && !highlighted });
-      leaflet.polyline(coordinates, {
-        ...style.casing,
-        interactive: false,
-      }).addTo(group);
-      leaflet.polyline(coordinates, {
-        color,
-        ...style.route,
-        interactive: false,
-      }).addTo(group);
-    }
-    for (const point of model.markers) addKeyPoint(leaflet, group, point);
-    group.addTo(map);
+    const clearRoute = drawLeafletTransitRoute(leaflet, map, model, size);
     map.fitBounds(model.bounds, { padding: [26, 26], maxZoom: 16, animate: false });
-    return () => { group.remove(); };
+    return clearRoute;
   }, [mapState, model, size]);
 
   return (

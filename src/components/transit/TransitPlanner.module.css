@@ -1,0 +1,43 @@
+.overlay {
+  position: absolute;
+  z-index: 20;
+  inset: max(0.75rem, env(safe-area-inset-top)) 0.75rem max(1.75rem, calc(env(safe-area-inset-bottom) + 1rem), calc(var(--transit-navigation-offset, 0px) + 0.5rem));
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 0.625rem;
+  pointer-events: none;
+}
+
+.search {
+  position: relative;
+  z-index: 1;
+  grid-row: 1;
+}
+
+.results {
+  grid-row: 3;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+  max-height: min(40dvh, 24rem);
+  pointer-events: auto;
+}
+
+.results:empty {
+  display: none;
+}
+
+@media (min-width: 48rem) {
+  .overlay {
+    inset: max(1rem, env(safe-area-inset-top)) auto max(2rem, calc(env(safe-area-inset-bottom) + 1rem), calc(var(--transit-navigation-offset, 0px) + 0.5rem)) 1rem;
+    width: min(23rem, 46vw);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .results {
+    grid-row: 2;
+    grid-template-rows: minmax(0, 1fr);
+    align-self: start;
+    max-height: 100%;
+  }
+}

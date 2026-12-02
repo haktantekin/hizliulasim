@@ -1,12 +1,15 @@
 'use client';
 
-import { useEffect, useReducer, type Dispatch } from 'react';
-import { ArrowLeftRight, Maximize2 } from 'lucide-react';
+import dynamic from 'next/dynamic';
+import Link from 'next/link';
+import { useCallback, useEffect, useId, useReducer, useRef, useState, type CSSProperties, type Dispatch, type ReactNode } from 'react';
+import { ArrowLeft, ArrowLeftRight, ChevronUp, Info, Maximize2 } from 'lucide-react';
 import { requestTransitRoutes, TransitRouteError } from '@/lib/transit/client';
 import {
   createPlannerState,
   getCurrentDepartureAt,
   getCurrentLocationButtonVisibility,
+  getItinerarySummary,
   isPlannerLocation,
   reducePlanner,
   type PlannerAction,
@@ -23,11 +26,23 @@ import TransitPlannerOptions from './TransitPlannerOptions';
 import TransitPlannerStatus from './TransitPlannerStatus';
 import TransitRouteMapLoader from './TransitRouteMapLoader';
 import TransitSummary from './TransitSummary';
+import type { TransitExplorePoint, TransitMapInsets } from './transit-explore-map';
+import styles from './TransitPlanner.module.css';
+
+const TransitExploreMap = dynamic(() => import('./TransitExploreMap'), {
+  ssr: false,
+  loading: () => <p role="status" className="absolute inset-0 grid place-items-center text-sm text-gray-600">Harita yükleniyor…</p>,
+});
+
+const desktopOverlay = '(min-width: 48rem)';
+const emptyInsets = { top: 0, right: 0, bottom: 0, left: 0 } satisfies TransitMapInsets;
 
 export interface TransitPlannerProps {
   variant: 'full' | 'home' | 'detail';
   fixedDestination?: PlannerLocation;
   initialState?: Partial<ShareablePlannerState>;
+  mapboxAccessToken?: string;
+  sourceNotice?: ReactNode;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -148,27 +163,107 @@ function useRouteRequest(route: PlannerRoute, dispatch: Dispatch<PlannerAction>)
   }, [dispatch, request]);
 }
 
-function PlannerControls({ variant, fixedDestination, initialState }: TransitPlannerProps) {
+function useMapOverlayInsets(enabled: boolean) {
+  const screenRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLDivElement>(null);
+  const resultsRef = useRef<HTMLElement>(null);
+  const [insets, setInsets] = useState<TransitMapInsets>(emptyInsets);
+  const [navigationOffset, setNavigationOffset] = useState(0);
+
+  useEffect(() => {
+    const screen = screenRef.current;
+    const search = searchRef.current;
+    const results = resultsRef.current;
+    if (!enabled || !screen || !search || !results) return;
+    const navigation = document.querySelector('[data-site-bottom-bar]');
+
+    let frame = 0;
+    function scheduleMeasurement() {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        if (!screen || !search || !results) return;
+        const bounds = screen.getBoundingClientRect();
+        const searchBounds = search.getBoundingClientRect();
+        const resultBounds = results.getBoundingClientRect();
+        const navigationBounds = navigation?.getBoundingClientRect();
+        const navigationOffset = navigationBounds?.height ? Math.max(0, Math.ceil(bounds.bottom - navigationBounds.top)) : 0;
+        const sheetOffset = resultBounds.height > 0 ? Math.ceil(bounds.bottom - resultBounds.top + 8) : 0;
+        const wide = window.matchMedia(desktopOverlay).matches;
+        const next = {
+          top: wide ? 0 : Math.ceil(searchBounds.bottom - bounds.top + 8),
+          right: 0,
+          bottom: Math.max(navigationOffset, wide ? 0 : sheetOffset),
+          left: wide ? Math.ceil(searchBounds.right - bounds.left + 12) : 0,
+        };
+        setInsets((previous) => previous.top === next.top && previous.bottom === next.bottom && previous.left === next.left
+          ? previous : next);
+        setNavigationOffset(navigationOffset);
+      });
+    }
+
+    const observer = new ResizeObserver(scheduleMeasurement);
+    observer.observe(screen);
+    observer.observe(search);
+    observer.observe(results);
+    if (navigation) observer.observe(navigation);
+    scheduleMeasurement();
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, [enabled]);
+
+  return { screenRef, searchRef, resultsRef, insets, navigationOffset };
+}
+
+function PlannerControls({ variant, fixedDestination, initialState, mapboxAccessToken, sourceNotice }: TransitPlannerProps) {
   const [state, dispatch] = useReducer(
     reducePlanner, { initialState, fixedDestination },
     (props) => createPlannerState(props.initialState, props.fixedDestination),
   );
   const { origin, destination, destinationLocked, preference, travelMode, route } = state;
+  const compact = variant !== 'full';
+  const { screenRef, searchRef, resultsRef, insets, navigationOffset } = useMapOverlayInsets(!compact);
+  const [searchOpen, setSearchOpen] = useState(true);
+  const [mobileLayerSlot, setMobileLayerSlot] = useState<HTMLDivElement | null>(null);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const searchId = useId();
+  const detailsId = useId();
+  const detailsToggle = useRef<HTMLButtonElement>(null);
   useLocationLookup('origin', origin.lookup, dispatch);
   useLocationLookup('destination', destination.lookup, dispatch);
   useRouteRequest(route, dispatch);
 
-  const compact = variant !== 'full';
   const currentLocationButtons = getCurrentLocationButtonVisibility(variant, origin, destination);
   const canCalculate = Boolean(origin.value && destination.value);
   const activeItinerary = route.kind === 'success' ? route.alternatives[route.selectedAlternative] : null;
-  const fieldLayout = destinationLocked ? 'sm:grid-cols-2'
-    : compact ? 'sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]'
-      : 'md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]';
+  const googleWalking = !compact && activeItinerary?.metadata.dataVersion === 'google-directions';
+  const googleWalkingUrl = googleWalking && origin.value && destination.value
+    ? `https://www.google.com/maps/dir/?${new URLSearchParams({
+      api: '1',
+      origin: `${origin.value.latitude},${origin.value.longitude}`,
+      destination: `${destination.value.latitude},${destination.value.longitude}`,
+      travelmode: 'walking',
+    })}`
+    : null;
+  const fieldLayout = !compact ? 'grid-cols-[minmax(0,1fr)_auto] gap-1.5'
+    : destinationLocked ? 'gap-3 sm:grid-cols-2' : 'gap-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]';
 
-  return (
-    <div className="grid gap-4">
-      <div className={`grid items-start gap-3 ${fieldLayout}`}>
+  const selectMapDestination = useCallback(({ name, latitude, longitude }: TransitExplorePoint) => {
+    dispatch({ type: 'select-map-point', role: 'destination', value: { name, latitude, longitude } });
+    setSearchOpen(true);
+  }, []);
+
+  function collapseMobileDetails() {
+    if (!compact && !window.matchMedia(desktopOverlay).matches) {
+      setDetailsOpen(false);
+      detailsToggle.current?.focus({ preventScroll: true });
+    }
+  }
+
+  const controls = (
+    <>
+      <div className={`grid items-start ${fieldLayout}`}>
         <TransitLocationField
           role="origin"
           {...origin}
@@ -181,7 +276,7 @@ function PlannerControls({ variant, fixedDestination, initialState }: TransitPla
             aria-label="Başlangıç ve hedefin yerini değiştir"
             disabled={!canCalculate}
             onClick={() => dispatch({ type: 'swap-locations' })}
-            className="hidden min-h-10 justify-self-center rounded-xl border border-gray-200 bg-white px-3 text-brand-soft-blue hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-brand-soft-blue disabled:opacity-40 sm:mt-6 sm:grid sm:place-items-center"
+            className={`min-h-10 justify-self-center place-items-center rounded-xl border border-gray-200 bg-white px-3 text-brand-soft-blue hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-brand-soft-blue disabled:opacity-40 ${compact ? 'hidden sm:mt-6 sm:grid' : 'col-start-2 row-span-2 row-start-1 grid self-center'}`}
           >
             <ArrowLeftRight aria-hidden="true" className="size-4" />
           </button>
@@ -202,62 +297,161 @@ function PlannerControls({ variant, fixedDestination, initialState }: TransitPla
         route={route}
         canCalculate={canCalculate}
         onCancel={() => dispatch({ type: 'cancel-route' })}
-        onSubmit={() => dispatch({ type: 'submit-route', departureAt: getCurrentDepartureAt() })}
-        onRetry={() => dispatch({ type: 'retry-route', departureAt: getCurrentDepartureAt() })}
+        onSubmit={() => {
+          setDetailsOpen(false);
+          dispatch({ type: 'submit-route', departureAt: getCurrentDepartureAt() });
+        }}
+        onRetry={() => {
+          setDetailsOpen(false);
+          dispatch({ type: 'retry-route', departureAt: getCurrentDepartureAt() });
+        }}
       />
-      {route.kind === 'success' && activeItinerary && (
-        <div className="grid gap-2">
-          {route.alternatives.length > 1 ? (
-            <TransitAlternatives
-              alternatives={route.alternatives}
-              selectedAlternative={route.selectedAlternative}
-              onSelect={(index) => dispatch({ type: 'select-alternative', index })}
-            />
-          ) : (
-            <div className="rounded-xl bg-brand-light-blue/30 p-3">
-              <TransitSummary itinerary={activeItinerary} />
-            </div>
-          )}
-          <TransitItinerary
-            itinerary={activeItinerary}
-            compact={compact}
-            selectedStep={route.selectedStep}
-            onSelectStep={(index) => dispatch({ type: 'select-step', index })}
-            providerCoverage={route.providerCoverage}
-          />
-          <TransitRouteMapLoader
-            itinerary={activeItinerary}
-            size={compact ? 'compact' : 'full'}
-            selectedAlternative={route.selectedAlternative}
-            selectedStep={route.selectedStep}
-          />
-          {compact && origin.value && destination.value && (
-            // The coordinate-bearing URL needs a document load for the planner's telemetry sanitization.
-            <a
-              href={buildTransitPlannerUrl({
-                origin: origin.value,
-                destination: destination.value,
-                departureAt: route.departureAt,
-                preference,
-                travelMode,
-                selectedAlternative: route.selectedAlternative,
-              })}
-              className="inline-flex min-h-10 items-center gap-1.5 justify-self-start rounded text-sm font-semibold text-brand-soft-blue hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue"
-            >
-              <Maximize2 aria-hidden="true" className="size-4" />
-              Büyük haritada aç
-            </a>
-          )}
+    </>
+  );
+
+  const result = route.kind === 'success' && activeItinerary && (
+    <div className="grid gap-2">
+      {route.alternatives.length > 1 ? (
+        <TransitAlternatives
+          alternatives={route.alternatives}
+          selectedAlternative={route.selectedAlternative}
+          onSelect={(index) => {
+            dispatch({ type: 'select-alternative', index });
+            collapseMobileDetails();
+          }}
+        />
+      ) : (
+        <div className={`rounded-xl bg-brand-light-blue/30 p-3 ${compact ? '' : 'hidden md:block'}`}>
+          <TransitSummary itinerary={activeItinerary} />
         </div>
       )}
+      <TransitItinerary
+        itinerary={activeItinerary}
+        compact={compact}
+        selectedStep={route.selectedStep}
+        onSelectStep={googleWalking ? undefined : (index) => {
+          dispatch({ type: 'select-step', index });
+          collapseMobileDetails();
+        }}
+        providerCoverage={route.providerCoverage}
+      />
+      {compact && (
+        <TransitRouteMapLoader
+          itinerary={activeItinerary}
+          size="compact"
+          selectedAlternative={route.selectedAlternative}
+          selectedStep={route.selectedStep}
+        />
+      )}
+      {googleWalkingUrl && (
+        <a href={googleWalkingUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center justify-self-start rounded text-sm font-semibold text-brand-soft-blue underline underline-offset-2">
+          <span>Yürüyüş rotasını <span translate="no">Google Maps</span>’te aç</span>
+        </a>
+      )}
+      {compact && origin.value && destination.value && (
+        // The coordinate-bearing URL needs a document load for the planner's telemetry sanitization.
+        <a
+          href={buildTransitPlannerUrl({
+            origin: origin.value,
+            destination: destination.value,
+            departureAt: route.departureAt,
+            preference,
+            travelMode,
+            selectedAlternative: route.selectedAlternative,
+          })}
+          className="inline-flex min-h-10 items-center gap-1.5 justify-self-start rounded text-sm font-semibold text-brand-soft-blue hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue"
+        >
+          <Maximize2 aria-hidden="true" className="size-4" />
+          Büyük haritada aç
+        </a>
+      )}
+    </div>
+  );
+
+  if (compact) return <div className="grid gap-4">{controls}{result}</div>;
+
+  const summary = activeItinerary && getItinerarySummary(activeItinerary);
+  const headerButton = `grid ${searchOpen ? 'size-9' : 'size-8 md:size-9'} shrink-0 cursor-pointer place-items-center rounded-lg text-brand-dark-blue hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-brand-soft-blue`;
+
+  return (
+    <div ref={screenRef} className="relative h-full w-full" style={{ '--transit-navigation-offset': `${navigationOffset}px` } as CSSProperties}>
+      <div className={styles.overlay}>
+        <div ref={searchRef} className={`${styles.search} ${searchOpen ? '' : 'flex items-center justify-between gap-1.5 md:block'}`}>
+          <section aria-label="Rota planlayıcı" className={`pointer-events-auto grid gap-2 rounded-2xl border border-gray-200 bg-white shadow-lg ${searchOpen ? 'p-3' : 'shrink-0 p-1 md:p-3'}`}>
+            <div className="flex items-center gap-1.5">
+              <Link href="/" className={headerButton} aria-label="Ana sayfaya dön" title="Ana sayfaya dön">
+                <ArrowLeft aria-hidden="true" className="size-5" />
+              </Link>
+              <h1 className={`leading-tight font-bold whitespace-nowrap text-brand-dark-blue ${searchOpen ? 'text-lg' : 'text-[13px] md:text-lg'}`}>Yol Tarifi</h1>
+              {sourceNotice && (
+                <details className={`relative ml-auto ${searchOpen ? '' : 'hidden md:block'}`}>
+                  <summary aria-label="Veri kaynakları" title="Veri kaynakları" className={`${headerButton} list-none [&::-webkit-details-marker]:hidden`}>
+                    <Info aria-hidden="true" className="size-5" />
+                  </summary>
+                  <div className="absolute top-full right-0 z-40 w-[min(18rem,76vw)]">{sourceNotice}</div>
+                </details>
+              )}
+              <button
+                type="button"
+                aria-label={searchOpen ? 'Yol tarifi alanını kapat' : 'Yol tarifi alanını aç'}
+                aria-expanded={searchOpen}
+                aria-controls={searchId}
+                title={searchOpen ? 'Yol tarifi alanını kapat' : 'Yol tarifi alanını aç'}
+                onClick={() => setSearchOpen((current) => !current)}
+                className={`${headerButton} ${sourceNotice && searchOpen ? '' : 'ml-auto'} md:hidden`}
+              >
+                <ChevronUp aria-hidden="true" className={searchOpen ? 'size-5' : 'size-4 rotate-180'} />
+              </button>
+            </div>
+            <div id={searchId} className={`${searchOpen ? 'grid' : 'hidden md:grid'} gap-2`}>{controls}</div>
+          </section>
+          {!searchOpen && <div ref={setMobileLayerSlot} className="shrink-0 md:hidden" />}
+        </div>
+        <section ref={resultsRef} aria-label="Rota sonucu" className={`${styles.results} rounded-2xl border border-gray-200 bg-white shadow-lg`}>
+          {summary && (
+            <div className="flex items-center justify-between gap-2 p-3 md:hidden">
+              <div className="min-w-0 text-sm text-gray-700">
+                <p className="flex flex-wrap items-baseline gap-x-2">
+                  <strong className="text-base text-brand-dark-blue">{summary.duration}</strong>
+                  <span className="whitespace-nowrap tabular-nums">{summary.departureTime} → {summary.arrivalTime}</span>
+                </p>
+                <p className="text-xs">{summary.walking} · {summary.transfers}</p>
+              </div>
+              <button
+                ref={detailsToggle}
+                type="button"
+                aria-expanded={detailsOpen}
+                aria-controls={detailsId}
+                onClick={() => setDetailsOpen((current) => !current)}
+                className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-lg bg-brand-light-blue/40 px-2.5 text-sm font-semibold text-brand-dark-blue focus-visible:outline-2 focus-visible:outline-brand-soft-blue"
+              >
+                Adımlar <ChevronUp aria-hidden="true" className={`size-4 ${detailsOpen ? 'rotate-180' : ''}`} />
+              </button>
+            </div>
+          )}
+          {result && (
+            <div id={detailsId} className={`${detailsOpen ? 'block' : 'hidden'} min-h-0 overflow-y-auto overscroll-contain p-3 pt-0 md:block md:pt-3`}>
+              {result}
+            </div>
+          )}
+        </section>
+      </div>
+      <TransitExploreMap
+        accessToken={mapboxAccessToken}
+        itinerary={googleWalking ? null : activeItinerary}
+        selectedStep={route.kind === 'success' ? route.selectedStep : null}
+        onSelectDestination={selectMapDestination}
+        mapInsets={insets}
+        layerControlsTarget={!searchOpen && insets.top > 0 ? mobileLayerSlot : null}
+      />
     </div>
   );
 }
 
-export default function TransitPlanner({ variant, fixedDestination, initialState }: TransitPlannerProps) {
+export default function TransitPlanner({ variant, fixedDestination, initialState, mapboxAccessToken, sourceNotice }: TransitPlannerProps) {
   if (variant === 'detail' && !isPlannerLocation(fixedDestination)) return null;
   const destinationKey = fixedDestination
     ? JSON.stringify([fixedDestination.latitude, fixedDestination.longitude, fixedDestination.name])
     : undefined;
-  return <PlannerControls key={destinationKey} variant={variant} fixedDestination={fixedDestination} initialState={initialState} />;
+  return <PlannerControls key={destinationKey} variant={variant} fixedDestination={fixedDestination} initialState={initialState} mapboxAccessToken={mapboxAccessToken} sourceNotice={sourceNotice} />;
 }

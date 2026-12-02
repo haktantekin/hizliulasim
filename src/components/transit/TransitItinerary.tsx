@@ -18,7 +18,7 @@ interface TransitItineraryProps {
   itinerary: Itinerary;
   compact: boolean;
   selectedStep: number | null;
-  onSelectStep: (index: number) => void;
+  onSelectStep?: (index: number) => void;
   providerCoverage?: readonly TransitProviderCoverage[];
 }
 
@@ -78,17 +78,19 @@ export default function TransitItinerary({
                 )}
               </p>
             </div>
-            <button
-              type="button"
-              aria-label={`${item.stepIndex + 1}. etabı haritada göster, ${stopAction}`}
-              aria-pressed={selected}
-              title={selected ? 'Tüm rotayı göster' : 'Haritada göster'}
-              onClick={() => onSelectStep(item.stepIndex)}
-              className="ml-auto inline-flex min-h-9 min-w-9 shrink-0 items-center justify-center gap-1.5 rounded-md px-2 text-xs font-medium text-brand-soft-blue hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue aria-pressed:bg-brand-soft-blue aria-pressed:text-white"
-            >
-              <MapPin aria-hidden="true" className="size-4" />
-              {!compact && <span className="hidden sm:inline">{selected ? 'Tüm rota' : 'Haritada göster'}</span>}
-            </button>
+            {onSelectStep && (
+              <button
+                type="button"
+                aria-label={`${item.stepIndex + 1}. etabı haritada göster, ${stopAction}`}
+                aria-pressed={selected}
+                title={selected ? 'Tüm rotayı göster' : 'Haritada göster'}
+                onClick={() => onSelectStep(item.stepIndex)}
+                className="ml-auto inline-flex min-h-9 min-w-9 shrink-0 items-center justify-center gap-1.5 rounded-md px-2 text-xs font-medium text-brand-soft-blue hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue aria-pressed:bg-brand-soft-blue aria-pressed:text-white"
+              >
+                <MapPin aria-hidden="true" className="size-4" />
+                {!compact && <span className="hidden sm:inline">{selected ? 'Tüm rota' : 'Haritada göster'}</span>}
+              </button>
+            )}
           </li>
         );
       })}
