@@ -313,7 +313,11 @@ async function getStorage(options: SnapshotPreflightOptions = {}): Promise<Snaps
       cacheScope: base.href,
       checkTime,
       read: (path, limit, immutable) => {
-        if (path === routingPilotPath) return readHttpFile(base, path, limit, false, {}, routingPilotTimeoutMs);
+        if (path === routingPilotPath) {
+          // A lookup before the optional file is uploaded can leave a cached WordPress 404 at its bare URL.
+          const cachePeriod = Math.floor(Date.now() / routingPilotCacheTtlMs);
+          return readHttpFile(base, `${path}?period=${cachePeriod}`, limit, false, {}, routingPilotTimeoutMs);
+        }
         const scheduled = immutable && options.scheduledRouteReads === true;
         const timetable = scheduled && timetableAssetPath.test(path);
         return readHttpFile(base, path, limit, immutable, options, timetable ? timetableHttpTimeoutMs : httpTimeoutMs,
