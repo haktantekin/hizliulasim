@@ -428,6 +428,8 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
       <TransitPlannerOptions
         travelMode={travelMode}
         onTravelModeChange={(value) => dispatch({ type: 'set-travel-mode', travelMode: value })}
+        preference={preference}
+        onPreferenceChange={(value) => dispatch({ type: 'set-preference', preference: value })}
         arrivalInput={arrivalInput}
         arrivalClock={arrivalClock}
         arrivalError={arrivalError}

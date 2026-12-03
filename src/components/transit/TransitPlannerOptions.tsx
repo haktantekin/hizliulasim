@@ -1,12 +1,14 @@
 import { BusFront, Clock3, Footprints, Route, type LucideIcon } from 'lucide-react';
 import { useId } from 'react';
-import type { RouteTravelMode } from '@/lib/transit/contracts';
+import type { RoutePreference, RouteTravelMode } from '@/lib/transit/contracts';
 import { formatIstanbulTimeInput, getArrivalTimeInputBounds } from '@/lib/transit/planner-time';
 import { getSelectableTravelModes, getTravelModeLabel } from '@/lib/transit/presentation';
 
 interface TransitPlannerOptionsProps {
   travelMode: RouteTravelMode;
   onTravelModeChange: (value: RouteTravelMode) => void;
+  preference: RoutePreference;
+  onPreferenceChange: (value: RoutePreference) => void;
   arrivalInput: string | null;
   onArrivalInputChange: (value: string | null) => void;
   arrivalClock?: number;
@@ -19,8 +21,14 @@ const travelModeIcons = {
   bus: BusFront,
 } as const satisfies Record<ReturnType<typeof getSelectableTravelModes>[number], LucideIcon>;
 
+const routePreferences = [
+  { value: 'fastest', label: 'En hızlı' },
+  { value: 'less-walking', label: 'En az yürüme' },
+  { value: 'fewer-transfers', label: 'En az aktarma' },
+] as const satisfies ReadonlyArray<{ value: RoutePreference; label: string }>;
+
 export default function TransitPlannerOptions({
-  travelMode, onTravelModeChange, arrivalInput, onArrivalInputChange, arrivalClock, arrivalError,
+  travelMode, onTravelModeChange, preference, onPreferenceChange, arrivalInput, onArrivalInputChange, arrivalClock, arrivalError,
 }: TransitPlannerOptionsProps) {
   const arrivalErrorId = useId();
   const bounds = arrivalClock === undefined ? undefined : getArrivalTimeInputBounds(arrivalClock);
@@ -47,6 +55,21 @@ export default function TransitPlannerOptions({
           );
         })}
       </div>
+      {travelMode !== 'walking' && (
+        <div role="group" aria-label="Rota tercihi" className="flex flex-wrap gap-1.5">
+          {routePreferences.map(({ value, label }) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={preference === value}
+              onClick={() => onPreferenceChange(value)}
+              className="min-h-9 rounded-lg border border-gray-200 bg-white px-2.5 text-xs font-semibold text-brand-dark-blue transition-colors hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue aria-pressed:border-brand-soft-blue aria-pressed:bg-brand-light-blue/40 sm:text-sm"
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="grid min-w-0 gap-1.5">
         <label className="flex w-fit max-w-full items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2 text-sm font-semibold text-brand-dark-blue focus-within:outline-2 focus-within:outline-brand-soft-blue">
           <Clock3 aria-hidden="true" className="size-4 shrink-0" />
