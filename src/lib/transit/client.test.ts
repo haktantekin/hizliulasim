@@ -91,6 +91,13 @@ test('retries a now route once with the same request after data becomes unavaila
   assert.equal((second.arguments as Parameters<typeof fetch>)[1]?.signal, signal);
 });
 
+test('posts the minibus filter without changing the requested mode', async (t) => {
+  const fetchRoute = t.mock.method(globalThis, 'fetch', async () => Response.json(payload));
+  await requestTransitRoutes({ ...input, travelMode: 'minibus' });
+  const [, init] = fetchRoute.mock.calls[0].arguments as Parameters<typeof fetch>;
+  assert.equal(JSON.parse(String(init?.body)).travelMode, 'minibus');
+});
+
 test('posts only the arrival instant for arrive-by routes and preserves exact itinerary times', async (t) => {
   const arrivalAt = new Date('2026-11-10T08:00:00.000Z');
   const timedPayload = { ...payload, itineraries: [{ ...itinerary,

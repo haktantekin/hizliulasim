@@ -279,7 +279,7 @@ test('rejects malformed service calendars in the indexes', () => {
 
 test('parses public route preferences, travel modes, coordinates and an offset departure', () => {
   for (const [preference, travelMode] of [
-    ['fastest', 'transit'], ['less-walking', 'walking'], ['fewer-transfers', 'bus'], ['fastest', 'metro'],
+    ['fastest', 'transit'], ['less-walking', 'walking'], ['fewer-transfers', 'bus'], ['fastest', 'metro'], ['fastest', 'minibus'],
   ] as const) {
     assert.deepEqual(parseRouteRequest(requestBody({ preference, travelMode }), now), {
       origin: [41.01, 29.01],

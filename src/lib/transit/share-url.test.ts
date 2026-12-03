@@ -49,6 +49,12 @@ test('builds a destination-only planner URL without triggering an origin or rout
   });
 });
 
+test('keeps the minibus choice in shared routes', () => {
+  const url = new URL(buildTransitPlannerUrl({ ...state, travelMode: 'minibus' }), 'https://hizliulasim.com');
+  assert.equal(url.searchParams.get('m'), 'minibus');
+  assert.equal(parseTransitPlannerUrl(url.searchParams).travelMode, 'minibus');
+});
+
 test('falls back to the empty planner when a recommendation destination is outside the route area', () => {
   assert.equal(buildTransitPlannerDestinationUrl({ name: 'Ankara', latitude: 39.9334, longitude: 32.8597 }), '/yol-tarifi');
 });

@@ -34,7 +34,7 @@ function isPreference(value: string | undefined): value is RoutePreference {
 }
 
 function isTravelMode(value: string | undefined): value is RouteTravelMode {
-  return value === 'transit' || value === 'walking' || value === 'bus' || value === 'metro';
+  return value === 'transit' || value === 'walking' || value === 'bus' || value === 'metro' || value === 'minibus';
 }
 
 function isAlternativeIndex(value: number | undefined): value is number {

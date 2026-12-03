@@ -36,7 +36,7 @@ export interface TransitRouteResponse {
 
 const rideModes = new Set<TransitProviderMode>(['bus', 'metro', 'tram', 'rail', 'ferry', 'funicular', 'cable_car', 'minibus']);
 const pointRoles = new Set(['origin', 'board', 'alight', 'transfer', 'destination']);
-const travelModes = new Set(['transit', 'walking', 'bus', 'metro']);
+const travelModes = new Set(['transit', 'walking', 'bus', 'metro', 'minibus']);
 const providerModes = {
   iett: ['bus'],
   metro: ['metro', 'tram', 'funicular', 'cable_car'],

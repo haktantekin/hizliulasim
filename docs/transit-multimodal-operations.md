@@ -10,6 +10,14 @@ Bu belge Hızlı Ulaşım'ın yerel snapshot tabanlı yol tarifi akışını iş
 - CMS'teki üretim eşitlemesi bugün yalnızca İETT sağlayıcısını `download`, `validate`, `normalize`, `merge` aşamalarından geçirir. Metro İstanbul, Marmaray, Şehir Hatları ve minibüs satırları, gerçek üretim girdileri kurulup doğrulanana kadar `pending` kalır.
 - Eksik sağlayıcılarla kısmi veya sentetik v2 paket yayınlanmaz. Mevcut v1 pointer bu nedenle değiştirilmez.
 
+## M2 ve A31 pilotu
+
+Şimdi çık araması, v1 İETT paketinin yanında isteğe bağlı `routing-pilot.json` dosyasını okuyabilir. Dosya, `current.json` ile aynı yayın dizininde bulunur. Dağıtılacak kaynak `src/data/transit/routing-pilot.json` dosyasıdır. Pilot yayını mevcut İETT manifestini ve sürüm işaretçilerini değiştirmez. Pilot dosyası eksik, geçersiz veya süresi dolmuşsa İETT rotaları çalışmaya devam eder.
+
+- M2 pilotu Yenikapı ile Hacıosman arasındaki ana hattı ve Hacıosman'da doğrulanmış İETT aktarmalarını kapsar. Kalkışlar resmî tarifeden alınır, ara durak süreleri tahminidir.
+- A31 pilotu Bakırköy ile İkitelli'deki doğrulanmış uç duraklarda biniş ve iniş sunar. Kalkışlar ve iki yönün geometrisi resmî veriden gelir.
+- Paket `validThrough` tarihine kadar görünür. Yeni dönem için yönlere göre kalkışları, uç durakları ve aktarma kanıtlarını yeniden doğrulayın. Yeni dosyayı yayınladıktan sonra hash'i ve gerçek rota isteklerini denetleyin.
+
 ## Kaynaklar ve kapsam
 
 | Sağlayıcı | Kullanılan/verilecek kaynak | Beklenen modlar | Güncel üretim durumu |

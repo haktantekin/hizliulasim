@@ -21,6 +21,7 @@ export type StopGrid = Readonly<Partial<Record<string, readonly TransitStop[]>>>
 export interface NearbyStopOptions {
   radiusMeters?: number;
   maxCandidates?: number;
+  include?: (stop: TransitStop) => boolean;
 }
 
 export interface NearbyStop {
@@ -129,11 +130,11 @@ function collectNearbyStops(point: Coordinate, grid: StopGrid, radiusMeters: num
 }
 
 export function findNearbyStops(point: Coordinate, grid: StopGrid, options: NearbyStopOptions): NearbyStop[] {
-  const { radiusMeters = maxNearbyRadiusMeters, maxCandidates = maxNearbyCandidates } = options;
+  const { radiusMeters = maxNearbyRadiusMeters, maxCandidates = maxNearbyCandidates, include = () => true } = options;
   if (!Number.isFinite(radiusMeters) || radiusMeters <= 0
     || !Number.isSafeInteger(maxCandidates) || maxCandidates <= 0) return [];
   return collectNearbyStops(point, grid, Math.min(radiusMeters, maxNearbyRadiusMeters),
-    Math.min(maxCandidates, maxNearbyCandidates), () => true);
+    Math.min(maxCandidates, maxNearbyCandidates), include);
 }
 
 export function findNearbyDepartureStops(point: Coordinate, grid: StopGrid, schemaVersion: TransitManifest['schemaVersion']): NearbyStop[] {

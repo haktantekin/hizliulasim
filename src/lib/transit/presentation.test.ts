@@ -34,10 +34,13 @@ test('labels the mixed public filter as Tümü while preserving its transit valu
   assert.equal(getTravelModeLabel('walking'), 'Yürüyerek');
   assert.equal(getTravelModeLabel('bus'), 'Otobüs');
   assert.equal(getTravelModeLabel('metro'), 'Metro');
+  assert.equal(getTravelModeLabel('minibus'), 'Minibüs');
 });
 
 test('offers only travel modes backed by the active public snapshot', () => {
   assert.deepEqual(getSelectableTravelModes(), ['transit', 'walking', 'bus']);
+  assert.deepEqual(getSelectableTravelModes(['metro']), ['transit', 'walking', 'bus', 'metro']);
+  assert.deepEqual(getSelectableTravelModes(['metro', 'minibus']), ['transit', 'walking', 'bus', 'metro', 'minibus']);
 });
 
 const boardUrl = 'https://hizliulasim.com/otobus-duraklari/carsi-123456';

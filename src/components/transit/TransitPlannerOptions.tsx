@@ -1,4 +1,5 @@
 import type { RoutePreference, RouteTravelMode } from '@/lib/transit/contracts';
+import type { TransitPilotMode } from '@/lib/transit/pilot-data';
 import { getSelectableTravelModes, getTravelModeLabel } from '@/lib/transit/presentation';
 
 interface TransitPlannerOptionsProps {
@@ -6,9 +7,9 @@ interface TransitPlannerOptionsProps {
   onTravelModeChange: (value: RouteTravelMode) => void;
   preference: RoutePreference;
   onPreferenceChange: (value: RoutePreference) => void;
+  pilotModes?: readonly TransitPilotMode[];
 }
 
-const selectableTravelModes: readonly RouteTravelMode[] = getSelectableTravelModes();
 const routePreferences = [
   { value: 'fastest', label: 'En hızlı' },
   { value: 'less-walking', label: 'En az yürüme' },
@@ -18,8 +19,9 @@ const filterLabelClass = 'grid min-w-0 gap-0.5 text-xs font-semibold text-gray-7
 const filterSelectClass = 'min-h-9 w-full min-w-0 cursor-pointer rounded-lg border border-gray-200 bg-white px-2 py-1 text-xs font-semibold text-brand-dark-blue focus-visible:outline-2 focus-visible:outline-brand-soft-blue sm:text-sm';
 
 export default function TransitPlannerOptions({
-  travelMode, onTravelModeChange, preference, onPreferenceChange,
+  travelMode, onTravelModeChange, preference, onPreferenceChange, pilotModes,
 }: TransitPlannerOptionsProps) {
+  const selectableTravelModes = getSelectableTravelModes(pilotModes);
   const travelModes = selectableTravelModes.includes(travelMode) ? selectableTravelModes : [...selectableTravelModes, travelMode];
 
   return (

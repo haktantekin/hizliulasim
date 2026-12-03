@@ -7,7 +7,7 @@ export { MAX_ROUTE_DEPARTURE_AHEAD_MS } from './iso-time.ts';
 
 export type Coordinate = [latitude: number, longitude: number];
 export type RoutePreference = 'fastest' | 'less-walking' | 'fewer-transfers';
-export type RouteTravelMode = 'transit' | 'walking' | 'bus' | 'metro';
+export type RouteTravelMode = 'transit' | 'walking' | 'bus' | 'metro' | 'minibus';
 export type TransitMode = 'bus' | 'metro' | 'tram' | 'rail' | 'ferry' | 'funicular' | 'cable_car' | 'minibus' | 'walking';
 export type TransitProvider = 'iett' | 'metro' | 'tcdd' | 'sehirhatlari' | 'minibus';
 export type GeometryQuality = 'exact' | 'approximate';
@@ -541,7 +541,8 @@ export function parseRouteRequest(value: unknown, now = new Date()): TransitRout
   }
 
   const travelMode = readRouteString(value, 'travelMode');
-  if (travelMode !== 'transit' && travelMode !== 'walking' && travelMode !== 'bus' && travelMode !== 'metro') {
+  if (travelMode !== 'transit' && travelMode !== 'walking' && travelMode !== 'bus'
+    && travelMode !== 'metro' && travelMode !== 'minibus') {
     throw new TypeError('Invalid travelMode');
   }
 

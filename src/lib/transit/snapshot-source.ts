@@ -8,11 +8,19 @@ import {
   parseManifest,
   parseSnapshotPointer,
   TRANSIT_SCHEMA_VERSION,
+  type TransitConnection,
   type TransitFileMetadata,
+  type TransitGeometry,
   type TransitManifest,
+  type TransitManifestV1,
+  type TransitPattern,
+  type TransitRoute,
   type TransitSnapshotPointer,
+  type TransitStop,
   type TransitTransfer,
 } from './contracts.ts';
+import { parseTransitPilot, type TransitPilot, type TransitPilotMode } from './pilot-data.ts';
+import { getStopGridCell } from './spatial.ts';
 import { SnapshotCache } from './snapshot-cache.ts';
 
 const mib = 1024 ** 2;
@@ -31,6 +39,9 @@ const timetableHttpTimeoutMs = 35_000;
 const neighborhoodAssetPath = /^versions\/[^/]+\/(?:stops-grid|transfers)\//u;
 const timetableAssetPath = /^versions\/[^/]+\/connections\//u;
 const contentLinksPath = 'content-links.json.gz';
+const routingPilotPath = 'routing-pilot.json';
+const routingPilotTimeoutMs = 2_000;
+const routingPilotCacheTtlMs = 60_000;
 const sha256Pattern = /^[a-f0-9]{64}$/;
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 const inflateRaw = promisify(zlib.inflateRaw);
@@ -38,6 +49,8 @@ const manifestBytesCache = new SnapshotCache<Buffer>(4, 32 * mib);
 const compressedTimetableCache = new SnapshotCache<Buffer>(8, 64 * mib);
 const compressedShardCache = new SnapshotCache<Buffer>(8, 4 * mib);
 const shardCache = new SnapshotCache<Buffer>(2_048, 64 * mib);
+const routingPilotFeedCache = new SnapshotCache<{ expiresAt: number; pending: Promise<RoutingPilotFeed | null> }>(2, 4 * mib);
+const preparedRoutingPilotCache = new SnapshotCache<PreparedRoutingPilot>(2, 32 * mib);
 const snapshotStorage = Symbol('snapshotStorage');
 
 type PointerName = 'current' | 'previous';
@@ -67,6 +80,7 @@ export class TransitSnapshotError extends Error {
 interface SnapshotStorage {
   readonly cacheScope: string;
   readonly checkTime?: () => void;
+  readonly virtualShards?: ReadonlyMap<string, Buffer>;
   read(path: string, limit: number, immutable: boolean): Promise<Buffer>;
 }
 
@@ -88,7 +102,26 @@ export interface LoadedSnapshot {
   readonly manifest: TransitManifest;
   readonly version: string;
   readonly usedFallback: boolean;
+  readonly routingPilot?: SnapshotRoutingPilot;
   readonly [snapshotStorage]: SnapshotStorage;
+}
+
+interface SnapshotRoutingPilot {
+  readonly revision: string;
+  readonly connections: readonly TransitConnection[];
+  readonly schedules: ReadonlyMap<string, readonly (readonly number[])[]>;
+  readonly transfers: readonly TransitTransfer[];
+}
+
+interface RoutingPilotFeed {
+  readonly revision: string;
+  readonly data: TransitPilot;
+}
+
+interface PreparedRoutingPilot {
+  readonly manifest: TransitManifestV1;
+  readonly routingPilot: SnapshotRoutingPilot;
+  readonly virtualShards: ReadonlyMap<string, Buffer>;
 }
 
 interface ShardMetadata extends TransitFileMetadata {
@@ -265,7 +298,11 @@ async function getStorage(options: SnapshotPreflightOptions = {}): Promise<Snaps
   try {
     if (local) {
       const root = await realpath(resolve(local));
-      return { cacheScope: `file:${root}`, checkTime, read: (path, limit) => readLocalFile(root, path, limit, checkTime) };
+      return {
+        cacheScope: `file:${root}`,
+        checkTime,
+        read: (path, limit) => readLocalFile(root, path, limit, path === routingPilotPath ? undefined : checkTime),
+      };
     }
     const base = new URL(process.env.TRANSIT_DATA_BASE_URL ?? '');
     if (!['http:', 'https:'].includes(base.protocol) || base.username || base.password || base.search || base.hash) {
@@ -276,6 +313,7 @@ async function getStorage(options: SnapshotPreflightOptions = {}): Promise<Snaps
       cacheScope: base.href,
       checkTime,
       read: (path, limit, immutable) => {
+        if (path === routingPilotPath) return readHttpFile(base, path, limit, false, {}, routingPilotTimeoutMs);
         const scheduled = immutable && options.scheduledRouteReads === true;
         const timetable = scheduled && timetableAssetPath.test(path);
         return readHttpFile(base, path, limit, immutable, options, timetable ? timetableHttpTimeoutMs : httpTimeoutMs,
@@ -435,6 +473,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function shardKey(snapshot: LoadedSnapshot, relativePath: string): string {
   const storage = snapshot[snapshotStorage];
+  if (storage.virtualShards?.has(relativePath)) {
+    return JSON.stringify([storage.cacheScope, snapshot.version, snapshot.pointer.manifestSha256,
+      relativePath, snapshot.routingPilot?.revision]);
+  }
   return JSON.stringify([storage.cacheScope, snapshot.version, snapshot.pointer.manifestSha256, relativePath]);
 }
 
@@ -456,7 +498,8 @@ async function readCompressedShard(snapshot: LoadedSnapshot, relativePath: strin
   const cache = relativePath.startsWith('connections/') ? compressedTimetableCache : compressedShardCache;
   let compressed = cache.get(key);
   if (!compressed) {
-    compressed = await readAsset(storage, `versions/${snapshot.version}/${relativePath}`, metadata.bytes, true);
+    compressed = storage.virtualShards?.get(relativePath)
+      ?? await readAsset(storage, `versions/${snapshot.version}/${relativePath}`, metadata.bytes, true);
     if (compressed.length !== metadata.bytes) throw new TransitSnapshotError('SIZE_LIMIT');
     if (sha256(compressed) !== metadata.sha256) throw new TransitSnapshotError('SHARD_HASH');
     cache.set(key, compressed, compressed.byteLength + 2 * key.length + 128);
@@ -660,7 +703,7 @@ export async function loadSnapshotShard<T>(snapshot: LoadedSnapshot, relativePat
 
 /** Load and fully validate the compact, directional transfer graph declared by schema v2. */
 export async function loadSnapshotTransferGraph(snapshot: LoadedSnapshot): Promise<readonly TransitTransfer[]> {
-  if (snapshot.manifest.schemaVersion === 1) return [];
+  if (snapshot.manifest.schemaVersion === 1) return snapshot.routingPilot?.transfers ?? [];
   const value = await loadSnapshotShard<unknown>(snapshot, snapshot.manifest.indexes.transferGraph);
   if (!isRecord(value) || !Array.isArray(value.transfers)) throw new TransitSnapshotError('INVALID_SHARD');
   const transfers: TransitTransfer[] = [];
@@ -682,6 +725,200 @@ export async function loadSnapshotTransferGraph(snapshot: LoadedSnapshot): Promi
     transfers.push(entry as unknown as TransitTransfer);
   }
   return transfers;
+}
+
+const pilotDateFormat = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Europe/Istanbul', calendar: 'gregory', numberingSystem: 'latn',
+  year: 'numeric', month: '2-digit', day: '2-digit',
+});
+
+function pilotServiceDate(value: Date): string {
+  const parts = Object.fromEntries(pilotDateFormat.formatToParts(value).map(({ type, value }) => [type, value]));
+  return `${parts.year}-${parts.month}-${parts.day}`;
+}
+
+function readRoutingPilot(storage: SnapshotStorage): Promise<RoutingPilotFeed | null> {
+  const { cacheScope } = storage;
+  const now = Date.now();
+  const cached = routingPilotFeedCache.get(cacheScope);
+  if (cached && cached.expiresAt > now) return cached.pending;
+  const pending = storage.read(routingPilotPath, mib, false)
+    .then((bytes) => ({ revision: sha256(bytes), data: parseTransitPilot(parseJson(bytes)) }))
+    .catch(() => null);
+  routingPilotFeedCache.set(cacheScope, { expiresAt: now + routingPilotCacheTtlMs, pending }, mib);
+  return pending;
+}
+
+function pilotCoversDate(feed: RoutingPilotFeed, departureAt: Date): boolean {
+  return Number.isFinite(departureAt.getTime())
+    && pilotServiceDate(departureAt) <= feed.data.validThrough
+    && pilotServiceDate(new Date()) <= feed.data.validThrough;
+}
+
+export async function getAvailableTransitPilotModes(departureAt: Date): Promise<readonly TransitPilotMode[]> {
+  const storage = await getStorage().catch(() => null);
+  const feed = storage ? await readRoutingPilot(storage) : null;
+  if (!feed || !pilotCoversDate(feed, departureAt)) return [];
+  return [...new Set(feed.data.routes.map(({ mode }) => mode))];
+}
+
+function pilotDigest(id: string): string {
+  return sha256(Buffer.from(id));
+}
+
+async function prepareRoutingPilot(snapshot: LoadedSnapshot, base: TransitManifestV1,
+  feed: RoutingPilotFeed): Promise<PreparedRoutingPilot> {
+  const { data, revision } = feed;
+  const files = { ...base.files };
+  const indexes = {
+    ...base.indexes,
+    stops: { ...base.indexes.stops }, stopGrid: { ...base.indexes.stopGrid },
+    routes: { ...base.indexes.routes }, patterns: { ...base.indexes.patterns },
+    shapes: { ...base.indexes.shapes }, sourceShapes: { ...base.indexes.sourceShapes },
+    transfers: { ...base.indexes.transfers },
+    calendarRules: { ...base.indexes.calendarRules }, serviceClasses: { ...base.indexes.serviceClasses },
+  };
+  const virtualShards = new Map<string, Buffer>();
+  const stopsByCell = new Map<string, Map<string, TransitStop>>();
+  const connections: TransitConnection[] = [];
+  const schedules = new Map<string, readonly (readonly number[])[]>();
+  const endDate = data.validThrough < base.serviceDateRange.end ? data.validThrough : base.serviceDateRange.end;
+
+  function addShard(path: string, payload: object, replace = false) {
+    if (!replace && Object.hasOwn(files, path)) throw new TransitSnapshotError('INVALID_SHARD');
+    const expanded = Buffer.from(JSON.stringify(payload));
+    const compressed = zlib.gzipSync(expanded);
+    const metadata: ShardMetadata = {
+      bytes: compressed.length, sha256: sha256(compressed),
+      uncompressedBytes: expanded.length, uncompressedSha256: sha256(expanded),
+    };
+    if (!hasValidShardMetadata(path, metadata)) throw new TransitSnapshotError('SIZE_LIMIT');
+    files[path] = metadata;
+    virtualShards.set(path, compressed);
+  }
+
+  for (const route of data.routes) {
+    const routeId = `pilot:${route.mode}:${route.id}`;
+    if (Object.hasOwn(indexes.routes, routeId)) throw new TransitSnapshotError('INVALID_SHARD');
+    const routeRecord: TransitRoute = {
+      routeId, shortName: route.lineCode, longName: route.name,
+      routeType: route.mode === 'metro' ? 1 : 1501, patternIds: [],
+    };
+    for (const [direction, data] of route.directions.entries()) {
+      const directionId = direction === 0 ? '0' : '1';
+      const variantId = `${routeId}:${directionId}`;
+      const patternId = pilotDigest(`${variantId}:pattern`);
+      const shapeId = pilotDigest(`${variantId}:shape`);
+      const tripId = `${variantId}:trip`;
+      const serviceId = `${variantId}:service`;
+      const serviceClass = pilotDigest(serviceId);
+      if (Object.hasOwn(indexes.calendarRules, serviceId) || Object.hasOwn(indexes.serviceClasses, serviceClass)) {
+        throw new TransitSnapshotError('INVALID_SHARD');
+      }
+      indexes.calendarRules[serviceId] = serviceClass;
+      indexes.serviceClasses[serviceClass] = {
+        serviceIds: [serviceId],
+        calendar: {
+          startDate: base.serviceDateRange.start, endDate,
+          weekdays: data.departures.map((day) => day.length ? 1 : 0) as TransitManifestV1['indexes']['serviceClasses'][string]['calendar']['weekdays'],
+          addedDates: [], removedDates: [],
+        },
+      };
+      const stopIds: string[] = [];
+      for (const [index, stop] of data.stops.entries()) {
+        const { id: stopId, name, latitude, longitude } = stop;
+        if (Object.hasOwn(base.indexes.stops, stopId)) throw new TransitSnapshotError('INVALID_SHARD');
+        const cell = getStopGridCell([latitude, longitude]);
+        if (!cell) throw new TransitSnapshotError('INVALID_SHARD');
+        const cellStops = stopsByCell.get(cell) ?? new Map<string, TransitStop>();
+        cellStops.set(stopId, { stopId, name, latitude, longitude, stopCode: null });
+        stopsByCell.set(cell, cellStops);
+        stopIds.push(stopId);
+        const next = data.stops[index + 1];
+        if (!next) continue;
+        connections.push({
+          routeId, tripId, serviceId, serviceClass, directionId, patternId, shapeId,
+          headsign: data.stops.at(-1)!.name, fromStopId: stopId, toStopId: next.id,
+          departure: stop.elapsedSeconds, arrival: next.elapsedSeconds,
+          stopSequence: index + 1, arrivalStopSequence: index + 2,
+          pickupType: 0, dropOffType: 0, mode: route.mode, durationSecondsEstimated: true,
+        });
+      }
+
+      const sourceShapeId = data.geometry ? `${variantId}:shape-source` : null;
+      const shape: TransitGeometry = {
+        shapeId, sourceShapeId, geometryQuality: sourceShapeId ? 'exact' : 'approximate',
+        points: data.geometry ?? data.stops.map(({ latitude, longitude }) => [latitude, longitude]),
+      };
+      const pattern: TransitPattern = { patternId, routeId, directionId, stopIds, shapeIds: [shapeId], tripIds: [tripId] };
+      const patternPath = `patterns/${patternId}.json.gz`;
+      const shapePath = `shapes/${shapeId}.json.gz`;
+      addShard(patternPath, { patterns: [pattern] });
+      addShard(shapePath, { shapes: [shape] });
+      indexes.patterns[patternId] = patternPath;
+      indexes.shapes[shapeId] = shapePath;
+      if (sourceShapeId) {
+        if (Object.hasOwn(indexes.sourceShapes, sourceShapeId)) throw new TransitSnapshotError('INVALID_SHARD');
+        indexes.sourceShapes[sourceShapeId] = shapeId;
+      }
+      routeRecord.patternIds.push(patternId);
+      schedules.set(patternId, data.departures);
+    }
+    const routePath = `routes/${pilotDigest(routeId)}.json.gz`;
+    addShard(routePath, routeRecord);
+    indexes.routes[routeId] = routePath;
+  }
+
+  await Promise.all([...stopsByCell].map(async ([cell, records]) => {
+    const digest = pilotDigest(cell);
+    const stopPath = `stops-grid/${digest}.json.gz`;
+    const existing = Object.hasOwn(base.indexes.stopGrid, cell);
+    const original = existing ? await loadSnapshotShard<unknown>(snapshot, stopPath) : undefined;
+    if (existing && (!isRecord(original) || original.cell !== cell || original.precision !== 0.01
+      || !Array.isArray(original.stops))) throw new TransitSnapshotError('INVALID_SHARD');
+    const baseStops = isRecord(original) && Array.isArray(original.stops) ? original.stops : [];
+    addShard(stopPath, { cell, precision: 0.01, stops: [...baseStops, ...records.values()] }, existing);
+    indexes.stopGrid[cell] = stopPath;
+    for (const id of records.keys()) indexes.stops[id] = stopPath;
+    if (!existing) {
+      const transferPath = `transfers/${digest}.json.gz`;
+      addShard(transferPath, { cell, transfers: [] });
+      indexes.transfers[cell] = transferPath;
+    }
+  }));
+
+  const transfers = data.transfers.filter(({ fromStopId, toStopId }) =>
+    Object.hasOwn(indexes.stops, fromStopId) && Object.hasOwn(indexes.stops, toStopId));
+  return {
+    manifest: freezeManifest({ ...base, files, indexes }) as TransitManifestV1,
+    routingPilot: Object.freeze({ revision, connections, schedules, transfers }),
+    virtualShards,
+  };
+}
+
+/** Attach the optional pilot after the base snapshot is pinned. Bad pilot data leaves it intact. */
+export async function loadSnapshotWithRoutingPilot(snapshot: LoadedSnapshot, departureAt: Date): Promise<LoadedSnapshot> {
+  const base = snapshot.manifest;
+  if (base.schemaVersion !== 1 || snapshot.routingPilot) return snapshot;
+  const storage = snapshot[snapshotStorage];
+  try {
+    const feed = await readRoutingPilot(storage);
+    if (!feed || !pilotCoversDate(feed, departureAt) || feed.data.validThrough < base.serviceDateRange.start) return snapshot;
+    const key = JSON.stringify([storage.cacheScope, snapshot.pointer.manifestSha256, feed.revision]);
+    let prepared = preparedRoutingPilotCache.get(key);
+    if (!prepared) {
+      prepared = await prepareRoutingPilot(snapshot, base, feed);
+      const bytes = Buffer.byteLength(JSON.stringify(prepared.manifest))
+        + [...prepared.virtualShards.values()].reduce((sum, compressed) => sum + compressed.length, 0);
+      preparedRoutingPilotCache.set(key, prepared, bytes);
+    }
+    return Object.freeze({
+      ...snapshot, manifest: prepared.manifest, routingPilot: prepared.routingPilot,
+      [snapshotStorage]: { ...storage, virtualShards: prepared.virtualShards },
+    });
+  } catch {
+    return snapshot;
+  }
 }
 
 async function readSnapshot(storage: SnapshotStorage, name: PointerName): Promise<LoadedSnapshot> {
@@ -746,4 +983,6 @@ export function clearTransitSnapshotCacheForTests(): void {
   shardCache.clear();
   compressedShardCache.clear();
   compressedTimetableCache.clear();
+  routingPilotFeedCache.clear();
+  preparedRoutingPilotCache.clear();
 }

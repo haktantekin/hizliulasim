@@ -42,6 +42,7 @@ export function getAllowedTransitModes(travelMode: RouteTravelMode): ReadonlySet
   if (travelMode === 'walking') return new Set();
   if (travelMode === 'bus') return new Set(['bus', 'minibus']);
   if (travelMode === 'metro') return new Set(['metro', 'tram', 'rail', 'funicular', 'cable_car']);
+  if (travelMode === 'minibus') return new Set(['minibus']);
   return new Set(allTransitModes);
 }
 
@@ -1205,16 +1206,15 @@ interface TopologyDestination {
 
 const topologyCache = new Map<string, Promise<TransitTopology>>();
 
-function compareTopologyMetrics(first: Pick<TopologyState, 'elapsedSeconds' | 'walkingSeconds' | 'boardings' | 'key'>,
-  second: Pick<TopologyState, 'elapsedSeconds' | 'walkingSeconds' | 'boardings' | 'key'>,
+function compareTopologyCost(first: Pick<TopologyState, 'elapsedSeconds' | 'walkingSeconds' | 'boardings'>,
+  second: Pick<TopologyState, 'elapsedSeconds' | 'walkingSeconds' | 'boardings'>,
   preference: RoutePreference): number {
   const time = first.elapsedSeconds - second.elapsedSeconds;
   const walking = first.walkingSeconds - second.walkingSeconds;
   const boardings = first.boardings - second.boardings;
-  const metric = preference === 'less-walking' ? walking || time || boardings
+  return preference === 'less-walking' ? walking || time || boardings
     : preference === 'fewer-transfers' ? boardings || time || walking
       : time || walking || boardings;
-  return metric || compareIds(first.key, second.key);
 }
 
 class TopologyQueue {
@@ -1263,8 +1263,8 @@ function topologyStateKey(stopId: string, patternId: string | null, sequence: nu
 
 async function loadTransitTopology(snapshot: LoadedSnapshot, buckets: readonly Bucket[], checkTime: () => void,
   diagnostics: SnapshotRouterResult['diagnostics']): Promise<TransitTopology> {
-  const key = JSON.stringify([snapshot.pointer.manifestSha256, ...buckets.map(({ path }) => path)]);
-  if (snapshot.manifest.schemaVersion === 2) diagnostics.transferGraphLoaded = true;
+  const key = JSON.stringify([snapshot.pointer.manifestSha256, snapshot.routingPilot?.revision, ...buckets.map(({ path }) => path)]);
+  if (snapshot.manifest.schemaVersion === 2 || snapshot.routingPilot?.transfers.length) diagnostics.transferGraphLoaded = true;
   const cached = topologyCache.get(key);
   if (cached) return cached;
 
@@ -1280,6 +1280,21 @@ async function loadTransitTopology(snapshot: LoadedSnapshot, buckets: readonly B
       transfers.set(transfer.fromStopId, edges);
     }
     for (const edges of transfers.values()) edges.sort((first, second) => compareIds(first.toStopId, second.toStopId));
+    function addConnection(connection: TransitConnection) {
+      const representative = representatives.get(connection.patternId);
+      if (!representative || compareIds(connection.tripId, representative.tripId) < 0) {
+        representatives.set(connection.patternId, connection);
+      }
+      const durationSeconds = Math.max(1, connection.arrival - connection.departure);
+      const edges = outgoing.get(connection.fromStopId) ?? new Map<string, TopologyEdge>();
+      const edgeKey = `${connection.patternId}\0${connection.stopSequence}\0${connection.arrivalStopSequence}\0${connection.toStopId}`;
+      const previous = edges.get(edgeKey);
+      if (!previous || durationSeconds < previous.durationSeconds
+        || (durationSeconds === previous.durationSeconds && compareIds(connection.tripId, previous.connection.tripId) < 0)) {
+        edges.set(edgeKey, { connection, durationSeconds });
+      }
+      outgoing.set(connection.fromStopId, edges);
+    }
     const paths = new Set<string>();
     for (const bucket of buckets) {
       checkTime();
@@ -1287,22 +1302,10 @@ async function loadTransitTopology(snapshot: LoadedSnapshot, buckets: readonly B
       paths.add(bucket.path);
       diagnostics.connectionShards = paths.size;
       for await (const instance of streamBucket(snapshot, bucket, snapshot.manifest, checkTime)) {
-        const connection = instance.connection;
-        const representative = representatives.get(connection.patternId);
-        if (!representative || compareIds(connection.tripId, representative.tripId) < 0) {
-          representatives.set(connection.patternId, connection);
-        }
-        const durationSeconds = Math.max(1, connection.arrival - connection.departure);
-        const edges = outgoing.get(connection.fromStopId) ?? new Map<string, TopologyEdge>();
-        const edgeKey = `${connection.patternId}\0${connection.stopSequence}\0${connection.arrivalStopSequence}\0${connection.toStopId}`;
-        const previous = edges.get(edgeKey);
-        if (!previous || durationSeconds < previous.durationSeconds
-          || (durationSeconds === previous.durationSeconds && compareIds(connection.tripId, previous.connection.tripId) < 0)) {
-          edges.set(edgeKey, { connection, durationSeconds });
-        }
-        outgoing.set(connection.fromStopId, edges);
+        addConnection(instance.connection);
       }
     }
+    for (const connection of snapshot.routingPilot?.connections ?? []) addConnection(connection);
     const sorted = new Map<string, readonly TopologyEdge[]>();
     for (const [stopId, edges] of outgoing) {
       sorted.set(stopId, [...edges.values()].sort((first, second) =>
@@ -1371,7 +1374,28 @@ function topologyJourney(destination: TopologyDestination, input: RouterQuery,
   return journey;
 }
 
-/** Route over one representative daytime bucket; departure schedules intentionally do not affect path selection. */
+function nextPilotBoarding(weeklyDepartures: readonly (readonly number[])[], days: readonly ServiceDay[],
+  fromEpochMs: number, readyInSeconds: number, stopOffsetSeconds: number): number {
+  let earliest = Infinity;
+  for (const day of days) {
+    const departures = weeklyDepartures[day.weekdayIndex];
+    const firstUsable = Math.ceil((fromEpochMs - day.anchorEpochMs) / 1000 + readyInSeconds - stopOffsetSeconds);
+    let left = 0;
+    let right = departures.length;
+    while (left < right) {
+      const middle = Math.floor((left + right) / 2);
+      if (departures[middle] < firstUsable) left = middle + 1;
+      else right = middle;
+    }
+    if (left < departures.length) {
+      const seconds = (day.anchorEpochMs - fromEpochMs) / 1000 + departures[left] + stopOffsetSeconds;
+      earliest = Math.min(earliest, seconds);
+    }
+  }
+  return earliest;
+}
+
+/** İETT uses representative topology; pilot patterns board at their next planned departure. */
 export async function routeTransitTopology(snapshot: LoadedSnapshot, input: RouterQuery,
   { clock = () => performance.now(), checkTime: checkRequestTime,
     diagnostics = { connectionBuckets: 0, connectionShards: 0, transferShards: 0 } }: SnapshotRouterOptions = {}
@@ -1391,11 +1415,18 @@ export async function routeTransitTopology(snapshot: LoadedSnapshot, input: Rout
     checkTime();
     const preference = input.preference ?? 'fastest';
     const allowedModes = input.allowedModes ?? new Set<VehicleMode>(allTransitModes);
-    const compare = (first: TopologyState, second: TopologyState) => compareTopologyMetrics(first, second, preference);
+    const scheduleDays = snapshot.routingPilot ? [...new Map([
+      ...getServiceContext(input.departureAt, snapshot.manifest).serviceDays,
+      ...getServiceContext(new Date(input.departureAt.getTime() + 24 * hourMs), snapshot.manifest).serviceDays,
+    ].map((day) => [day.serviceDate, day])).values()] : [];
+    const startEpochMs = input.departureAt.getTime();
+    const compare = (first: TopologyState, second: TopologyState) =>
+      compareTopologyCost(first, second, preference) || compareIds(first.key, second.key);
     const queue = new TopologyQueue(compare);
     const best = new Map<string, TopologyState>();
     const destinations = new Map(input.egress.map((walk) => [walk.stopId, walk]));
     let choice: TopologyDestination | null = null;
+    let choiceCost: TopologyState | null = null;
 
     for (const access of input.access) {
       assertStopWalk(access);
@@ -1415,14 +1446,16 @@ export async function routeTransitTopology(snapshot: LoadedSnapshot, input: Rout
       checkTime();
       const state = queue.pop()!;
       if (best.get(state.key) !== state) continue;
+      // Every continuation adds nonnegative cost, so the queue is a lower bound on remaining journeys.
+      if (choiceCost && compareTopologyCost(state, choiceCost, preference) > 0) break;
       const egress = destinations.get(state.stopId);
       if (egress && state.boardings > 0 && state.canAlight) {
-        const candidate = { state: { ...state, elapsedSeconds: state.elapsedSeconds + egress.walkingSeconds,
-          walkingSeconds: state.walkingSeconds + egress.walkingSeconds }, egress };
-        if (!choice || compare(candidate.state, {
-          ...choice.state, elapsedSeconds: choice.state.elapsedSeconds + choice.egress.walkingSeconds,
-          walkingSeconds: choice.state.walkingSeconds + choice.egress.walkingSeconds,
-        }) < 0) choice = { state, egress };
+        const cost = { ...state, elapsedSeconds: state.elapsedSeconds + egress.walkingSeconds,
+          walkingSeconds: state.walkingSeconds + egress.walkingSeconds };
+        if (!choiceCost || compare(cost, choiceCost) < 0) {
+          choice = { state, egress };
+          choiceCost = cost;
+        }
       }
 
       if (state.canAlight) {
@@ -1455,7 +1488,11 @@ export async function routeTransitTopology(snapshot: LoadedSnapshot, input: Rout
         if (boardings > limits.maxBoardings) continue;
         const wait = continuing ? 0 : state.boardings === 0 ? boardingBufferSeconds
           : state.changeBuffered ? 0 : transferBufferSeconds;
-        const departureSeconds = state.elapsedSeconds + wait;
+        const readyInSeconds = state.elapsedSeconds + wait;
+        const schedule = continuing ? undefined : snapshot.routingPilot?.schedules.get(connection.patternId);
+        const departureSeconds = schedule
+          ? nextPilotBoarding(schedule, scheduleDays, startEpochMs, readyInSeconds, connection.departure)
+          : readyInSeconds;
         const elapsedSeconds = departureSeconds + edge.durationSeconds;
         if (elapsedSeconds > limits.horizonSeconds) continue;
         const key = topologyStateKey(connection.toStopId, connection.patternId,

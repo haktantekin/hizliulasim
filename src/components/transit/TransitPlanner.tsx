@@ -6,6 +6,7 @@ import { useCallback, useEffect, useId, useMemo, useReducer, useRef, useState, u
 import { ArrowLeft, ArrowLeftRight, ChevronUp, Download, Info, Maximize2, Navigation, WifiOff, X } from 'lucide-react';
 import { requestTransitRoutes, TransitRouteError } from '@/lib/transit/client';
 import type { TransitItinerary as TransitRouteItinerary } from '@/lib/transit/contracts';
+import type { TransitPilotMode } from '@/lib/transit/pilot-data';
 import { hasOfflineTransitRoute, offlineTransitRouteChangeEvent, offlineTransitRouteUrl, saveOfflineTransitRoute } from '@/lib/transit/offline-route';
 import {
   createPlannerState,
@@ -69,6 +70,7 @@ export interface TransitPlannerProps {
   fixedDestination?: PlannerLocation;
   initialState?: Partial<ShareablePlannerState>;
   mapboxAccessToken?: string;
+  pilotModes?: readonly TransitPilotMode[];
   sourceNotice?: ReactNode;
 }
 
@@ -243,7 +245,7 @@ function useMapOverlayInsets(enabled: boolean) {
   return { screenRef, searchRef, resultsRef, insets, navigationOffset };
 }
 
-function PlannerControls({ variant, fixedDestination, initialState, mapboxAccessToken, sourceNotice }: TransitPlannerProps) {
+function PlannerControls({ variant, fixedDestination, initialState, mapboxAccessToken, pilotModes, sourceNotice }: TransitPlannerProps) {
   const [state, dispatch] = useReducer(
     reducePlanner, { initialState, fixedDestination },
     (props) => createPlannerState({ ...props.initialState, arrivalAt: undefined }, props.fixedDestination),
@@ -481,6 +483,7 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
       </div>
       <TransitPlannerOptions
         travelMode={travelMode}
+        pilotModes={pilotModes}
         onTravelModeChange={(value) => dispatch({ type: 'set-travel-mode', travelMode: value })}
         preference={preference}
         onPreferenceChange={(value) => dispatch({ type: 'set-preference', preference: value })}
@@ -750,11 +753,12 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
   );
 }
 
-export default function TransitPlanner({ variant, fixedDestination, initialState, mapboxAccessToken, sourceNotice }: TransitPlannerProps) {
+export default function TransitPlanner(props: TransitPlannerProps) {
+  const { variant, fixedDestination } = props;
   const accountId = useAppSelector((state) => variant === 'full' && state.user.isAuthenticated ? state.user.user?.id : null);
   if (variant === 'detail' && !isPlannerLocation(fixedDestination)) return null;
   const destinationKey = fixedDestination
     ? JSON.stringify([fixedDestination.latitude, fixedDestination.longitude, fixedDestination.name])
     : undefined;
-  return <PlannerControls key={JSON.stringify([destinationKey, accountId])} variant={variant} fixedDestination={fixedDestination} initialState={initialState} mapboxAccessToken={mapboxAccessToken} sourceNotice={sourceNotice} />;
+  return <PlannerControls key={JSON.stringify([destinationKey, accountId])} {...props} />;
 }

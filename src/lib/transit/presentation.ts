@@ -4,6 +4,7 @@ import type {
 } from './contracts.ts';
 import { coordinatesInRouteSearchArea } from './route-search-area.ts';
 import { formatIstanbulTimeInput, getArrivalInputError, parseIstanbulTimeInput } from './planner-time.ts';
+import type { TransitPilotMode } from './pilot-data.ts';
 import type { PlannerLocation, ShareablePlannerState } from './share-url.ts';
 
 const modes = {
@@ -52,6 +53,7 @@ const travelModeLabels = {
   walking: 'Yürüyerek',
   bus: 'Otobüs',
   metro: 'Metro',
+  minibus: 'Minibüs',
 } as const satisfies Record<RouteTravelMode, string>;
 
 const selectableTravelModes = ['transit', 'walking', 'bus'] as const satisfies readonly RouteTravelMode[];
@@ -68,8 +70,8 @@ export function getTravelModeLabel(mode: RouteTravelMode): string {
   return travelModeLabels[mode];
 }
 
-export function getSelectableTravelModes() {
-  return selectableTravelModes;
+export function getSelectableTravelModes(pilotModes: readonly TransitPilotMode[] = []): readonly RouteTravelMode[] {
+  return pilotModes.length ? [...selectableTravelModes, ...pilotModes] : selectableTravelModes;
 }
 
 export function getUsedTransitModes(itinerary: TransitItinerary): RideMode[] {

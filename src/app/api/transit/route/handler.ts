@@ -1,8 +1,8 @@
-import { parseRouteRequest, type TransitItinerary } from '../../../../lib/transit/contracts.ts';
+import { parseRouteRequest, type Coordinate, type TransitItinerary } from '../../../../lib/transit/contracts.ts';
 import { buildItinerary } from '../../../../lib/transit/itinerary.ts';
 import { DEFAULT_ROUTER_LIMITS, getAllowedTransitModes, getArriveByConnectionPaths, getTopologyConnectionPaths,
   routeTransitArriveBy, routeTransitTopology, type RouterLimits, type StopWalk } from '../../../../lib/transit/router.ts';
-import { loadActiveSnapshotWithPreflight, TransitSnapshotError } from '../../../../lib/transit/snapshot-source.ts';
+import { loadActiveSnapshotWithPreflight, loadSnapshotWithRoutingPilot, TransitSnapshotError } from '../../../../lib/transit/snapshot-source.ts';
 import { estimateWalk, findNearbyStops, getNearbyStopGridPaths, loadNearbyStopGrid,
   type NearbyStop } from '../../../../lib/transit/spatial.ts';
 import { requestGoogleWalkingItinerary, WalkingRouteError } from '../../../../lib/transit/walking-route.ts';
@@ -112,7 +112,7 @@ export function createTransitRouteHandler({
       }
 
       const points = [query.origin, query.destination];
-      const snapshot = await loadActiveSnapshotWithPreflight((manifest) => [
+      const baseSnapshot = await loadActiveSnapshotWithPreflight((manifest) => [
         ...getNearbyStopGridPaths(manifest, points).values(),
         ...(arrivalAt
           ? getArriveByConnectionPaths(manifest, query.departureAt, arrivalAt, limits, checkTime)
@@ -121,14 +121,24 @@ export function createTransitRouteHandler({
       ], { checkTime, signal: abort.signal, connectionPreflight: 'compressed',
         scheduledRouteReads: arriveBy,
         onFallback: (reason) => { fallbackReason = reason; } });
+      const snapshot = arrivalAt || query.travelMode === 'bus' ? baseSnapshot
+        : await loadSnapshotWithRoutingPilot(baseSnapshot, query.departureAt);
       version = snapshot.version;
       usedFallback = snapshot.usedFallback;
 
       checkTime();
       const grid = await loadNearbyStopGrid(snapshot, points, checkTime);
       checkTime();
-      const access = findNearbyStops(query.origin, grid, {}).map(stopWalk);
-      const egress = findNearbyStops(query.destination, grid, {}).map(stopWalk);
+      function candidateWalks(point: Coordinate): StopWalk[] {
+        if (!snapshot.routingPilot) return findNearbyStops(point, grid, {}).map(stopWalk);
+        const pilotPrefix = query.travelMode === 'transit' ? 'pilot:' : `pilot:${query.travelMode}:`;
+        const pilotStops = findNearbyStops(point, grid, { include: ({ stopId }) => stopId.startsWith(pilotPrefix) });
+        const busStops = query.travelMode === 'transit'
+          ? findNearbyStops(point, grid, { include: ({ stopId }) => !stopId.startsWith('pilot:') }) : [];
+        return [...busStops, ...pilotStops].map(stopWalk);
+      }
+      const access = candidateWalks(query.origin);
+      const egress = candidateWalks(query.destination);
       originCandidates = access.length;
       destinationCandidates = egress.length;
       checkTime();

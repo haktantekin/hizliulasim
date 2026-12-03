@@ -471,6 +471,7 @@ function publishedStorage(t: TestContext) {
 test('maps public route filters to the modes enforced during graph search', () => {
   assert.deepEqual([...getAllowedTransitModes('bus')], ['bus', 'minibus']);
   assert.deepEqual([...getAllowedTransitModes('metro')], ['metro', 'tram', 'rail', 'funicular', 'cable_car']);
+  assert.deepEqual([...getAllowedTransitModes('minibus')], ['minibus']);
   assert.deepEqual([...getAllowedTransitModes('transit')],
     ['bus', 'metro', 'tram', 'rail', 'ferry', 'funicular', 'cable_car', 'minibus']);
 });
@@ -506,9 +507,18 @@ test('Tümü chooses a bus to metro transfer while Bus finds the slower allowed 
     (segment) => segment.kind === 'walk' && segment.role === 'transfer' && segment.fromStopId === 'B' && segment.toStopId === 'C'), true);
   assert.equal(mixed.diagnostics.transferGraphLoaded, true);
 
-  const bus = await routeTransitTopology(snapshot, { ...query(), allowedModes: getAllowedTransitModes('bus') });
+  const bus = await routeTransitTopology(snapshot, {
+    ...query(), egress: [{ stopId: 'Z', distanceMeters: 66, walkingSeconds: 60 }],
+    allowedModes: getAllowedTransitModes('bus'),
+  });
   assert.equal(bus.status, 'ok');
   assert.deepEqual(bus.status === 'ok' ? trips(bus.journeys[0]) : [], ['BUS-DIRECT']);
+  if (bus.status === 'ok') {
+    const [access, ride, egress] = bus.journeys[0];
+    assert.equal(ride.departureEpochMs - access.arrivalEpochMs, 30_000);
+    assert.equal(egress.departureEpochMs, ride.arrivalEpochMs);
+    assert.equal(egress.arrivalEpochMs - egress.departureEpochMs, 60_000);
+  }
 });
 
 test('Tümü can select a faster ferry edge', async (t) => {
