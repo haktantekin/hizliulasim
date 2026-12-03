@@ -2,11 +2,12 @@
 
 import dynamic from 'next/dynamic';
 import { BusFront, LocateFixed, LoaderCircle, Minus, Plus } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import type { TransitItinerary } from '@/lib/transit/contracts';
 import { buildTransitMapModel } from '@/lib/transit/map-model';
 import type { TransitPointLayer } from '@/lib/transit/points';
+import TransitMobileMapMenu, { type TransitMobileMapMenuProps } from './TransitMobileMapMenu';
 import {
   EMPTY_TRANSIT_MAP_INSETS, readTransitExplorePoints, TRANSIT_MAP_DESKTOP_QUERY, TRANSIT_POINT_LAYERS,
   type TransitExploreMapViewProps, type TransitExplorePoint, type TransitMapControls,
@@ -34,10 +35,19 @@ const LeafletView = dynamic(
 const emptyPoints: TransitExplorePoint[] = [];
 type PointLayerStatus = { kind: 'loading' | 'error' } | { kind: 'ready'; points: TransitExplorePoint[] };
 
-function usePointLayer(layer: TransitPointLayer) {
-  const [enabled, setEnabled] = useState(() =>
-    layer !== 'toilets' || window.matchMedia(TRANSIT_MAP_DESKTOP_QUERY).matches,
-  );
+function subscribeToMapWidth(listener: () => void) {
+  const query = window.matchMedia(TRANSIT_MAP_DESKTOP_QUERY);
+  query.addEventListener('change', listener);
+  return () => query.removeEventListener('change', listener);
+}
+
+function mapIsWide() {
+  return window.matchMedia(TRANSIT_MAP_DESKTOP_QUERY).matches;
+}
+
+function usePointLayer(layer: TransitPointLayer, enabledByDefault: boolean) {
+  const [override, setOverride] = useState<boolean>();
+  const enabled = override ?? enabledByDefault;
   const [status, setStatus] = useState<PointLayerStatus>({ kind: 'loading' });
 
   useEffect(() => {
@@ -63,7 +73,7 @@ function usePointLayer(layer: TransitPointLayer) {
     label: TRANSIT_POINT_LAYERS[layer].label,
     status: status.kind,
     points: enabled && status.kind === 'ready' ? status.points : emptyPoints,
-    toggle: () => setEnabled((current) => !current),
+    toggle: () => setOverride((current) => !(current ?? enabledByDefault)),
     retry: () => setStatus({ kind: 'loading' }),
   };
 }
@@ -74,7 +84,10 @@ interface TransitExploreMapProps {
   selectedStep: number | null;
   journeyPosition: TransitMapPosition | null;
   mapInsets?: TransitMapInsets;
-  layerControlsTarget?: HTMLElement | null;
+  mobileMenu: Omit<TransitMobileMapMenuProps, 'showGuides' | 'showToilets' | 'onToggleGuides' | 'onToggleToilets' | 'nearbyDisabled' | 'onToggleNearby'> & {
+    target: HTMLElement | null;
+    onCloseNearby: () => void;
+  };
   onSelectDestination: TransitExploreMapViewProps['onSelectDestination'];
   onOpenNearby: TransitExploreMapViewProps['onOpenNearby'];
   nearbyButtonRef: RefObject<HTMLButtonElement | null>;
@@ -84,10 +97,11 @@ const toolButton = 'grid size-10 shrink-0 place-items-center rounded-xl bg-white
 
 export default function TransitExploreMap({
   accessToken, itinerary, selectedStep, journeyPosition, onSelectDestination, onOpenNearby, nearbyButtonRef,
-  mapInsets = EMPTY_TRANSIT_MAP_INSETS, layerControlsTarget,
+  mapInsets = EMPTY_TRANSIT_MAP_INSETS, mobileMenu,
 }: TransitExploreMapProps) {
-  const guides = usePointLayer('guides');
-  const toilets = usePointLayer('toilets');
+  const wide = useSyncExternalStore(subscribeToMapWidth, mapIsWide);
+  const guides = usePointLayer('guides', true);
+  const toilets = usePointLayer('toilets', wide);
   const layers = [guides, toilets];
   const points = useMemo(() => ({ guides: guides.points, toilets: toilets.points }), [guides.points, toilets.points]);
   const model = useMemo(() => itinerary ? buildTransitMapModel(itinerary, selectedStep) : null, [itinerary, selectedStep]);
@@ -107,12 +121,10 @@ export default function TransitExploreMap({
     onOpenNearby(anchor);
   }, [onOpenNearby]);
   const showingMapbox = accessToken && !mapboxUnavailable;
-  const inlineLayerControls = Boolean(layerControlsTarget);
   const cameraInsets = useMemo(() => ({
     ...mapInsets,
-    top: mapInsets.top && !inlineLayerControls ? mapInsets.top + 48 : mapInsets.top,
     bottom: mapInsets.bottom + 36,
-  }), [mapInsets, inlineLayerControls]);
+  }), [mapInsets]);
   const currentPosition = journeyPosition ?? focusPosition;
   const view = { model, points, onSelectDestination, onOpenNearby: openNearbyFromPin, mapInsets: cameraInsets, currentPosition, focusPosition, onControlsReady: setControls };
   const loadingLayers = layers.filter(({ enabled, status }) => enabled && status === 'loading');
@@ -151,19 +163,32 @@ export default function TransitExploreMap({
   }
 
   const layerButtons = (
-    <div role="group" aria-label="Harita katmanları" className={`pointer-events-auto flex justify-end gap-1 bg-white shadow-md ring-1 ring-slate-900/10 ${inlineLayerControls ? 'rounded-xl p-0.5' : 'flex-wrap rounded-2xl p-1'}`}>
+    <div role="group" aria-label="Harita katmanları" className="pointer-events-auto hidden flex-wrap justify-end gap-1 rounded-2xl bg-white p-1 shadow-md ring-1 ring-slate-900/10 md:flex">
       {layers.map(({ layer, label, enabled, toggle }) => (
         <button key={layer} type="button" aria-pressed={enabled} onClick={toggle}
-          className={`inline-flex items-center rounded-xl font-semibold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue ${inlineLayerControls ? 'min-h-8 gap-1 px-1.5 text-[11px]' : 'min-h-9 gap-1.5 px-2.5 text-xs sm:text-sm'} ${enabled ? 'bg-blue-50 text-brand-dark-blue' : 'text-gray-600 hover:bg-gray-50'}`}>
-          <span aria-hidden="true" className={inlineLayerControls ? 'size-1.5 rounded-full' : 'size-2 rounded-full'} style={{ backgroundColor: TRANSIT_POINT_LAYERS[layer].color, opacity: enabled ? 1 : 0.35 }} />
+          className={`inline-flex min-h-9 items-center gap-1.5 rounded-xl px-2.5 text-sm font-semibold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue ${enabled ? 'bg-blue-50 text-brand-dark-blue' : 'text-gray-600 hover:bg-gray-50'}`}>
+          <span aria-hidden="true" className="size-2 rounded-full" style={{ backgroundColor: TRANSIT_POINT_LAYERS[layer].color, opacity: enabled ? 1 : 0.35 }} />
           {label}
         </button>
       ))}
     </div>
   );
+  const { target: mobileMenuTarget, onCloseNearby, ...mobileMenuProps } = mobileMenu;
 
   return (
     <section aria-label="İstanbul keşif ve rota haritası" className="absolute inset-0 isolate overflow-hidden bg-slate-100" style={overlayStyle}>
+      {mobileMenuTarget && createPortal(
+        <TransitMobileMapMenu
+          {...mobileMenuProps}
+          showGuides={guides.enabled}
+          showToilets={toilets.enabled}
+          onToggleGuides={guides.toggle}
+          onToggleToilets={toilets.toggle}
+          nearbyDisabled={!controls || locating}
+          onToggleNearby={() => mobileMenuProps.showNearby ? onCloseNearby() : locate(true)}
+        />,
+        mobileMenuTarget,
+      )}
       {leafletUnavailable ? (
         <p role="status" className="grid h-full place-items-center p-4 text-center text-sm text-gray-600">
           Harita yüklenemedi. Başlangıç ve hedef aramasıyla rota hesaplayabilirsiniz.
@@ -177,10 +202,9 @@ export default function TransitExploreMap({
       )}
       {!leafletUnavailable && (
         <>
-          {layerControlsTarget && createPortal(layerButtons, layerControlsTarget)}
           <div className="pointer-events-none absolute right-[max(0.75rem,env(safe-area-inset-right))] z-10 grid max-w-[calc(100%-1.5rem)] justify-items-end gap-1.5"
             style={{ top: `max(calc(env(safe-area-inset-top, 0px) + 0.75rem), ${mapInsets.top + 8}px)` }}>
-            {!layerControlsTarget && layerButtons}
+            {layerButtons}
             {loadingLayers.length > 0 && <p role="status" className="rounded-lg bg-white/95 px-2 py-1 text-xs text-gray-600 shadow-sm">Harita noktaları yükleniyor…</p>}
             {failedLayers.map(({ layer, label, retry }) => (
               <p key={layer} role="status" className="pointer-events-auto flex flex-wrap items-center gap-x-2 rounded-lg bg-white/95 px-2 text-xs text-gray-700 shadow-sm">
@@ -197,7 +221,7 @@ export default function TransitExploreMap({
             </div>
             <button ref={nearbyButtonRef} type="button" title="Konumunuzun yakınındaki seferleri göster"
               disabled={!controls || locating} onClick={() => locate(true)}
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-white px-2.5 text-xs font-bold text-brand-dark-blue shadow-md ring-1 ring-slate-900/10 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue disabled:text-gray-400">
+              className="hidden min-h-10 items-center gap-1.5 rounded-xl bg-white px-2.5 text-xs font-bold text-brand-dark-blue shadow-md ring-1 ring-slate-900/10 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue disabled:text-gray-400 md:inline-flex">
               <BusFront aria-hidden="true" className="size-4" /> Yakındaki seferler
             </button>
             <div role="group" aria-label="Harita kontrolleri" className="flex items-end gap-1.5 md:flex-col">

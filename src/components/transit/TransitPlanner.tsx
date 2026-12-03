@@ -3,11 +3,10 @@
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useCallback, useEffect, useId, useMemo, useReducer, useRef, useState, useSyncExternalStore, type CSSProperties, type Dispatch, type ReactNode } from 'react';
-import { ArrowLeft, ArrowLeftRight, ChevronUp, Download, Info, Maximize2, Navigation, WifiOff } from 'lucide-react';
+import { ArrowLeft, ArrowLeftRight, ChevronUp, Download, Info, Maximize2, Navigation, WifiOff, X } from 'lucide-react';
 import { requestTransitRoutes, TransitRouteError } from '@/lib/transit/client';
 import type { TransitItinerary as TransitRouteItinerary } from '@/lib/transit/contracts';
 import { hasOfflineTransitRoute, offlineTransitRouteChangeEvent, offlineTransitRouteUrl, saveOfflineTransitRoute } from '@/lib/transit/offline-route';
-import { formatIstanbulPlannerTime, getArrivalInputError, parseIstanbulTimeInput } from '@/lib/transit/planner-time';
 import {
   createPlannerState,
   getCurrentDepartureAt,
@@ -172,7 +171,6 @@ function useRouteRequest(route: PlannerRoute, dispatch: Dispatch<PlannerAction>)
           origin: [origin.latitude, origin.longitude],
           destination: [destination.latitude, destination.longitude],
           departureAt,
-          ...(request.arrivalAt && { arrivalAt: new Date(request.arrivalAt) }),
           preference,
           travelMode,
         }, signal);
@@ -248,15 +246,15 @@ function useMapOverlayInsets(enabled: boolean) {
 function PlannerControls({ variant, fixedDestination, initialState, mapboxAccessToken, sourceNotice }: TransitPlannerProps) {
   const [state, dispatch] = useReducer(
     reducePlanner, { initialState, fixedDestination },
-    (props) => createPlannerState(props.initialState, props.fixedDestination),
+    (props) => createPlannerState({ ...props.initialState, arrivalAt: undefined }, props.fixedDestination),
   );
-  const { origin, destination, destinationLocked, preference, travelMode, route, arrivalInput } = state;
+  const { origin, destination, destinationLocked, preference, travelMode, route } = state;
   const compact = variant !== 'full';
   const { screenRef, searchRef, resultsRef, insets, navigationOffset } = useMapOverlayInsets(!compact);
-  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
-  const [mobileLayerSlot, setMobileLayerSlot] = useState<HTMLDivElement | null>(null);
+  const [mobilePlannerOpen, setMobilePlannerOpen] = useState(false);
+  const [mobileMenuSlot, setMobileMenuSlot] = useState<HTMLDivElement | null>(null);
+  const [hiddenMobileItinerary, setHiddenMobileItinerary] = useState<TransitRouteItinerary | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const [arrivalClock, setArrivalClock] = useState<number>();
   const [nearbyAnchor, setNearbyAnchor] = useState<PlannerLocation | null>(null);
   const [savedPanel, setSavedPanel] = useState<TransitSavedPanelView | null>(null);
   const [savedMessage, setSavedMessage] = useState('');
@@ -265,10 +263,10 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
   const [{ destination: shortcutLocation }, editShortcut] = useReducer(reducePlanner, {}, createPlannerState);
   const { saved, ready, authLoading, error, isAccount, isSaving, retry, setPlace, toggleStop, removeStop } = useSavedTransit(!compact);
   const favoriteStopIds = useMemo(() => new Set(saved.stops.map(({ id }) => id)), [saved.stops]);
-  const searchId = useId();
   const detailsId = useId();
   const detailsToggle = useRef<HTMLButtonElement>(null);
   const nearbyButton = useRef<HTMLButtonElement>(null);
+  const mobileMenuButton = useRef<HTMLButtonElement>(null);
   const journeyStartButton = useRef<HTMLButtonElement>(null);
   const shortcutControls = useRef<HTMLDivElement>(null);
   const savedTrigger = useRef<TransitShortcut | 'stops'>('stops');
@@ -279,27 +277,14 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
   useLocationLookup('destination', savedPanel?.kind === 'place' ? shortcutLocation.lookup : idleLookup, editShortcut);
   useRouteRequest(route, dispatch);
 
-  const routeByArrival = arrivalInput !== null;
-  useEffect(() => {
-    if (!routeByArrival) return;
-    const updateClock = () => setArrivalClock(Date.now());
-    const initial = window.setTimeout(updateClock, 0);
-    const tick = window.setInterval(updateClock, 30_000);
-    return () => {
-      window.clearTimeout(initial);
-      window.clearInterval(tick);
-    };
-  }, [routeByArrival]);
-
   const currentLocationButtons = getCurrentLocationButtonVisibility(variant, origin, destination);
   const canCalculate = Boolean(origin.value && destination.value);
-  const arrival = arrivalInput === null ? undefined : parseIstanbulTimeInput(arrivalInput);
-  const arrivalError = routeByArrival ? getArrivalInputError(arrival, arrivalClock) : undefined;
   const activeItinerary = route.kind === 'success' ? route.alternatives[route.selectedAlternative] : null;
   const googleWalking = !compact && activeItinerary?.metadata.dataVersion === 'google-directions';
   const journey = useTransitJourney(compact || googleWalking ? null : activeItinerary);
   const journeyStep = journey.description;
   const showRouteResult = !nearbyAnchor && !journeyStep && !savedPanel;
+  const showMobileRouteResult = Boolean(showRouteResult && activeItinerary && hiddenMobileItinerary !== activeItinerary);
   const canStartJourney = Boolean(!googleWalking && activeItinerary?.steps.length);
   const canSaveOffline = Boolean(activeItinerary?.steps.length && origin.value && destination.value);
   const offlineSaveStatus = offlineSave?.itinerary === activeItinerary && (offlineSave.status !== 'saved' || hasOfflineRoute)
@@ -313,33 +298,34 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
       travelmode: 'walking',
     })}`
     : null;
-  const fieldLayout = !compact ? 'grid-cols-[minmax(0,1fr)_auto] gap-1.5'
+  const fieldLayout = !compact ? 'gap-1.5'
     : destinationLocked ? 'gap-3 sm:grid-cols-2' : 'gap-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]';
 
   const selectMapDestination = useCallback(({ name, latitude, longitude }: TransitExplorePoint) => {
     dispatch({ type: 'select-map-point', role: 'destination', value: { name, latitude, longitude } });
     setNearbyAnchor(null);
     setSavedPanel(null);
-    setMobileSearchOpen(true);
+    setMobilePlannerOpen(true);
   }, []);
 
   const openNearby = useCallback((anchor: PlannerLocation) => {
     setSavedPanel(null);
     setNearbyAnchor(anchor);
+    setMobilePlannerOpen(false);
   }, []);
 
   function routeToSaved(destination: PlannerLocation) {
     setSavedPanel(null);
     setNearbyAnchor(null);
     setDetailsOpen(false);
-    setMobileSearchOpen(true);
+    setMobilePlannerOpen(true);
     dispatch({ type: 'route-to-saved', destination, departureAt: getCurrentDepartureAt() });
   }
 
   function openSavedPanel(panel: TransitSavedPanelView) {
     setSavedMessage('');
     setNearbyAnchor(null);
-    setMobileSearchOpen(false);
+    setMobilePlannerOpen(false);
     setSavedPanel(panel);
   }
 
@@ -362,7 +348,10 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
 
   function closeSaved() {
     setSavedPanel(null);
-    shortcutControls.current?.querySelector<HTMLButtonElement>(`[data-saved-shortcut="${savedTrigger.current}"]`)?.focus({ preventScroll: true });
+    setMobilePlannerOpen(true);
+    requestAnimationFrame(() => {
+      shortcutControls.current?.querySelector<HTMLButtonElement>(`[data-saved-shortcut="${savedTrigger.current}"]`)?.focus({ preventScroll: true });
+    });
   }
 
   async function saveShortcut() {
@@ -390,11 +379,40 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
 
   function closeNearby() {
     setNearbyAnchor(null);
-    nearbyButton.current?.focus({ preventScroll: true });
+    const trigger = window.matchMedia(TRANSIT_MAP_DESKTOP_QUERY).matches ? nearbyButton : mobileMenuButton;
+    trigger.current?.focus({ preventScroll: true });
+  }
+
+  function toggleMobilePlanner() {
+    setMobilePlannerOpen(!mobilePlannerOpen);
+    if (!mobilePlannerOpen) {
+      setNearbyAnchor(null);
+      setSavedPanel(null);
+    }
+  }
+
+  function closeMobilePlanner() {
+    setMobilePlannerOpen(false);
+    mobileMenuButton.current?.focus({ preventScroll: true });
+  }
+
+  function closeMobileRouteResult() {
+    setHiddenMobileItinerary(activeItinerary);
+    mobileMenuButton.current?.focus({ preventScroll: true });
+  }
+
+  function toggleMobileRouteResult() {
+    if (showMobileRouteResult) {
+      closeMobileRouteResult();
+    } else {
+      setHiddenMobileItinerary(null);
+      setNearbyAnchor(null);
+      setSavedPanel(null);
+    }
   }
 
   function startJourney() {
-    setMobileSearchOpen(false);
+    setMobilePlannerOpen(false);
     journey.start();
   }
 
@@ -422,16 +440,23 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
   }
 
   function submitRoute(type: 'submit-route' | 'retry-route') {
-    const now = new Date();
-    if (routeByArrival) {
-      setArrivalClock(now.getTime());
-      if (getArrivalInputError(arrival, now.getTime())) return;
-    }
     setDetailsOpen(false);
     setNearbyAnchor(null);
     setSavedPanel(null);
-    dispatch({ type, departureAt: getCurrentDepartureAt(now) });
+    dispatch({ type, departureAt: getCurrentDepartureAt() });
   }
+
+  const swapButton = !destinationLocked && (
+    <button
+      type="button"
+      aria-label="Başlangıç ve hedefin yerini değiştir"
+      disabled={!canCalculate}
+      onClick={() => dispatch({ type: 'swap-locations' })}
+      className={`min-h-10 justify-self-center place-items-center rounded-xl border border-gray-200 bg-white text-brand-soft-blue hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-brand-soft-blue disabled:opacity-40 ${compact ? 'hidden px-3 sm:mt-6 sm:grid' : 'grid size-10'}`}
+    >
+      <ArrowLeftRight aria-hidden="true" className="size-4" />
+    </button>
+  );
 
   const controls = (
     <>
@@ -440,24 +465,17 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
           role="origin"
           {...origin}
           allowCurrentLocation={currentLocationButtons.origin}
+          savedLocations={compact ? undefined : saved}
           dispatch={dispatch}
         />
-        {!destinationLocked && (
-          <button
-            type="button"
-            aria-label="Başlangıç ve hedefin yerini değiştir"
-            disabled={!canCalculate}
-            onClick={() => dispatch({ type: 'swap-locations' })}
-            className={`min-h-10 justify-self-center place-items-center rounded-xl border border-gray-200 bg-white px-3 text-brand-soft-blue hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-brand-soft-blue disabled:opacity-40 ${compact ? 'hidden sm:mt-6 sm:grid' : 'col-start-2 row-span-2 row-start-1 grid self-center'}`}
-          >
-            <ArrowLeftRight aria-hidden="true" className="size-4" />
-          </button>
-        )}
+        {compact && swapButton}
         <TransitLocationField
           role="destination"
           {...destination}
           locked={destinationLocked}
           allowCurrentLocation={currentLocationButtons.destination}
+          savedLocations={compact ? undefined : saved}
+          sideAction={compact ? undefined : swapButton}
           dispatch={dispatch}
         />
       </div>
@@ -466,43 +484,23 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
         onTravelModeChange={(value) => dispatch({ type: 'set-travel-mode', travelMode: value })}
         preference={preference}
         onPreferenceChange={(value) => dispatch({ type: 'set-preference', preference: value })}
-        arrivalInput={arrivalInput}
-        arrivalClock={arrivalClock}
-        arrivalError={arrivalError}
-        onArrivalInputChange={(value) => {
-          if (value !== null) setArrivalClock(Date.now());
-          dispatch({ type: 'set-arrival-input', value });
-        }}
       />
+      {!compact && (
+        <div ref={shortcutControls}>
+          <TransitSavedShortcuts saved={saved} ready={ready} authLoading={authLoading} onShortcut={useShortcut} onShowSaved={() => {
+            savedTrigger.current = 'stops';
+            openSavedPanel({ kind: 'stops' });
+          }} />
+        </div>
+      )}
       <TransitPlannerStatus
         route={route}
-        canCalculate={canCalculate && !arrivalError}
+        canCalculate={canCalculate}
         onCancel={() => dispatch({ type: 'cancel-route' })}
         onSubmit={() => submitRoute('submit-route')}
         onRetry={() => submitRoute('retry-route')}
       />
     </>
-  );
-
-  const arrivalSummary = route.kind === 'success' && route.arrivalAt && activeItinerary && (
-    <dl className="grid gap-0.5 rounded-lg bg-blue-50 px-2.5 py-2 text-xs leading-snug text-brand-dark-blue">
-      <div className="flex flex-wrap justify-between gap-x-2">
-        <dt>Hedef varış</dt>
-        <dd className="font-semibold tabular-nums"><time dateTime={route.arrivalAt}>{formatIstanbulPlannerTime(route.arrivalAt)}</time></dd>
-      </div>
-      <div className="flex flex-wrap justify-between gap-x-2">
-        <dt>Önerilen çıkış</dt>
-        <dd className="font-semibold tabular-nums"><time dateTime={activeItinerary.departureAt ?? activeItinerary.departureTime}>
-          {activeItinerary.departureAt ? formatIstanbulPlannerTime(activeItinerary.departureAt) : activeItinerary.departureTime}
-        </time></dd>
-      </div>
-      {activeItinerary.arrivalAt && (
-        <div className="flex flex-wrap justify-between gap-x-2">
-          <dt>Planlanan varış</dt>
-          <dd className="font-semibold tabular-nums"><time dateTime={activeItinerary.arrivalAt}>{formatIstanbulPlannerTime(activeItinerary.arrivalAt)}</time></dd>
-        </div>
-      )}
-    </dl>
   );
 
   const offlineSaveButton = canSaveOffline && (
@@ -532,7 +530,6 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
 
   const result = route.kind === 'success' && activeItinerary && (
     <div className="grid gap-2">
-      {arrivalSummary && <div className={compact ? undefined : 'hidden md:block'}>{arrivalSummary}</div>}
       {route.alternatives.length > 1 ? (
         <TransitAlternatives
           alternatives={route.alternatives}
@@ -583,7 +580,6 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
             origin: origin.value,
             destination: destination.value,
             departureAt: route.departureAt,
-            arrivalAt: route.arrivalAt,
             preference,
             travelMode,
             selectedAlternative: route.selectedAlternative,
@@ -601,57 +597,44 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
 
   const summary = activeItinerary && getItinerarySummary(activeItinerary);
   const hasRouteActions = canStartJourney || canSaveOffline;
-  const headerButton = `grid ${mobileSearchOpen ? 'size-9' : 'size-8 md:size-9'} shrink-0 cursor-pointer place-items-center rounded-lg text-brand-dark-blue hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-brand-soft-blue`;
+  const headerButton = 'grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg text-brand-dark-blue hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue';
 
   return (
     <div ref={screenRef} className="relative h-full w-full" style={{ '--transit-navigation-offset': `${navigationOffset}px` } as CSSProperties}>
       <div className={styles.overlay}>
         <div ref={searchRef} className={styles.search}>
-          <div className={mobileSearchOpen ? undefined : 'flex items-center justify-between gap-1.5 md:block'}>
-            <section aria-label="Rota planlayıcı" className={`pointer-events-auto grid gap-2 rounded-2xl border border-gray-200 bg-white shadow-lg ${mobileSearchOpen ? 'p-3' : 'shrink-0 p-1 md:p-3'}`}>
-              <div className="flex items-center gap-1.5">
-                <Link href="/" className={headerButton} aria-label="Ana sayfaya dön" title="Ana sayfaya dön">
-                  <ArrowLeft aria-hidden="true" className="size-5" />
-                </Link>
-                <h1 className={`leading-tight font-bold whitespace-nowrap text-brand-dark-blue ${mobileSearchOpen ? 'text-lg' : 'text-[13px] md:text-lg'}`}>Yol Tarifi</h1>
-                {sourceNotice && (
-                  <details className={`relative ml-auto ${mobileSearchOpen ? '' : 'hidden md:block'}`}>
-                    <summary aria-label="Veri kaynakları" title="Veri kaynakları" className={`${headerButton} list-none [&::-webkit-details-marker]:hidden`}>
-                      <Info aria-hidden="true" className="size-5" />
-                    </summary>
-                    <div className="absolute top-full right-0 z-40 w-[min(18rem,76vw)]">{sourceNotice}</div>
-                  </details>
-                )}
-                <button
-                  type="button"
-                  aria-label={mobileSearchOpen ? 'Yol tarifi alanını kapat' : 'Yol tarifi alanını aç'}
-                  aria-expanded={mobileSearchOpen}
-                  aria-controls={searchId}
-                  title={mobileSearchOpen ? 'Yol tarifi alanını kapat' : 'Yol tarifi alanını aç'}
-                  onClick={() => setMobileSearchOpen((current) => !current)}
-                  className={`${headerButton} ${sourceNotice && mobileSearchOpen ? '' : 'ml-auto'} md:hidden`}
-                >
-                  <ChevronUp aria-hidden="true" className={mobileSearchOpen ? 'size-5' : 'size-4 rotate-180'} />
-                </button>
-              </div>
-              <div id={searchId} className={`${mobileSearchOpen ? 'grid' : 'hidden md:grid'} gap-2`}>{controls}</div>
-            </section>
-            {!mobileSearchOpen && <div ref={setMobileLayerSlot} className="shrink-0 md:hidden" />}
-          </div>
-          <div ref={shortcutControls} className="mt-2 flex w-fit max-w-full flex-wrap items-center gap-1.5">
-            <TransitSavedShortcuts saved={saved} ready={ready} authLoading={authLoading} onShortcut={useShortcut} onShowSaved={() => {
-              savedTrigger.current = 'stops';
-              openSavedPanel({ kind: 'stops' });
-            }} />
-            {hasOfflineRoute && (
-              <a href={offlineTransitRouteUrl} className="pointer-events-auto inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-semibold text-brand-dark-blue shadow-sm hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue sm:text-sm">
-                <WifiOff aria-hidden="true" className="size-4 shrink-0" />
-                Çevrimdışı rota
-              </a>
-            )}
-          </div>
+          <div ref={setMobileMenuSlot} className="relative z-10 flex min-h-11 justify-end md:hidden" />
+          <section aria-label="Rota planlayıcı" className={`pointer-events-auto relative z-0 mt-2 gap-2 rounded-2xl border border-gray-200 bg-white p-3 shadow-lg md:mt-0 md:grid ${mobilePlannerOpen ? 'grid' : 'hidden'}`}>
+            <div className="flex items-center gap-1.5">
+              <Link href="/" className={headerButton} aria-label="Ana sayfaya dön" title="Ana sayfaya dön">
+                <ArrowLeft aria-hidden="true" className="size-5" />
+              </Link>
+              <h1 className="text-lg leading-tight font-bold whitespace-nowrap text-brand-dark-blue">Yol Tarifi</h1>
+              {sourceNotice && (
+                <details className="relative ml-auto">
+                  <summary aria-label="Veri kaynakları" title="Veri kaynakları" className={`${headerButton} list-none [&::-webkit-details-marker]:hidden`}>
+                    <Info aria-hidden="true" className="size-5" />
+                  </summary>
+                  <div className="absolute top-full right-0 z-40 w-[min(18rem,76vw)]">{sourceNotice}</div>
+                </details>
+              )}
+              <button type="button" aria-label="Yol tarifi alanını kapat" onClick={closeMobilePlanner}
+                className={`${headerButton} ${sourceNotice ? '' : 'ml-auto'} md:hidden`}>
+                <X aria-hidden="true" className="size-5" />
+              </button>
+            </div>
+            <div className="grid gap-2">{controls}</div>
+          </section>
+          {hasOfflineRoute && (
+            <a href={offlineTransitRouteUrl} className="pointer-events-auto mt-2 hidden min-h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 text-sm font-semibold text-brand-dark-blue shadow-sm hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue md:inline-flex">
+              <WifiOff aria-hidden="true" className="size-4 shrink-0" />
+              Çevrimdışı rota
+            </a>
+          )}
         </div>
-        <section ref={resultsRef} aria-label={showRouteResult ? 'Rota sonucu' : undefined} className={`${styles.results} ${showRouteResult ? (hasRouteActions ? styles.withJourneyStart : '') : styles.singleResult} rounded-2xl border border-gray-200 bg-white shadow-lg`}>
+        <section ref={resultsRef} aria-label={showRouteResult ? 'Rota sonucu' : undefined}
+          data-mobile-hidden={!showMobileRouteResult && !savedPanel && !nearbyAnchor && !journeyStep}
+          className={`${styles.results} ${showRouteResult ? (hasRouteActions ? styles.withJourneyStart : '') : styles.singleResult} rounded-2xl border border-gray-200 bg-white shadow-lg`}>
           {savedPanel && (
             <TransitSavedPanel
               panel={savedPanel}
@@ -704,18 +687,22 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
                   </p>
                   <p className="text-xs">{summary.walking} · {summary.transfers}</p>
                 </div>
-                <button
-                  ref={detailsToggle}
-                  type="button"
-                  aria-expanded={detailsOpen}
-                  aria-controls={detailsId}
-                  onClick={() => setDetailsOpen((current) => !current)}
-                  className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-lg bg-brand-light-blue/40 px-2.5 text-sm font-semibold text-brand-dark-blue focus-visible:outline-2 focus-visible:outline-brand-soft-blue"
-                >
-                  Adımlar <ChevronUp aria-hidden="true" className={`size-4 ${detailsOpen ? 'rotate-180' : ''}`} />
-                </button>
+                <div className="flex shrink-0 items-center gap-1">
+                  <button
+                    ref={detailsToggle}
+                    type="button"
+                    aria-expanded={detailsOpen}
+                    aria-controls={detailsId}
+                    onClick={() => setDetailsOpen((current) => !current)}
+                    className="inline-flex min-h-10 items-center gap-1 rounded-lg bg-brand-light-blue/40 px-2.5 text-sm font-semibold text-brand-dark-blue focus-visible:outline-2 focus-visible:outline-brand-soft-blue"
+                  >
+                    Adımlar <ChevronUp aria-hidden="true" className={`size-4 ${detailsOpen ? 'rotate-180' : ''}`} />
+                  </button>
+                  <button type="button" aria-label="Rota sonucunu kapat" onClick={closeMobileRouteResult} className={headerButton}>
+                    <X aria-hidden="true" className="size-5" />
+                  </button>
+                </div>
               </div>
-              {arrivalSummary && <div className="md:hidden">{arrivalSummary}</div>}
               {hasRouteActions && (
                 <div className="flex gap-2">
                   {canStartJourney && (
@@ -746,7 +733,18 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
         onOpenNearby={openNearby}
         nearbyButtonRef={nearbyButton}
         mapInsets={insets}
-        layerControlsTarget={!mobileSearchOpen && insets.top > 0 ? mobileLayerSlot : null}
+        mobileMenu={{
+          target: mobileMenuSlot,
+          triggerRef: mobileMenuButton,
+          showPlanner: mobilePlannerOpen,
+          onTogglePlanner: toggleMobilePlanner,
+          showNearby: Boolean(nearbyAnchor),
+          onCloseNearby: closeNearby,
+          hasOfflineRoute,
+          hasRouteResult: Boolean(activeItinerary && !journeyStep),
+          showRouteResult: showMobileRouteResult,
+          onToggleRouteResult: toggleMobileRouteResult,
+        }}
       />
     </div>
   );

@@ -31,6 +31,12 @@
   grid-template-rows: minmax(0, 1fr);
 }
 
+@media (width < 48rem) {
+  .results[data-mobile-hidden="true"] {
+    display: none;
+  }
+}
+
 @media (min-width: 48rem) {
   .overlay {
     inset: max(1rem, env(safe-area-inset-top)) auto max(2rem, calc(env(safe-area-inset-bottom) + 1rem), calc(var(--transit-navigation-offset, 0px) + 0.5rem)) 1rem;

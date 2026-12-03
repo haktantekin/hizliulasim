@@ -9,7 +9,7 @@ const shortcuts = [
   { key: 'work', label: 'İş', icon: Briefcase },
 ] as const;
 
-const shortcutButton = 'inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-semibold text-brand-dark-blue shadow-sm hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue disabled:opacity-50 sm:text-sm';
+const shortcutButton = 'inline-flex min-h-9 items-center gap-1 rounded-xl border border-slate-200 bg-white px-2 text-xs font-semibold whitespace-nowrap text-brand-dark-blue shadow-sm hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue disabled:opacity-50 sm:gap-1.5 sm:px-2.5 sm:text-sm';
 const iconButton = 'grid size-10 shrink-0 place-items-center rounded-lg text-brand-dark-blue hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-brand-soft-blue disabled:opacity-50';
 
 interface TransitSavedShortcutsProps {

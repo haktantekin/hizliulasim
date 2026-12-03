@@ -1,17 +1,50 @@
-import { useId, useRef, useState, type Dispatch, type KeyboardEvent } from 'react';
-import { Loader2, LocateFixed, LockKeyhole, MapPin, X } from 'lucide-react';
-import type { PlannerAction, PlannerEndpoint, PlannerEndpointRole } from '@/lib/transit/presentation';
+import { useEffect, useId, useRef, useState, type Dispatch, type KeyboardEvent, type ReactNode } from 'react';
+import { Briefcase, BusFront, House, Loader2, LocateFixed, LockKeyhole, MapPin, X, type LucideIcon } from 'lucide-react';
+import type { PlannerAction, PlannerEndpoint, PlannerEndpointRole, PlannerPrediction } from '@/lib/transit/presentation';
+import type { SavedTransit } from '@/lib/transit/saved-transit';
+import type { PlannerLocation } from '@/lib/transit/share-url';
 
 export interface TransitLocationFieldProps extends PlannerEndpoint {
   role: PlannerEndpointRole;
   label?: string;
   allowCurrentLocation: boolean;
   locked?: boolean;
+  savedLocations?: SavedTransit;
+  sideAction?: ReactNode;
   dispatch: Dispatch<PlannerAction>;
 }
 
+interface SavedLocationSuggestion {
+  id: string;
+  title: string;
+  detail?: string;
+  icon: LucideIcon;
+  location: PlannerLocation;
+}
+
+type LocationSuggestion = PlannerPrediction | SavedLocationSuggestion;
+
+const shortcutOptions = [
+  { key: 'home', title: 'Ev', icon: House },
+  { key: 'work', title: 'İş', icon: Briefcase },
+] as const;
+
+function getSavedSuggestions({ places, stops }: SavedTransit): SavedLocationSuggestion[] {
+  const suggestions = shortcutOptions.flatMap(({ key, title, icon }) => {
+    const location = places[key];
+    return location ? [{ id: `shortcut:${key}`, title, detail: location.name, icon, location }] : [];
+  });
+  return [
+    ...suggestions,
+    ...stops.map(({ id, name, latitude, longitude, stopCode }) => ({
+      id: `favorite:${id}`, title: name, detail: stopCode ? `Durak ${stopCode}` : undefined,
+      icon: BusFront, location: { name, latitude, longitude },
+    })),
+  ];
+}
+
 export default function TransitLocationField({
-  role, label = role === 'origin' ? 'Başlangıç' : 'Hedef', value, query, lookup, allowCurrentLocation, locked, dispatch,
+  role, label = role === 'origin' ? 'Başlangıç' : 'Hedef', value, query, lookup, allowCurrentLocation, locked, savedLocations, sideAction, dispatch,
 }: TransitLocationFieldProps) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
@@ -19,18 +52,26 @@ export default function TransitLocationField({
   const [activeIndex, setActiveIndex] = useState(-1);
   const listId = `${id}-suggestions`;
   const statusId = `${id}-status`;
-  const suggestions = lookup.kind === 'suggestions' ? lookup.predictions : [];
+  const canShowSaved = !locked && lookup.kind === 'idle' && (!query.trim() || value !== null);
+  const suggestions: LocationSuggestion[] = lookup.kind === 'suggestions' ? lookup.predictions
+    : canShowSaved && savedLocations ? getSavedSuggestions(savedLocations) : [];
   const expanded = !locked && open && suggestions.length > 0;
   const active = expanded && suggestions[activeIndex];
+  const activeId = active ? `${listId}-${activeIndex}` : undefined;
+
+  useEffect(() => {
+    if (activeId) document.getElementById(activeId)?.scrollIntoView({ block: 'nearest' });
+  }, [activeId]);
 
   function closeSuggestions() {
     setOpen(false);
     setActiveIndex(-1);
   }
 
-  function choosePlace(placeId: string) {
+  function choosePlace(suggestion: LocationSuggestion) {
     closeSuggestions();
-    dispatch({ type: 'choose-place', role, placeId });
+    if ('location' in suggestion) dispatch({ type: 'select-map-point', role, value: suggestion.location });
+    else dispatch({ type: 'choose-place', role, placeId: suggestion.id });
   }
 
   function editLocation(text: string) {
@@ -45,7 +86,7 @@ export default function TransitLocationField({
       closeSuggestions();
     } else if (event.key === 'Enter' && active) {
       event.preventDefault();
-      choosePlace(active.id);
+      choosePlace(active);
     } else if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && suggestions.length > 0) {
       event.preventDefault();
       const direction = event.key === 'ArrowDown' ? 1 : -1;
@@ -53,7 +94,6 @@ export default function TransitLocationField({
       const nextIndex = (from + direction + suggestions.length) % suggestions.length;
       setOpen(true);
       setActiveIndex(nextIndex);
-      document.getElementById(`${listId}-${nextIndex}`)?.scrollIntoView({ block: 'nearest' });
     }
   }
 
@@ -67,9 +107,9 @@ export default function TransitLocationField({
   if (lookup.kind === 'error') message = lookup.message;
 
   return (
-    <div className="min-w-0">
-      <label htmlFor={id} className="mb-1 block text-sm font-semibold text-gray-800">{label}</label>
-      <div className="relative">
+    <div className={sideAction ? 'grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-1.5' : 'min-w-0'}>
+      <label htmlFor={id} className="col-span-full mb-1 block text-sm font-semibold text-gray-800">{label}</label>
+      <div className="relative min-w-0">
         {locked
           ? <LockKeyhole aria-hidden="true" className="pointer-events-none absolute top-3 left-3 size-4 text-gray-500" />
           : <MapPin aria-hidden="true" className="pointer-events-none absolute top-3 left-3 size-4 text-gray-500" />}
@@ -92,13 +132,14 @@ export default function TransitLocationField({
               aria-expanded={expanded}
               aria-autocomplete="list"
               aria-controls={expanded ? listId : undefined}
-              aria-activedescendant={active ? `${listId}-${activeIndex}` : undefined}
+              aria-activedescendant={activeId}
               aria-describedby={message ? statusId : undefined}
               autoComplete="off"
               placeholder="Durak, adres veya yer ara"
               value={query}
               onChange={(event) => editLocation(event.target.value)}
               onFocus={() => setOpen(true)}
+              onClick={() => { if (canShowSaved && suggestions.length) setOpen(true); }}
               onBlur={closeSuggestions}
               onKeyDown={handleKeyDown}
               className={`min-h-10 w-full rounded-xl border border-gray-200 bg-white ${trailingPadding} pl-9 text-sm text-gray-900 placeholder:text-gray-500 focus-visible:outline-2 focus-visible:outline-brand-soft-blue`}
@@ -145,10 +186,18 @@ export default function TransitLocationField({
                       aria-selected={index === activeIndex}
                       tabIndex={-1}
                       onMouseDown={(event) => event.preventDefault()}
-                      onClick={() => choosePlace(suggestion.id)}
+                      onClick={() => choosePlace(suggestion)}
                       className="w-full border-b border-gray-100 px-3 py-2.5 text-left text-sm text-gray-800 hover:bg-gray-50 aria-selected:bg-brand-light-blue/40"
                     >
-                      {suggestion.description}
+                      {'location' in suggestion ? (
+                        <span className="flex items-center gap-2 text-brand-dark-blue">
+                          <suggestion.icon aria-hidden="true" className="size-4 shrink-0" />
+                          <span className="grid min-w-0 gap-0.5">
+                            <span className="leading-snug font-semibold wrap-break-word">{suggestion.title}</span>
+                            {suggestion.detail && <span className="text-xs leading-snug text-gray-600 wrap-break-word">{suggestion.detail}</span>}
+                          </span>
+                        </span>
+                      ) : suggestion.description}
                     </button>
                   </li>
                 ))}
@@ -157,7 +206,8 @@ export default function TransitLocationField({
           </>
         )}
       </div>
-      <p id={statusId} role="status" className={lookup.kind === 'error' ? 'text-sm text-red-700' : 'text-sm text-gray-600'}>
+      {sideAction}
+      <p id={statusId} role="status" className={`col-span-full text-sm ${lookup.kind === 'error' ? 'text-red-700' : 'text-gray-600'}`}>
         {message}
       </p>
     </div>
