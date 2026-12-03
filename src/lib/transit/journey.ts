@@ -2,8 +2,13 @@ import type { Coordinate, TransitItinerary, TransitLeg } from './contracts.ts';
 
 type Ride = Extract<TransitLeg, { kind: 'ride' }>;
 
+export type JourneyBoardingDetails = Pick<Ride, 'lineCode' | 'board' | 'alight' | 'stopCount' | 'headsign'>;
+
 type JourneyStage = { stepIndex: number } & (
-  | { kind: 'walk'; target?: Coordinate; targetName?: string; durationMinutes: number; final: boolean; transfer: boolean }
+  | {
+    kind: 'walk'; target?: Coordinate; targetName?: string; durationMinutes: number;
+    final: boolean; transfer: boolean; nextRide?: Ride;
+  }
   | { kind: 'board'; ride: Ride; transfer: boolean }
   | { kind: 'ride'; ride: Ride }
 );
@@ -27,6 +32,7 @@ interface JourneyStageDescription {
   canGoBack: boolean;
   title: string;
   detail?: string;
+  boarding?: JourneyBoardingDetails;
   advanceLabel: string;
 }
 
@@ -49,13 +55,14 @@ export function buildTransitJourney(itinerary: TransitItinerary): JourneyStage[]
     }
 
     const nextStep = itinerary.steps[stepIndex + 1];
+    const nextRide = nextStep?.kind === 'ride' ? nextStep : undefined;
     const target = step.geometry.at(-1);
     const namedEnd = target && itinerary.keyPoints.find(({ coordinate, role }) =>
       role !== 'origin' && coordinate[0] === target[0] && coordinate[1] === target[1]);
     stages.push({
       kind: 'walk', stepIndex, target, durationMinutes: step.durationMinutes,
-      targetName: nextStep?.kind === 'ride' ? nextStep.board.name : namedEnd?.name,
-      final: !nextStep, transfer: hasRidden && !!nextStep,
+      targetName: namedEnd?.name,
+      final: !nextStep, transfer: hasRidden && !!nextStep, nextRide,
     });
   }
   return stages;
@@ -122,15 +129,17 @@ export function describeJourneyStage(stages: readonly JourneyStage[], progress: 
   if (!stage) return { ...counter, title: 'Yolculuk tamamlandı', advanceLabel: 'Kapat' };
   if (stage.kind === 'walk') {
     const title = stage.final ? 'Hedefe yürü' : stage.transfer ? 'Aktarma durağına yürü' : 'Biniş durağına yürü';
-    const detail = [stage.targetName, stage.durationMinutes > 0 && `${stage.durationMinutes} dk yürüyüş`].filter(Boolean).join(' · ');
-    return { ...counter, title, detail, advanceLabel: stage.final ? 'Hedefe vardım' : 'Yürüyüşü tamamladım' };
+    const detail = [stage.nextRide?.lineCode ?? stage.targetName, stage.durationMinutes > 0 && `${stage.durationMinutes} dk yürüyüş`]
+      .filter(Boolean).join(' · ');
+    return { ...counter, title, detail, boarding: stage.nextRide,
+      advanceLabel: stage.final ? 'Hedefe vardım' : 'Yürüyüşü tamamladım' };
   }
 
   const { ride } = stage;
   if (stage.kind === 'board') {
     return {
       ...counter, title: `${ride.lineCode} hattına ${stage.transfer ? 'aktarma yap' : 'bin'}`,
-      detail: ride.board.name, advanceLabel: 'Bindim',
+      boarding: ride, advanceLabel: 'Bindim',
     };
   }
 
@@ -139,5 +148,5 @@ export function describeJourneyStage(stages: readonly JourneyStage[], progress: 
   if (remaining === 0) title = 'İniş durağına yaklaştın';
   else if (remaining === 1) title = 'Sonraki durakta in';
   else if (remaining !== undefined) title = `${remaining} durak sonra in`;
-  return { ...counter, title, detail: `${ride.lineCode} · ${ride.alight.name}`, advanceLabel: 'İndim' };
+  return { ...counter, title, detail: ride.lineCode, boarding: ride, advanceLabel: 'İndim' };
 }

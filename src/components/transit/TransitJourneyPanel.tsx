@@ -2,12 +2,14 @@
 
 import { ArrowLeft, ArrowRight, Navigation, X } from 'lucide-react';
 import { useEffect, useId, useRef } from 'react';
+import type { JourneyBoardingDetails } from '@/lib/transit/journey';
 
 interface TransitJourneyPanelProps {
   stepNumber: number;
   stepCount: number;
   title: string;
   detail?: string;
+  boarding?: JourneyBoardingDetails;
   status?: string;
   complete: boolean;
   canGoBack: boolean;
@@ -17,8 +19,20 @@ interface TransitJourneyPanelProps {
   onStop: () => void;
 }
 
+function BoardingStopName({ name, code }: JourneyBoardingDetails['board']) {
+  const stopCode = code?.trim();
+  return (
+    <>
+      {name}
+      {stopCode && (
+        <>{' '}<span className="inline-block rounded bg-white px-1.5 text-xs font-medium text-gray-700 tabular-nums">Kod {stopCode}</span></>
+      )}
+    </>
+  );
+}
+
 export default function TransitJourneyPanel({
-  stepNumber, stepCount, title, detail, status, complete, canGoBack, onBack, onAdvance, advanceLabel, onStop,
+  stepNumber, stepCount, title, detail, boarding, status, complete, canGoBack, onBack, onAdvance, advanceLabel, onStop,
 }: TransitJourneyPanelProps) {
   const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -48,6 +62,18 @@ export default function TransitJourneyPanel({
       <div role="status" aria-live="polite" aria-atomic="true" className="min-h-0 overflow-y-auto overscroll-contain px-3 py-2.5">
         <p className="text-base leading-snug font-bold text-brand-dark-blue wrap-break-word">{title}</p>
         {detail && <p className="mt-1 text-sm leading-snug text-gray-700 wrap-break-word">{detail}</p>}
+        {boarding && (
+          <dl aria-label="Biniş ve aktarma bilgileri" className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2.5 gap-y-1 rounded-lg border border-blue-100 bg-blue-50/50 px-2.5 py-2 text-sm leading-snug text-brand-dark-blue">
+            <dt className="text-xs font-medium text-gray-600">Biniş</dt>
+            <dd className="font-semibold wrap-break-word"><BoardingStopName {...boarding.board} /></dd>
+            <dt className="text-xs font-medium text-gray-600">Yön</dt>
+            <dd className="wrap-break-word">{boarding.headsign?.trim() || 'Bilgi yok'}</dd>
+            <dt className="text-xs font-medium text-gray-600">Kaç durak</dt>
+            <dd className="tabular-nums">{boarding.stopCount} durak</dd>
+            <dt className="text-xs font-medium text-gray-600">İniş</dt>
+            <dd className="font-semibold wrap-break-word"><BoardingStopName {...boarding.alight} /></dd>
+          </dl>
+        )}
         {status && <p className="mt-1 text-xs leading-snug text-gray-600 wrap-break-word">{status}</p>}
       </div>
 

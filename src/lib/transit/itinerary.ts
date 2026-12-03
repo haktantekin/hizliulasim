@@ -530,8 +530,10 @@ export async function buildItinerary(journey: JourneySegment[], snapshot: Loaded
     rideLegs++;
     const route = getRequired(assets.routes, leg.routeId);
     const mode = rideModes[route.routeType] ?? invalidShard();
+    const headsign = typeof leg.headsign === 'string' ? leg.headsign.trim() : '';
     return {
       kind: 'ride', mode, color: rideColors[mode], lineCode: route.shortName || route.longName || route.routeId,
+      ...(headsign ? { headsign } : {}),
       board: boardingPoint('board', getRequired(assets.stops, leg.fromStopId), assets.links),
       alight: boardingPoint('alight', getRequired(assets.stops, leg.toStopId), assets.links),
       stopCount: leg.stopIds.length - 1,

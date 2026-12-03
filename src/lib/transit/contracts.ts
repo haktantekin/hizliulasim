@@ -228,6 +228,8 @@ export type TransitLeg = TransitLegDetails & (
       kind: 'ride';
       mode: Exclude<TransitMode, 'walking'>;
       lineCode: string;
+      /** Direction displayed by the trip provider, when available. */
+      headsign?: string;
       color: string;
       board: TransitBoardingPoint;
       alight: TransitBoardingPoint;

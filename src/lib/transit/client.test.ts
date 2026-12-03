@@ -138,7 +138,7 @@ test('accepts validated provider coverage and estimated multimodal ride metadata
   ];
   const multimodalPayload = {
     ...payload,
-    itineraries: [{ ...itinerary, steps: [{ ...itinerary.steps[0], mode: 'cable_car', estimatedDuration: true }] }],
+    itineraries: [{ ...itinerary, steps: [{ ...itinerary.steps[0], mode: 'cable_car', headsign: 'Merkez', estimatedDuration: true }] }],
     metadata: { ...payload.metadata, providerCoverage },
     diagnostics: { ...payload.diagnostics, transferGraphLoaded: true },
   };
@@ -261,6 +261,8 @@ for (const [description, makeResponse] of [
   ['a missing itinerary envelope', () => Response.json({ routes: [] })],
   ['an empty itinerary envelope', () => Response.json({ ...payload, itineraries: [] })],
   ['a malformed itinerary', () => Response.json({ ...payload, itineraries: [{ ...itinerary, steps: [null] }] })],
+  ['an invalid ride headsign', () => Response.json({ ...payload, itineraries: [{ ...itinerary, steps: [{ ...itinerary.steps[0], headsign: 1 }] }] })],
+  ['a blank ride headsign', () => Response.json({ ...payload, itineraries: [{ ...itinerary, steps: [{ ...itinerary.steps[0], headsign: ' ' }] }] })],
   ['a ride stop sequence with missing stops', () => Response.json(payloadWithStops([orderedStops[0], orderedStops[2]]))],
   ['a reversed ride stop sequence', () => Response.json(payloadWithStops([...orderedStops].reverse()))],
   ['a network failure', () => { throw new Error('private upstream response'); }],

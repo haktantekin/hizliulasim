@@ -97,6 +97,7 @@ function isStep(value: unknown): boolean {
   if (value.kind === 'walk') return value.mode === 'walking';
   return value.kind === 'ride' && typeof value.mode === 'string' && rideModes.has(value.mode as TransitProviderMode)
     && typeof value.lineCode === 'string' && typeof value.color === 'string'
+    && (value.headsign === undefined || (typeof value.headsign === 'string' && value.headsign.trim() !== ''))
     && isNonnegativeNumber(value.stopCount) && isPoint(value.board) && isPoint(value.alight)
     && (value.stops === undefined || hasRideStopSequence(value.stops, value.stopCount, value.board, value.alight))
     && (value.estimatedDuration === undefined || typeof value.estimatedDuration === 'boolean');

@@ -15,7 +15,8 @@ const stops: [TransitStopReference, TransitStopReference, TransitStopReference, 
 
 const ride: Extract<TransitLeg, { kind: 'ride' }> = {
   kind: 'ride', mode: 'bus', lineCode: '98MB', color: '#f59e0b', stopCount: 3, stops,
-  board: { ...stops[0], role: 'board' }, alight: { ...stops[3], role: 'alight' },
+  board: { ...stops[0], role: 'board', code: '101' }, alight: { ...stops[3], role: 'alight', code: '104' },
+  headsign: 'Bakırköy',
   durationMinutes: 7, distanceMeters: 335, departureTime: '08:00', arrivalTime: '08:07',
   geometry: stops.map((stop) => stop.coordinate), geometryQuality: 'exact',
 };
@@ -44,22 +45,30 @@ function fix([latitude, longitude]: Coordinate, accuracy = 8) {
 }
 
 test('walking advances near the intended stop, then boarding, alighting and transfer require confirmation', () => {
-  const nextRide: typeof ride = { ...ride, lineCode: 'M1B', mode: 'metro' };
+  const nextRide: typeof ride = {
+    ...ride, lineCode: 'M1B', mode: 'metro', headsign: 'Kirazlı',
+    board: { ...ride.board, name: 'Metro biniş durağı', code: '201' },
+    alight: { ...ride.alight, name: 'Metro iniş durağı', code: '204' },
+  };
   const stages = buildTransitJourney(makeItinerary([
     walking(origin, ride.board.coordinate), ride, walking(ride.alight.coordinate, nextRide.board.coordinate),
     nextRide, walking(nextRide.alight.coordinate, destination),
   ]));
   let progress = initialJourneyProgress;
   assert.equal(describeJourneyStage(stages, progress).title, 'Biniş durağına yürü');
+  assert.equal(describeJourneyStage(stages, progress).boarding?.board.code, '101');
   assert.strictEqual(trackJourneyPosition(stages, progress, fix(origin)), progress);
   progress = trackJourneyPosition(stages, progress, fix(ride.board.coordinate));
   assert.equal(describeJourneyStage(stages, progress).title, '98MB hattına bin');
+  assert.equal(describeJourneyStage(stages, progress).boarding?.headsign, 'Bakırköy');
   assert.strictEqual(trackJourneyPosition(stages, progress, fix(ride.alight.coordinate)), progress);
 
   progress = advanceJourney(stages, progress, 'next');
   assert.equal(describeJourneyStage(stages, progress).title, '3 durak sonra in');
+  assert.equal(describeJourneyStage(stages, progress).boarding?.alight.code, '104');
   progress = trackJourneyPosition(stages, progress, fix(stops[2].coordinate));
   assert.equal(describeJourneyStage(stages, progress).title, 'Sonraki durakta in');
+  assert.equal(describeJourneyStage(stages, progress).boarding?.stopCount, 3);
   assert.strictEqual(trackJourneyPosition(stages, progress, fix(stops[1].coordinate)), progress);
   progress = trackJourneyPosition(stages, progress, fix(ride.alight.coordinate));
   assert.equal(describeJourneyStage(stages, progress).title, 'İniş durağına yaklaştın');
@@ -67,10 +76,13 @@ test('walking advances near the intended stop, then boarding, alighting and tran
 
   progress = advanceJourney(stages, progress, 'next');
   assert.equal(describeJourneyStage(stages, progress).title, 'Aktarma durağına yürü');
+  assert.equal(describeJourneyStage(stages, progress).boarding?.board.code, '201');
   progress = trackJourneyPosition(stages, progress, fix(nextRide.board.coordinate));
   const transfer = describeJourneyStage(stages, progress);
   assert.equal(transfer.title, 'M1B hattına aktarma yap');
   assert.equal(transfer.stepIndex, 3);
+  assert.equal(transfer.boarding?.headsign, 'Kirazlı');
+  assert.equal(transfer.boarding?.alight.name, 'Metro iniş durağı');
 });
 
 test('poor or ambiguous fixes preserve progress, including a loop to a co-located stop', () => {
@@ -87,12 +99,16 @@ test('poor or ambiguous fixes preserve progress, including a loop to a co-locate
 test('existing routes without stop coordinates support manual guidance and completion', () => {
   const legacyRide = { ...ride };
   delete legacyRide.stops;
+  delete legacyRide.headsign;
   const stages = buildTransitJourney(makeItinerary([legacyRide, walking(ride.alight.coordinate, destination)]));
   const riding = advanceJourney(stages, initialJourneyProgress, 'next');
   assert.equal(describeJourneyStage(stages, riding).title, 'İniş durağında in');
+  assert.equal(describeJourneyStage(stages, riding).boarding?.stopCount, 3);
+  assert.equal(describeJourneyStage(stages, riding).boarding?.headsign, undefined);
   assert.strictEqual(trackJourneyPosition(stages, riding, fix(ride.alight.coordinate)), riding);
   const walkingToDestination = advanceJourney(stages, riding, 'next');
   assert.equal(describeJourneyStage(stages, walkingToDestination).detail, '212 Outlet · 2 dk yürüyüş');
+  assert.equal(describeJourneyStage(stages, walkingToDestination).boarding, undefined);
   const complete = advanceJourney(stages, walkingToDestination, 'next');
   assert.equal(describeJourneyStage(stages, complete).complete, true);
   assert.equal(describeJourneyStage(stages, complete).stepIndex, null);
