@@ -2,9 +2,11 @@
 
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { useCallback, useEffect, useId, useMemo, useReducer, useRef, useState, type CSSProperties, type Dispatch, type ReactNode } from 'react';
-import { ArrowLeft, ArrowLeftRight, ChevronUp, Info, Maximize2, Navigation } from 'lucide-react';
+import { useCallback, useEffect, useId, useMemo, useReducer, useRef, useState, useSyncExternalStore, type CSSProperties, type Dispatch, type ReactNode } from 'react';
+import { ArrowLeft, ArrowLeftRight, ChevronUp, Download, Info, Maximize2, Navigation, WifiOff } from 'lucide-react';
 import { requestTransitRoutes, TransitRouteError } from '@/lib/transit/client';
+import type { TransitItinerary as TransitRouteItinerary } from '@/lib/transit/contracts';
+import { hasOfflineTransitRoute, offlineTransitRouteChangeEvent, offlineTransitRouteUrl, saveOfflineTransitRoute } from '@/lib/transit/offline-route';
 import { formatIstanbulPlannerTime, getArrivalInputError, parseIstanbulTimeInput } from '@/lib/transit/planner-time';
 import {
   createPlannerState,
@@ -45,6 +47,23 @@ const TransitExploreMap = dynamic(() => import('./TransitExploreMap'), {
 
 const emptyInsets = { top: 0, right: 0, bottom: 0, left: 0 } satisfies TransitMapInsets;
 const idleLookup = { kind: 'idle' } satisfies PlannerLookup;
+
+type OfflineSaveState = { itinerary: TransitRouteItinerary; status: 'saving' | 'saved' | 'error' };
+const offlineSaveMessages = {
+  saving: 'Çevrimdışı rota kaydediliyor.',
+  saved: 'Rota bu cihaza kaydedildi.',
+  error: 'Rota kaydedilemedi. Tekrar deneyin.',
+};
+
+function subscribeToOfflineRoute(listener: () => void) {
+  const events = [offlineTransitRouteChangeEvent, 'storage', 'pageshow'];
+  events.forEach((event) => window.addEventListener(event, listener));
+  return () => events.forEach((event) => window.removeEventListener(event, listener));
+}
+
+function hasOfflineRouteOnServer() {
+  return false;
+}
 
 export interface TransitPlannerProps {
   variant: 'full' | 'home' | 'detail';
@@ -241,6 +260,8 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
   const [nearbyAnchor, setNearbyAnchor] = useState<PlannerLocation | null>(null);
   const [savedPanel, setSavedPanel] = useState<TransitSavedPanelView | null>(null);
   const [savedMessage, setSavedMessage] = useState('');
+  const [offlineSave, setOfflineSave] = useState<OfflineSaveState | null>(null);
+  const hasOfflineRoute = useSyncExternalStore(subscribeToOfflineRoute, hasOfflineTransitRoute, hasOfflineRouteOnServer);
   const [{ destination: shortcutLocation }, editShortcut] = useReducer(reducePlanner, {}, createPlannerState);
   const { saved, ready, authLoading, error, isAccount, isSaving, retry, setPlace, toggleStop, removeStop } = useSavedTransit(!compact);
   const favoriteStopIds = useMemo(() => new Set(saved.stops.map(({ id }) => id)), [saved.stops]);
@@ -280,6 +301,10 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
   const journeyStep = journey.description;
   const showRouteResult = !nearbyAnchor && !journeyStep && !savedPanel;
   const canStartJourney = Boolean(!googleWalking && activeItinerary?.steps.length);
+  const canSaveOffline = Boolean(activeItinerary?.steps.length && origin.value && destination.value);
+  const offlineSaveStatus = offlineSave?.itinerary === activeItinerary && (offlineSave.status !== 'saved' || hasOfflineRoute)
+    ? offlineSave.status
+    : undefined;
   const googleWalkingUrl = googleWalking && origin.value && destination.value
     ? `https://www.google.com/maps/dir/?${new URLSearchParams({
       api: '1',
@@ -371,6 +396,17 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
   function startJourney() {
     setMobileSearchOpen(false);
     journey.start();
+  }
+
+  async function saveCurrentRouteOffline() {
+    if (!activeItinerary || !origin.value || !destination.value || offlineSave?.status === 'saving') return;
+    setOfflineSave({ itinerary: activeItinerary, status: 'saving' });
+    try {
+      await saveOfflineTransitRoute({ origin: origin.value.name, destination: destination.value.name, itinerary: activeItinerary });
+      setOfflineSave({ itinerary: activeItinerary, status: 'saved' });
+    } catch {
+      setOfflineSave({ itinerary: activeItinerary, status: 'error' });
+    }
   }
 
   function stopJourney() {
@@ -469,6 +505,31 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
     </dl>
   );
 
+  const offlineSaveButton = canSaveOffline && (
+    <button
+      type="button"
+      aria-disabled={offlineSave?.status === 'saving'}
+      onClick={saveCurrentRouteOffline}
+      className="inline-flex min-h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-2 text-center text-xs leading-tight font-semibold text-brand-dark-blue hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue aria-disabled:cursor-wait aria-disabled:opacity-60 sm:text-sm"
+    >
+      <Download aria-hidden="true" className="size-4 shrink-0" />
+      {offlineSaveStatus === 'saving' ? 'Kaydediliyor…' : 'Çevrimdışı kaydet'}
+    </button>
+  );
+
+  const offlineSaveFeedback = canSaveOffline && (
+    <div className={`flex flex-wrap items-center gap-x-2 gap-y-1 text-xs ${!offlineSaveStatus || offlineSaveStatus === 'saving' ? 'sr-only' : ''}`}>
+      <p role="status" className={offlineSaveStatus === 'error' ? 'text-red-800' : 'text-gray-700'}>
+        {offlineSaveStatus && offlineSaveMessages[offlineSaveStatus]}
+      </p>
+      {offlineSaveStatus === 'saved' && (
+        <a href={offlineTransitRouteUrl} className="rounded-sm font-semibold text-brand-soft-blue underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue">
+          Çevrimdışı rotayı aç
+        </a>
+      )}
+    </div>
+  );
+
   const result = route.kind === 'success' && activeItinerary && (
     <div className="grid gap-2">
       {arrivalSummary && <div className={compact ? undefined : 'hidden md:block'}>{arrivalSummary}</div>}
@@ -484,6 +545,12 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
       ) : (
         <div className={`rounded-xl bg-brand-light-blue/30 p-3 ${compact ? '' : 'hidden md:block'}`}>
           <TransitSummary itinerary={activeItinerary} />
+        </div>
+      )}
+      {compact && canSaveOffline && (
+        <div className="grid justify-items-start gap-1">
+          {offlineSaveButton}
+          {offlineSaveFeedback}
         </div>
       )}
       <TransitItinerary
@@ -533,6 +600,7 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
   if (compact) return <div className="grid gap-4">{controls}{result}</div>;
 
   const summary = activeItinerary && getItinerarySummary(activeItinerary);
+  const hasRouteActions = canStartJourney || canSaveOffline;
   const headerButton = `grid ${mobileSearchOpen ? 'size-9' : 'size-8 md:size-9'} shrink-0 cursor-pointer place-items-center rounded-lg text-brand-dark-blue hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-brand-soft-blue`;
 
   return (
@@ -570,14 +638,20 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
             </section>
             {!mobileSearchOpen && <div ref={setMobileLayerSlot} className="shrink-0 md:hidden" />}
           </div>
-          <div ref={shortcutControls} className="mt-2 w-fit max-w-full">
+          <div ref={shortcutControls} className="mt-2 flex w-fit max-w-full flex-wrap items-center gap-1.5">
             <TransitSavedShortcuts saved={saved} ready={ready} authLoading={authLoading} onShortcut={useShortcut} onShowSaved={() => {
               savedTrigger.current = 'stops';
               openSavedPanel({ kind: 'stops' });
             }} />
+            {hasOfflineRoute && (
+              <a href={offlineTransitRouteUrl} className="pointer-events-auto inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-semibold text-brand-dark-blue shadow-sm hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue sm:text-sm">
+                <WifiOff aria-hidden="true" className="size-4 shrink-0" />
+                Çevrimdışı rota
+              </a>
+            )}
           </div>
         </div>
-        <section ref={resultsRef} aria-label={showRouteResult ? 'Rota sonucu' : undefined} className={`${styles.results} ${showRouteResult ? (canStartJourney ? styles.withJourneyStart : '') : styles.singleResult} rounded-2xl border border-gray-200 bg-white shadow-lg`}>
+        <section ref={resultsRef} aria-label={showRouteResult ? 'Rota sonucu' : undefined} className={`${styles.results} ${showRouteResult ? (hasRouteActions ? styles.withJourneyStart : '') : styles.singleResult} rounded-2xl border border-gray-200 bg-white shadow-lg`}>
           {savedPanel && (
             <TransitSavedPanel
               panel={savedPanel}
@@ -621,7 +695,7 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
             <TransitJourneyPanel {...journeyStep} status={journey.status} onBack={journey.back} onAdvance={journey.advance} onStop={stopJourney} />
           )}
           {showRouteResult && summary && (
-            <div className={`grid gap-2 p-3 ${canStartJourney ? '' : 'md:hidden'}`}>
+            <div className={`grid gap-2 p-3 ${hasRouteActions ? '' : 'md:hidden'}`}>
               <div className="flex items-center justify-between gap-2 md:hidden">
                 <div className="min-w-0 text-sm text-gray-700">
                   <p className="flex flex-wrap items-baseline gap-x-2">
@@ -642,12 +716,18 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
                 </button>
               </div>
               {arrivalSummary && <div className="md:hidden">{arrivalSummary}</div>}
-              {canStartJourney && (
-                <button ref={journeyStartButton} type="button" onClick={startJourney}
-                  className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-brand-soft-blue px-3 text-sm font-bold text-white hover:bg-brand-dark-blue focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue">
-                  <Navigation aria-hidden="true" className="size-4" /> Yolculuğu Başlat
-                </button>
+              {hasRouteActions && (
+                <div className="flex gap-2">
+                  {canStartJourney && (
+                    <button ref={journeyStartButton} type="button" onClick={startJourney}
+                      className="inline-flex min-h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl bg-brand-soft-blue px-2 text-center text-xs leading-tight font-bold text-white hover:bg-brand-dark-blue focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue sm:text-sm">
+                      <Navigation aria-hidden="true" className="size-4 shrink-0" /> Yolculuğu Başlat
+                    </button>
+                  )}
+                  {offlineSaveButton}
+                </div>
               )}
+              {offlineSaveFeedback}
             </div>
           )}
           {showRouteResult && result && (

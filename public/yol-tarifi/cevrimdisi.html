@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <meta name="referrer" content="no-referrer">
+    <meta name="theme-color" content="#304269">
+    <title>Çevrimdışı rota | Hızlı Ulaşım</title>
+    <style>
+      :root { color: #304269; background: #f5f8fb; font: 1rem/1.5 system-ui, sans-serif; }
+      * { box-sizing: border-box; }
+      body { margin: 0; }
+      main { max-width: 36rem; margin: 0 auto; padding: clamp(1rem, 4vw, 2rem); }
+      header, footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .5rem 1rem; }
+      header { margin-bottom: .75rem; }
+      h1, h2, h3, p { margin: 0; overflow-wrap: anywhere; }
+      h1 { font-size: 1.375rem; }
+      h2 { font-size: 1.125rem; line-height: 1.4; }
+      h3 { font-size: 1rem; }
+      footer { margin-top: 1rem; }
+      a, button { min-height: 2.75rem; display: inline-flex; align-items: center; color: #304269; font: inherit; font-weight: 600; }
+      button { padding: 0 .65rem; border: 1px solid #d9e8f5; border-radius: .5rem; background: white; cursor: pointer; }
+      :focus-visible { outline: 2px solid #304269; outline-offset: 3px; }
+      .card { padding: 1rem; border: 1px solid #d9e8f5; border-radius: .875rem; background: white; }
+      .muted { margin-top: .35rem; font-size: .875rem; color: #4c5d75; }
+      ol { display: grid; gap: .6rem; list-style: none; margin: .75rem 0 0; padding: 0; }
+      .walk { padding: .65rem 1rem; }
+      dl { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: .25rem .75rem; margin: .5rem 0 0; }
+      dt { color: #4c5d75; font-size: .8125rem; }
+      dd { margin: 0; overflow-wrap: anywhere; font-size: .9375rem; }
+      .code { display: inline-block; margin-left: .35rem; padding: 0 .3rem; border-radius: .25rem; background: #edf4fb; font-size: .8125rem; white-space: nowrap; }
+      [hidden] { display: none !important; }
+    </style>
+    <script src="/yol-tarifi/cevrimdisi.js" defer></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Çevrimdışı rota</h1>
+        <a href="/yol-tarifi" id="planner-link" hidden>Yol Tarifi’ne dön</a>
+      </header>
+      <p class="card" id="route-notice" role="status">Kaydedilen rota açılıyor…</p>
+      <noscript><p class="card">Kaydedilen adımları açmak için JavaScript’i etkinleştir.</p></noscript>
+      <section id="saved-route" aria-labelledby="route-name" hidden>
+        <div class="card">
+          <h2 id="route-name"></h2>
+          <p class="muted" id="route-summary"></p>
+          <p class="muted" id="route-saved-at"></p>
+        </div>
+        <ol id="route-steps" aria-label="Yolculuk adımları"></ol>
+        <footer>
+          <button id="delete-route" type="button">Kaydı sil</button>
+        </footer>
+      </section>
+    </main>
+  </body>
+</html>
