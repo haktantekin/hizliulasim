@@ -78,6 +78,19 @@ test('posts the seven route contract fields without putting coordinates in the r
   assert.equal(init?.signal, signal);
 });
 
+test('retries a now route once with the same request after data becomes unavailable', async (t) => {
+  const fetchRoute = t.mock.method(globalThis, 'fetch', async () => Response.json(payload));
+  fetchRoute.mock.mockImplementationOnce(async () =>
+    Response.json({ error: { code: 'DATA_UNAVAILABLE' } }, { status: 503 }));
+  const signal = new AbortController().signal;
+
+  assert.deepEqual(await requestTransitRoutes(input, signal), payload);
+  assert.equal(fetchRoute.mock.callCount(), 2);
+  const [first, second] = fetchRoute.mock.calls;
+  assert.deepEqual(second.arguments, first.arguments);
+  assert.equal((second.arguments as Parameters<typeof fetch>)[1]?.signal, signal);
+});
+
 test('posts only the arrival instant for arrive-by routes and preserves exact itinerary times', async (t) => {
   const arrivalAt = new Date('2026-11-10T08:00:00.000Z');
   const timedPayload = { ...payload, itineraries: [{ ...itinerary,
@@ -126,6 +139,14 @@ test('requires exact itinerary times at or before the arrival deadline', async (
   await assert.rejects(requestTransitRoutes(request), { code: 'DATA_UNAVAILABLE' });
   route = { ...route, arrivalAt: '2026-11-10T11:00:00+03:00' };
   assert.deepEqual((await requestTransitRoutes(request)).itineraries, [route]);
+});
+
+test('surfaces data unavailability on an arrive-by route without retrying', async (t) => {
+  const fetchRoute = t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({ error: { code: 'DATA_UNAVAILABLE' } }, { status: 503 }));
+
+  await assert.rejects(requestTransitRoutes({ ...input, arrivalAt: new Date('2026-11-10T08:00:00Z') }), { code: 'DATA_UNAVAILABLE' });
+  assert.equal(fetchRoute.mock.callCount(), 1);
 });
 
 test('accepts validated provider coverage and estimated multimodal ride metadata', async (t) => {
@@ -210,7 +231,7 @@ for (const [status, code, safeCopy] of [
   [504, 'ROUTE_TIMEOUT', /zaman.*sınır/u],
 ] as const) {
   test(`maps ${code} to safe Turkish copy`, async (t) => {
-    t.mock.method(globalThis, 'fetch', async () =>
+    const fetchRoute = t.mock.method(globalThis, 'fetch', async () =>
       Response.json({ error: { code, message: 'private upstream response' } }, { status }));
 
     await assert.rejects(requestTransitRoutes(input), (error: unknown) => {
@@ -220,6 +241,7 @@ for (const [status, code, safeCopy] of [
       assert.doesNotMatch(error.message, /private upstream/u);
       return true;
     });
+    assert.equal(fetchRoute.mock.callCount(), code === 'DATA_UNAVAILABLE' ? 2 : 1);
   });
 }
 
@@ -235,7 +257,7 @@ test('explains that an arrive-by search found no route reaching the selected tim
 test('preserves the abort reason when an in-flight request is cancelled', async (t) => {
   const controller = new AbortController();
   const reason = new DOMException('Yolculuk değişti.', 'AbortError');
-  t.mock.method(globalThis, 'fetch', async (_url: RequestInfo | URL, init?: RequestInit) => {
+  const fetchRoute = t.mock.method(globalThis, 'fetch', async (_url: RequestInfo | URL, init?: RequestInit) => {
     return new Promise<Response>((_resolve, reject) => {
       init?.signal?.addEventListener('abort', () => reject(init.signal?.reason), { once: true });
     });
@@ -244,6 +266,7 @@ test('preserves the abort reason when an in-flight request is cancelled', async 
   const result = requestTransitRoutes(input, controller.signal);
   controller.abort(reason);
   await assert.rejects(result, (error: unknown) => error === reason);
+  assert.equal(fetchRoute.mock.callCount(), 1);
 });
 
 test('does not fetch with an already aborted signal', async (t) => {
@@ -268,10 +291,11 @@ for (const [description, makeResponse] of [
   ['a network failure', () => { throw new Error('private upstream response'); }],
 ] as const) {
   test(`uses a safe data-unavailable error for ${description}`, async (t) => {
-    t.mock.method(globalThis, 'fetch', async () => makeResponse());
+    const fetchRoute = t.mock.method(globalThis, 'fetch', async () => makeResponse());
 
     await assert.rejects(requestTransitRoutes(input), {
       name: 'TransitRouteError', code: 'DATA_UNAVAILABLE', message: /verileri.*kullanılamıyor/u,
     });
+    assert.equal(fetchRoute.mock.callCount(), 2);
   });
 }

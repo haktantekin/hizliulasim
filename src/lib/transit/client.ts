@@ -159,6 +159,34 @@ function getErrorCode(value: unknown): TransitRouteErrorCode {
     : 'DATA_UNAVAILABLE';
 }
 
+async function fetchTransitRoutes(
+  body: string,
+  arrivalAt: Date | undefined,
+  signal?: AbortSignal,
+): Promise<TransitRouteResponse> {
+  signal?.throwIfAborted();
+  let response: Response;
+  let payload: unknown;
+  try {
+    response = await fetch('/api/transit/route', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body,
+      signal,
+      cache: 'no-store',
+    });
+    payload = await response.json();
+  } catch {
+    signal?.throwIfAborted();
+    throw new TransitRouteError('DATA_UNAVAILABLE');
+  }
+
+  signal?.throwIfAborted();
+  if (!response.ok) throw new TransitRouteError(getErrorCode(payload), arrivalAt !== undefined);
+  if (!isRouteResponse(payload, arrivalAt?.getTime())) throw new TransitRouteError('DATA_UNAVAILABLE');
+  return payload;
+}
+
 export async function requestTransitRoutes(
   input: TransitRouteRequest,
   signal?: AbortSignal,
@@ -182,24 +210,12 @@ export async function requestTransitRoutes(
     travelMode: input.travelMode,
   });
 
-  let response: Response;
-  let payload: unknown;
   try {
-    response = await fetch('/api/transit/route', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body,
-      signal,
-      cache: 'no-store',
-    });
-    payload = await response.json();
-  } catch {
-    signal?.throwIfAborted();
-    throw new TransitRouteError('DATA_UNAVAILABLE');
+    return await fetchTransitRoutes(body, arrivalAt, signal);
+  } catch (error) {
+    if (arrivalAt !== undefined || !(error instanceof TransitRouteError) || error.code !== 'DATA_UNAVAILABLE') {
+      throw error;
+    }
+    return fetchTransitRoutes(body, arrivalAt, signal);
   }
-
-  signal?.throwIfAborted();
-  if (!response.ok) throw new TransitRouteError(getErrorCode(payload), arrivalAt !== undefined);
-  if (!isRouteResponse(payload, arrivalAt?.getTime())) throw new TransitRouteError('DATA_UNAVAILABLE');
-  return payload;
 }
