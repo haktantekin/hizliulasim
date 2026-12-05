@@ -7,6 +7,7 @@ import { formatDutyPharmacyHours, type DutyPharmacy } from '@/lib/transit/duty-p
 
 interface TransitPharmacyPanelProps {
   pharmacies: readonly DutyPharmacy[];
+  automaticUnavailable: boolean;
   status: 'loading' | 'ready' | 'error';
   onRetry: () => void;
   onClose: () => void;
@@ -14,7 +15,7 @@ interface TransitPharmacyPanelProps {
 }
 
 export default function TransitPharmacyPanel({
-  pharmacies, status, onRetry, onClose, onShowOnMap,
+  pharmacies, automaticUnavailable, status, onRetry, onClose, onShowOnMap,
 }: TransitPharmacyPanelProps) {
   const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -59,6 +60,9 @@ export default function TransitPharmacyPanel({
       </header>
 
       <div className="min-h-0 overflow-y-auto overscroll-contain p-2.5">
+        {status === 'ready' && automaticUnavailable && (
+          <p role="status" className="mb-2 rounded-lg bg-amber-50 px-2.5 py-2 text-sm text-amber-900">Otomatik eczane listesi geçici olarak alınamıyor.</p>
+        )}
         {status === 'loading' && (
           <p role="status" className="flex items-center gap-2 p-1 text-sm text-gray-700">
             <LoaderCircle aria-hidden="true" className="size-4 shrink-0 motion-safe:animate-spin" /> Eczaneler yükleniyor…
@@ -106,11 +110,14 @@ export default function TransitPharmacyPanel({
               );
             })}
           </ul>
-        ) : (
+        ) : (pharmacies.length > 0 || !automaticUnavailable) && (
           <p role="status" className="p-1 text-sm text-gray-700">
             {pharmacies.length ? 'Aramaya uygun eczane bulunamadı.' : 'Henüz nöbetçi eczane kaydı yok.'}
           </p>
         ))}
+        {status === 'ready' && visible.some(({ id }) => id.startsWith('ibb-')) && (
+          <p className="px-1 pt-2 text-xs text-gray-600">Otomatik kayıtların kaynağı İstanbul Eczacı Odası ve İBB Şehir Haritası.</p>
+        )}
       </div>
     </section>
   );

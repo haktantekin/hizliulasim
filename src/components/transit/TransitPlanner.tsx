@@ -56,9 +56,9 @@ const emptyPharmacies: DutyPharmacy[] = [];
 async function fetchDutyPharmacies({ signal }: { signal: AbortSignal }) {
   const response = await fetch('/api/transit/pharmacies', { signal, cache: 'no-store' });
   if (!response.ok) throw new Error('Nöbetçi eczaneler alınamadı.');
-  const pharmacies = parseDutyPharmacies(await response.json());
-  if (!pharmacies) throw new Error('Nöbetçi eczane listesi okunamadı.');
-  return pharmacies;
+  const collection = parseDutyPharmacies(await response.json());
+  if (!collection) throw new Error('Nöbetçi eczane listesi okunamadı.');
+  return collection;
 }
 
 type OfflineSaveState = { itinerary: TransitRouteItinerary; status: 'saving' | 'saved' | 'error' };
@@ -186,9 +186,9 @@ function PlannerControls({ variant, fixedDestination, initialState, initialShort
   const showPharmacyList = pharmacyView === 'list';
   const pharmacyQuery = useQuery({
     queryKey: ['duty-pharmacies'], queryFn: fetchDutyPharmacies, enabled: pharmacyVisible,
-    retry: false, refetchInterval: pharmacyVisible ? 60_000 : false,
+    retry: false, networkMode: 'always', refetchInterval: pharmacyVisible ? 60_000 : false,
   });
-  const pharmacies = pharmacyVisible && !pharmacyQuery.isError ? pharmacyQuery.data ?? emptyPharmacies : emptyPharmacies;
+  const pharmacies = pharmacyVisible && !pharmacyQuery.isError ? pharmacyQuery.data?.pharmacies ?? emptyPharmacies : emptyPharmacies;
   const pharmacyPoints = useMemo(() => pharmacies.filter(hasDutyPharmacyCoordinates).map((pharmacy) => ({
     id: pharmacy.id, name: pharmacy.name, latitude: pharmacy.latitude, longitude: pharmacy.longitude, pharmacy,
   })), [pharmacies]);
@@ -260,6 +260,7 @@ function PlannerControls({ variant, fixedDestination, initialState, initialShort
     setNearbyAnchor(null);
     setDetailsOpen(false);
     setPharmacyFocus(null);
+    setPharmacyView((current) => current === 'list' ? 'map' : current);
     setMobilePlannerOpen(true);
     dispatch({ type: 'route-to-saved', destination, departureAt: getCurrentDepartureAt() });
   }
@@ -657,6 +658,7 @@ function PlannerControls({ variant, fixedDestination, initialState, initialShort
           {showPharmacyList && (
             <TransitPharmacyPanel
               pharmacies={pharmacies}
+              automaticUnavailable={pharmacyQuery.data?.automaticStatus === 'unavailable'}
               status={pharmacyQuery.isError ? 'error' : pharmacyQuery.isPending ? 'loading' : 'ready'}
               onRetry={pharmacyQuery.refetch}
               onClose={closePharmacies}

@@ -11,6 +11,11 @@ export type DutyPharmacy = {
   longitude: number | null;
 };
 
+export type DutyPharmacyCollection = {
+  pharmacies: DutyPharmacy[];
+  automaticStatus: 'available' | 'unavailable' | null;
+};
+
 const localTime = /^(?:[01]\d|2[0-3]):[0-5]\d$/u;
 
 function record(value: unknown): Record<string, unknown> | null {
@@ -31,8 +36,9 @@ export function hasDutyPharmacyCoordinates(pharmacy: DutyPharmacy): pharmacy is 
     && typeof pharmacy.longitude === 'number' && pharmacy.longitude >= 25.5 && pharmacy.longitude <= 45;
 }
 
-export function parseDutyPharmacies(payload: unknown): DutyPharmacy[] | null {
-  const rows = record(payload)?.pharmacies;
+export function parseDutyPharmacies(payload: unknown): DutyPharmacyCollection | null {
+  const collection = record(payload);
+  const rows = collection?.pharmacies;
   if (!Array.isArray(rows)) return null;
 
   const pharmacies = new Map<string, DutyPharmacy>();
@@ -52,7 +58,9 @@ export function parseDutyPharmacies(payload: unknown): DutyPharmacy[] | null {
     }
     pharmacies.set(pharmacy.id, pharmacy);
   }
-  return rows.length && !pharmacies.size ? null : [...pharmacies.values()];
+  if (rows.length && !pharmacies.size) return null;
+  const status = collection?.automaticStatus;
+  return { pharmacies: [...pharmacies.values()], automaticStatus: status === 'available' || status === 'unavailable' ? status : null };
 }
 
 export function formatDutyPharmacyHours(opensAt: string | null, closesAt: string | null): string | null {

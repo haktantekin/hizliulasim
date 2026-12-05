@@ -16,9 +16,9 @@ export async function GET() {
       signal: AbortSignal.timeout(6_000),
     });
     if (!response.ok) throw new Error(`Duty pharmacy CMS returned ${response.status}`);
-    const pharmacies = parseDutyPharmacies(await response.json());
-    if (!pharmacies) throw new Error('Invalid duty pharmacy response');
-    return Response.json({ pharmacies }, { headers });
+    const collection = parseDutyPharmacies(await response.json());
+    if (!collection) throw new Error('Invalid duty pharmacy response');
+    return Response.json(collection, { headers });
   } catch {
     return Response.json({ error: 'Nöbetçi eczaneler şu anda alınamıyor.' }, { status: 503, headers });
   }
