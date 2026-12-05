@@ -8,10 +8,12 @@ import { compactLeafletAttribution, OPENSTREETMAP_ATTRIBUTION, OPENSTREETMAP_TIL
 import { drawLeafletTransitRoute } from './TransitRouteMap';
 import {
   createTransitLocationMarker,
+  createTransitPharmacyPin,
   createTransitPointPopup,
   getTransitMapPadding,
   hasTransitMapInsetsChanged,
   TRANSIT_EXPLORE_CENTER,
+  TRANSIT_PHARMACY_PIN_SIZE,
   TRANSIT_POINT_LAYERS,
   type TransitExploreMapViewProps,
   type TransitExplorePoint,
@@ -44,6 +46,25 @@ function getPopupPadding(map: LeafletMap, insets: TransitMapInsets) {
 }
 
 function makePointMarker(leaflet: Leaflet, position: LatLngTuple, layer: PointLayer, count?: number) {
+  const iconClassName = 'rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue';
+  const pharmacyIcon = layer === 'pharmacies' && !count ? createTransitPharmacyPin() : null;
+  if (pharmacyIcon) {
+    const { width, height } = TRANSIT_PHARMACY_PIN_SIZE;
+    pharmacyIcon.pin.className = 'pointer-events-none size-full';
+    pharmacyIcon.pin.setAttribute('aria-hidden', 'true');
+    return leaflet.marker(position, {
+      riseOnHover: true,
+      zIndexOffset: -1000,
+      icon: leaflet.divIcon({
+        className: `transit-pharmacy-pin ${iconClassName}`,
+        html: pharmacyIcon.pin,
+        iconSize: [width, height],
+        iconAnchor: [width / 2, height],
+        popupAnchor: [0, -height],
+      }),
+    });
+  }
+
   const diameter = count ? (count >= 1000 ? 40 : 32) : 15;
   const dot = document.createElement('span');
   dot.className = 'pointer-events-none grid size-full place-items-center rounded-full border-2 border-white text-xs font-bold text-white shadow-md';
@@ -54,7 +75,7 @@ function makePointMarker(leaflet: Leaflet, position: LatLngTuple, layer: PointLa
     riseOnHover: true,
     zIndexOffset: -1000,
     icon: leaflet.divIcon({
-      className: 'rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue',
+      className: layer === 'pharmacies' ? `transit-pharmacy-${count ? 'cluster' : 'pin'} ${iconClassName}` : iconClassName,
       html: dot,
       iconSize: [diameter, diameter],
       popupAnchor: [0, -diameter / 2],
@@ -229,6 +250,7 @@ export default function TransitLeafletView({
 
   usePointLayer(mapState, 'guides', points.guides, onSelectDestination, onOpenNearby, insetsRef);
   usePointLayer(mapState, 'toilets', points.toilets, onSelectDestination, onOpenNearby, insetsRef);
+  usePointLayer(mapState, 'pharmacies', points.pharmacies, onSelectDestination, onOpenNearby, insetsRef);
 
   useEffect(() => {
     if (!mapState || !model || !canDrawTransitMap(mapRef.current, mapState.map)) return;

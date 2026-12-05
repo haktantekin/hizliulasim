@@ -77,6 +77,7 @@ test('fails closed for every public bus lookup when the package is unavailable',
   await assert.rejects(service.getRouteStops('15çk'), { code: 'DATA_UNAVAILABLE' });
   await assert.rejects(service.getPaths('15çk'), { code: 'DATA_UNAVAILABLE' });
   await assert.rejects(service.getStop('100'), { code: 'DATA_UNAVAILABLE' });
+  await assert.rejects(service.searchStops('kadikoy'), { code: 'DATA_UNAVAILABLE' });
   await assert.rejects(service.getLinesByStop('100'), { code: 'DATA_UNAVAILABLE' });
   await assert.rejects(service.getNearestStop(40.993, 29.024), { code: 'DATA_UNAVAILABLE' });
 });
@@ -86,6 +87,23 @@ test('finds the nearest stop from the directory without loading every stop shard
   const nearest = await service.getNearestStop(40.993, 29.024);
   assert.equal(nearest.data?.durakKodu, '100');
   assert.ok((nearest.data?.distanceMeters ?? 999) < 50);
+});
+
+test('stop search folds Turkish letters, prefers exact matches and returns public coordinates', async () => {
+  const service = createIettStaticService(dependencies({
+    loadDirectory: async () => resource({
+      schemaVersion: 1 as const, generatedAt: '2026-11-13T09:00:00Z', lines: [line], stops: [
+        { ...stop, SDPICARETNO: '1001', SDURAKADI: 'KADIKÖY METRO' }, stop,
+        { ...stop, SDPICARETNO: '200', SDURAKADI: 'ÇARŞI' },
+      ],
+    }),
+  }));
+  assert.deepEqual((await service.searchStops('Kadikoy')).data.map(({ stopCode }) => stopCode), ['100', '1001']);
+  assert.deepEqual((await service.searchStops('100')).data.map(({ stopCode }) => stopCode), ['100', '1001']);
+  assert.deepEqual((await service.searchStops('carsi')).data, [{
+    stopCode: '200', name: 'ÇARŞI', district: 'Kadıköy', latitude: 40.992889, longitude: 29.024045,
+  }]);
+  assert.deepEqual((await service.searchStops('olmayan durak')).data, []);
 });
 
 test('repairs Turkish mojibake from an already-published static package', async () => {

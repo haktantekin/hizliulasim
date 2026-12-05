@@ -43,3 +43,15 @@ export const bottomDrawerItems = [
   { href: '/engelsiz-erisim', icon: 'accessibility', label: 'Engelsiz Erişim' },
   { href: '/iletisim', icon: 'mail', label: 'İletişim' },
 ] as const satisfies readonly DrawerNavigationItem[];
+
+const publicDrawerLegalLinks = [
+  { href: '/kunye', label: 'Künye' },
+  { href: '/gizlilik-politikasi', label: 'Gizlilik Politikası' },
+  { href: '/cerez-politikasi', label: 'Çerez Politikası' },
+] as const;
+
+export function getDrawerLegalLinks(isAuthenticated: boolean) {
+  return isAuthenticated
+    ? [...publicDrawerLegalLinks, { href: '/hesap-silme', label: 'Hesap Silme' }]
+    : publicDrawerLegalLinks;
+}

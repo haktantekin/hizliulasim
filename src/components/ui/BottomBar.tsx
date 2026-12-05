@@ -4,7 +4,7 @@ import { Fragment, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
-import { Home, Bus, BusFront, Map, ParkingCircle, Menu, X, ExternalLink, User, UserPlus, LogIn, LogOut, Mail, TrainFront, Zap, Navigation, Accessibility, Trash2, Toilet } from 'lucide-react';
+import { Home, Bus, BusFront, Map, ParkingCircle, Menu, X, User, UserPlus, LogIn, LogOut, Mail, TrainFront, Zap, Navigation, Accessibility, Trash2, Toilet } from 'lucide-react';
 import { useDrawer } from '../providers/DrawerProvider';
 import { useAppSelector } from '../../store/hooks';
 import { useLogout } from '../../hooks/useAuth';
@@ -12,7 +12,7 @@ import LogoIcon from '../icons/LogoIcon';
 import AuthModal from './AuthModal';
 import DrawerSearchForm from './DrawerSearchForm';
 import { bottomBarItems } from '../../lib/bottomBarNavigation';
-import { bottomDrawerItems } from '../../lib/siteNavigation';
+import { bottomDrawerItems, getDrawerLegalLinks } from '../../lib/siteNavigation';
 import { getBottomBarLayerStyle } from '../../lib/uiLayers';
 
 const drawerIcons = {
@@ -28,13 +28,6 @@ const drawerIcons = {
   toilets: Toilet,
   mail: Mail,
 } as const;
-
-const legalLinks = [
-  { href: '/kunye', label: 'Künye' },
-  { href: '/gizlilik-politikasi', label: 'Gizlilik Politikası' },
-  { href: '/cerez-politikasi', label: 'Çerez Politikası' },
-  { href: '/hesap-silme', label: 'Hesap Silme' },
-];
 
 const BottomBar = () => {
   const pathname = usePathname();
@@ -61,7 +54,7 @@ const BottomBar = () => {
     map: Map,
     bus: Bus,
     minibus: BusFront,
-    home: Home,
+    navigation: Navigation,
     menu: Menu,
   } as const;
 
@@ -113,18 +106,8 @@ const BottomBar = () => {
             );
           })}
           <div className="border-t border-gray-100 mx-5 my-2" />
-          <a
-            href="https://www.facebook.com/hizliulasim/"
-            target="_blank"
-            rel="nofollow noopener noreferrer"
-            className="flex items-center gap-3 px-5 py-3.5 text-sm text-gray-500 hover:text-blue-600 transition-colors"
-          >
-            <ExternalLink size={20} />
-            <span>Facebook&apos;ta takip et</span>
-          </a>
-          <div className="border-t border-gray-100 mx-5 my-2" />
           <div className="px-5 flex flex-wrap gap-x-4 gap-y-1">
-            {legalLinks.map(item => (
+            {getDrawerLegalLinks(isAuthenticated && Boolean(user)).map(item => (
               <Link
                 key={item.href}
                 href={item.href}
@@ -205,7 +188,8 @@ const BottomBar = () => {
             const Icon = bottomBarIcons[item.icon];
 
             if (item.kind === 'link') {
-              const isActive = pathname === item.href;
+              const isActive = pathname === item.href
+                || (item.href === '/yol-tarifi' && pathname?.startsWith(`${item.href}/`));
               return (
                 <Link
                   key={item.href}

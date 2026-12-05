@@ -6,7 +6,9 @@ import {
   type LoadedIettStaticResource,
 } from '../lib/iett-static/source.ts';
 import { normalizeIettStaticCode, type IettStaticPath } from '../lib/iett-static/contracts.ts';
+import { slugify } from '../lib/slugify.ts';
 import { repairTurkishMojibake } from '../lib/textEncoding.ts';
+import { coordinatesInRouteSearchArea } from '../lib/transit/route-search-area.ts';
 
 export type IettStaticDataSource = 'current' | 'previous';
 
@@ -35,6 +37,14 @@ export interface IettNearestStop {
   lat: number;
   lng: number;
   distanceMeters: number;
+}
+
+export interface IettStopSearchResult {
+  stopCode: string;
+  name: string;
+  district: string;
+  latitude: number;
+  longitude: number;
 }
 
 interface Dependencies {
@@ -111,6 +121,29 @@ function normalizeStopText(stop: IETTDurak): IETTDurak {
   };
 }
 
+function filterIettStops(stops: readonly IETTDurak[], query: string): IettStopSearchResult[] {
+  const term = slugify(query).replace(/-/gu, '');
+  if (term.length < 2) return [];
+
+  const matches: { rank: number; stop: IettStopSearchResult }[] = [];
+  for (const raw of stops) {
+    const { SDPICARETNO: stopCode, YKOORDINATI: latitude, XKOORDINATI: longitude } = raw;
+    if (!/^\d{1,12}$/u.test(stopCode) || !coordinatesInRouteSearchArea(latitude, longitude)) continue;
+
+    const name = repairTurkishMojibake(raw.SDURAKADI).trim();
+    const key = slugify(name).replace(/-/gu, '');
+    if (!name || (!key.includes(term) && !stopCode.startsWith(term))) continue;
+
+    const rank = stopCode === term ? 0 : key === term ? 1 : key.startsWith(term) || stopCode.startsWith(term) ? 2 : 3;
+    const district = repairTurkishMojibake(raw.ILCEADI).trim();
+    matches.push({ rank, stop: { stopCode, name, district, latitude, longitude } });
+  }
+  const order = new Intl.Collator('tr-TR', { numeric: true });
+  matches.sort((first, second) => first.rank - second.rank || order.compare(first.stop.name, second.stop.name)
+    || order.compare(first.stop.district, second.stop.district) || order.compare(first.stop.stopCode, second.stop.stopCode));
+  return matches.slice(0, 8).map(({ stop }) => stop);
+}
+
 export function filterIettHatlar(lines: readonly IETTHat[], query: string): IETTHat[] {
   const text = query.toLocaleUpperCase('tr-TR').trim();
   const normalized = normalizeSearch(query);
@@ -179,6 +212,11 @@ export function createIettStaticService(dependencies: Partial<Dependencies> = {}
       return localResult(await deps.loadDirectory(), null as IETTDurak | null);
     },
 
+    async searchStops(query: string): Promise<IettStaticResult<IettStopSearchResult[]>> {
+      const directory = await deps.loadDirectory();
+      return localResult(directory, filterIettStops(directory.data.stops, query));
+    },
+
     async getLinesByStop(code: string): Promise<IettStaticResult<IettPassingLine[]>> {
       if (!/^[0-9]{1,12}$/.test(code)) return emptyResult([]);
       const stop = await deps.loadStop(code);
@@ -215,6 +253,7 @@ export const getStaticSchedules = service.getSchedules;
 export const getStaticRouteStops = service.getRouteStops;
 export const getStaticPaths = service.getPaths;
 export const getStaticStop = service.getStop;
+export const searchStaticStops = service.searchStops;
 export const getStaticLinesByStop = service.getLinesByStop;
 export const getStaticNearestStop = service.getNearestStop;
 

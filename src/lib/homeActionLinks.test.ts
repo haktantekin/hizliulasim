@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { homeGuideItems, homeServiceItems } from './homeActionLinks.ts';
+import { homeAccessibilityItems, homeGuideItems, homeServiceItems } from './homeActionLinks.ts';
 
 test('ana sayfa rehber bağlantılarını üstte, günlük servis bağlantılarını içerik akışında gruplar', () => {
   assert.deepEqual(homeGuideItems.map((item) => item.href), [
@@ -15,5 +15,10 @@ test('ana sayfa rehber bağlantılarını üstte, günlük servis bağlantılar�
     '/otopark-ucretleri',
     '/sarj-istasyonlari',
     '/tuvaletler',
+  ]);
+  assert.deepEqual(homeAccessibilityItems.map((item) => item.href), [
+    '/engelsiz-erisim/engelsiz-mekanlar',
+    '/engelsiz-erisim/engelsiz-otoparklar',
+    '/engelsiz-erisim/engelsiz-rota',
   ]);
 });

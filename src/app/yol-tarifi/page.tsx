@@ -22,6 +22,8 @@ export default async function YolTarifiPage({ searchParams }: YolTarifiPageProps
     if (typeof value === 'string') query.set(key, value);
   }
   const initialState = parseTransitPlannerUrl(query);
+  const shortcut = query.get('shortcut');
+  const initialShortcut = shortcut === 'home' || shortcut === 'work' ? shortcut : undefined;
   if ((initialState.travelMode === 'metro' || initialState.travelMode === 'minibus')
     && !pilotModes.includes(initialState.travelMode)) initialState.travelMode = 'transit';
   const mapboxToken = process.env.MAPBOX_PUBLIC_ACCESS_TOKEN?.trim();
@@ -29,9 +31,10 @@ export default async function YolTarifiPage({ searchParams }: YolTarifiPageProps
   return (
     <main data-transit-map-screen className="relative isolate h-dvh w-full overflow-hidden bg-gray-100">
       <TransitPlanner
-        key={JSON.stringify(initialState)}
+        key={JSON.stringify([initialState, initialShortcut])}
         variant="full"
         initialState={initialState}
+        initialShortcut={initialShortcut}
         pilotModes={pilotModes}
         mapboxAccessToken={mapboxToken?.startsWith('pk.') ? mapboxToken : undefined}
         sourceNotice={(

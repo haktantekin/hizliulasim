@@ -1,10 +1,9 @@
-export type HomeActionIconKey = 'guide' | 'bus' | 'minibus' | 'train' | 'parking' | 'charging' | 'navigation' | 'toilets';
+export type HomeActionIconKey = 'guide' | 'bus' | 'minibus' | 'train' | 'parking' | 'charging' | 'navigation' | 'toilets' | 'pin' | 'accessibility';
 
 export type HomeActionItem = {
   href: string;
   icon: HomeActionIconKey;
   label: string;
-  description?: string;
   gradient: string;
 };
 
@@ -40,28 +39,45 @@ export const homeServiceItems = [
     href: '/rayli-sistemler',
     icon: 'train',
     label: 'Raylı Sistemler',
-    description: 'Metro, tramvay, füniküler',
     gradient: 'from-blue-600 to-blue-800',
   },
   {
     href: '/otopark-ucretleri',
     icon: 'parking',
     label: 'İSPARK OTOPARK',
-    description: 'Anlık doluluk bilgileri',
     gradient: 'from-brand-soft-blue to-brand-dark-blue',
   },
   {
     href: '/sarj-istasyonlari',
     icon: 'charging',
     label: 'Şarj İstasyonları',
-    description: 'Yakınımdaki elektrikli araç şarj noktaları',
     gradient: 'from-green-600 to-emerald-700',
   },
   {
     href: '/tuvaletler',
     icon: 'toilets',
     label: 'Yakınımdaki Tuvaletler',
-    description: 'Halka açık tuvaletleri haritada bul',
     gradient: 'from-teal-600 to-cyan-700',
+  },
+] as const satisfies readonly HomeActionItem[];
+
+export const homeAccessibilityItems = [
+  {
+    href: '/engelsiz-erisim/engelsiz-mekanlar',
+    icon: 'pin',
+    label: 'Engelsiz Mekânlar',
+    gradient: 'from-blue-600 to-blue-800',
+  },
+  {
+    href: '/engelsiz-erisim/engelsiz-otoparklar',
+    icon: 'parking',
+    label: 'Engelsiz Otoparklar',
+    gradient: 'from-violet-600 to-purple-800',
+  },
+  {
+    href: '/engelsiz-erisim/engelsiz-rota',
+    icon: 'accessibility',
+    label: 'Engelsiz Rota',
+    gradient: 'from-orange-700 to-orange-800',
   },
 ] as const satisfies readonly HomeActionItem[];

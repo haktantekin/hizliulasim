@@ -1,6 +1,6 @@
-import type { TransitMapPoint, TransitPointLayer } from '../../../../lib/transit/points.ts';
+import type { TransitCmsPointLayer, TransitMapPoint } from '../../../../lib/transit/points.ts';
 
-export function createTransitPointsHandler(load: Record<TransitPointLayer, () => Promise<TransitMapPoint[]>>) {
+export function createTransitPointsHandler(load: Record<TransitCmsPointLayer, () => Promise<TransitMapPoint[]>>) {
   return async function GET(request: Request): Promise<Response> {
     const layer = new URL(request.url).searchParams.get('layer');
     if (layer !== 'guides' && layer !== 'toilets') {

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getStaticStop, iettStaticResponseHeaders } from '@/services/iett-static';
+import { getStaticStop, iettStaticResponseHeaders, searchStaticStops } from '@/services/iett-static';
 import { iettStaticErrorResponse } from '../static-response';
 
 export const runtime = 'nodejs';
@@ -9,6 +9,17 @@ export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
     const kod = searchParams.get('kod');
+
+    if (!kod && searchParams.has('q')) {
+      const terms = searchParams.getAll('q');
+      const query = terms[0].trim();
+      if (terms.length !== 1 || query.length < 2 || query.length > 80) {
+        return NextResponse.json({ error: 'Durak adı veya kodu 2–80 karakter olmalı.' }, { status: 400 });
+      }
+      const result = await searchStaticStops(query);
+      // Only public İETT stop-directory records are returned; no user position is used.
+      return NextResponse.json(result.data, { headers: iettStaticResponseHeaders(result.metadata) });
+    }
 
     if (!kod) {
       return NextResponse.json(

@@ -10,6 +10,7 @@ import {
   getSupportedMinibusCity,
   type MinibusLine,
 } from '@/lib/minibusData';
+import { buildMinibusDetailHeadings } from '@/lib/minibusDetailHeadings';
 import {
   filterMinibusLinesForDistrict,
   findMinibusDistrict,
@@ -25,6 +26,10 @@ import {
 } from '@/services/minibus';
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://hizliulasim.com';
+
+function getLineHeading(line: MinibusLine): string {
+  return line.vehicleType === 'minibus' ? buildMinibusDetailHeadings(line.name).schedule : line.name;
+}
 
 function formatVerificationDate(value: string): string {
   return new Intl.DateTimeFormat('tr-TR', {
@@ -99,7 +104,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     return { title: 'Minibüs Hattı Bulunamadı', robots: { index: false, follow: false } };
   }
 
-  const title = `${resolved.route.line.code} ${resolved.route.line.name}`;
+  const title = `${resolved.route.line.code} ${getLineHeading(resolved.route.line)}`;
   const description = `${city.name} ${resolved.route.line.vehicleTypeLabel.toLocaleLowerCase('tr-TR')} hattı ${resolved.route.line.code}: ${resolved.route.line.name}.`;
   return {
     title,
@@ -216,6 +221,7 @@ export default async function MinibusLineDetailPage({ params }: PageProps) {
   }
 
   const line = resolved.route.line;
+  const heading = getLineHeading(line);
   const [lineDetail, fareTariff] = await Promise.all([
     fetchMinibusLineDetail(line),
     fetchMinibusFareTariff(line.code),
@@ -231,7 +237,7 @@ export default async function MinibusLineDetailPage({ params }: PageProps) {
         data={{
           '@context': 'https://schema.org',
           '@type': 'WebPage',
-          name: `${line.code} ${line.name}`,
+          name: `${line.code} ${heading}`,
           url: canonical,
           isPartOf: {
             '@type': 'CollectionPage',
@@ -249,7 +255,7 @@ export default async function MinibusLineDetailPage({ params }: PageProps) {
           {line.vehicleTypeLabel}
         </span>
       </div>
-      <h1 className="text-xl font-bold text-gray-900 md:text-2xl">{line.name}</h1>
+      <h1 className="text-xl font-bold text-gray-900 md:text-2xl">{heading}</h1>
 
       <Breadcrumb
         className="my-5"

@@ -30,7 +30,18 @@ test('rejects invalid query values before loading CMS alerts', async () => {
   const GET = createIettAlertsGet(async () => { calls++; return result; });
   const response = await GET(new Request('http://localhost/api/iett/duyurular?hatKodu=../1&limit=100'));
   assert.equal(response.status, 400);
+  const invalidLinePreservation = await GET(new Request('http://localhost/api/iett/duyurular?preserveLineCodes=2'));
+  assert.equal(invalidLinePreservation.status, 400);
   assert.equal(calls, 0);
+});
+
+test('passes through the optional line-attribution flag', async () => {
+  let received: unknown;
+  const GET = createIettAlertsGet(async (query) => { received = query; return result; });
+  const response = await GET(new Request('http://localhost/api/iett/duyurular?preserveLineCodes=1'));
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(received, { preserveLineCodes: true });
 });
 
 test('maps unavailable CMS alerts to a sanitized 503 response', async () => {

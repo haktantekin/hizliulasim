@@ -1,4 +1,5 @@
 import type { Coordinate } from '@/lib/transit/contracts';
+import { formatDutyPharmacyHours } from '@/lib/transit/duty-pharmacies';
 import type { TransitMapMarker, TransitMapModel } from '@/lib/transit/map-model';
 import type { TransitMapPoint, TransitPointLayer } from '@/lib/transit/points';
 import { getModePresentation } from '@/lib/transit/presentation';
@@ -44,7 +45,31 @@ export const TRANSIT_EXPLORE_CENTER: Coordinate = [41.015, 28.979];
 export const TRANSIT_POINT_LAYERS = {
   guides: { label: 'Nasıl Gidilir', color: '#304269' },
   toilets: { label: 'Tuvaletler', color: '#08776e' },
+  pharmacies: { label: 'Nöbetçi Eczaneler', color: '#b91c1c' },
 } as const satisfies Record<TransitPointLayer, { label: string; color: string }>;
+
+export const TRANSIT_PHARMACY_PIN_SIZE = { width: 24, height: 29, pixelRatio: 2 };
+
+export function createTransitPharmacyPin() {
+  const { width, height, pixelRatio } = TRANSIT_PHARMACY_PIN_SIZE;
+  const pin = document.createElement('canvas');
+  pin.width = width * pixelRatio;
+  pin.height = height * pixelRatio;
+  const drawing = pin.getContext('2d');
+  if (!drawing) return null;
+
+  drawing.scale(pixelRatio, pixelRatio);
+  drawing.fillStyle = TRANSIT_POINT_LAYERS.pharmacies.color;
+  drawing.strokeStyle = '#ffffff';
+  drawing.lineWidth = 2;
+  drawing.lineJoin = 'round';
+  drawing.lineCap = 'round';
+  const outline = new Path2D('M12 27C9 24 3 17.5 3 11a9 9 0 1 1 18 0c0 6.5-6 13-9 16Z');
+  drawing.fill(outline);
+  drawing.stroke(outline);
+  drawing.stroke(new Path2D('M8 11h8m-4-4v8'));
+  return { pin, drawing };
+}
 
 export function getTransitMapPadding(insets: TransitMapInsets, width: number, height: number, margin = 0): TransitMapInsets {
   // Keep a usable map area when a panel expands on a short or narrow screen.
@@ -98,10 +123,30 @@ export function createTransitPointPopup(
   const category = document.createElement('span');
   category.className = 'text-xs font-medium';
   category.style.color = TRANSIT_POINT_LAYERS[layer].color;
-  category.textContent = layer === 'guides' ? TRANSIT_POINT_LAYERS.guides.label : 'Tuvalet';
+  category.textContent = layer === 'toilets' ? 'Tuvalet' : TRANSIT_POINT_LAYERS[layer].label;
   const title = document.createElement('strong');
   title.textContent = point.name;
   content.append(category, title);
+
+  if (layer === 'pharmacies') {
+    const pharmacy = point.pharmacy;
+    if (pharmacy) {
+      const hours = formatDutyPharmacyHours(pharmacy.opensAt, pharmacy.closesAt);
+      for (const description of [
+        `${pharmacy.district}, ${pharmacy.province}`,
+        pharmacy.address,
+        hours,
+        pharmacy.phone,
+      ]) {
+        if (!description) continue;
+        const detail = document.createElement('span');
+        detail.className = 'text-xs';
+        detail.textContent = description;
+        content.append(detail);
+      }
+    }
+    if (!coordinatesInRouteSearchArea(point.latitude, point.longitude)) return content;
+  }
 
   const select = document.createElement('button');
   select.type = 'button';
@@ -112,6 +157,7 @@ export function createTransitPointPopup(
     onSelectDestination(point);
   });
   content.append(select);
+  if (layer === 'pharmacies') return content;
 
   const nearby = document.createElement('button');
   nearby.type = 'button';

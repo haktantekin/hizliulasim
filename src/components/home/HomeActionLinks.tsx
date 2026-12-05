@@ -1,11 +1,11 @@
 import Link from 'next/link';
-import { BookOpenText, Bus, BusFront, Navigation, ParkingCircle, Toilet, TrainFront, Zap } from 'lucide-react';
+import { Accessibility, BookOpenText, Bus, BusFront, MapPin, Navigation, ParkingCircle, Toilet, TrainFront, Zap } from 'lucide-react';
 
 import {
+  homeAccessibilityItems,
   homeGuideItems,
   homeServiceItems,
   type HomeActionIconKey,
-  type HomeActionItem,
 } from '@/lib/homeActionLinks';
 
 const icons: Record<HomeActionIconKey, typeof BookOpenText> = {
@@ -17,27 +17,32 @@ const icons: Record<HomeActionIconKey, typeof BookOpenText> = {
   charging: Zap,
   navigation: Navigation,
   toilets: Toilet,
+  pin: MapPin,
+  accessibility: Accessibility,
 };
 
-export default function HomeActionLinks({ group }: { group: 'guide' | 'services' }) {
-  const items: readonly HomeActionItem[] = group === 'guide' ? homeGuideItems : homeServiceItems;
+const groups = {
+  guide: { label: 'Ulaşım rehberi bağlantıları', items: homeGuideItems },
+  services: { label: 'Günlük ulaşım araçları', items: homeServiceItems },
+  accessibility: { label: 'Engelsiz Erişim', items: homeAccessibilityItems },
+};
+
+export default function HomeActionLinks({ group }: { group: keyof typeof groups }) {
+  const { items, label } = groups[group];
 
   return (
-    <nav aria-label={group === 'guide' ? 'Ulaşım rehberi bağlantıları' : 'Günlük ulaşım araçları'}>
-      <div className="grid grid-cols-2 gap-3">
+    <nav aria-label={label}>
+      <div className={`grid grid-cols-2 gap-3 ${group === 'accessibility' ? 'sm:grid-cols-3' : ''}`}>
         {items.map((item) => {
           const Icon = icons[item.icon];
           return (
             <Link
               key={item.href}
               href={item.href}
-              className={`flex items-center gap-3 rounded-xl bg-gradient-to-r ${item.gradient} p-4 text-white transition-opacity hover:opacity-90`}
+              className={`flex items-center gap-2 rounded-xl bg-gradient-to-r ${item.gradient} px-3 py-4 text-white transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue sm:gap-3 sm:px-4`}
             >
               <Icon aria-hidden className="h-7 w-7 flex-none" />
-              <div>
-                <div className="text-sm font-bold">{item.label}</div>
-                {item.description && <div className="text-[11px] text-white/80 sm:text-xs">{item.description}</div>}
-              </div>
+              <span className="min-w-0 text-sm font-bold wrap-break-word">{item.label}</span>
             </Link>
           );
         })}

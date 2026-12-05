@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import FooterAccountDeletionLink from './FooterAccountDeletionLink';
 import FooterContact from './FooterContact';
 
 export default function Footer() {
@@ -27,9 +28,7 @@ export default function Footer() {
           <li>
             <Link href="/cerez-politikasi" className="hover:text-brand-dark-blue">Çerez Politikası</Link>
           </li>
-          <li>
-            <Link href="/hesap-silme" className="hover:text-brand-dark-blue">Hesap ve Verilerin Silinmesi</Link>
-          </li>
+          <FooterAccountDeletionLink />
           <li>
             <Link href="/iletisim" className="hover:text-brand-dark-blue">İletişim</Link>
           </li>

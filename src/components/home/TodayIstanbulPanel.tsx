@@ -1,183 +1,133 @@
 'use client';
 
+import { useQueries, useQuery } from '@tanstack/react-query';
+import { Activity, ChevronRight, CloudSun, TriangleAlert, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
-import { Activity, CloudSun, MapPin, TriangleAlert, type LucideIcon } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { buildIettLineHref, summarizeIettAlertMessage } from '@/components/iett/alert-presentation';
+import { useSavedTransit } from '@/components/transit/useSavedTransit';
+import { normalizeTransitAlerts } from '@/lib/transit/alerts';
+import { useAppSelector } from '@/store/hooks';
+import { parseDailyRecommendationsResponse, parseTrafficSummary } from './daily-recommendations-state';
 
-import type { WeatherContext } from '@/lib/recommendations/contracts';
-import {
-  buildDailySummarySlots,
-  parseActiveAlertCount,
-  parseActiveAlertTotal,
-  parseDailyRecommendationsResponse,
-  parseTrafficSummary,
-} from './daily-recommendations-state';
+const fiveMinutesMs = 5 * 60_000;
+const publicSummarySettings = { staleTime: fiveMinutesMs, retry: false } as const;
+const numericStopCode = /^\d{1,12}$/u;
 
-interface SummaryState {
-  weather: WeatherContext | null;
-  weatherLoaded: boolean;
-  traffic: { index: number; label: string } | null;
-  trafficLoaded: boolean;
-  alertCount: number | null;
-  alertsLoaded: boolean;
+async function fetchSummaryData(path: string, signal: AbortSignal): Promise<unknown> {
+  const response = await fetch(path, { signal });
+  if (!response.ok) throw new Error('Ulaşım verisi alınamadı.');
+  return response.json();
 }
 
-function temperatureLabel(weather: WeatherContext | null): string | null {
-  const temperature = weather?.temperatureC;
-  return typeof temperature === 'number' ? `${Math.round(temperature)}°` : null;
+async function fetchCurrentLineAlerts(signal: AbortSignal) {
+  const response = await fetch('/api/iett/duyurular?preserveLineCodes=1', { signal });
+  if (!response.ok || response.headers.get('x-hizliulasim-alert-source') !== 'current') return [];
+  return normalizeTransitAlerts({ iett: await response.json() }).filter(({ lineCode }) => lineCode !== 'GENEL');
 }
 
-const summaryPresentation: Record<'weather' | 'traffic' | 'alerts', { label: string; icon: LucideIcon; iconClass: string }> = {
-  weather: { label: 'Hava', icon: CloudSun, iconClass: 'text-sky-500' },
-  traffic: { label: 'Trafik', icon: Activity, iconClass: 'text-amber-500' },
-  alerts: { label: 'Ulaşım uyarısı', icon: TriangleAlert, iconClass: 'text-brand-orange' },
-};
+async function fetchPassingLineCodes(stopCode: string, signal: AbortSignal): Promise<string[]> {
+  const payload = await fetchSummaryData(`/api/iett/durak-hatlar?kod=${stopCode}`, signal);
+  if (!Array.isArray(payload)) return [];
+  return [...new Set(payload.flatMap((line: { hatKodu?: unknown } | null) =>
+    typeof line?.hatKodu === 'string' ? [line.hatKodu.trim().toLocaleUpperCase('tr-TR')] : []))];
+}
 
-function SummaryPlaceholder({ metric }: { metric: keyof typeof summaryPresentation }) {
-  const { label, icon: Icon, iconClass } = summaryPresentation[metric];
+function StatusMetric({ label, value, loading, icon: Icon }: { label: string; value?: string; loading: boolean; icon: LucideIcon }) {
   return (
-    <div aria-label={`${label} yükleniyor`} className="min-h-[76px] rounded-xl border border-white bg-white/90 p-3 shadow-sm">
-      <div className="flex items-center gap-2 text-xs font-semibold text-gray-500">
-        <Icon aria-hidden className={`h-4 w-4 ${iconClass}`} /> {label}
-      </div>
-      <div aria-hidden className="mt-2 h-5 w-24 animate-pulse rounded bg-slate-200" />
-    </div>
-  );
-}
-
-function SummaryUnavailable({ metric }: { metric: keyof typeof summaryPresentation }) {
-  const { label, icon: Icon, iconClass } = summaryPresentation[metric];
-  return (
-    <div className="min-h-[76px] rounded-xl border border-white bg-white/90 p-3 shadow-sm">
-      <div className="flex items-center gap-2 text-xs font-semibold text-gray-500">
-        <Icon aria-hidden className={`h-4 w-4 ${iconClass}`} /> {label}
-      </div>
-      <p className="mt-2 text-sm font-semibold text-gray-400">Şu an alınamıyor</p>
+    <div className="min-w-0 px-3 py-2">
+      <dt className="flex items-center gap-1.5 text-xs font-medium text-gray-600">
+        <Icon aria-hidden="true" className="size-4 shrink-0 text-brand-soft-blue" /> {label}
+      </dt>
+      <dd className="mt-0.5 text-sm font-semibold text-brand-dark-blue">
+        {value ?? <span className="text-xs font-normal text-gray-600">{loading ? 'Yükleniyor…' : 'Şu an alınamıyor'}</span>}
+      </dd>
     </div>
   );
 }
 
 export default function TodayIstanbulPanel() {
-  const [summary, setSummary] = useState<SummaryState>({
-    weather: null,
-    weatherLoaded: false,
-    traffic: null,
-    trafficLoaded: false,
-    alertCount: null,
-    alertsLoaded: false,
+  const weatherQuery = useQuery({
+    ...publicSummarySettings, queryKey: ['home-istanbul-weather'],
+    queryFn: async ({ signal }) => parseDailyRecommendationsResponse(await fetchSummaryData('/api/recommendations/today', signal))?.context.weather ?? null,
   });
-
-  useEffect(() => {
-    const controller = new AbortController();
-    async function loadWeather() {
-      let weather: WeatherContext | null = null;
-      try {
-        const response = await fetch('/api/recommendations/today', { cache: 'no-store', signal: controller.signal });
-        if (response.ok) weather = parseDailyRecommendationsResponse(await response.json())?.context.weather ?? null;
-      } catch {
-        // Weather is an optional, independently rendered summary metric.
-      }
-      if (!controller.signal.aborted) {
-        setSummary((current) => ({ ...current, weather, weatherLoaded: true }));
-      }
-    }
-    async function loadTraffic() {
-      let traffic: SummaryState['traffic'] = null;
-      try {
-        const response = await fetch('/api/traffic', { signal: controller.signal });
-        if (response.ok) traffic = parseTrafficSummary(await response.json());
-      } catch {
-        // Traffic is an optional, independently rendered summary metric.
-      }
-      if (!controller.signal.aborted) {
-        setSummary((current) => ({ ...current, traffic, trafficLoaded: true }));
-      }
-    }
-    async function loadAlerts() {
-      let alertCount: number | null = null;
-      try {
-        const response = await fetch('/api/iett/duyurular?limit=1', { cache: 'no-store', signal: controller.signal });
-        if (response.ok) {
-          const body: unknown = await response.json();
-          alertCount = parseActiveAlertTotal(response.headers.get('x-hizliulasim-alert-total'))
-            ?? parseActiveAlertCount(body);
-        }
-      } catch {
-        // Alerts are an optional, independently rendered summary metric.
-      }
-      if (!controller.signal.aborted) {
-        setSummary((current) => ({ ...current, alertCount, alertsLoaded: true }));
-      }
-    }
-    void loadWeather();
-    void loadTraffic();
-    void loadAlerts();
-    return () => controller.abort();
-  }, []);
-
-  const { weather } = summary;
-  const weatherTemperature = temperatureLabel(weather);
-  const summarySlots = buildDailySummarySlots({
-    weather: { loaded: summary.weatherLoaded, available: weather !== null },
-    traffic: { loaded: summary.trafficLoaded, available: summary.traffic !== null },
-    alerts: { loaded: summary.alertsLoaded, available: summary.alertCount !== null },
+  const trafficQuery = useQuery({
+    ...publicSummarySettings, queryKey: ['home-istanbul-traffic'],
+    queryFn: async ({ signal }) => parseTrafficSummary(await fetchSummaryData('/api/traffic', signal)),
   });
+  const favoriteRoutes = useAppSelector((state) => state.user.favorites.routes);
+  const { saved } = useSavedTransit();
+  const savedStops = new Map<string, string>();
+  for (const stop of saved.stops) {
+    const stopCode = stop.stopCode ?? (stop.id.startsWith('code:') ? stop.id.slice(5) : '');
+    if (numericStopCode.test(stopCode) && !savedStops.has(stopCode)) savedStops.set(stopCode, stop.name);
+  }
+
+  const alertsQuery = useQuery({
+    queryKey: ['home-current-iett-line-alerts'],
+    queryFn: ({ signal }) => fetchCurrentLineAlerts(signal),
+    enabled: favoriteRoutes.length > 0 || savedStops.size > 0,
+    staleTime: 60_000, retry: false,
+  });
+  const alerts = alertsQuery.isError ? [] : alertsQuery.data ?? [];
+  const stopEntries = [...savedStops];
+  const stopLineQueries = useQueries({
+    queries: stopEntries.map(([stopCode]) => ({
+      ...publicSummarySettings, queryKey: ['home-iett-lines-by-stop', stopCode],
+      queryFn: ({ signal }: { signal: AbortSignal }) => fetchPassingLineCodes(stopCode, signal),
+      enabled: alerts.length > 0,
+    })),
+  });
+  const favoriteLineCodes = new Set(favoriteRoutes.map(({ id }) => id.trim().toLocaleUpperCase('tr-TR')));
+  const stopNameByLine = new Map<string, string>();
+  for (const [index, [, name]] of stopEntries.entries()) {
+    for (const lineCode of stopLineQueries[index].data ?? []) {
+      if (!stopNameByLine.has(lineCode)) stopNameByLine.set(lineCode, name);
+    }
+  }
+  const relevantAlerts = alerts.flatMap((alert) => {
+    const { lineCode } = alert;
+    if (!lineCode) return [];
+    const href = buildIettLineHref(lineCode);
+    const favoriteLine = favoriteLineCodes.has(lineCode);
+    const stopName = stopNameByLine.get(lineCode);
+    return href && (favoriteLine || stopName) ? [{ ...alert, href, lineCode, favoriteLine, stopName }] : [];
+  }).slice(0, 2);
+
+  const weather = weatherQuery.data;
+  const temperature = weather?.temperatureC;
+  const traffic = trafficQuery.data;
 
   return (
-    <section aria-labelledby="today-istanbul-title" className="mt-5 overflow-hidden rounded-2xl border border-blue-100 bg-gradient-to-br from-slate-50 via-white to-orange-50 shadow-sm">
-      <div className="px-4 py-4 md:px-5">
-        <div className="flex items-center gap-2">
-          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-dark-blue text-white">
-            <MapPin aria-hidden className="h-4 w-4" />
-          </span>
-          <div>
-            <h2 id="today-istanbul-title" className="text-lg font-bold text-brand-soft-blue">Bugün İstanbul</h2>
-            <p className="text-xs text-gray-500">Hava durumu, trafik ve ulaşım uyarıları</p>
-          </div>
-        </div>
+    <section aria-labelledby="home-transit-status-title" className="rounded-2xl border border-blue-100 bg-white px-3 py-2.5 shadow-sm sm:px-4">
+      <header className="flex flex-wrap items-center justify-between gap-x-2">
+        <h2 id="home-transit-status-title" className="text-base font-bold text-brand-dark-blue">Ulaşım Durumu</h2>
+        <Link href="/ulasim-durumu" className="inline-flex min-h-9 items-center gap-0.5 rounded-lg text-xs font-semibold text-brand-soft-blue hover:underline focus-visible:outline-2 focus-visible:outline-brand-soft-blue sm:text-sm">
+          Tüm duyurular <ChevronRight aria-hidden="true" className="size-4" />
+        </Link>
+      </header>
 
-        <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {summarySlots.map((slot) => {
-            if (slot.status === 'loading') return <SummaryPlaceholder key={slot.key} metric={slot.key} />;
-            if (slot.status === 'unavailable') return <SummaryUnavailable key={slot.key} metric={slot.key} />;
-            if (slot.key === 'weather' && weather) {
-              return (
-                <div key={slot.key} className="min-h-[76px] rounded-xl border border-white bg-white/90 p-3 shadow-sm">
-                  <div className="flex items-center gap-2 text-xs font-semibold text-gray-500">
-                    <CloudSun aria-hidden className="h-4 w-4 text-sky-500" /> Hava
-                  </div>
-                  <p className="mt-2 text-sm font-bold text-gray-900">{weather.summary}{weatherTemperature ? ` · ${weatherTemperature}` : ''}</p>
-                </div>
-              );
-            }
-            if (slot.key === 'traffic' && summary.traffic) {
-              return (
-                <div key={slot.key} className="min-h-[76px] rounded-xl border border-white bg-white/90 p-3 shadow-sm">
-                  <div className="flex items-center gap-2 text-xs font-semibold text-gray-500">
-                    <Activity aria-hidden className="h-4 w-4 text-amber-500" /> Trafik
-                  </div>
-                  <p className="mt-2 text-sm font-bold text-gray-900">{summary.traffic.label} · {summary.traffic.index}/100</p>
-                </div>
-              );
-            }
-            if (slot.key === 'alerts' && summary.alertCount !== null) {
-              return (
-                <Link
-                  key={slot.key}
-                  href="/ulasim-durumu"
-                  className="min-h-[76px] rounded-xl border border-white bg-white/90 p-3 shadow-sm transition-shadow hover:shadow-md focus-visible:ring-2 focus-visible:ring-brand-orange"
-                >
-                  <div className="flex items-center gap-2 text-xs font-semibold text-gray-500">
-                    <TriangleAlert aria-hidden className="h-4 w-4 text-brand-orange" /> Ulaşım uyarısı
-                  </div>
-                  <p className="mt-2 text-sm font-bold text-gray-900">{summary.alertCount > 0 ? `${summary.alertCount} aktif duyuru` : 'Aktif duyuru yok'}</p>
-                </Link>
-              );
-            }
-            return <SummaryUnavailable key={slot.key} metric={slot.key} />;
-          })}
-        </div>
-      </div>
+      {relevantAlerts.length > 0 && (
+        <ul aria-label="Kayıtlı hat ve durakların uyarıları" className="mb-2 grid gap-1.5">
+          {relevantAlerts.map(({ id, href, lineCode, favoriteLine, stopName, message }) => (
+            <li key={id}>
+              <Link href={href} prefetch={false} className="flex min-h-11 items-start gap-2 rounded-xl border border-orange-200 bg-orange-50 px-2.5 py-2 text-sm leading-snug text-brand-dark-blue hover:border-brand-orange focus-visible:outline-2 focus-visible:outline-brand-orange">
+                <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-brand-orange" />
+                <span className="min-w-0">
+                  <span className="block text-xs font-semibold break-words">{lineCode} · {favoriteLine ? 'Favori hat' : `${stopName} durağından geçer`}</span>
+                  <span className="block break-words">{summarizeIettAlertMessage(message, 125)}</span>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <dl aria-label="İstanbul hava ve trafik" className="grid grid-cols-2 divide-x divide-slate-200 rounded-xl bg-slate-50">
+        <StatusMetric label="Hava" icon={CloudSun} loading={weatherQuery.isPending}
+          value={weather ? [typeof temperature === 'number' ? `${Math.round(temperature)}°` : null, weather.summary].filter(Boolean).join(' · ') : undefined} />
+        <StatusMetric label="Trafik" icon={Activity} loading={trafficQuery.isPending}
+          value={traffic ? `${traffic.label} · ${traffic.index}/100` : undefined} />
+      </dl>
     </section>
   );
 }

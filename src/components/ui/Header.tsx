@@ -3,7 +3,7 @@
 import { Fragment, useEffect, useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { usePathname } from 'next/navigation';
-import { ExternalLink, Menu, X, Home, Map, Bus, BusFront, ParkingCircle, LogIn, User, LogOut, Mail, Zap, Navigation, Accessibility, TrainFront, Trash2, Toilet } from 'lucide-react';
+import { Menu, X, Home, Map, Bus, BusFront, ParkingCircle, LogIn, User, LogOut, Mail, Zap, Navigation, Accessibility, TrainFront, Trash2, Toilet } from 'lucide-react';
 import { useDrawer } from '../providers/DrawerProvider';
 import { useAppSelector } from '../../store/hooks';
 import { useLogout } from '../../hooks/useAuth';
@@ -11,7 +11,8 @@ import LogoIcon from '../icons/LogoIcon';
 import Link from 'next/link';
 import AuthModal from './AuthModal';
 import DrawerSearchForm from './DrawerSearchForm';
-import { headerDrawerItems } from '../../lib/siteNavigation';
+import HomeLogoLink from './HomeLogoLink';
+import { getDrawerLegalLinks, headerDrawerItems } from '../../lib/siteNavigation';
 
 const drawerIcons = {
   home: Home,
@@ -26,13 +27,6 @@ const drawerIcons = {
   toilets: Toilet,
   mail: Mail,
 } as const;
-
-const legalLinks = [
-  { href: '/kunye', label: 'Künye' },
-  { href: '/gizlilik-politikasi', label: 'Gizlilik Politikası' },
-  { href: '/cerez-politikasi', label: 'Çerez Politikası' },
-  { href: '/hesap-silme', label: 'Hesap Silme' },
-];
 
 const Header = () => {
   const { isOpen, toggle, close } = useDrawer();
@@ -139,28 +133,17 @@ const Header = () => {
         </div>
 
         {/* Footer */}
-        <div className="border-t border-gray-100 p-4 space-y-3">
-          <a
-            href="https://www.facebook.com/hizliulasim/"
-            target="_blank"
-            rel="nofollow noopener noreferrer"
-            className="flex items-center gap-2 text-sm text-gray-500 hover:text-blue-600 transition-colors"
-          >
-            <ExternalLink size={20} />
-            <span>Facebook&apos;ta takip et</span>
-          </a>
-          <div className="flex flex-wrap gap-x-4 gap-y-1 pt-2">
-            {legalLinks.map(item => (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={close}
-                className="text-xs text-gray-400 hover:text-gray-600 transition-colors"
-              >
-                {item.label}
-              </Link>
-            ))}
-          </div>
+        <div className="flex flex-wrap gap-x-4 gap-y-1 border-t border-gray-100 p-4">
+          {getDrawerLegalLinks(isAuthenticated && Boolean(user)).map(item => (
+            <Link
+              key={item.href}
+              href={item.href}
+              onClick={close}
+              className="text-xs text-gray-400 hover:text-gray-600 transition-colors"
+            >
+              {item.label}
+            </Link>
+          ))}
         </div>
       </nav>
     </div>
@@ -168,8 +151,8 @@ const Header = () => {
 
   return (
     <>
-      <div className=" top-0 left-0 w-full z-50">
-        <div className="container mx-auto px-4 pt-4 flex items-center justify-between">
+      <header className="top-0 left-0 z-50 w-full">
+        <div className="container mx-auto grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center px-4 pt-4">
           <div className="flex items-center gap-3">
             <button
               onClick={toggle}
@@ -180,8 +163,10 @@ const Header = () => {
             </button>
           </div>
 
+          <HomeLogoLink />
+
           {/* Auth UI */}
-          <div className="flex items-center">
+          <div className="flex items-center justify-self-end">
             {isAuthenticated && user ? (
               <div className="relative" ref={userMenuRef}>
                 <button
@@ -240,7 +225,7 @@ const Header = () => {
             )}
           </div>
         </div>
-      </div>
+      </header>
 
       {/* Portal drawer to document.body so it's above everything */}
       {mounted && drawerContent && createPortal(drawerContent, document.body)}

@@ -21,9 +21,10 @@ export default function HomeSearchBar() {
           <input
             type="search"
             name="q"
+            aria-label="Durak veya içerik ara"
             value={searchTerm}
             onChange={(event) => setSearchTerm(event.target.value)}
-            placeholder="Sitede ara..."
+            placeholder="Durak, rehber veya içerik ara"
             className="w-full border border-brand-light-blue rounded-full px-4 py-3 pr-12 text-gray-700 font-light placeholder-gray-500 transition-colors text-sm"
             minLength={2}
             maxLength={100}
@@ -58,6 +59,7 @@ export default function HomeSearchBar() {
           <input
             type="search"
             name="q"
+            aria-label="Otobüs hattı ara"
             value={busCode}
             onChange={(event) => setBusCode(event.target.value)}
             placeholder="Otobüs hattı ara (ör: 500T)"

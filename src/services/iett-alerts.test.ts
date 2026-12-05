@@ -89,17 +89,20 @@ test('deduplicates a multi-line announcement globally but preserves exact line f
     MESAJ: '78E, 78F ve 78K Hatlarımız Hakkında',
   };
   const payload = {
-    data: [alert('78E', '10:00', shared), alert('78F', '10:00', shared), alert('78K', '10:00', shared)],
+    data: [alert('78E', '10:00', shared), alert('78F', '10:00', shared), alert('78K', '10:00', shared), alert('78K', '10:00', shared)],
     status: 'current',
     fetchedAt: '2026-11-13T13:00:00Z',
   };
 
   const globalResult = await getIettAlerts({}, { fetcher: () => cmsResponse(payload) });
+  const byLineResult = await getIettAlerts({ preserveLineCodes: true }, { fetcher: () => cmsResponse(payload) });
   const lineResult = await getIettAlerts({ lineCode: '78F' }, { fetcher: () => cmsResponse(payload) });
 
   assert.deepEqual(globalResult.data.map((item) => item.HATKODU), ['78E']);
+  assert.deepEqual(byLineResult.data.map((item) => item.HATKODU), ['78E', '78F', '78K']);
   assert.deepEqual(lineResult.data.map((item) => item.HATKODU), ['78F']);
   assert.equal(globalResult.metadata.total, 1);
+  assert.equal(byLineResult.metadata.total, 3);
   assert.equal(lineResult.metadata.total, 1);
 });
 

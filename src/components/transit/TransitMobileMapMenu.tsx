@@ -1,4 +1,4 @@
-import { BusFront, Check, ListChecks, MapPinned, Route, SlidersHorizontal, Toilet, WifiOff, type LucideIcon } from 'lucide-react';
+import { BusFront, Check, Cross, ListChecks, MapPinned, Route, SlidersHorizontal, Toilet, WifiOff, type LucideIcon } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { offlineTransitRouteUrl } from '@/lib/transit/offline-route';
 
@@ -7,8 +7,10 @@ export interface TransitMobileMapMenuProps {
   onTogglePlanner: () => void;
   showGuides: boolean;
   showToilets: boolean;
+  showPharmacies: boolean;
   onToggleGuides: () => void;
   onToggleToilets: () => void;
+  onTogglePharmacies: () => void;
   hasOfflineRoute: boolean;
   showNearby: boolean;
   nearbyDisabled: boolean;
@@ -30,7 +32,7 @@ interface MapMenuOption {
 const itemClass = 'flex min-h-11 w-full items-center gap-2 rounded-lg px-2.5 text-start text-sm font-semibold text-brand-dark-blue hover:bg-blue-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-soft-blue disabled:opacity-50';
 
 export default function TransitMobileMapMenu({
-  showPlanner, onTogglePlanner, showGuides, showToilets, onToggleGuides, onToggleToilets, hasOfflineRoute,
+  showPlanner, onTogglePlanner, showGuides, showToilets, showPharmacies, onToggleGuides, onToggleToilets, onTogglePharmacies, hasOfflineRoute,
   showNearby, nearbyDisabled, onToggleNearby, hasRouteResult, showRouteResult, onToggleRouteResult, triggerRef,
 }: TransitMobileMapMenuProps) {
   const menuId = useId();
@@ -57,6 +59,7 @@ export default function TransitMobileMapMenu({
     { label: 'Yol Tarifi', icon: Route, active: showPlanner, toggle: onTogglePlanner },
     { label: 'Nasıl Gidilir', icon: MapPinned, active: showGuides, toggle: onToggleGuides },
     { label: 'Tuvaletler', icon: Toilet, active: showToilets, toggle: onToggleToilets },
+    { label: 'Nöbetçi Eczaneler', icon: Cross, active: showPharmacies, toggle: onTogglePharmacies },
     { label: 'Yakındaki seferler', icon: BusFront, active: showNearby, toggle: onToggleNearby, disabled: nearbyDisabled && !showNearby },
   ];
   if (hasRouteResult) {

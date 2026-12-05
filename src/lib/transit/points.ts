@@ -1,4 +1,7 @@
-export type TransitPointLayer = 'guides' | 'toilets';
+import type { DutyPharmacy } from './duty-pharmacies.ts';
+
+export type TransitCmsPointLayer = 'guides' | 'toilets';
+export type TransitPointLayer = TransitCmsPointLayer | 'pharmacies';
 
 export type TransitMapPoint = {
   id: string;
@@ -6,4 +9,5 @@ export type TransitMapPoint = {
   latitude: number;
   longitude: number;
   href?: string;
+  pharmacy?: DutyPharmacy;
 };

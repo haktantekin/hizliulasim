@@ -137,10 +137,10 @@ export function findNearbyStops(point: Coordinate, grid: StopGrid, options: Near
     Math.min(maxCandidates, maxNearbyCandidates), include);
 }
 
-export function findNearbyDepartureStops(point: Coordinate, grid: StopGrid, schemaVersion: TransitManifest['schemaVersion']): NearbyStop[] {
+export function findNearbyDepartureStops(point: Coordinate, grid: StopGrid, schemaVersion: TransitManifest['schemaVersion'], stopCode?: string): NearbyStop[] {
   // At Istanbul's latitude, a 0.01° grid cell is over 800 m wide and tall.
-  return collectNearbyStops(point, grid, departuresRadiusMeters, maxDepartureStops,
-    (stop) => schemaVersion === 1 || stop.stopId.startsWith('iett:'));
+  return collectNearbyStops(point, grid, departuresRadiusMeters, stopCode ? 1 : maxDepartureStops,
+    (stop) => (schemaVersion === 1 || stop.stopId.startsWith('iett:')) && (!stopCode || stop.stopCode?.trim() === stopCode));
 }
 
 export function estimateWalk(distanceMeters: number, speed = walkingMetersPerSecond): WalkEstimate {

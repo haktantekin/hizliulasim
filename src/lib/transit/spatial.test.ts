@@ -7,7 +7,7 @@ import { test, type TestContext } from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { parseManifest, type TransitManifest, type TransitStop, type TransitTransfer } from './contracts.ts';
 import { loadActiveSnapshot } from './snapshot-source.ts';
-import { estimateWalk, findNearbyStops, getNearbyStopGridCells, getStopGridCell, loadTransferCandidates } from './spatial.ts';
+import { estimateWalk, findNearbyDepartureStops, findNearbyStops, getNearbyStopGridCells, getStopGridCell, loadTransferCandidates } from './spatial.ts';
 import { manifestFixture } from './test-fixtures.ts';
 
 function stop(stopId: string, latitude: number, longitude: number): TransitStop {
@@ -83,6 +83,21 @@ test('fails closed on malformed coordinates and invalid search limits', () => {
   for (const options of [{ radiusMeters: 0 }, { radiusMeters: Infinity }, { maxCandidates: -1 }, { maxCandidates: 1.5 }]) {
     assert.deepEqual(findNearbyStops([41, 29], grid, options), []);
   }
+});
+
+test('finds the selected İETT departure stop before limiting the nearby results', () => {
+  const point: [number, number] = [41.005, 29.005];
+  const grid = {
+    '4100_2900': [
+      ...[1, 2, 3, 4].map((index) => ({
+        ...stop(`iett:${index}`, 41.005, 29.005 + index / 10_000), stopCode: `123${index}`,
+      })),
+      { ...stop('minibus:other', 41.005, 29.005), stopCode: '1234' },
+    ],
+  };
+  assert.deepEqual(findNearbyDepartureStops(point, grid, 2).map(({ stop }) => stop.stopId), ['iett:1', 'iett:2', 'iett:3']);
+  assert.deepEqual(findNearbyDepartureStops(point, grid, 2, '1234').map(({ stop }) => stop.stopId), ['iett:4']);
+  assert.deepEqual(findNearbyDepartureStops(point, grid, 2, '9999'), []);
 });
 
 test('rounds walking up at conservative speeds and supplies separate fixed buffers', () => {

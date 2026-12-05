@@ -11,9 +11,11 @@ import { getTransitPathStyle } from '@/lib/transit/map-style';
 import { getModePresentation } from '@/lib/transit/presentation';
 import {
   TRANSIT_EXPLORE_CENTER,
+  TRANSIT_PHARMACY_PIN_SIZE,
   TRANSIT_POINT_LAYERS,
   EMPTY_TRANSIT_MAP_INSETS,
   createTransitLocationMarker,
+  createTransitPharmacyPin,
   createTransitPointPopup,
   createTransitRoutePopup,
   getTransitMapPadding,
@@ -22,7 +24,7 @@ import {
   type TransitMapInsets,
 } from './transit-explore-map';
 
-const pointLayers = ['toilets', 'guides'] as const;
+const pointLayers = ['toilets', 'guides', 'pharmacies'] as const;
 const routeSource = 'transit-journey';
 const landmarkSource = 'transit-route-landmarks';
 const landmarkDot = `${landmarkSource}-dot`;
@@ -142,6 +144,28 @@ function addPointLayers(map: MapboxMap, layer: PointLayer) {
     },
     paint: { 'text-color': '#ffffff' },
   });
+  const pharmacyIcon = layer === 'pharmacies' ? createTransitPharmacyPin() : null;
+  if (pharmacyIcon) {
+    const pinId = `${id}-pin`;
+    const { pin, drawing } = pharmacyIcon;
+    map.addImage(pinId, drawing.getImageData(0, 0, pin.width, pin.height), {
+      pixelRatio: TRANSIT_PHARMACY_PIN_SIZE.pixelRatio,
+    });
+    map.addLayer({
+      id: pinId,
+      type: 'symbol',
+      source: id,
+      filter: ['!', ['has', 'point_count']],
+      layout: {
+        'icon-image': pinId,
+        'icon-anchor': 'bottom',
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': true,
+      },
+    });
+    return;
+  }
+
   map.addLayer({
     id: `${id}-pin`,
     type: 'circle',

@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { createPortal } from 'react-dom';
 import type { TransitItinerary } from '@/lib/transit/contracts';
 import { buildTransitMapModel } from '@/lib/transit/map-model';
-import type { TransitPointLayer } from '@/lib/transit/points';
+import type { TransitCmsPointLayer } from '@/lib/transit/points';
 import TransitMobileMapMenu, { type TransitMobileMapMenuProps } from './TransitMobileMapMenu';
 import {
   EMPTY_TRANSIT_MAP_INSETS, readTransitExplorePoints, TRANSIT_MAP_DESKTOP_QUERY, TRANSIT_POINT_LAYERS,
@@ -45,7 +45,7 @@ function mapIsWide() {
   return window.matchMedia(TRANSIT_MAP_DESKTOP_QUERY).matches;
 }
 
-function usePointLayer(layer: TransitPointLayer, enabledByDefault: boolean) {
+function usePointLayer(layer: TransitCmsPointLayer, enabledByDefault: boolean) {
   const [override, setOverride] = useState<boolean>();
   const enabled = override ?? enabledByDefault;
   const [status, setStatus] = useState<PointLayerStatus>({ kind: 'loading' });
@@ -84,26 +84,34 @@ interface TransitExploreMapProps {
   selectedStep: number | null;
   journeyPosition: TransitMapPosition | null;
   mapInsets?: TransitMapInsets;
-  mobileMenu: Omit<TransitMobileMapMenuProps, 'showGuides' | 'showToilets' | 'onToggleGuides' | 'onToggleToilets' | 'nearbyDisabled' | 'onToggleNearby'> & {
+  mobileMenu: Omit<TransitMobileMapMenuProps, 'showGuides' | 'showToilets' | 'showPharmacies' | 'onToggleGuides' | 'onToggleToilets' | 'onTogglePharmacies' | 'nearbyDisabled' | 'onToggleNearby'> & {
     target: HTMLElement | null;
     onCloseNearby: () => void;
   };
   onSelectDestination: TransitExploreMapViewProps['onSelectDestination'];
   onOpenNearby: TransitExploreMapViewProps['onOpenNearby'];
   nearbyButtonRef: RefObject<HTMLButtonElement | null>;
+  pharmacyButtonRef: RefObject<HTMLButtonElement | null>;
+  pharmacyPoints: TransitExplorePoint[];
+  showPharmacyList: boolean;
+  pharmacyFocus: TransitMapPosition | null;
+  onTogglePharmacies: () => void;
+  onClearPharmacyFocus: () => void;
 }
 
 const toolButton = 'grid size-10 shrink-0 place-items-center rounded-xl bg-white text-brand-dark-blue shadow-md ring-1 ring-slate-900/10 transition-colors hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue disabled:cursor-wait disabled:text-gray-400';
 
 export default function TransitExploreMap({
   accessToken, itinerary, selectedStep, journeyPosition, onSelectDestination, onOpenNearby, nearbyButtonRef,
-  mapInsets = EMPTY_TRANSIT_MAP_INSETS, mobileMenu,
+  mapInsets = EMPTY_TRANSIT_MAP_INSETS, mobileMenu, pharmacyPoints, showPharmacyList, pharmacyFocus,
+  pharmacyButtonRef, onTogglePharmacies, onClearPharmacyFocus,
 }: TransitExploreMapProps) {
   const wide = useSyncExternalStore(subscribeToMapWidth, mapIsWide);
   const guides = usePointLayer('guides', true);
   const toilets = usePointLayer('toilets', wide);
   const layers = [guides, toilets];
-  const points = useMemo(() => ({ guides: guides.points, toilets: toilets.points }), [guides.points, toilets.points]);
+  const points = useMemo(() => ({ guides: guides.points, toilets: toilets.points, pharmacies: pharmacyPoints }),
+    [guides.points, toilets.points, pharmacyPoints]);
   const model = useMemo(() => itinerary ? buildTransitMapModel(itinerary, selectedStep) : null, [itinerary, selectedStep]);
   const [mapboxUnavailable, setMapboxUnavailable] = useState(false);
   const [leafletUnavailable, setLeafletUnavailable] = useState(false);
@@ -126,7 +134,10 @@ export default function TransitExploreMap({
     bottom: mapInsets.bottom + 36,
   }), [mapInsets]);
   const currentPosition = journeyPosition ?? focusPosition;
-  const view = { model, points, onSelectDestination, onOpenNearby: openNearbyFromPin, mapInsets: cameraInsets, currentPosition, focusPosition, onControlsReady: setControls };
+  const view = {
+    model, points, onSelectDestination, onOpenNearby: openNearbyFromPin, mapInsets: cameraInsets, currentPosition,
+    focusPosition: pharmacyFocus ?? focusPosition, onControlsReady: setControls,
+  };
   const loadingLayers = layers.filter(({ enabled, status }) => enabled && status === 'loading');
   const failedLayers = layers.filter(({ enabled, status }) => enabled && status === 'error');
   const overlayStyle = {
@@ -147,6 +158,7 @@ export default function TransitExploreMap({
     navigator.geolocation.getCurrentPosition(
       ({ coords: { latitude, longitude, accuracy } }) => {
         if (request !== locationRequest.current) return;
+        onClearPharmacyFocus();
         setFocusPosition({ latitude, longitude, accuracy });
         setLocating(false);
         if (showNearby) onOpenNearby({ latitude, longitude, name: 'Konumum' });
@@ -164,8 +176,8 @@ export default function TransitExploreMap({
 
   const layerButtons = (
     <div role="group" aria-label="Harita katmanları" className="pointer-events-auto hidden flex-wrap justify-end gap-1 rounded-2xl bg-white p-1 shadow-md ring-1 ring-slate-900/10 md:flex">
-      {layers.map(({ layer, label, enabled, toggle }) => (
-        <button key={layer} type="button" aria-pressed={enabled} onClick={toggle}
+      {[...layers, { layer: 'pharmacies' as const, label: TRANSIT_POINT_LAYERS.pharmacies.label, enabled: showPharmacyList, toggle: onTogglePharmacies }].map(({ layer, label, enabled, toggle }) => (
+        <button key={layer} ref={layer === 'pharmacies' ? pharmacyButtonRef : undefined} type="button" aria-pressed={enabled} onClick={toggle}
           className={`inline-flex min-h-9 items-center gap-1.5 rounded-xl px-2.5 text-sm font-semibold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue ${enabled ? 'bg-blue-50 text-brand-dark-blue' : 'text-gray-600 hover:bg-gray-50'}`}>
           <span aria-hidden="true" className="size-2 rounded-full" style={{ backgroundColor: TRANSIT_POINT_LAYERS[layer].color, opacity: enabled ? 1 : 0.35 }} />
           {label}
@@ -182,8 +194,10 @@ export default function TransitExploreMap({
           {...mobileMenuProps}
           showGuides={guides.enabled}
           showToilets={toilets.enabled}
+          showPharmacies={showPharmacyList}
           onToggleGuides={guides.toggle}
           onToggleToilets={toilets.toggle}
+          onTogglePharmacies={onTogglePharmacies}
           nearbyDisabled={!controls || locating}
           onToggleNearby={() => mobileMenuProps.showNearby ? onCloseNearby() : locate(true)}
         />,
@@ -199,6 +213,9 @@ export default function TransitExploreMap({
             ? <MapboxView {...view} accessToken={accessToken} onUnavailable={handleMapboxUnavailable} />
             : <LeafletView {...view} onUnavailable={handleLeafletUnavailable} />}
         </div>
+      )}
+      {leafletUnavailable && (
+        <div className="absolute top-3 right-3 z-10">{layerButtons}</div>
       )}
       {!leafletUnavailable && (
         <>

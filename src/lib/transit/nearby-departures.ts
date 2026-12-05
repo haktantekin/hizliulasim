@@ -39,14 +39,14 @@ async function loadTerminalName(snapshot: LoadedSnapshot, patternId: string): Pr
   return name.trim() || 'Yön bilgisi yok';
 }
 
-export async function getNearbyDepartures(point: Coordinate, now: Date, signal: AbortSignal): Promise<NearbyDeparturesResponse> {
+export async function getNearbyDepartures(point: Coordinate, now: Date, signal: AbortSignal, stopCode?: string): Promise<NearbyDeparturesResponse> {
   const checkTime = () => signal.throwIfAborted();
   const snapshot = await loadActiveSnapshotWithPreflight(
     (manifest) => [...getNearbyStopGridPaths(manifest, [point]).values()], { signal, checkTime },
   );
   if (!getServiceContext(now, snapshot.manifest).serviceDays.length) throw new TransitSnapshotError('DATA_UNAVAILABLE');
   const grid = await loadNearbyStopGrid(snapshot, [point], checkTime);
-  const nearby = findNearbyDepartureStops(point, grid, snapshot.manifest.schemaVersion);
+  const nearby = findNearbyDepartureStops(point, grid, snapshot.manifest.schemaVersion, stopCode);
   if (!nearby.length) return { stops: [] };
 
   const schedules = new Map<string, ConnectionInstance[]>(nearby.map(({ stop }) => [stop.stopId, []]));

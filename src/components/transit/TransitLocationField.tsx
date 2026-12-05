@@ -7,6 +7,7 @@ import type { PlannerLocation } from '@/lib/transit/share-url';
 export interface TransitLocationFieldProps extends PlannerEndpoint {
   role: PlannerEndpointRole;
   label?: string;
+  hideLabel?: boolean;
   allowCurrentLocation: boolean;
   locked?: boolean;
   savedLocations?: SavedTransit;
@@ -44,7 +45,8 @@ function getSavedSuggestions({ places, stops }: SavedTransit): SavedLocationSugg
 }
 
 export default function TransitLocationField({
-  role, label = role === 'origin' ? 'Başlangıç' : 'Hedef', value, query, lookup, allowCurrentLocation, locked, savedLocations, sideAction, dispatch,
+  role, label = role === 'origin' ? 'Başlangıç' : 'Hedef', hideLabel, value, query, lookup, allowCurrentLocation,
+  locked, savedLocations, sideAction, dispatch,
 }: TransitLocationFieldProps) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
@@ -108,11 +110,11 @@ export default function TransitLocationField({
 
   return (
     <div className={sideAction ? 'grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-1.5' : 'min-w-0'}>
-      <label htmlFor={id} className="col-span-full mb-1 block text-sm font-semibold text-gray-800">{label}</label>
+      <label htmlFor={id} className={hideLabel ? 'sr-only' : 'col-span-full mb-1 block text-sm font-semibold text-gray-800'}>{label}</label>
       <div className="relative min-w-0">
         {locked
-          ? <LockKeyhole aria-hidden="true" className="pointer-events-none absolute top-3 left-3 size-4 text-gray-500" />
-          : <MapPin aria-hidden="true" className="pointer-events-none absolute top-3 left-3 size-4 text-gray-500" />}
+          ? <LockKeyhole aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-3 my-auto size-4 text-gray-500" />
+          : <MapPin aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-3 my-auto size-4 text-gray-500" />}
         {locked ? (
           <input
             id={id}

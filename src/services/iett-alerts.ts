@@ -17,6 +17,7 @@ export interface IettAlertsResult {
 interface IettAlertsQuery {
   lineCode?: string;
   limit?: number;
+  preserveLineCodes?: boolean;
 }
 
 interface IettAlertsDependencies {
@@ -118,10 +119,10 @@ export function sortIettAlertsByRecency(alerts: readonly IETTDuyuru[], reference
     .map(({ alert }) => alert);
 }
 
-function deduplicateAnnouncements(alerts: readonly IETTDuyuru[]): IETTDuyuru[] {
+function deduplicateAnnouncements(alerts: readonly IETTDuyuru[], preserveLineCodes: boolean): IETTDuyuru[] {
   const seen = new Set<string>();
   return alerts.filter((alert) => {
-    const identity = `${alert.GUNCELLEME_SAATI}\u0000${alert.MESAJ}`;
+    const identity = `${preserveLineCodes ? alert.HATKODU : ''}\u0000${alert.GUNCELLEME_SAATI}\u0000${alert.MESAJ}`;
     if (seen.has(identity)) return false;
     seen.add(identity);
     return true;
@@ -178,7 +179,9 @@ export async function getIettAlerts(
       ? parsed.data
       : parsed.data.filter((alert) => alert.HATKODU === normalizedLine);
     const sorted = sortIettAlertsByRecency(filtered, istanbulMinutes((dependencies.now ?? (() => new Date()))()));
-    const visible = query.lineCode === undefined ? deduplicateAnnouncements(sorted) : sorted;
+    const visible = query.lineCode === undefined
+      ? deduplicateAnnouncements(sorted, query.preserveLineCodes === true)
+      : sorted;
     const limit = query.limit === undefined ? visible.length : Math.max(0, Math.min(20, Math.trunc(query.limit)));
     return {
       data: visible.slice(0, limit),

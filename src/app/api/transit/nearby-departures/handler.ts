@@ -17,10 +17,14 @@ export function createNearbyDeparturesHandler(now = () => new Date()) {
     });
     const point = canonicalizeRouteCoordinates(latitude, longitude);
     if (!point) return json({ error: 'Yalnızca İstanbul çevresindeki konumlarda sefer aranabilir.' }, 400);
+    const codes = searchParams.getAll('stopCode');
+    if (codes.length > 1 || (codes.length === 1 && !/^\d{1,12}$/u.test(codes[0]))) {
+      return json({ error: 'Durak kodu geçersiz.' }, 400);
+    }
 
     try {
       const signal = AbortSignal.any([request.signal, AbortSignal.timeout(timeoutMs)]);
-      return json(await getNearbyDepartures(point, now(), signal));
+      return json(await getNearbyDepartures(point, now(), signal, codes[0]));
     } catch {
       return json({ error: 'Yakındaki seferler şu anda alınamıyor.' }, 503);
     }

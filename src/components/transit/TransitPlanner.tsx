@@ -2,12 +2,14 @@
 
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { useCallback, useEffect, useId, useMemo, useReducer, useRef, useState, useSyncExternalStore, type CSSProperties, type Dispatch, type ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useCallback, useEffect, useId, useMemo, useReducer, useRef, useState, type CSSProperties, type Dispatch, type ReactNode } from 'react';
 import { ArrowLeft, ArrowLeftRight, ChevronUp, Download, Info, Maximize2, Navigation, WifiOff, X } from 'lucide-react';
 import { requestTransitRoutes, TransitRouteError } from '@/lib/transit/client';
 import type { TransitItinerary as TransitRouteItinerary } from '@/lib/transit/contracts';
+import { hasDutyPharmacyCoordinates, parseDutyPharmacies, type DutyPharmacy } from '@/lib/transit/duty-pharmacies';
 import type { TransitPilotMode } from '@/lib/transit/pilot-data';
-import { hasOfflineTransitRoute, offlineTransitRouteChangeEvent, offlineTransitRouteUrl, saveOfflineTransitRoute } from '@/lib/transit/offline-route';
+import { offlineTransitRouteUrl, saveOfflineTransitRoute } from '@/lib/transit/offline-route';
 import {
   createPlannerState,
   getCurrentDepartureAt,
@@ -16,28 +18,30 @@ import {
   isPlannerLocation,
   reducePlanner,
   type PlannerAction,
-  type PlannerEndpointRole,
   type PlannerLookup,
-  type PlannerPrediction,
   type PlannerRoute,
 } from '@/lib/transit/presentation';
 import { buildTransitPlannerUrl, type PlannerLocation, type ShareablePlannerState } from '@/lib/transit/share-url';
 import type { NearbyDeparturesStop } from '@/lib/transit/nearby-departures-contract';
 import { getFavoriteStopId, type SavedTransitStop, type TransitShortcut } from '@/lib/transit/saved-transit';
 import { useAppSelector } from '@/store/hooks';
+import HomeLogoLink from '../ui/HomeLogoLink';
 import TransitAlternatives from './TransitAlternatives';
 import TransitItinerary from './TransitItinerary';
 import TransitJourneyPanel from './TransitJourneyPanel';
 import TransitLocationField from './TransitLocationField';
 import TransitNearbyDepartures from './TransitNearbyDepartures';
+import TransitPharmacyPanel from './TransitPharmacyPanel';
 import TransitPlannerOptions from './TransitPlannerOptions';
 import TransitPlannerStatus from './TransitPlannerStatus';
 import TransitRouteMapLoader from './TransitRouteMapLoader';
 import TransitSavedShortcuts, { TransitSavedPanel, type TransitSavedPanelView } from './TransitSavedShortcuts';
 import TransitSummary from './TransitSummary';
+import { useHasOfflineTransitRoute } from './useHasOfflineTransitRoute';
 import { useTransitJourney } from './useTransitJourney';
+import { useTransitLocationLookup } from './useTransitLocationLookup';
 import { useSavedTransit } from './useSavedTransit';
-import { TRANSIT_MAP_DESKTOP_QUERY, type TransitExplorePoint, type TransitMapInsets } from './transit-explore-map';
+import { TRANSIT_MAP_DESKTOP_QUERY, type TransitExplorePoint, type TransitMapInsets, type TransitMapPosition } from './transit-explore-map';
 import styles from './TransitPlanner.module.css';
 
 const TransitExploreMap = dynamic(() => import('./TransitExploreMap'), {
@@ -47,6 +51,15 @@ const TransitExploreMap = dynamic(() => import('./TransitExploreMap'), {
 
 const emptyInsets = { top: 0, right: 0, bottom: 0, left: 0 } satisfies TransitMapInsets;
 const idleLookup = { kind: 'idle' } satisfies PlannerLookup;
+const emptyPharmacies: DutyPharmacy[] = [];
+
+async function fetchDutyPharmacies({ signal }: { signal: AbortSignal }) {
+  const response = await fetch('/api/transit/pharmacies', { signal, cache: 'no-store' });
+  if (!response.ok) throw new Error('Nöbetçi eczaneler alınamadı.');
+  const pharmacies = parseDutyPharmacies(await response.json());
+  if (!pharmacies) throw new Error('Nöbetçi eczane listesi okunamadı.');
+  return pharmacies;
+}
 
 type OfflineSaveState = { itinerary: TransitRouteItinerary; status: 'saving' | 'saved' | 'error' };
 const offlineSaveMessages = {
@@ -55,105 +68,14 @@ const offlineSaveMessages = {
   error: 'Rota kaydedilemedi. Tekrar deneyin.',
 };
 
-function subscribeToOfflineRoute(listener: () => void) {
-  const events = [offlineTransitRouteChangeEvent, 'storage', 'pageshow'];
-  events.forEach((event) => window.addEventListener(event, listener));
-  return () => events.forEach((event) => window.removeEventListener(event, listener));
-}
-
-function hasOfflineRouteOnServer() {
-  return false;
-}
-
 export interface TransitPlannerProps {
   variant: 'full' | 'home' | 'detail';
   fixedDestination?: PlannerLocation;
   initialState?: Partial<ShareablePlannerState>;
+  initialShortcut?: TransitShortcut;
   mapboxAccessToken?: string;
   pilotModes?: readonly TransitPilotMode[];
   sourceNotice?: ReactNode;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object';
-}
-
-function readPredictions(payload: unknown): PlannerPrediction[] {
-  if (!isRecord(payload) || !Array.isArray(payload.predictions)) throw new Error('Invalid place suggestions');
-  const results = new Map<string, PlannerPrediction>();
-  for (const prediction of payload.predictions) {
-    if (isRecord(prediction) && typeof prediction.place_id === 'string' && prediction.place_id
-      && typeof prediction.description === 'string' && prediction.description.trim()) {
-      results.set(prediction.place_id, { id: prediction.place_id, description: prediction.description });
-    }
-  }
-  return [...results.values()];
-}
-
-async function fetchPlaceData(path: 'autocomplete' | 'details', params: URLSearchParams, signal: AbortSignal): Promise<unknown> {
-  const response = await fetch(`/api/maps/${path}?${params}`, { signal });
-  if (!response.ok) throw new Error('Place lookup failed');
-  return response.json();
-}
-
-function useLocationLookup(role: PlannerEndpointRole, lookup: PlannerLookup, dispatch: Dispatch<PlannerAction>) {
-  useEffect(() => {
-    if (lookup.kind === 'geolocation') {
-      const { id } = lookup;
-      let active = true;
-      function fail(message: string) {
-        if (active) dispatch({ type: 'lookup-failed', role, id, message });
-      }
-      if (!navigator.geolocation) {
-        fail('Tarayıcınız konum paylaşımını desteklemiyor. Bir yer arayabilirsiniz.');
-        return;
-      }
-      navigator.geolocation.getCurrentPosition(
-        ({ coords }) => {
-          if (active) {
-            const value = { name: 'Konumum', latitude: coords.latitude, longitude: coords.longitude };
-            dispatch({ type: 'resolve-location', role, id, value });
-          }
-        },
-        (error) => fail(error.code === 1
-          ? 'Konum izni verilmedi. Bir yer arayabilirsiniz.'
-          : 'Konumunuz alınamadı. Bir yer arayabilir veya tekrar deneyebilirsiniz.'),
-        { timeout: 10000 },
-      );
-      return () => { active = false; };
-    }
-    if (lookup.kind !== 'search' && lookup.kind !== 'details') return;
-
-    const { id } = lookup;
-    const controller = new AbortController();
-    const { signal } = controller;
-    const timer = setTimeout(async () => {
-      try {
-        if (lookup.kind === 'search') {
-          const payload = await fetchPlaceData('autocomplete', new URLSearchParams({ input: lookup.query }), signal);
-          if (!signal.aborted) dispatch({ type: 'suggestions', role, id, predictions: readPredictions(payload) });
-        } else {
-          const { prediction } = lookup;
-          const payload = await fetchPlaceData('details', new URLSearchParams({ place_id: prediction.id }), signal);
-          if (!isRecord(payload) || typeof payload.lat !== 'number' || typeof payload.lng !== 'number') {
-            throw new Error('Invalid place coordinates');
-          }
-          const value = { name: prediction.description, latitude: payload.lat, longitude: payload.lng };
-          if (!signal.aborted) dispatch({ type: 'resolve-location', role, id, value });
-        }
-      } catch {
-        if (!signal.aborted) dispatch({
-          type: 'lookup-failed', role, id, message: lookup.kind === 'search'
-            ? 'Yer araması yapılamadı. Tekrar deneyin.'
-            : 'Seçilen yerin koordinatları alınamadı. Başka bir yer seçebilirsiniz.',
-        });
-      }
-    }, lookup.kind === 'search' ? 300 : 0);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [dispatch, lookup, role]);
 }
 
 function useRouteRequest(route: PlannerRoute, dispatch: Dispatch<PlannerAction>) {
@@ -245,7 +167,7 @@ function useMapOverlayInsets(enabled: boolean) {
   return { screenRef, searchRef, resultsRef, insets, navigationOffset };
 }
 
-function PlannerControls({ variant, fixedDestination, initialState, mapboxAccessToken, pilotModes, sourceNotice }: TransitPlannerProps) {
+function PlannerControls({ variant, fixedDestination, initialState, initialShortcut, mapboxAccessToken, pilotModes, sourceNotice }: TransitPlannerProps) {
   const [state, dispatch] = useReducer(
     reducePlanner, { initialState, fixedDestination },
     (props) => createPlannerState({ ...props.initialState, arrivalAt: undefined }, props.fixedDestination),
@@ -253,30 +175,45 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
   const { origin, destination, destinationLocked, preference, travelMode, route } = state;
   const compact = variant !== 'full';
   const { screenRef, searchRef, resultsRef, insets, navigationOffset } = useMapOverlayInsets(!compact);
-  const [mobilePlannerOpen, setMobilePlannerOpen] = useState(false);
+  const [mobilePlannerOpen, setMobilePlannerOpen] = useState(() => !initialShortcut && Boolean(initialState?.destination));
   const [mobileMenuSlot, setMobileMenuSlot] = useState<HTMLDivElement | null>(null);
   const [hiddenMobileItinerary, setHiddenMobileItinerary] = useState<TransitRouteItinerary | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [nearbyAnchor, setNearbyAnchor] = useState<PlannerLocation | null>(null);
-  const [savedPanel, setSavedPanel] = useState<TransitSavedPanelView | null>(null);
+  const [pharmacyView, setPharmacyView] = useState<'closed' | 'list' | 'map'>('closed');
+  const [pharmacyFocus, setPharmacyFocus] = useState<TransitMapPosition | null>(null);
+  const pharmacyVisible = !compact && pharmacyView !== 'closed';
+  const showPharmacyList = pharmacyView === 'list';
+  const pharmacyQuery = useQuery({
+    queryKey: ['duty-pharmacies'], queryFn: fetchDutyPharmacies, enabled: pharmacyVisible,
+    retry: false, refetchInterval: pharmacyVisible ? 60_000 : false,
+  });
+  const pharmacies = pharmacyVisible && !pharmacyQuery.isError ? pharmacyQuery.data ?? emptyPharmacies : emptyPharmacies;
+  const pharmacyPoints = useMemo(() => pharmacies.filter(hasDutyPharmacyCoordinates).map((pharmacy) => ({
+    id: pharmacy.id, name: pharmacy.name, latitude: pharmacy.latitude, longitude: pharmacy.longitude, pharmacy,
+  })), [pharmacies]);
+  const [savedPanel, setSavedPanel] = useState<TransitSavedPanelView | null>(() => (
+    initialShortcut ? { kind: 'place', shortcut: initialShortcut } : null
+  ));
   const [savedMessage, setSavedMessage] = useState('');
   const [offlineSave, setOfflineSave] = useState<OfflineSaveState | null>(null);
-  const hasOfflineRoute = useSyncExternalStore(subscribeToOfflineRoute, hasOfflineTransitRoute, hasOfflineRouteOnServer);
+  const hasOfflineRoute = useHasOfflineTransitRoute();
   const [{ destination: shortcutLocation }, editShortcut] = useReducer(reducePlanner, {}, createPlannerState);
   const { saved, ready, authLoading, error, isAccount, isSaving, retry, setPlace, toggleStop, removeStop } = useSavedTransit(!compact);
   const favoriteStopIds = useMemo(() => new Set(saved.stops.map(({ id }) => id)), [saved.stops]);
   const detailsId = useId();
   const detailsToggle = useRef<HTMLButtonElement>(null);
   const nearbyButton = useRef<HTMLButtonElement>(null);
+  const pharmacyButton = useRef<HTMLButtonElement>(null);
   const mobileMenuButton = useRef<HTMLButtonElement>(null);
   const journeyStartButton = useRef<HTMLButtonElement>(null);
   const shortcutControls = useRef<HTMLDivElement>(null);
-  const savedTrigger = useRef<TransitShortcut | 'stops'>('stops');
+  const savedTrigger = useRef<TransitShortcut | 'stops'>(initialShortcut ?? 'stops');
   const activeSavedPanel = useRef<TransitSavedPanelView | null>(null);
   useEffect(() => { activeSavedPanel.current = savedPanel; }, [savedPanel]);
-  useLocationLookup('origin', origin.lookup, dispatch);
-  useLocationLookup('destination', destination.lookup, dispatch);
-  useLocationLookup('destination', savedPanel?.kind === 'place' ? shortcutLocation.lookup : idleLookup, editShortcut);
+  useTransitLocationLookup('origin', origin.lookup, dispatch);
+  useTransitLocationLookup('destination', destination.lookup, dispatch);
+  useTransitLocationLookup('destination', savedPanel?.kind === 'place' ? shortcutLocation.lookup : idleLookup, editShortcut);
   useRouteRequest(route, dispatch);
 
   const currentLocationButtons = getCurrentLocationButtonVisibility(variant, origin, destination);
@@ -285,7 +222,7 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
   const googleWalking = !compact && activeItinerary?.metadata.dataVersion === 'google-directions';
   const journey = useTransitJourney(compact || googleWalking ? null : activeItinerary);
   const journeyStep = journey.description;
-  const showRouteResult = !nearbyAnchor && !journeyStep && !savedPanel;
+  const showRouteResult = !nearbyAnchor && !journeyStep && !savedPanel && !showPharmacyList;
   const showMobileRouteResult = Boolean(showRouteResult && activeItinerary && hiddenMobileItinerary !== activeItinerary);
   const canStartJourney = Boolean(!googleWalking && activeItinerary?.steps.length);
   const canSaveOffline = Boolean(activeItinerary?.steps.length && origin.value && destination.value);
@@ -307,11 +244,13 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
     dispatch({ type: 'select-map-point', role: 'destination', value: { name, latitude, longitude } });
     setNearbyAnchor(null);
     setSavedPanel(null);
+    setPharmacyView((current) => current === 'list' ? 'map' : current);
     setMobilePlannerOpen(true);
   }, []);
 
   const openNearby = useCallback((anchor: PlannerLocation) => {
     setSavedPanel(null);
+    setPharmacyView((current) => current === 'list' ? 'map' : current);
     setNearbyAnchor(anchor);
     setMobilePlannerOpen(false);
   }, []);
@@ -320,6 +259,7 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
     setSavedPanel(null);
     setNearbyAnchor(null);
     setDetailsOpen(false);
+    setPharmacyFocus(null);
     setMobilePlannerOpen(true);
     dispatch({ type: 'route-to-saved', destination, departureAt: getCurrentDepartureAt() });
   }
@@ -328,6 +268,7 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
     setSavedMessage('');
     setNearbyAnchor(null);
     setMobilePlannerOpen(false);
+    setPharmacyView((current) => current === 'list' ? 'map' : current);
     setSavedPanel(panel);
   }
 
@@ -385,11 +326,39 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
     trigger.current?.focus({ preventScroll: true });
   }
 
+  function closePharmacies() {
+    setPharmacyView('closed');
+    setPharmacyFocus(null);
+    const trigger = window.matchMedia(TRANSIT_MAP_DESKTOP_QUERY).matches ? pharmacyButton : mobileMenuButton;
+    trigger.current?.focus({ preventScroll: true });
+  }
+
+  function togglePharmacies() {
+    if (showPharmacyList) {
+      closePharmacies();
+      return;
+    }
+    setNearbyAnchor(null);
+    setSavedPanel(null);
+    setMobilePlannerOpen(false);
+    setPharmacyView('list');
+  }
+
+  function showPharmacyOnMap(pharmacy: DutyPharmacy) {
+    if (!hasDutyPharmacyCoordinates(pharmacy)) return;
+    setPharmacyFocus({ latitude: pharmacy.latitude, longitude: pharmacy.longitude, accuracy: 0 });
+    setPharmacyView('map');
+    setHiddenMobileItinerary(activeItinerary);
+    const trigger = window.matchMedia(TRANSIT_MAP_DESKTOP_QUERY).matches ? pharmacyButton : mobileMenuButton;
+    trigger.current?.focus({ preventScroll: true });
+  }
+
   function toggleMobilePlanner() {
     setMobilePlannerOpen(!mobilePlannerOpen);
     if (!mobilePlannerOpen) {
       setNearbyAnchor(null);
       setSavedPanel(null);
+      setPharmacyView((current) => current === 'list' ? 'map' : current);
     }
   }
 
@@ -410,11 +379,13 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
       setHiddenMobileItinerary(null);
       setNearbyAnchor(null);
       setSavedPanel(null);
+      setPharmacyView((current) => current === 'list' ? 'map' : current);
     }
   }
 
   function startJourney() {
     setMobilePlannerOpen(false);
+    setPharmacyFocus(null);
     journey.start();
   }
 
@@ -445,6 +416,8 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
     setDetailsOpen(false);
     setNearbyAnchor(null);
     setSavedPanel(null);
+    setPharmacyFocus(null);
+    setPharmacyView((current) => current === 'list' ? 'map' : current);
     dispatch({ type, departureAt: getCurrentDepartureAt() });
   }
 
@@ -606,7 +579,11 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
     <div ref={screenRef} className="relative h-full w-full" style={{ '--transit-navigation-offset': `${navigationOffset}px` } as CSSProperties}>
       <div className={styles.overlay}>
         <div ref={searchRef} className={styles.search}>
-          <div ref={setMobileMenuSlot} className="relative z-10 flex min-h-11 justify-end md:hidden" />
+          <div ref={setMobileMenuSlot} className="relative z-10 flex min-h-11 justify-end md:hidden">
+            {!mobilePlannerOpen && (
+              <HomeLogoLink className="pointer-events-auto absolute left-1/2 -translate-x-1/2 bg-white shadow-md ring-1 ring-slate-900/10" />
+            )}
+          </div>
           <section aria-label="Rota planlayıcı" className={`pointer-events-auto relative z-0 mt-2 gap-2 rounded-2xl border border-gray-200 bg-white p-3 shadow-lg md:mt-0 md:grid ${mobilePlannerOpen ? 'grid' : 'hidden'}`}>
             <div className="flex items-center gap-1.5">
               <Link href="/" className={headerButton} aria-label="Ana sayfaya dön" title="Ana sayfaya dön">
@@ -636,7 +613,7 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
           )}
         </div>
         <section ref={resultsRef} aria-label={showRouteResult ? 'Rota sonucu' : undefined}
-          data-mobile-hidden={!showMobileRouteResult && !savedPanel && !nearbyAnchor && !journeyStep}
+          data-mobile-hidden={!showMobileRouteResult && !savedPanel && !nearbyAnchor && !journeyStep && !showPharmacyList}
           className={`${styles.results} ${showRouteResult ? (hasRouteActions ? styles.withJourneyStart : '') : styles.singleResult} rounded-2xl border border-gray-200 bg-white shadow-lg`}>
           {savedPanel && (
             <TransitSavedPanel
@@ -677,7 +654,16 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
               onToggleFavoriteStop={toggleFavoriteStop}
             />
           )}
-          {!savedPanel && !nearbyAnchor && journeyStep && (
+          {showPharmacyList && (
+            <TransitPharmacyPanel
+              pharmacies={pharmacies}
+              status={pharmacyQuery.isError ? 'error' : pharmacyQuery.isPending ? 'loading' : 'ready'}
+              onRetry={pharmacyQuery.refetch}
+              onClose={closePharmacies}
+              onShowOnMap={showPharmacyOnMap}
+            />
+          )}
+          {!savedPanel && !nearbyAnchor && !showPharmacyList && journeyStep && (
             <TransitJourneyPanel {...journeyStep} status={journey.status} onBack={journey.back} onAdvance={journey.advance} onStop={stopJourney} />
           )}
           {showRouteResult && summary && (
@@ -732,6 +718,12 @@ function PlannerControls({ variant, fixedDestination, initialState, mapboxAccess
         itinerary={googleWalking ? null : activeItinerary}
         selectedStep={journeyStep ? journeyStep.stepIndex : route.kind === 'success' ? route.selectedStep : null}
         journeyPosition={journey.position}
+        pharmacyPoints={pharmacyPoints}
+        showPharmacyList={showPharmacyList}
+        pharmacyButtonRef={pharmacyButton}
+        pharmacyFocus={pharmacyFocus}
+        onTogglePharmacies={togglePharmacies}
+        onClearPharmacyFocus={() => setPharmacyFocus(null)}
         onSelectDestination={selectMapDestination}
         onOpenNearby={openNearby}
         nearbyButtonRef={nearbyButton}

@@ -1,5 +1,5 @@
-import HomeBusFinder from "@/components/home/HomeBusFinder";
-import NearbyStopBusesWidget from "@/components/home/NearbyStopBusesWidget";
+import { Suspense } from 'react';
+import HomeNearbyDepartures from "@/components/home/HomeNearbyDepartures";
 import DistrictIsparkWidget from "@/components/home/DistrictIsparkWidget";
 import TransitDirectionsWidget from "@/components/home/TransitDirectionsWidget";
 import AvmPostsRow from "@/components/home/AvmPostsRow";
@@ -7,7 +7,6 @@ import HospitalPostsRow from "@/components/home/HospitalPostsRow";
 import OfficialOfficesPostsRow from "@/components/home/OfficialOfficesPostsRow";
 import MuseumPostsRow from "@/components/home/MuseumPostsRow";
 import TransitStructuresPostsRow from "@/components/home/TransitStructuresPostsRow";
-import IettLatestNews from "@/components/home/IettLatestNews";
 import type { Metadata } from 'next';
 import { fetchPageSeoBySlug } from '@/services/wordpress';
 import StructuredData from '@/components/seo/StructuredData';
@@ -26,116 +25,54 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 import LatestPostsRow from "../components/home/LatestPostsRow";
 import SaatBilgileriRow from "../components/home/SaatBilgileriRow";
-import HomeSearchBar from "../components/home/HomeSearchBar";
 import HomeActionLinks from "../components/home/HomeActionLinks";
 import TodayIstanbulPanel from "../components/home/TodayIstanbulPanel";
-import TrafficIndex from "../components/home/TrafficIndex";
-import Link from "next/link";
-import { ParkingCircle, Accessibility, MapPin } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 
 export default function Home() {
   return (
-    <div className="container mx-auto pb-4 px-4 pt-8 h-auto relative">
+    <div className="relative container mx-auto h-auto px-4 pt-4 pb-4 sm:pt-6">
       <StructuredData
         id="schema-site-entities"
         data={buildSiteEntitySchema(process.env.NEXT_PUBLIC_SITE_URL)}
       />
-      <div className='text-gray-400 text-lg'>
-        <span className='text-brand-orange font-bold text-xl'>Hızlı Ulaşım</span>&apos;a hoş geldiniz!
+      <TransitDirectionsWidget />
+      <div className="mt-4 grid items-start gap-4 lg:grid-cols-2">
+        <HomeNearbyDepartures />
+        <TodayIstanbulPanel />
       </div>
-      <HomeSearchBar />
-      <TodayIstanbulPanel />
 
-      <div className="mt-4">
+      <section aria-labelledby="home-transport-tools" className="mt-6 space-y-3">
+        <h2 id="home-transport-tools" className="text-lg font-bold text-brand-dark-blue">Ulaşım araçları</h2>
         <HomeActionLinks group="guide" />
-      </div>
-
-      <div className="mt-6">
-        <TransitStructuresPostsRow />
-      </div>
-
-      {/* Engelsiz Erişim */}
-      <div className="grid grid-cols-3 gap-3 mt-4">
-        <Link
-          href="/engelsiz-erisim/engelsiz-mekanlar"
-          className="block rounded-xl bg-gradient-to-b from-blue-50 to-blue-100 border border-blue-200 p-3 text-blue-700 hover:shadow-md transition-shadow"
-        >
-          <div className="flex flex-col items-center gap-1 text-center">
-            <MapPin className="w-6 h-6" />
-            <div className="font-bold text-xs">Engelsiz Mekanlar</div>
-          </div>
-        </Link>
-        <Link
-          href="/engelsiz-erisim/engelsiz-otoparklar"
-          className="block rounded-xl bg-gradient-to-b from-purple-50 to-purple-100 border border-purple-200 p-3 text-purple-700 hover:shadow-md transition-shadow"
-        >
-          <div className="flex flex-col items-center gap-1 text-center">
-            <ParkingCircle className="w-6 h-6" />
-            <div className="font-bold text-xs">Engelsiz Otoparklar</div>
-          </div>
-        </Link>
-        <Link
-          href="/engelsiz-erisim/engelsiz-rota"
-          className="block rounded-xl bg-gradient-to-b from-orange-50 to-orange-100 border border-orange-200 p-3 text-orange-700 hover:shadow-md transition-shadow"
-        >
-          <div className="flex flex-col items-center gap-1 text-center">
-            <Accessibility className="w-6 h-6" />
-            <div className="font-bold text-xs">Engelsiz Rota</div>
-          </div>
-        </Link>
-      </div>
-
-      <div className="mt-4">
-        <TransitDirectionsWidget />
-      </div>
-
-      <div className="mt-6">
-        <AvmPostsRow />
-      </div>
-
-      <div className="mt-4">
-        <HomeBusFinder />
-      </div>
-
-      <div className="mt-6">
-        <HospitalPostsRow />
-      </div>
-
-      <div className="mt-4">
-        <NearbyStopBusesWidget />
-      </div>
-
-      <div className="mt-6">
-        <OfficialOfficesPostsRow />
-      </div>
-
-      <div className="mt-4">
-        <DistrictIsparkWidget />
-      </div>
-
-      <div className="mt-6">
-        <MuseumPostsRow />
-      </div>
-
-      <div className="mt-4">
-        <TrafficIndex />
-      </div>
-
-      <div className="mt-6">
-        <IettLatestNews />
-      </div>
-
-      <div className="mt-6">
-        <LatestPostsRow />
-      </div>
-
-      <div className="mt-4">
         <HomeActionLinks group="services" />
-      </div>
+        <HomeActionLinks group="accessibility" />
+        <DistrictIsparkWidget />
+      </section>
 
-      <div className="mt-6">
-        <SaatBilgileriRow />
-      </div>
+      <section aria-label="Rehber ve saat bilgileri" className="mt-7 min-w-0 space-y-6">
+        <Suspense fallback={null}>
+          <LatestPostsRow />
+        </Suspense>
+        <Suspense fallback={null}>
+          <SaatBilgileriRow />
+        </Suspense>
+        <details className="group rounded-xl border border-gray-200 bg-white">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-brand-dark-blue hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-brand-soft-blue [&::-webkit-details-marker]:hidden">
+            Rehber kategorileri
+            <ChevronDown aria-hidden="true" className="size-4 shrink-0 group-open:rotate-180" />
+          </summary>
+          <div className="space-y-6 border-t border-gray-100 px-3 py-4">
+            <Suspense fallback={null}>
+              <TransitStructuresPostsRow />
+              <AvmPostsRow />
+              <HospitalPostsRow />
+              <OfficialOfficesPostsRow />
+              <MuseumPostsRow />
+            </Suspense>
+          </div>
+        </details>
+      </section>
     </div>
   );
 }
