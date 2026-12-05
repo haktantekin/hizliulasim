@@ -258,7 +258,13 @@ export default function ToiletsClient() {
                 <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs font-medium text-brand-soft-blue">
                   <a href={`https://www.google.com/maps/dir/?api=1&destination=${toilet.lat},${toilet.lng}&travelmode=walking`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 hover:underline"><Navigation aria-hidden className="size-3.5" /> Yol tarifi</a>
                   <button type="button" onClick={() => { setSelectedId(toilet.id); mapContainerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }} aria-pressed={selectedId === toilet.id} className="inline-flex items-center gap-1 hover:underline"><MapPin aria-hidden className="size-3.5" /> Haritada göster</button>
-                  <a href={toilet.sourceUrl} target="_blank" rel="noopener noreferrer" className="ml-auto inline-flex items-center gap-1 text-gray-500 hover:underline">{toilet.source === 'ibb' ? 'İBB' : 'OpenStreetMap'}<ExternalLink aria-hidden className="size-3" /></a>
+                  {toilet.source === 'ibb' ? (
+                    <a href={toilet.sourceUrl} target="_blank" rel="noopener noreferrer" className="ml-auto inline-flex items-center gap-1 text-gray-500 hover:underline">
+                      İBB<ExternalLink aria-hidden className="size-3" />
+                    </a>
+                  ) : (
+                    <span className="ml-auto text-gray-500">{sourceLabels.osm}</span>
+                  )}
                 </div>
               </article>
             ))}

@@ -1,3 +1,6 @@
+import type { Coordinate } from './contracts.ts';
+import { haversineDistanceMeters } from './distance.ts';
+
 export type DutyPharmacy = {
   id: string;
   name: string;
@@ -17,6 +20,13 @@ export type DutyPharmacyCollection = {
 };
 
 const localTime = /^(?:[01]\d|2[0-3]):[0-5]\d$/u;
+const maxNearbyDistanceMeters = 10_000;
+const maxNearbyPharmacies = 10;
+const meters = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 0 });
+const kilometers = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 1 });
+
+export const dutyPharmacyMapUrl = '/yol-tarifi?katman=eczaneler';
+export const dutyPharmacyFinderUrl = '/nobetci-eczaneler';
 
 function record(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
@@ -34,6 +44,14 @@ function time(value: unknown): string | null {
 export function hasDutyPharmacyCoordinates(pharmacy: DutyPharmacy): pharmacy is DutyPharmacy & { latitude: number; longitude: number } {
   return typeof pharmacy.latitude === 'number' && pharmacy.latitude >= 35.5 && pharmacy.latitude <= 42.5
     && typeof pharmacy.longitude === 'number' && pharmacy.longitude >= 25.5 && pharmacy.longitude <= 45;
+}
+
+export function nearestDutyPharmacies(pharmacies: readonly DutyPharmacy[], position: Coordinate) {
+  return pharmacies.filter(hasDutyPharmacyCoordinates)
+    .map((pharmacy) => ({ pharmacy, distance: haversineDistanceMeters(position, [pharmacy.latitude, pharmacy.longitude]) }))
+    .filter(({ distance }) => distance <= maxNearbyDistanceMeters)
+    .sort((a, b) => a.distance - b.distance || a.pharmacy.name.localeCompare(b.pharmacy.name, 'tr'))
+    .slice(0, maxNearbyPharmacies);
 }
 
 export function parseDutyPharmacies(payload: unknown): DutyPharmacyCollection | null {
@@ -67,4 +85,8 @@ export function formatDutyPharmacyHours(opensAt: string | null, closesAt: string
   if (opensAt && closesAt) return `${opensAt}–${closesAt}${closesAt <= opensAt ? ' (ertesi gün)' : ''}`;
   if (opensAt) return `Açılış ${opensAt}`;
   return closesAt ? `Kapanış ${closesAt}` : null;
+}
+
+export function formatDutyPharmacyDistance(distanceMeters: number): string {
+  return distanceMeters < 1_000 ? `${meters.format(distanceMeters)} m` : `${kilometers.format(distanceMeters / 1_000)} km`;
 }

@@ -1,30 +1,43 @@
 'use client';
 
-import { Clock3, LoaderCircle, MapPin, Phone, Pill, X } from 'lucide-react';
+import { Clock3, LoaderCircle, LocateFixed, MapPin, Phone, Pill, Route, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { slugify } from '@/lib/slugify';
-import { formatDutyPharmacyHours, type DutyPharmacy } from '@/lib/transit/duty-pharmacies';
+import { formatDutyPharmacyDistance, formatDutyPharmacyHours, hasDutyPharmacyCoordinates, type DutyPharmacy } from '@/lib/transit/duty-pharmacies';
+import { coordinatesInRouteSearchArea } from '@/lib/transit/route-search-area';
 
 interface TransitPharmacyPanelProps {
   pharmacies: readonly DutyPharmacy[];
   automaticUnavailable: boolean;
   status: 'loading' | 'ready' | 'error';
+  nearbyStatus: 'idle' | 'locating' | 'ready' | 'error';
+  nearbyMessage: string;
+  distanceById?: ReadonlyMap<string, number>;
   onRetry: () => void;
   onClose: () => void;
+  onFindNearby: () => void;
+  onClearNearby: () => void;
   onShowOnMap: (pharmacy: DutyPharmacy) => void;
+  onRouteTo: (pharmacy: DutyPharmacy) => void;
 }
 
 export default function TransitPharmacyPanel({
-  pharmacies, automaticUnavailable, status, onRetry, onClose, onShowOnMap,
+  pharmacies, automaticUnavailable, status, nearbyStatus, nearbyMessage, distanceById,
+  onRetry, onClose, onFindNearby, onClearNearby, onShowOnMap, onRouteTo,
 }: TransitPharmacyPanelProps) {
   const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const [query, setQuery] = useState('');
+  const nearby = nearbyStatus === 'ready';
+  const locating = nearbyStatus === 'locating';
+  const available = nearby ? pharmacies.filter((pharmacy) => (
+    hasDutyPharmacyCoordinates(pharmacy) && distanceById?.has(pharmacy.id)
+  )) : pharmacies;
   const searchWords = slugify(query).split('-').filter(Boolean);
-  const visible = searchWords.length ? pharmacies.filter(({ name, province, district }) => {
+  const visible = searchWords.length ? available.filter(({ name, province, district }) => {
     const searchable = slugify(`${name} ${province} ${district}`);
     return searchWords.every((word) => searchable.includes(word));
-  }) : pharmacies;
+  }) : available;
 
   useEffect(() => {
     heading.current?.focus({ preventScroll: true });
@@ -52,7 +65,29 @@ export default function TransitPharmacyPanel({
             <X aria-hidden="true" className="size-5" />
           </button>
         </div>
-        {status === 'ready' && (pharmacies.length > 1 || query.length > 0) && (
+        <div className="mb-2 flex flex-wrap items-center gap-1.5">
+          <button type="button" aria-pressed={nearby} aria-busy={locating} disabled={locating || status !== 'ready'}
+            onClick={nearby ? onClearNearby : onFindNearby}
+            className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-2 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-brand-soft-blue disabled:opacity-60 ${nearby ? 'border-brand-soft-blue bg-blue-100' : 'border-slate-200 hover:bg-blue-50'}`}>
+            {locating
+              ? <LoaderCircle aria-hidden="true" className="size-4 shrink-0 motion-safe:animate-spin" />
+              : <LocateFixed aria-hidden="true" className="size-4 shrink-0" />}
+            Yakınımdaki Nöbetçi Eczaneler
+          </button>
+          {nearby && (
+            <button type="button" onClick={onClearNearby}
+              className="min-h-9 rounded-lg px-2 text-xs font-semibold text-brand-soft-blue hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-brand-soft-blue">
+              Tümünü göster
+            </button>
+          )}
+        </div>
+        {nearbyMessage && (
+          <p role={nearbyStatus === 'error' ? 'alert' : 'status'}
+            className={`mb-2 text-xs ${nearbyStatus === 'error' ? 'text-red-800' : 'text-gray-700'}`}>
+            {nearbyMessage}
+          </p>
+        )}
+        {status === 'ready' && (available.length > 1 || query.length > 0) && (
           <input type="search" value={query} onChange={(event) => setQuery(event.target.value)}
             aria-label="Eczane, il veya ilçe ara" placeholder="Eczane, il veya ilçe ara"
             className="min-h-10 w-full rounded-lg border border-slate-200 px-2.5 text-sm text-gray-800 placeholder:text-gray-500 focus-visible:outline-2 focus-visible:outline-brand-soft-blue" />
@@ -79,13 +114,22 @@ export default function TransitPharmacyPanel({
         {status === 'ready' && (visible.length ? (
           <ul aria-label="Nöbetçi eczane listesi" className="grid gap-2">
             {visible.map((pharmacy) => {
-              const { id, name, district, province, address, phone, opensAt, closesAt, latitude, longitude } = pharmacy;
+              const { id, name, district, province, address, phone, opensAt, closesAt } = pharmacy;
               const hours = formatDutyPharmacyHours(opensAt, closesAt);
+              const distanceMeters = nearby ? distanceById?.get(id) : undefined;
+              const distance = distanceMeters === undefined ? null : formatDutyPharmacyDistance(distanceMeters);
               return (
                 <li key={id} className="min-w-0 space-y-1.5 rounded-xl border border-gray-200 bg-slate-50 px-3 py-2">
-                  <div>
-                    <h3 className="text-sm leading-snug font-bold wrap-break-word text-brand-dark-blue">{name}</h3>
-                    <p className="text-xs leading-snug wrap-break-word text-gray-600">{district} / {province}</p>
+                  <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
+                    <div className="min-w-0">
+                      <h3 className="text-sm leading-snug font-bold wrap-break-word text-brand-dark-blue">{name}</h3>
+                      <p className="text-xs leading-snug wrap-break-word text-gray-600">{district} / {province}</p>
+                    </div>
+                    {distance && (
+                      <span className="text-xs whitespace-nowrap text-gray-600 tabular-nums" title="Kuş uçuşu uzaklık">
+                        <span className="sr-only">Yaklaşık </span><span aria-hidden="true">~</span>{distance} kuş uçuşu
+                      </span>
+                    )}
                   </div>
                   <p className="text-sm leading-snug wrap-break-word text-gray-800">{address}</p>
                   {phone && (
@@ -100,19 +144,28 @@ export default function TransitPharmacyPanel({
                       <span className="min-w-0 wrap-break-word"><span className="sr-only">Açılış ve kapanış </span>{hours}</span>
                     </p>
                   )}
-                  {latitude !== null && longitude !== null && (
-                    <button type="button" onClick={() => onShowOnMap(pharmacy)} aria-label={`${name} konumunu haritada göster`}
-                      className="inline-flex min-h-10 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-brand-soft-blue hover:bg-blue-100 focus-visible:outline-2 focus-visible:outline-brand-soft-blue">
-                      <MapPin aria-hidden="true" className="size-4 shrink-0 text-red-700" /> Haritada göster
-                    </button>
+                  {hasDutyPharmacyCoordinates(pharmacy) && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button type="button" onClick={() => onShowOnMap(pharmacy)} aria-label={`${name} konumunu haritada göster`}
+                        className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-brand-soft-blue hover:bg-blue-100 focus-visible:outline-2 focus-visible:outline-brand-soft-blue">
+                        <MapPin aria-hidden="true" className="size-4 shrink-0 text-red-700" /> Haritada göster
+                      </button>
+                      {coordinatesInRouteSearchArea(pharmacy.latitude, pharmacy.longitude) && (
+                        <button type="button" onClick={() => onRouteTo(pharmacy)} aria-label={`Yol Tarifi Al: ${name}`}
+                          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-2 text-xs font-semibold text-brand-dark-blue hover:bg-blue-100 focus-visible:outline-2 focus-visible:outline-brand-soft-blue">
+                          <Route aria-hidden="true" className="size-4 shrink-0" /> Yol Tarifi Al
+                        </button>
+                      )}
+                    </div>
                   )}
                 </li>
               );
             })}
           </ul>
-        ) : (pharmacies.length > 0 || !automaticUnavailable) && (
+        ) : (available.length > 0 || !automaticUnavailable) && (
           <p role="status" className="p-1 text-sm text-gray-700">
-            {pharmacies.length ? 'Aramaya uygun eczane bulunamadı.' : 'Henüz nöbetçi eczane kaydı yok.'}
+            {searchWords.length ? 'Aramaya uygun eczane bulunamadı.'
+              : nearby ? 'Yakınınızda nöbetçi eczane bulunamadı.' : 'Henüz nöbetçi eczane kaydı yok.'}
           </p>
         ))}
         {status === 'ready' && visible.some(({ id }) => id.startsWith('ibb-')) && (

@@ -1,4 +1,4 @@
-export type HomeActionIconKey = 'guide' | 'bus' | 'minibus' | 'train' | 'parking' | 'charging' | 'navigation' | 'toilets' | 'pin' | 'accessibility';
+export type HomeActionIconKey = 'guide' | 'bus' | 'minibus' | 'train' | 'parking' | 'charging' | 'navigation' | 'toilets' | 'pharmacy' | 'mail' | 'pin' | 'accessibility';
 
 export type HomeActionItem = {
   href: string;
@@ -6,6 +6,8 @@ export type HomeActionItem = {
   label: string;
   gradient: string;
 };
+
+export const homePharmacySectionId = 'yakindaki-eczaneler';
 
 export const homeGuideItems = [
   {
@@ -59,6 +61,18 @@ export const homeServiceItems = [
     label: 'Yakınımdaki Tuvaletler',
     gradient: 'from-teal-600 to-cyan-700',
   },
+  {
+    href: `#${homePharmacySectionId}`,
+    icon: 'pharmacy',
+    label: 'Yakınımdaki Nöbetçi Eczaneler',
+    gradient: 'from-red-700 to-rose-800',
+  },
+  {
+    href: '/iletisim',
+    icon: 'mail',
+    label: 'İletişim',
+    gradient: 'from-slate-700 to-slate-900',
+  },
 ] as const satisfies readonly HomeActionItem[];
 
 export const homeAccessibilityItems = [
@@ -78,6 +92,6 @@ export const homeAccessibilityItems = [
     href: '/engelsiz-erisim/engelsiz-rota',
     icon: 'accessibility',
     label: 'Engelsiz Rota',
-    gradient: 'from-orange-700 to-orange-800',
+    gradient: 'from-teal-700 to-emerald-800',
   },
 ] as const satisfies readonly HomeActionItem[];

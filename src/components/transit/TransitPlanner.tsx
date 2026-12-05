@@ -7,7 +7,8 @@ import { useCallback, useEffect, useId, useMemo, useReducer, useRef, useState, t
 import { ArrowLeft, ArrowLeftRight, ChevronUp, Download, Info, Maximize2, Navigation, WifiOff, X } from 'lucide-react';
 import { requestTransitRoutes, TransitRouteError } from '@/lib/transit/client';
 import type { TransitItinerary as TransitRouteItinerary } from '@/lib/transit/contracts';
-import { hasDutyPharmacyCoordinates, parseDutyPharmacies, type DutyPharmacy } from '@/lib/transit/duty-pharmacies';
+import { hasDutyPharmacyCoordinates, nearestDutyPharmacies, type DutyPharmacy } from '@/lib/transit/duty-pharmacies';
+import { dutyPharmaciesQueryKey, fetchDutyPharmacies } from '@/lib/transit/duty-pharmacies-client';
 import type { TransitPilotMode } from '@/lib/transit/pilot-data';
 import { offlineTransitRouteUrl, saveOfflineTransitRoute } from '@/lib/transit/offline-route';
 import {
@@ -23,6 +24,7 @@ import {
 } from '@/lib/transit/presentation';
 import { buildTransitPlannerUrl, type PlannerLocation, type ShareablePlannerState } from '@/lib/transit/share-url';
 import type { NearbyDeparturesStop } from '@/lib/transit/nearby-departures-contract';
+import { coordinatesInRouteSearchArea } from '@/lib/transit/route-search-area';
 import { getFavoriteStopId, type SavedTransitStop, type TransitShortcut } from '@/lib/transit/saved-transit';
 import { useAppSelector } from '@/store/hooks';
 import HomeLogoLink from '../ui/HomeLogoLink';
@@ -53,13 +55,10 @@ const emptyInsets = { top: 0, right: 0, bottom: 0, left: 0 } satisfies TransitMa
 const idleLookup = { kind: 'idle' } satisfies PlannerLookup;
 const emptyPharmacies: DutyPharmacy[] = [];
 
-async function fetchDutyPharmacies({ signal }: { signal: AbortSignal }) {
-  const response = await fetch('/api/transit/pharmacies', { signal, cache: 'no-store' });
-  if (!response.ok) throw new Error('Nöbetçi eczaneler alınamadı.');
-  const collection = parseDutyPharmacies(await response.json());
-  if (!collection) throw new Error('Nöbetçi eczane listesi okunamadı.');
-  return collection;
-}
+type PharmacyProximity =
+  | { status: 'idle' | 'locating' }
+  | { status: 'error'; message: string }
+  | { status: 'ready'; position: TransitMapPosition; receivedAt: number };
 
 type OfflineSaveState = { itinerary: TransitRouteItinerary; status: 'saving' | 'saved' | 'error' };
 const offlineSaveMessages = {
@@ -73,6 +72,7 @@ export interface TransitPlannerProps {
   fixedDestination?: PlannerLocation;
   initialState?: Partial<ShareablePlannerState>;
   initialShortcut?: TransitShortcut;
+  initialPharmaciesOpen?: boolean;
   mapboxAccessToken?: string;
   pilotModes?: readonly TransitPilotMode[];
   sourceNotice?: ReactNode;
@@ -167,31 +167,50 @@ function useMapOverlayInsets(enabled: boolean) {
   return { screenRef, searchRef, resultsRef, insets, navigationOffset };
 }
 
-function PlannerControls({ variant, fixedDestination, initialState, initialShortcut, mapboxAccessToken, pilotModes, sourceNotice }: TransitPlannerProps) {
+function PlannerControls({ variant, fixedDestination, initialState, initialShortcut, initialPharmaciesOpen, mapboxAccessToken, pilotModes, sourceNotice }: TransitPlannerProps) {
   const [state, dispatch] = useReducer(
     reducePlanner, { initialState, fixedDestination },
     (props) => createPlannerState({ ...props.initialState, arrivalAt: undefined }, props.fixedDestination),
   );
   const { origin, destination, destinationLocked, preference, travelMode, route } = state;
   const compact = variant !== 'full';
+  const startWithPharmacies = !compact && !initialShortcut && initialPharmaciesOpen === true;
   const { screenRef, searchRef, resultsRef, insets, navigationOffset } = useMapOverlayInsets(!compact);
-  const [mobilePlannerOpen, setMobilePlannerOpen] = useState(() => !initialShortcut && Boolean(initialState?.destination));
+  const [mobilePlannerOpen, setMobilePlannerOpen] = useState(() => !initialShortcut && !startWithPharmacies && Boolean(initialState?.destination));
   const [mobileMenuSlot, setMobileMenuSlot] = useState<HTMLDivElement | null>(null);
   const [hiddenMobileItinerary, setHiddenMobileItinerary] = useState<TransitRouteItinerary | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [nearbyAnchor, setNearbyAnchor] = useState<PlannerLocation | null>(null);
-  const [pharmacyView, setPharmacyView] = useState<'closed' | 'list' | 'map'>('closed');
+  const [pharmacyView, setPharmacyView] = useState<'closed' | 'list' | 'map'>(
+    () => startWithPharmacies ? 'list' : 'closed',
+  );
   const [pharmacyFocus, setPharmacyFocus] = useState<TransitMapPosition | null>(null);
+  const [pharmacyProximity, setPharmacyProximity] = useState<PharmacyProximity>({ status: 'idle' });
+  const pharmacyLocationRequest = useRef(0);
   const pharmacyVisible = !compact && pharmacyView !== 'closed';
   const showPharmacyList = pharmacyView === 'list';
   const pharmacyQuery = useQuery({
-    queryKey: ['duty-pharmacies'], queryFn: fetchDutyPharmacies, enabled: pharmacyVisible,
+    queryKey: dutyPharmaciesQueryKey, queryFn: fetchDutyPharmacies, enabled: pharmacyVisible,
     retry: false, networkMode: 'always', refetchInterval: pharmacyVisible ? 60_000 : false,
   });
   const pharmacies = pharmacyVisible && !pharmacyQuery.isError ? pharmacyQuery.data?.pharmacies ?? emptyPharmacies : emptyPharmacies;
-  const pharmacyPoints = useMemo(() => pharmacies.filter(hasDutyPharmacyCoordinates).map((pharmacy) => ({
+  const nearbyPharmacies = useMemo(() => {
+    if (pharmacyProximity.status !== 'ready') return null;
+    const { latitude, longitude } = pharmacyProximity.position;
+    const nearest = nearestDutyPharmacies(pharmacies, [latitude, longitude]);
+    return {
+      pharmacies: nearest.map(({ pharmacy }) => pharmacy),
+      distances: new Map(nearest.map(({ pharmacy, distance }) => [pharmacy.id, distance])),
+    };
+  }, [pharmacies, pharmacyProximity]);
+  const visiblePharmacies = nearbyPharmacies?.pharmacies ?? pharmacies;
+  const pharmacyPoints = useMemo(() => visiblePharmacies.filter(hasDutyPharmacyCoordinates).map((pharmacy) => ({
     id: pharmacy.id, name: pharmacy.name, latitude: pharmacy.latitude, longitude: pharmacy.longitude, pharmacy,
-  })), [pharmacies]);
+  })), [visiblePharmacies]);
+  useEffect(() => {
+    if (!showPharmacyList) return;
+    return () => { pharmacyLocationRequest.current += 1; };
+  }, [showPharmacyList]);
   const [savedPanel, setSavedPanel] = useState<TransitSavedPanelView | null>(() => (
     initialShortcut ? { kind: 'place', shortcut: initialShortcut } : null
   ));
@@ -240,13 +259,38 @@ function PlannerControls({ variant, fixedDestination, initialState, initialShort
   const fieldLayout = !compact ? 'gap-1.5'
     : destinationLocked ? 'gap-3 sm:grid-cols-2' : 'gap-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]';
 
-  const selectMapDestination = useCallback(({ name, latitude, longitude }: TransitExplorePoint) => {
+  const openPlannerForDestination = useCallback(() => {
+    setSavedPanel(null);
+    setNearbyAnchor(null);
+    setDetailsOpen(false);
+    setPharmacyFocus(null);
+    setPharmacyView((current) => current === 'list' ? 'map' : current);
+    setMobilePlannerOpen(true);
+  }, []);
+
+  const routeToPharmacy = useCallback((pharmacy: DutyPharmacy) => {
+    if (!hasDutyPharmacyCoordinates(pharmacy) || !coordinatesInRouteSearchArea(pharmacy.latitude, pharmacy.longitude)) return;
+    const currentLocation = pharmacyProximity.status === 'ready' && Date.now() - pharmacyProximity.receivedAt < 60_000
+      ? { name: 'Konumum', latitude: pharmacyProximity.position.latitude, longitude: pharmacyProximity.position.longitude }
+      : undefined;
+    openPlannerForDestination();
+    dispatch({
+      type: 'route-to-pharmacy', currentLocation, departureAt: getCurrentDepartureAt(),
+      destination: { name: pharmacy.name, latitude: pharmacy.latitude, longitude: pharmacy.longitude },
+    });
+  }, [openPlannerForDestination, pharmacyProximity]);
+
+  const selectMapDestination = useCallback(({ name, latitude, longitude, pharmacy }: TransitExplorePoint) => {
+    if (pharmacy) {
+      routeToPharmacy(pharmacy);
+      return;
+    }
     dispatch({ type: 'select-map-point', role: 'destination', value: { name, latitude, longitude } });
     setNearbyAnchor(null);
     setSavedPanel(null);
     setPharmacyView((current) => current === 'list' ? 'map' : current);
     setMobilePlannerOpen(true);
-  }, []);
+  }, [routeToPharmacy]);
 
   const openNearby = useCallback((anchor: PlannerLocation) => {
     setSavedPanel(null);
@@ -256,12 +300,7 @@ function PlannerControls({ variant, fixedDestination, initialState, initialShort
   }, []);
 
   function routeToSaved(destination: PlannerLocation) {
-    setSavedPanel(null);
-    setNearbyAnchor(null);
-    setDetailsOpen(false);
-    setPharmacyFocus(null);
-    setPharmacyView((current) => current === 'list' ? 'map' : current);
-    setMobilePlannerOpen(true);
+    openPlannerForDestination();
     dispatch({ type: 'route-to-saved', destination, departureAt: getCurrentDepartureAt() });
   }
 
@@ -328,6 +367,7 @@ function PlannerControls({ variant, fixedDestination, initialState, initialShort
   }
 
   function closePharmacies() {
+    clearNearbyPharmacies();
     setPharmacyView('closed');
     setPharmacyFocus(null);
     const trigger = window.matchMedia(TRANSIT_MAP_DESKTOP_QUERY).matches ? pharmacyButton : mobileMenuButton;
@@ -342,7 +382,36 @@ function PlannerControls({ variant, fixedDestination, initialState, initialShort
     setNearbyAnchor(null);
     setSavedPanel(null);
     setMobilePlannerOpen(false);
+    setPharmacyProximity((current) => current.status === 'locating' ? { status: 'idle' } : current);
     setPharmacyView('list');
+  }
+
+  function clearNearbyPharmacies() {
+    pharmacyLocationRequest.current += 1;
+    setPharmacyProximity({ status: 'idle' });
+  }
+
+  function findNearbyPharmacies() {
+    const request = ++pharmacyLocationRequest.current;
+    if (!navigator.geolocation) {
+      setPharmacyProximity({ status: 'error', message: 'Bu tarayıcı konum paylaşımını desteklemiyor.' });
+      return;
+    }
+    setPharmacyProximity({ status: 'locating' });
+    navigator.geolocation.getCurrentPosition(
+      ({ coords: { latitude, longitude, accuracy } }) => {
+        if (request !== pharmacyLocationRequest.current) return;
+        setPharmacyProximity({ status: 'ready', position: { latitude, longitude, accuracy }, receivedAt: Date.now() });
+        setPharmacyFocus({ latitude, longitude, accuracy: Math.max(3_000, accuracy) });
+      },
+      (error) => {
+        if (request !== pharmacyLocationRequest.current) return;
+        setPharmacyProximity({ status: 'error', message: error.code === 1
+          ? 'Konum izni verilmedi. Eczaneleri ad veya ilçeye göre arayabilirsin.'
+          : 'Konum alınamadı. Tekrar deneyebilir veya bir ilçe arayabilirsin.' });
+      },
+      { enableHighAccuracy: true, timeout: 10_000, maximumAge: 30_000 },
+    );
   }
 
   function showPharmacyOnMap(pharmacy: DutyPharmacy) {
@@ -657,12 +726,18 @@ function PlannerControls({ variant, fixedDestination, initialState, initialShort
           )}
           {showPharmacyList && (
             <TransitPharmacyPanel
-              pharmacies={pharmacies}
+              pharmacies={visiblePharmacies}
               automaticUnavailable={pharmacyQuery.data?.automaticStatus === 'unavailable'}
               status={pharmacyQuery.isError ? 'error' : pharmacyQuery.isPending ? 'loading' : 'ready'}
+              nearbyStatus={pharmacyProximity.status}
+              nearbyMessage={pharmacyProximity.status === 'error' ? pharmacyProximity.message : ''}
+              distanceById={nearbyPharmacies?.distances}
+              onFindNearby={findNearbyPharmacies}
+              onClearNearby={clearNearbyPharmacies}
               onRetry={pharmacyQuery.refetch}
               onClose={closePharmacies}
               onShowOnMap={showPharmacyOnMap}
+              onRouteTo={routeToPharmacy}
             />
           )}
           {!savedPanel && !nearbyAnchor && !showPharmacyList && journeyStep && (
@@ -722,6 +797,7 @@ function PlannerControls({ variant, fixedDestination, initialState, initialShort
         journeyPosition={journey.position}
         pharmacyPoints={pharmacyPoints}
         showPharmacyList={showPharmacyList}
+        startWithPharmacies={startWithPharmacies}
         pharmacyButtonRef={pharmacyButton}
         pharmacyFocus={pharmacyFocus}
         onTogglePharmacies={togglePharmacies}

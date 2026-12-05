@@ -4,7 +4,7 @@ import { Fragment, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
-import { Home, Bus, BusFront, Map, ParkingCircle, Menu, X, User, UserPlus, LogIn, LogOut, Mail, TrainFront, Zap, Navigation, Accessibility, Trash2, Toilet } from 'lucide-react';
+import { Home, Bus, BusFront, Map, ParkingCircle, Menu, X, User, UserPlus, LogIn, LogOut, Mail, TrainFront, Zap, Navigation, Accessibility, Trash2, Toilet, Cross } from 'lucide-react';
 import { useDrawer } from '../providers/DrawerProvider';
 import { useAppSelector } from '../../store/hooks';
 import { useLogout } from '../../hooks/useAuth';
@@ -26,6 +26,7 @@ const drawerIcons = {
   parking: ParkingCircle,
   accessibility: Accessibility,
   toilets: Toilet,
+  pharmacy: Cross,
   mail: Mail,
 } as const;
 

@@ -40,9 +40,9 @@ export default function TransitDirectionsWidget() {
       <HomeTransitShortcuts {...savedTransit} hasOfflineRoute={hasOfflineRoute} />
       <details>
         <summary className="flex min-h-9 w-fit cursor-pointer list-none items-center gap-1.5 rounded-lg px-1 text-sm font-semibold text-brand-soft-blue hover:underline focus-visible:outline-2 focus-visible:outline-brand-soft-blue [&::-webkit-details-marker]:hidden">
-          <Search aria-hidden="true" className="size-4" /> Hat veya durak ara
+          <Search aria-hidden="true" className="size-4" /> Otobüs hattı ara
         </summary>
-        <HomeSearchBar />
+        <div className="mt-2"><HomeSearchBar busOnly /></div>
       </details>
     </section>
   );

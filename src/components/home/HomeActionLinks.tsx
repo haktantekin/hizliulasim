@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Accessibility, BookOpenText, Bus, BusFront, MapPin, Navigation, ParkingCircle, Toilet, TrainFront, Zap } from 'lucide-react';
+import { Accessibility, BookOpenText, Bus, BusFront, Cross, Mail, MapPin, Navigation, ParkingCircle, Toilet, TrainFront, Zap } from 'lucide-react';
 
 import {
   homeAccessibilityItems,
@@ -17,6 +17,8 @@ const icons: Record<HomeActionIconKey, typeof BookOpenText> = {
   charging: Zap,
   navigation: Navigation,
   toilets: Toilet,
+  pharmacy: Cross,
+  mail: Mail,
   pin: MapPin,
   accessibility: Accessibility,
 };

@@ -94,6 +94,7 @@ interface TransitExploreMapProps {
   pharmacyButtonRef: RefObject<HTMLButtonElement | null>;
   pharmacyPoints: TransitExplorePoint[];
   showPharmacyList: boolean;
+  startWithPharmacies: boolean;
   pharmacyFocus: TransitMapPosition | null;
   onTogglePharmacies: () => void;
   onClearPharmacyFocus: () => void;
@@ -104,11 +105,11 @@ const toolButton = 'grid size-10 shrink-0 place-items-center rounded-xl bg-white
 export default function TransitExploreMap({
   accessToken, itinerary, selectedStep, journeyPosition, onSelectDestination, onOpenNearby, nearbyButtonRef,
   mapInsets = EMPTY_TRANSIT_MAP_INSETS, mobileMenu, pharmacyPoints, showPharmacyList, pharmacyFocus,
-  pharmacyButtonRef, onTogglePharmacies, onClearPharmacyFocus,
+  pharmacyButtonRef, onTogglePharmacies, onClearPharmacyFocus, startWithPharmacies,
 }: TransitExploreMapProps) {
   const wide = useSyncExternalStore(subscribeToMapWidth, mapIsWide);
-  const guides = usePointLayer('guides', true);
-  const toilets = usePointLayer('toilets', wide);
+  const guides = usePointLayer('guides', !startWithPharmacies);
+  const toilets = usePointLayer('toilets', wide && !startWithPharmacies);
   const layers = [guides, toilets];
   const points = useMemo(() => ({ guides: guides.points, toilets: toilets.points, pharmacies: pharmacyPoints }),
     [guides.points, toilets.points, pharmacyPoints]);

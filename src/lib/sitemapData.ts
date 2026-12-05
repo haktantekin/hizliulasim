@@ -7,6 +7,7 @@ import {
   type SitemapGroup,
 } from './sitemapEngine.ts';
 import { fetchAllWordPressCategories } from './wordpressCategories.ts';
+import { dutyPharmacyFinderUrl } from './transit/duty-pharmacies.ts';
 
 const SITE_URL = 'https://hizliulasim.com';
 const API_BASE_URL = 'https://cms.hizliulasim.com/wp-json/wp/v2';
@@ -20,6 +21,7 @@ const STATIC_PATHS = [
   '/gezi',
   '/kesfet',
   '/tuvaletler',
+  dutyPharmacyFinderUrl,
   '/otopark-ucretleri',
   '/otopark-ucretleri/istanbul',
   '/iletisim',

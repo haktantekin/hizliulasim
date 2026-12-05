@@ -55,16 +55,23 @@ export default function TransitMobileMapMenu({
     triggerRef.current?.focus({ preventScroll: true });
   }
 
-  const options: MapMenuOption[] = [
+  const modules: MapMenuOption[] = [
     { label: 'Yol Tarifi', icon: Route, active: showPlanner, toggle: onTogglePlanner },
-    { label: 'Nasıl Gidilir', icon: MapPinned, active: showGuides, toggle: onToggleGuides },
-    { label: 'Tuvaletler', icon: Toilet, active: showToilets, toggle: onToggleToilets },
-    { label: 'Nöbetçi Eczaneler', icon: Cross, active: showPharmacies, toggle: onTogglePharmacies },
     { label: 'Yakındaki seferler', icon: BusFront, active: showNearby, toggle: onToggleNearby, disabled: nearbyDisabled && !showNearby },
   ];
   if (hasRouteResult) {
-    options.push({ label: 'Rota sonucu', icon: ListChecks, active: showRouteResult, toggle: onToggleRouteResult });
+    modules.push({ label: 'Rota sonucu', icon: ListChecks, active: showRouteResult, toggle: onToggleRouteResult });
   }
+
+  const filters: MapMenuOption[] = [
+    { label: 'Nasıl Gidilir', icon: MapPinned, active: showGuides, toggle: onToggleGuides },
+    { label: 'Tuvaletler', icon: Toilet, active: showToilets, toggle: onToggleToilets },
+    { label: 'Nöbetçi Eczaneler', icon: Cross, active: showPharmacies, toggle: onTogglePharmacies },
+  ];
+  const sections = [
+    { id: `${menuId}-modules`, label: 'Modüller', options: modules, showOfflineRoute: hasOfflineRoute },
+    { id: `${menuId}-filters`, label: 'Harita filtreleri', options: filters },
+  ];
 
   return (
     <div
@@ -93,34 +100,41 @@ export default function TransitMobileMapMenu({
         <SlidersHorizontal aria-hidden="true" className="size-5" />
       </button>
 
-      <ul id={menuId} hidden={!open} className="pointer-events-auto absolute top-full right-0 mt-2 max-h-[min(22rem,calc(100dvh-5rem))] w-56 max-w-[calc(100vw-1.5rem)] overflow-y-auto overscroll-contain rounded-2xl bg-white p-1 shadow-lg ring-1 ring-slate-900/10">
-        {options.map(({ label, icon: Icon, active, toggle, disabled }) => (
-          <li key={label}>
-            <button
-              type="button"
-              aria-pressed={active}
-              disabled={disabled}
-              onClick={() => {
-                closeAndFocusTrigger();
-                toggle();
-              }}
-              className={`${itemClass} aria-pressed:bg-blue-50`}
-            >
-              <Icon aria-hidden="true" className="size-4 shrink-0" />
-              <span className="flex-1">{label}</span>
-              {active && <Check aria-hidden="true" className="size-4 shrink-0 text-brand-soft-blue" />}
-            </button>
-          </li>
+      <div id={menuId} hidden={!open} className="pointer-events-auto absolute top-full right-0 mt-2 max-h-[min(22rem,calc(100dvh-5rem))] w-56 max-w-[calc(100vw-1.5rem)] divide-y divide-slate-100 overflow-y-auto overscroll-contain rounded-2xl bg-white shadow-lg ring-1 ring-slate-900/10">
+        {sections.map(({ id, label, options, showOfflineRoute }) => (
+          <section key={id} aria-labelledby={id} className="p-1">
+            <h2 id={id} className="px-2.5 pt-1 pb-0.5 text-xs font-semibold text-slate-600">{label}</h2>
+            <ul>
+              {options.map(({ label, icon: Icon, active, toggle, disabled }) => (
+                <li key={label}>
+                  <button
+                    type="button"
+                    aria-pressed={active}
+                    disabled={disabled}
+                    onClick={() => {
+                      closeAndFocusTrigger();
+                      toggle();
+                    }}
+                    className={`${itemClass} aria-pressed:bg-blue-50`}
+                  >
+                    <Icon aria-hidden="true" className="size-4 shrink-0" />
+                    <span className="flex-1">{label}</span>
+                    {active && <Check aria-hidden="true" className="size-4 shrink-0 text-brand-soft-blue" />}
+                  </button>
+                </li>
+              ))}
+              {showOfflineRoute && (
+                <li>
+                  <a href={offlineTransitRouteUrl} onClick={closeAndFocusTrigger} className={itemClass}>
+                    <WifiOff aria-hidden="true" className="size-4 shrink-0" />
+                    Çevrimdışı rota
+                  </a>
+                </li>
+              )}
+            </ul>
+          </section>
         ))}
-        {hasOfflineRoute && (
-          <li className="mt-1 border-t border-slate-100 pt-1">
-            <a href={offlineTransitRouteUrl} onClick={closeAndFocusTrigger} className={itemClass}>
-              <WifiOff aria-hidden="true" className="size-4 shrink-0" />
-              Çevrimdışı rota
-            </a>
-          </li>
-        )}
-      </ul>
+      </div>
     </div>
   );
 }

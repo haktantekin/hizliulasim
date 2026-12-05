@@ -31,7 +31,7 @@ export default function ToiletsPage() {
       <Breadcrumb className="mb-5" items={[{ label: title }]} />
       <ToiletsClient />
       <DataSourceNotice
-        sources={['ibbToilets', 'ibbOpenDataLicense', 'openStreetMap']}
+        sources={['ibbToilets', 'ibbOpenDataLicense']}
         note="İBB şehir tuvaletleri, OpenStreetMap’te Türkiye genelindeki tuvalet, AVM ve benzin istasyonları ile İstanbul’daki camiler bir araya getirilir."
       />
     </div>

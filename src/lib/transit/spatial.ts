@@ -1,9 +1,9 @@
 import type { Coordinate, TransitManifest, TransitStop, TransitTransfer } from './contracts.ts';
+import { haversineDistanceMeters } from './distance.ts';
 import { loadSnapshotShard, TransitSnapshotError, type LoadedSnapshot } from './snapshot-source.ts';
 
 const gridCellsPerDegree = 100;
 const gridRoundingScale = 1e9;
-const earthRadiusMeters = 6_371_000;
 const maxNearbyRadiusMeters = 350;
 const maxNearbyCandidates = 8;
 const departuresRadiusMeters = 800;
@@ -81,15 +81,6 @@ export function getNearbyStopGridPaths(manifest: TransitManifest, points: readon
     }
   }
   return paths;
-}
-
-function haversineDistanceMeters(from: Coordinate, to: Coordinate): number {
-  const radians = Math.PI / 180;
-  const latitudeDelta = (to[0] - from[0]) * radians;
-  const longitudeDelta = (to[1] - from[1]) * radians;
-  const a = Math.sin(latitudeDelta / 2) ** 2
-    + Math.cos(from[0] * radians) * Math.cos(to[0] * radians) * Math.sin(longitudeDelta / 2) ** 2;
-  return 2 * earthRadiusMeters * Math.asin(Math.sqrt(Math.min(1, a)));
 }
 
 function compareIds(first: string, second: string): number {

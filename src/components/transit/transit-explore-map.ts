@@ -43,15 +43,24 @@ export const EMPTY_TRANSIT_MAP_INSETS: TransitMapInsets = { top: 0, right: 0, bo
 export const TRANSIT_MAP_DESKTOP_QUERY = '(min-width: 48rem)';
 export const TRANSIT_EXPLORE_CENTER: Coordinate = [41.015, 28.979];
 export const TRANSIT_POINT_LAYERS = {
-  guides: { label: 'Nasıl Gidilir', color: '#304269' },
-  toilets: { label: 'Tuvaletler', color: '#08776e' },
-  pharmacies: { label: 'Nöbetçi Eczaneler', color: '#b91c1c' },
-} as const satisfies Record<TransitPointLayer, { label: string; color: string }>;
+  guides: {
+    label: 'Nasıl Gidilir', color: '#304269',
+    pictogram: 'M12 17c-1.4-1.3-4.5-4.1-4.5-7a4.5 4.5 0 1 1 9 0c0 2.9-3.1 5.7-4.5 7ZM13 10a1 1 0 1 1-2 0 1 1 0 1 1 2 0Z',
+  },
+  toilets: {
+    label: 'Tuvaletler', color: '#08776e',
+    pictogram: 'M7 11.5v-5h4v5m-4 0h10v1a4 4 0 0 1-4 4h-1V18H8.5v-2.8A4 4 0 0 1 7 12.5Z',
+  },
+  pharmacies: {
+    label: 'Nöbetçi Eczaneler', color: '#b91c1c', pictogram: 'M8 11h8m-4-4v8',
+  },
+} as const satisfies Record<TransitPointLayer, { label: string; color: string; pictogram: string }>;
 
-export const TRANSIT_PHARMACY_PIN_SIZE = { width: 24, height: 29, pixelRatio: 2 };
+export const TRANSIT_POINT_PIN_SIZE = { width: 24, height: 29, pixelRatio: 2 };
 
-export function createTransitPharmacyPin() {
-  const { width, height, pixelRatio } = TRANSIT_PHARMACY_PIN_SIZE;
+export function createTransitPointPin(layer: TransitPointLayer) {
+  const { width, height, pixelRatio } = TRANSIT_POINT_PIN_SIZE;
+  const { color, pictogram } = TRANSIT_POINT_LAYERS[layer];
   const pin = document.createElement('canvas');
   pin.width = width * pixelRatio;
   pin.height = height * pixelRatio;
@@ -59,7 +68,7 @@ export function createTransitPharmacyPin() {
   if (!drawing) return null;
 
   drawing.scale(pixelRatio, pixelRatio);
-  drawing.fillStyle = TRANSIT_POINT_LAYERS.pharmacies.color;
+  drawing.fillStyle = color;
   drawing.strokeStyle = '#ffffff';
   drawing.lineWidth = 2;
   drawing.lineJoin = 'round';
@@ -67,7 +76,8 @@ export function createTransitPharmacyPin() {
   const outline = new Path2D('M12 27C9 24 3 17.5 3 11a9 9 0 1 1 18 0c0 6.5-6 13-9 16Z');
   drawing.fill(outline);
   drawing.stroke(outline);
-  drawing.stroke(new Path2D('M8 11h8m-4-4v8'));
+  drawing.lineWidth = layer === 'pharmacies' ? 2 : 1.4;
+  drawing.stroke(new Path2D(pictogram));
   return { pin, drawing };
 }
 
@@ -128,7 +138,8 @@ export function createTransitPointPopup(
   title.textContent = point.name;
   content.append(category, title);
 
-  if (layer === 'pharmacies') {
+  const isPharmacy = layer === 'pharmacies';
+  if (isPharmacy) {
     const pharmacy = point.pharmacy;
     if (pharmacy) {
       const hours = formatDutyPharmacyHours(pharmacy.opensAt, pharmacy.closesAt);
@@ -151,13 +162,13 @@ export function createTransitPointPopup(
   const select = document.createElement('button');
   select.type = 'button';
   select.className = 'mt-1 min-h-10 rounded-md bg-brand-soft-blue px-3 text-xs font-semibold text-white hover:bg-brand-dark-blue';
-  select.textContent = 'Hedef olarak seç';
+  select.textContent = isPharmacy ? 'Yol Tarifi Al' : 'Hedef olarak seç';
   select.addEventListener('click', () => {
-    select.textContent = 'Hedef seçildi';
+    if (!isPharmacy) select.textContent = 'Hedef seçildi';
     onSelectDestination(point);
   });
   content.append(select);
-  if (layer === 'pharmacies') return content;
+  if (isPharmacy) return content;
 
   const nearby = document.createElement('button');
   nearby.type = 'button';

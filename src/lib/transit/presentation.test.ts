@@ -580,6 +580,25 @@ test('uses the first alternative after the route inputs change', () => {
   assert.equal(result.route.selectedAlternative, 0);
 });
 
+test('pharmacy directions reuse the nearby fix and preserve an explicitly selected origin', () => {
+  const currentLocation = { name: 'Konumum', latitude: 41.007, longitude: 28.977 };
+  const action = { type: 'route-to-pharmacy', destination, currentLocation, departureAt } as const;
+  const fromNearby = reducePlanner(createPlannerState(), action);
+  assert.equal(fromNearby.route.kind, 'loading');
+  assert.deepEqual(fromNearby.origin.value, currentLocation);
+  assert.equal(fromNearby.origin.usesCurrentLocation, true);
+  assert.equal(fromNearby.origin.lookup.kind, 'idle');
+
+  const fromSelected = reducePlanner(createPlannerState({ origin }), action);
+  assert.equal(fromSelected.route.kind, 'loading');
+  assert.deepEqual(fromSelected.origin.value, origin);
+
+  const pending = reducePlanner(createPlannerState(), { ...action, currentLocation: undefined });
+  assert.equal(pending.route.kind, 'idle');
+  assert.equal(pending.origin.lookup.kind, 'geolocation');
+  assert.deepEqual(pending.destination.value, destination);
+});
+
 test('a saved destination immediately computes a route from a selected origin', () => {
   const initial = createPlannerState({ origin });
   const state = reducePlanner(initial, { type: 'route-to-saved', destination, departureAt });

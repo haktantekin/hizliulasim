@@ -1,5 +1,7 @@
 import { Suspense } from 'react';
 import HomeNearbyDepartures from "@/components/home/HomeNearbyDepartures";
+import HomeNearbyPharmacies from "@/components/home/HomeNearbyPharmacies";
+import HomeSearchBar from "@/components/home/HomeSearchBar";
 import DistrictIsparkWidget from "@/components/home/DistrictIsparkWidget";
 import TransitDirectionsWidget from "@/components/home/TransitDirectionsWidget";
 import AvmPostsRow from "@/components/home/AvmPostsRow";
@@ -36,9 +38,13 @@ export default function Home() {
         id="schema-site-entities"
         data={buildSiteEntitySchema(process.env.NEXT_PUBLIC_SITE_URL)}
       />
-      <TransitDirectionsWidget />
-      <div className="mt-4 grid items-start gap-4 lg:grid-cols-2">
+      <div className="grid gap-3 sm:gap-4">
+        <HomeSearchBar />
+        <TransitDirectionsWidget />
+      </div>
+      <div className="mt-4 grid items-start gap-4 lg:grid-cols-3">
         <HomeNearbyDepartures />
+        <HomeNearbyPharmacies />
         <TodayIstanbulPanel />
       </div>
 

@@ -11,11 +11,11 @@ import { getTransitPathStyle } from '@/lib/transit/map-style';
 import { getModePresentation } from '@/lib/transit/presentation';
 import {
   TRANSIT_EXPLORE_CENTER,
-  TRANSIT_PHARMACY_PIN_SIZE,
+  TRANSIT_POINT_PIN_SIZE,
   TRANSIT_POINT_LAYERS,
   EMPTY_TRANSIT_MAP_INSETS,
   createTransitLocationMarker,
-  createTransitPharmacyPin,
+  createTransitPointPin,
   createTransitPointPopup,
   createTransitRoutePopup,
   getTransitMapPadding,
@@ -27,7 +27,7 @@ import {
 const pointLayers = ['toilets', 'guides', 'pharmacies'] as const;
 const routeSource = 'transit-journey';
 const landmarkSource = 'transit-route-landmarks';
-const landmarkDot = `${landmarkSource}-dot`;
+const landmarkPin = `${landmarkSource}-pin`;
 const landmarkLabel = `${landmarkSource}-label`;
 const locationSource = 'transit-current-location-accuracy';
 const startupTimeout = 12_000;
@@ -51,10 +51,19 @@ function pointSourceId(layer: PointLayer) {
   return `transit-${layer}`;
 }
 
-const clickableLayers = [landmarkDot, landmarkLabel, ...pointLayers.flatMap((layer) => {
+const clickableLayers = [landmarkPin, landmarkLabel, ...pointLayers.flatMap((layer) => {
   const id = pointSourceId(layer);
   return [`${id}-pin`, `${id}-cluster`, `${id}-count`];
 })];
+
+function pointPinLayout(image: string) {
+  return {
+    'icon-image': image,
+    'icon-anchor': 'bottom',
+    'icon-allow-overlap': true,
+    'icon-ignore-placement': true,
+  } as const;
+}
 
 function emphasizeBasemapLabels(map: MapboxMap) {
   const labelColors = {
@@ -78,18 +87,29 @@ function emphasizeBasemapLabels(map: MapboxMap) {
 
 function addRouteLandmarkLayers(map: MapboxMap) {
   map.addSource(landmarkSource, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-  map.addLayer({
-    id: landmarkDot,
-    type: 'circle',
-    source: landmarkSource,
-    minzoom: 10,
-    paint: {
-      'circle-color': TRANSIT_POINT_LAYERS.guides.color,
-      'circle-radius': 5,
-      'circle-stroke-color': '#ffffff',
-      'circle-stroke-width': 2,
-    },
-  });
+  const guidePin = `${pointSourceId('guides')}-pin`;
+  if (map.hasImage(guidePin)) {
+    map.addLayer({
+      id: landmarkPin,
+      type: 'symbol',
+      source: landmarkSource,
+      minzoom: 10,
+      layout: pointPinLayout(guidePin),
+    });
+  } else {
+    map.addLayer({
+      id: landmarkPin,
+      type: 'circle',
+      source: landmarkSource,
+      minzoom: 10,
+      paint: {
+        'circle-color': TRANSIT_POINT_LAYERS.guides.color,
+        'circle-radius': 5,
+        'circle-stroke-color': '#ffffff',
+        'circle-stroke-width': 2,
+      },
+    });
+  }
   map.addLayer({
     id: landmarkLabel,
     type: 'symbol',
@@ -100,7 +120,7 @@ function addRouteLandmarkLayers(map: MapboxMap) {
       'text-font': ['DIN Offc Pro Medium', 'Arial Unicode MS Bold'],
       'text-size': ['interpolate', ['linear'], ['zoom'], 10, 12, 16, 14],
       'text-max-width': 12,
-      'text-variable-anchor': ['top', 'bottom', 'right', 'left'],
+      'text-variable-anchor': ['top', 'right', 'left', 'bottom'],
       'text-radial-offset': 0.7,
       'text-padding': 6,
       'text-justify': 'auto',
@@ -144,24 +164,19 @@ function addPointLayers(map: MapboxMap, layer: PointLayer) {
     },
     paint: { 'text-color': '#ffffff' },
   });
-  const pharmacyIcon = layer === 'pharmacies' ? createTransitPharmacyPin() : null;
-  if (pharmacyIcon) {
+  const pointIcon = createTransitPointPin(layer);
+  if (pointIcon) {
     const pinId = `${id}-pin`;
-    const { pin, drawing } = pharmacyIcon;
+    const { pin, drawing } = pointIcon;
     map.addImage(pinId, drawing.getImageData(0, 0, pin.width, pin.height), {
-      pixelRatio: TRANSIT_PHARMACY_PIN_SIZE.pixelRatio,
+      pixelRatio: TRANSIT_POINT_PIN_SIZE.pixelRatio,
     });
     map.addLayer({
       id: pinId,
       type: 'symbol',
       source: id,
       filter: ['!', ['has', 'point_count']],
-      layout: {
-        'icon-image': pinId,
-        'icon-anchor': 'bottom',
-        'icon-allow-overlap': true,
-        'icon-ignore-placement': true,
-      },
+      layout: pointPinLayout(pinId),
     });
     return;
   }
@@ -475,7 +490,10 @@ export default function TransitMapboxView({
       }
       const point = points[layer].find(({ id }) => id === feature.properties?.id);
       if (point) {
-        const content = createTransitPointPopup(layer, point, onSelectDestination, (anchor) => {
+        const content = createTransitPointPopup(layer, point, (target) => {
+          if (layer === 'pharmacies') popup.remove();
+          onSelectDestination(target);
+        }, (anchor) => {
           popup.remove();
           onOpenNearby(anchor);
         });

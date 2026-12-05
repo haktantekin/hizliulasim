@@ -8,12 +8,12 @@ import { compactLeafletAttribution, OPENSTREETMAP_ATTRIBUTION, OPENSTREETMAP_TIL
 import { drawLeafletTransitRoute } from './TransitRouteMap';
 import {
   createTransitLocationMarker,
-  createTransitPharmacyPin,
+  createTransitPointPin,
   createTransitPointPopup,
   getTransitMapPadding,
   hasTransitMapInsetsChanged,
   TRANSIT_EXPLORE_CENTER,
-  TRANSIT_PHARMACY_PIN_SIZE,
+  TRANSIT_POINT_PIN_SIZE,
   TRANSIT_POINT_LAYERS,
   type TransitExploreMapViewProps,
   type TransitExplorePoint,
@@ -46,18 +46,19 @@ function getPopupPadding(map: LeafletMap, insets: TransitMapInsets) {
 }
 
 function makePointMarker(leaflet: Leaflet, position: LatLngTuple, layer: PointLayer, count?: number) {
-  const iconClassName = 'rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue';
-  const pharmacyIcon = layer === 'pharmacies' && !count ? createTransitPharmacyPin() : null;
-  if (pharmacyIcon) {
-    const { width, height } = TRANSIT_PHARMACY_PIN_SIZE;
-    pharmacyIcon.pin.className = 'pointer-events-none size-full';
-    pharmacyIcon.pin.setAttribute('aria-hidden', 'true');
+  const layerClass = `transit-${layer === 'pharmacies' ? 'pharmacy' : layer}-${count ? 'cluster' : 'pin'}`;
+  const iconClassName = `${layerClass} rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue`;
+  const pointIcon = !count ? createTransitPointPin(layer) : null;
+  if (pointIcon) {
+    const { width, height } = TRANSIT_POINT_PIN_SIZE;
+    pointIcon.pin.className = 'pointer-events-none size-full';
+    pointIcon.pin.setAttribute('aria-hidden', 'true');
     return leaflet.marker(position, {
       riseOnHover: true,
       zIndexOffset: -1000,
       icon: leaflet.divIcon({
-        className: `transit-pharmacy-pin ${iconClassName}`,
-        html: pharmacyIcon.pin,
+        className: iconClassName,
+        html: pointIcon.pin,
         iconSize: [width, height],
         iconAnchor: [width / 2, height],
         popupAnchor: [0, -height],
@@ -75,7 +76,7 @@ function makePointMarker(leaflet: Leaflet, position: LatLngTuple, layer: PointLa
     riseOnHover: true,
     zIndexOffset: -1000,
     icon: leaflet.divIcon({
-      className: layer === 'pharmacies' ? `transit-pharmacy-${count ? 'cluster' : 'pin'} ${iconClassName}` : iconClassName,
+      className: iconClassName,
       html: dot,
       iconSize: [diameter, diameter],
       popupAnchor: [0, -diameter / 2],

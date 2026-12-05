@@ -211,6 +211,7 @@ export type PlannerAction =
   ))
   | { type: 'swap-locations' }
   | { type: 'route-to-saved'; destination: PlannerLocation; departureAt: string }
+  | { type: 'route-to-pharmacy'; destination: PlannerLocation; departureAt: string; currentLocation?: PlannerLocation }
   | { type: 'set-preference'; preference: RoutePreference }
   | { type: 'set-travel-mode'; travelMode: RouteTravelMode }
   | { type: 'set-arrival-input'; value: string | null }
@@ -367,11 +368,18 @@ export function reducePlanner(state: PlannerState, action: PlannerAction): Plann
   const { origin, destination, route } = state;
 
   switch (action.type) {
-    case 'route-to-saved': {
+    case 'route-to-saved':
+    case 'route-to-pharmacy': {
       if (state.destinationLocked) return state;
       const next = replaceEndpoint(state, 'destination', selectedEndpoint(action.destination, false));
       if (!next.destination.value) return next;
       if (origin.value && !origin.usesCurrentLocation) return calculateRoute(next, action.departureAt);
+      if (action.type === 'route-to-pharmacy' && action.currentLocation) {
+        const currentOrigin = selectedEndpoint(action.currentLocation, true);
+        if (currentOrigin.value) {
+          return calculateRoute(replaceEndpoint(next, 'origin', currentOrigin), action.departureAt);
+        }
+      }
       const shortcut = { destination: next.destination.value, departureAt: action.departureAt };
       if (origin.lookup.kind === 'details') {
         return { ...next, origin: { ...origin, lookup: { ...origin.lookup, shortcut } } };

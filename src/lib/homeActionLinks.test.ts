@@ -15,6 +15,8 @@ test('ana sayfa rehber bağlantılarını üstte, günlük servis bağlantılar�
     '/otopark-ucretleri',
     '/sarj-istasyonlari',
     '/tuvaletler',
+    '#yakindaki-eczaneler',
+    '/iletisim',
   ]);
   assert.deepEqual(homeAccessibilityItems.map((item) => item.href), [
     '/engelsiz-erisim/engelsiz-mekanlar',
