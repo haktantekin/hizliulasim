@@ -3,9 +3,10 @@
 import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Accessibility, Baby, Clock3, ExternalLink, Loader2, LocateFixed, MapPin, Navigation, RefreshCw, Search, Toilet as ToiletIcon } from 'lucide-react';
-import type { Toilet, ToiletEnvelope } from '@/lib/toilets/contracts';
+import type { ToiletEnvelope } from '@/lib/toilets/contracts';
 import { decodeToiletEnvelope } from '@/lib/toilets/wire';
 import { buildLocationOptions, locationKey } from '@/lib/toilets/locations';
+import { accessLabels, cardKindLabels, feeLabels, hospitalPinLabel, kindLabels } from './toilet-labels';
 
 const ToiletMap = dynamic(() => import('./ToiletMap'), {
   ssr: false,
@@ -17,27 +18,11 @@ type LocationState =
   | { status: 'idle' | 'loading' | 'denied' | 'error' }
   | { status: 'active'; position: Position };
 
-const kindLabels: Record<Toilet['kind'], string> = {
-  public: 'Umumi tuvalet',
-  mosque: 'Cami / ibadethane',
-  shopping: 'Alışveriş noktası',
-  fuel: 'Benzin istasyonu',
-  transport: 'Ulaşım noktası',
-  park: 'Park / yeşil alan',
-  other: 'Diğer',
-};
-const cardKindLabels = {
-  ...kindLabels,
-  mosque: 'Cami / ibadethane tuvaleti',
-  shopping: 'AVM / alışveriş noktası tuvaleti',
-  fuel: 'Benzin istasyonu tuvaleti',
-};
-const feeLabels: Record<Toilet['fee'], string> = {
-  yes: 'Ücretli',
-  no: 'Ücretsiz',
-  unknown: 'Ücret bilgisi yok',
-};
-const sourceLabels = { ibb: 'İBB şehir tuvaletleri', osm: 'OpenStreetMap' } as const;
+const sourceLabels = {
+  ibb: 'İBB şehir tuvaletleri',
+  osm: 'OpenStreetMap',
+  hospital: 'Resmî hastane rehberleri',
+} as const;
 const collator = new Intl.Collator('tr');
 
 function distanceMeters(from: Position, to: Position): number {
@@ -185,7 +170,7 @@ export default function ToiletsClient() {
           Yer veya ilçe ara
           <span className="relative mt-1 block">
             <Search aria-hidden className="absolute left-3 top-3 size-4 text-gray-400" />
-            <input value={search} onChange={(event) => { setSearch(event.target.value); resetVisible(); }} placeholder="Cami, AVM, benzin istasyonu, ilçe…" type="search" className="w-full rounded-xl border border-gray-300 bg-white py-2.5 pl-9 pr-3 text-sm font-normal focus:outline-none focus:ring-2 focus:ring-brand-soft-blue/40" />
+            <input value={search} onChange={(event) => { setSearch(event.target.value); resetVisible(); }} placeholder="Cami, AVM, hastane, ilçe…" type="search" className="w-full rounded-xl border border-gray-300 bg-white py-2.5 pl-9 pr-3 text-sm font-normal focus:outline-none focus:ring-2 focus:ring-brand-soft-blue/40" />
           </span>
         </label>
         <label className="block text-xs font-medium text-gray-600">
@@ -217,8 +202,9 @@ export default function ToiletsClient() {
 
       {data && (
         <div className="mb-4 rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-xs leading-5 text-gray-600">
-          {(['ibb', 'osm'] as const).map((key) => {
+          {(['ibb', 'osm', 'hospital'] as const).map((key) => {
             const source = data.sources[key];
+            if (!source) return null;
             return (
               <p key={key}>
                 <span className="font-medium text-gray-700">{sourceLabels[key]}</span>
@@ -239,35 +225,48 @@ export default function ToiletsClient() {
         <>
           <div ref={mapContainerRef} className="mb-4 h-72 min-w-0 scroll-mt-24 sm:h-96"><ToiletMap toilets={mapToilets} position={position} selectedId={selectedId} onSelect={setSelectedId} /></div>
           <div ref={resultsContainerRef} className="grid scroll-mt-24 gap-3 md:grid-cols-2">
-            {visible.map(({ toilet, distance }) => (
-              <article key={toilet.id} className={`min-w-0 rounded-xl border bg-white p-4 transition-colors ${selectedId === toilet.id ? 'border-brand-soft-blue ring-1 ring-brand-soft-blue' : 'border-gray-200'}`}>
-                <div className="flex items-start justify-between gap-3">
-                  <h2 className="flex min-w-0 items-start gap-2 text-sm font-semibold text-gray-900"><ToiletIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-brand-soft-blue" /><span className="break-words">{toilet.name}</span></h2>
-                  {distance !== null && <span className="shrink-0 text-right text-xs text-gray-600">{formatDistance(distance)}<span className="block text-[10px] text-gray-500">kuş uçuşu</span></span>}
-                </div>
-                <p className="mt-1.5 text-xs text-gray-500">{[toilet.district, toilet.city].filter(Boolean).join(' / ') || 'İlçe bilgisi belirtilmemiş'} · {cardKindLabels[toilet.kind]}</p>
-                <div className="mt-3 flex flex-wrap gap-1.5 text-[11px]">
-                  <span className={`rounded-full px-2 py-0.5 ${toilet.fee === 'no' ? 'bg-green-50 text-green-700' : 'bg-gray-100 text-gray-600'}`}>{feeLabels[toilet.fee]}</span>
-                  {toilet.access === 'customers' && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-amber-800">Yalnızca müşterilere</span>}
-                  {toilet.access === 'permissive' && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-amber-800">İşletmenin iznine bağlı</span>}
-                  {toilet.status === 'seasonal' && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-amber-800">Dönemlik hizmet</span>}
-                  {toilet.wheelchair !== 'unknown' && <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-blue-800"><Accessibility aria-hidden className="size-3" />{toilet.wheelchair === 'yes' ? 'Tekerlekli sandalye erişimi var' : toilet.wheelchair === 'limited' ? 'Sınırlı erişim' : 'Tekerlekli sandalye erişimi yok'}</span>}
-                  {toilet.changingTable === 'yes' && <span className="inline-flex items-center gap-1 rounded-full bg-purple-50 px-2 py-0.5 text-purple-700"><Baby aria-hidden className="size-3" />Alt değiştirme alanı</span>}
-                </div>
-                {toilet.openingHours && <p className="mt-2 flex items-start gap-1.5 break-words text-xs text-gray-600"><Clock3 aria-hidden className="mt-0.5 size-3.5 shrink-0" /><span>Kayıtlı çalışma saatleri: {toilet.openingHours}</span></p>}
-                <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs font-medium text-brand-soft-blue">
-                  <a href={`https://www.google.com/maps/dir/?api=1&destination=${toilet.lat},${toilet.lng}&travelmode=walking`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 hover:underline"><Navigation aria-hidden className="size-3.5" /> Yol tarifi</a>
-                  <button type="button" onClick={() => { setSelectedId(toilet.id); mapContainerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }} aria-pressed={selectedId === toilet.id} className="inline-flex items-center gap-1 hover:underline"><MapPin aria-hidden className="size-3.5" /> Haritada göster</button>
-                  {toilet.source === 'ibb' ? (
-                    <a href={toilet.sourceUrl} target="_blank" rel="noopener noreferrer" className="ml-auto inline-flex items-center gap-1 text-gray-500 hover:underline">
-                      İBB<ExternalLink aria-hidden className="size-3" />
-                    </a>
-                  ) : (
-                    <span className="ml-auto text-gray-500">{sourceLabels.osm}</span>
+            {visible.map(({ toilet, distance }) => {
+              const isHospital = toilet.kind === 'hospital';
+              return (
+                <article key={toilet.id} className={`min-w-0 rounded-xl border bg-white p-4 transition-colors ${selectedId === toilet.id ? 'border-brand-soft-blue ring-1 ring-brand-soft-blue' : 'border-gray-200'}`}>
+                  <div className="flex items-start justify-between gap-3">
+                    <h2 className="flex min-w-0 items-start gap-2 text-sm font-semibold text-gray-900"><ToiletIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-brand-soft-blue" /><span className="break-words">{toilet.name}</span></h2>
+                    {distance !== null && <span className="shrink-0 text-right text-xs text-gray-600">{formatDistance(distance)}<span className="block text-[10px] text-gray-500">kuş uçuşu</span></span>}
+                  </div>
+                  <p className="mt-1.5 text-xs text-gray-500">{[toilet.district, toilet.city].filter(Boolean).join(' / ') || 'İlçe bilgisi belirtilmemiş'} · {cardKindLabels[toilet.kind]}</p>
+                  <div className="mt-3 flex flex-wrap gap-1.5 text-[11px]">
+                    <span className={`rounded-full px-2 py-0.5 ${toilet.fee === 'no' ? 'bg-green-50 text-green-700' : 'bg-gray-100 text-gray-600'}`}>{feeLabels[toilet.fee]}</span>
+                    {!isHospital && toilet.access === 'customers' && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-amber-800">Yalnızca müşterilere</span>}
+                    {!isHospital && toilet.access === 'permissive' && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-amber-800">İşletmenin iznine bağlı</span>}
+                    {toilet.status === 'seasonal' && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-amber-800">Dönemlik hizmet</span>}
+                    {toilet.wheelchair !== 'unknown' && <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-blue-800"><Accessibility aria-hidden className="size-3" />{toilet.wheelchair === 'yes' ? 'Tekerlekli sandalye erişimi var' : toilet.wheelchair === 'limited' ? 'Sınırlı erişim' : 'Tekerlekli sandalye erişimi yok'}</span>}
+                    {toilet.changingTable === 'yes' && <span className="inline-flex items-center gap-1 rounded-full bg-purple-50 px-2 py-0.5 text-purple-700"><Baby aria-hidden className="size-3" />Alt değiştirme alanı</span>}
+                  </div>
+                  {isHospital && (
+                    <>
+                      <dl className="mt-3 space-y-1 text-xs text-gray-700">
+                        <dt className="font-semibold">Giriş koşulu</dt>
+                        <dd>{accessLabels[toilet.access]}</dd>
+                        {toilet.accessNote && <dd>{toilet.accessNote}</dd>}
+                      </dl>
+                      <p className="mt-2 text-xs text-gray-500">{hospitalPinLabel}</p>
+                    </>
                   )}
-                </div>
-              </article>
-            ))}
+                  {toilet.openingHours && <p className="mt-2 flex items-start gap-1.5 break-words text-xs text-gray-600"><Clock3 aria-hidden className="mt-0.5 size-3.5 shrink-0" /><span>Kayıtlı çalışma saatleri: {toilet.openingHours}</span></p>}
+                  <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs font-medium text-brand-soft-blue">
+                    <a href={`https://www.google.com/maps/dir/?api=1&destination=${toilet.lat},${toilet.lng}&travelmode=walking`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 hover:underline"><Navigation aria-hidden className="size-3.5" /> Yol tarifi</a>
+                    <button type="button" onClick={() => { setSelectedId(toilet.id); mapContainerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }} aria-pressed={selectedId === toilet.id} className="inline-flex items-center gap-1 hover:underline"><MapPin aria-hidden className="size-3.5" /> Haritada göster</button>
+                    {toilet.source === 'osm' ? (
+                      <span className="ml-auto text-gray-500">{sourceLabels.osm}</span>
+                    ) : (
+                      <a href={toilet.sourceUrl} target="_blank" rel="noopener noreferrer" className="ml-auto inline-flex items-center gap-1 text-gray-500 hover:underline">
+                        {toilet.source === 'hospital' ? 'Resmî hastane rehberi' : 'İBB'}<ExternalLink aria-hidden className="size-3" />
+                      </a>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
           </div>
           {visible.length < filtered.length && <button type="button" onClick={() => setShowCount((value) => value + 50)} className="mt-4 w-full rounded-xl border border-brand-soft-blue py-3 text-sm font-medium text-brand-soft-blue transition-colors hover:bg-blue-50">Daha fazla göster ({(filtered.length - visible.length).toLocaleString('tr-TR')} kaldı)</button>}
         </>

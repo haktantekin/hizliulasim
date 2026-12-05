@@ -1,4 +1,4 @@
-import { isRecord, parseToiletEnvelope, type Toilet, type ToiletEnvelope } from './contracts.ts';
+import { isRecord, maxToiletDirectoryRecords, parseToiletEnvelope, type Toilet, type ToiletEnvelope } from './contracts.ts';
 
 type CompactToilet = Pick<Toilet, 'id' | 'name' | 'lat' | 'lng' | 'kind' | 'source'>
   & Partial<Omit<Toilet, 'id' | 'name' | 'lat' | 'lng' | 'kind' | 'source'>>;
@@ -42,6 +42,7 @@ export function encodeToiletEnvelope(data: ToiletEnvelope): ToiletWireEnvelope {
       for (const key of Object.keys(defaults) as (keyof typeof defaults)[]) {
         if (toilet[key] !== defaults[key]) Object.assign(point, { [key]: toilet[key] });
       }
+      if (toilet.accessNote !== undefined) point.accessNote = toilet.accessNote;
       if (toilet.sourceUrl !== sourceUrl(toilet.source, toilet.id)) point.sourceUrl = toilet.sourceUrl;
       return point;
     }),
@@ -53,7 +54,7 @@ export function decodeToiletEnvelope(value: unknown): ToiletEnvelope {
   if (!isRecord(value)) throw new TypeError('Invalid toilet response');
   let expanded: unknown = value;
   if (value.encoding !== undefined) {
-    if (value.encoding !== 'compact-v1' || !Array.isArray(value.toilets) || value.toilets.length > 50_000) {
+    if (value.encoding !== 'compact-v1' || !Array.isArray(value.toilets) || value.toilets.length > maxToiletDirectoryRecords) {
       throw new TypeError('Invalid toilet response encoding');
     }
     expanded = {

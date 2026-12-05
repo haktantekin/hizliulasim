@@ -1,0 +1,83 @@
+import type { Toilet } from './contracts.ts';
+
+export const hospitalToiletsVerifiedAt = '2026-12-05T00:00:00.000Z';
+
+// Coordinates are the institutions' published map pins for the hospital buildings.
+export const hospitalToilets: readonly Toilet[] = [
+  {
+    id: 'hospital:basaksehir-devlet-hastanesi',
+    name: 'Başakşehir Devlet Hastanesi',
+    // https://basaksehirdh.saglik.gov.tr/TR-189881/iletisim-ve-ulasim.html
+    lat: 41.1184476,
+    lng: 28.8086284,
+    city: 'İstanbul',
+    district: 'Başakşehir',
+    kind: 'hospital',
+    fee: 'unknown',
+    access: 'unknown',
+    accessNote: 'Hastanenin erişilebilirlik sayfasında polikliniklerde erişilebilir tuvalet bulunduğu belirtiliyor.',
+    wheelchair: 'yes',
+    openingHours: null,
+    changingTable: 'unknown',
+    source: 'hospital',
+    sourceUrl: 'https://basaksehirdh.saglik.gov.tr/TR-285263/yasli-ve-engelli-vatandaslarimiza-yonelik-duzenlemeler.html',
+    status: 'active',
+  },
+  {
+    id: 'hospital:fatih-sultan-mehmet-egitim-ve-arastirma-hastanesi',
+    name: 'Fatih Sultan Mehmet Eğitim ve Araştırma Hastanesi',
+    // https://fsmeah.saglik.gov.tr/TR,41323/iletisim--ulasim.html
+    lat: 40.970339,
+    lng: 29.1035781,
+    city: 'İstanbul',
+    district: 'Ataşehir',
+    kind: 'hospital',
+    fee: 'unknown',
+    access: 'unknown',
+    accessNote: 'Hastanenin engelli rehberinde erişilebilir tuvalet bulunduğu belirtiliyor.',
+    wheelchair: 'yes',
+    openingHours: null,
+    changingTable: 'unknown',
+    source: 'hospital',
+    sourceUrl: 'https://fsmeah.saglik.gov.tr/TR-1482042/engelli-rehberi.html',
+    status: 'active',
+  },
+  {
+    id: 'hospital:arakli-bayram-halil-devlet-hastanesi',
+    name: 'Araklı Bayram Halil Devlet Hastanesi',
+    // https://araklidh.saglik.gov.tr/TR-415761/ulasim.html
+    lat: 40.9167815,
+    lng: 40.0439019,
+    city: 'Trabzon',
+    district: 'Araklı',
+    kind: 'hospital',
+    fee: 'unknown',
+    access: 'patients_visitors',
+    accessNote: 'Hasta ziyaretçileri, hastanenin ziyaret kuralları kapsamında servislerdeki ortak tuvaletleri kullanabiliyor.',
+    wheelchair: 'unknown',
+    openingHours: null,
+    changingTable: 'unknown',
+    source: 'hospital',
+    sourceUrl: 'https://araklidh.saglik.gov.tr/TR-220812/hasta-ziyaret-ve-refakat-kurallari.html',
+    status: 'active',
+  },
+  {
+    id: 'hospital:gonen-devlet-hastanesi-balikesir',
+    name: 'Gönen Devlet Hastanesi',
+    // https://gonendh.saglik.gov.tr/TR-659336/harita.html
+    lat: 40.1014258,
+    lng: 27.6780298,
+    city: 'Balıkesir',
+    district: 'Gönen',
+    kind: 'hospital',
+    fee: 'unknown',
+    access: 'unknown',
+    accessNote: 'Hastanenin engelli rehberinde erişilebilir tuvalet bulunduğu belirtiliyor.',
+    wheelchair: 'yes',
+    openingHours: null,
+    changingTable: 'unknown',
+    source: 'hospital',
+    sourceUrl: 'https://gonendh.saglik.gov.tr/TR-659545/engelli-rehberi.html',
+    status: 'active',
+  },
+];

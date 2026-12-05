@@ -3,7 +3,8 @@ import test from 'node:test';
 import { fixtureEnvelope } from '../../../lib/toilets/test-fixtures.ts';
 import { createToiletsHandler } from './handler.ts';
 import { decodeToiletEnvelope } from '../../../lib/toilets/wire.ts';
-import { getToilets } from '../../../lib/toilets/source.ts';
+import { getToiletDirectory } from '../../../lib/toilets/source.ts';
+import { hospitalToilets } from '../../../lib/toilets/hospital-toilets.ts';
 
 test('serves CMS data with a short shared cache and no browser freshness window', async () => {
   const response = await createToiletsHandler(async () => fixtureEnvelope())();
@@ -26,11 +27,24 @@ test('unavailable data returns retryable 503 without leaking provider/internal e
 });
 
 test('a CMS outage reaches the retryable 503 path instead of serving frontend data', async () => {
-  const response = await createToiletsHandler(() => getToilets({
+  const response = await createToiletsHandler(() => getToiletDirectory({
     fetcher: async () => { throw new Error('CMS connection failed'); },
   }))();
   assert.equal(response.status, 503);
   assert.equal(response.headers.get('cache-control'), 'no-store');
   assert.equal(response.headers.get('retry-after'), '600');
   assert.deepEqual(await response.json(), { error: 'Tuvalet bilgileri şu anda alınamıyor.' });
+});
+
+test('the public directory adds reviewed hospital records without replacing CMS records', async () => {
+  const database = fixtureEnvelope();
+  const response = await createToiletsHandler(() => getToiletDirectory({
+    fetcher: async () => Response.json(database),
+  }))();
+  assert.equal(response.status, 200);
+  const directory = decodeToiletEnvelope(await response.json());
+  assert.ok(hospitalToilets.length > 0);
+  assert.equal(directory.sources.hospital?.count, hospitalToilets.length);
+  assert.deepEqual(directory.toilets.slice(0, database.toilets.length), database.toilets);
+  assert.deepEqual(directory.toilets.filter(({ kind }) => kind === 'hospital'), hospitalToilets);
 });

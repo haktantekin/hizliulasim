@@ -5,6 +5,7 @@ import type { Map as LeafletMap, Marker } from 'leaflet';
 import MapFullscreenFrame from '@/components/maps/MapFullscreenFrame';
 import { compactLeafletAttribution, OPENSTREETMAP_ATTRIBUTION, OPENSTREETMAP_TILE_URL } from '@/lib/maps/leafletAttribution';
 import type { Toilet } from '@/lib/toilets/contracts';
+import { accessLabels, cardKindLabels, feeLabels, hospitalPinLabel } from './toilet-labels';
 import styles from './ToiletMap.module.css';
 
 type Leaflet = typeof import('leaflet');
@@ -55,6 +56,7 @@ export default function ToiletMap({ toilets, position, selectedId, onSelect }: P
     const markers = new Map<string, Marker>();
 
     for (const toilet of toilets) {
+      const isHospital = toilet.kind === 'hospital';
       const dot = document.createElement('span');
       dot.className = 'block size-3.5 rounded-full border-2 border-white bg-brand-soft-blue shadow-sm';
       const popup = document.createElement('div');
@@ -62,18 +64,39 @@ export default function ToiletMap({ toilets, position, selectedId, onSelect }: P
       const heading = document.createElement('strong');
       heading.textContent = toilet.name;
       const kind = document.createElement('span');
-      kind.textContent = toilet.kind === 'mosque' ? 'Cami / ibadethane tuvaleti'
-        : toilet.kind === 'shopping' ? 'AVM / alışveriş noktası tuvaleti'
-          : toilet.kind === 'fuel' ? 'Benzin istasyonu tuvaleti' : 'Tuvalet noktası';
+      kind.textContent = isHospital || toilet.kind === 'mosque' || toilet.kind === 'shopping' || toilet.kind === 'fuel'
+        ? cardKindLabels[toilet.kind]
+        : 'Tuvalet noktası';
       const address = document.createElement('span');
       address.textContent = [toilet.district, toilet.city].filter(Boolean).join(' / ');
+      popup.append(heading, kind, address);
+      if (isHospital) {
+        const fee = document.createElement('span');
+        fee.textContent = feeLabels[toilet.fee];
+        const access = document.createElement('dl');
+        access.className = 'grid gap-1';
+        const term = document.createElement('dt');
+        term.className = 'font-semibold';
+        term.textContent = 'Giriş koşulu';
+        const details = document.createElement('dd');
+        details.textContent = accessLabels[toilet.access];
+        access.append(term, details);
+        if (toilet.accessNote) {
+          const note = document.createElement('dd');
+          note.textContent = toilet.accessNote;
+          access.append(note);
+        }
+        const pin = document.createElement('span');
+        pin.textContent = hospitalPinLabel;
+        popup.append(fee, access, pin);
+      }
       const directions = document.createElement('a');
       directions.href = `https://www.google.com/maps/dir/?api=1&destination=${toilet.lat},${toilet.lng}&travelmode=walking`;
       directions.target = '_blank';
       directions.rel = 'noopener noreferrer';
       directions.textContent = 'Yol tarifi al';
       directions.className = 'font-medium underline';
-      popup.append(heading, kind, address, directions);
+      popup.append(directions);
       const marker = leaflet.marker([toilet.lat, toilet.lng], {
         title: toilet.name,
         alt: toilet.name,

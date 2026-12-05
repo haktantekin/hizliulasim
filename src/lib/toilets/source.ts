@@ -1,4 +1,5 @@
 import { parseToiletEnvelope, type ToiletEnvelope } from './contracts.ts';
+import { hospitalToilets, hospitalToiletsVerifiedAt } from './hospital-toilets.ts';
 
 const defaultEndpoint = 'https://cms.hizliulasim.com/wp-json/hizliulasim/v1/toilets';
 const maximumBodyBytes = 16 * 1024 * 1024;
@@ -71,4 +72,22 @@ export async function getToilets(dependencies: ToiletDependencies = {}): Promise
   } finally {
     clearTimeout(timeout);
   }
+}
+
+/** The directory includes reviewed facilities with their source and entry conditions. */
+export async function getToiletDirectory(dependencies: ToiletDependencies = {}): Promise<ToiletEnvelope> {
+  const database = await getToilets(dependencies);
+  if (database.sources.hospital || hospitalToilets.length === 0) return database;
+
+  const updatedAt = database.updatedAt && Date.parse(database.updatedAt) >= Date.parse(hospitalToiletsVerifiedAt)
+    ? database.updatedAt : hospitalToiletsVerifiedAt;
+  return {
+    ...database,
+    updatedAt,
+    sources: {
+      ...database.sources,
+      hospital: { updatedAt: hospitalToiletsVerifiedAt, status: 'current', count: hospitalToilets.length },
+    },
+    toilets: [...database.toilets, ...hospitalToilets],
+  };
 }
