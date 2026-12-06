@@ -9,6 +9,7 @@ import { useUpdateFavorite } from '@/hooks/useAuth';
 import AuthModal from '@/components/ui/AuthModal';
 import NearestStopAssistant from './NearestStopAssistant';
 import Link from 'next/link';
+import { requestCurrentPosition } from '@/lib/browserGeolocation';
 import { buildDurakSlug } from '@/lib/slugify';
 import IettDataFreshness from './IettDataFreshness';
 import { parseIettFreshnessHeaders, scheduleDataLabel, type IettFreshness } from '@/lib/iett-static/presentation';
@@ -75,7 +76,8 @@ export default function BusRouteDetailClient({ hatKodu, wpContent }: Props) {
       return;
     }
     setUserLocation({ status: 'loading' });
-    navigator.geolocation.getCurrentPosition(
+    requestCurrentPosition(
+      navigator.geolocation,
       (pos) => setUserLocation({ status: 'active', lat: pos.coords.latitude, lng: pos.coords.longitude }),
       (err) => setUserLocation({ status: err.code === err.PERMISSION_DENIED ? 'denied' : 'error' }),
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }

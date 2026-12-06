@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { MapPin, Loader2, Bus } from 'lucide-react';
+import { requestCurrentPosition } from '@/lib/browserGeolocation';
 import { buildDurakSlug } from '@/lib/slugify';
 
 interface NearestStop {
@@ -47,7 +48,8 @@ export default function NearbyStopBusesWidget() {
     }
 
     setLocation({ status: 'loading' });
-    navigator.geolocation.getCurrentPosition(
+    requestCurrentPosition(
+      navigator.geolocation,
       (pos) => {
         setLocation({
           status: 'active',

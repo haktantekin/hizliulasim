@@ -5,6 +5,7 @@ import { Clock3, Cross, LoaderCircle, LocateFixed, MapPin, Phone, Route, Search 
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { requestCurrentPosition } from '@/lib/browserGeolocation';
 import { slugify } from '@/lib/slugify';
 import type { Coordinate } from '@/lib/transit/contracts';
 import {
@@ -82,19 +83,19 @@ export default function DutyPharmacyFinder() {
       return;
     }
     setLocation({ kind: 'locating' });
-    navigator.geolocation.getCurrentPosition(
+    requestCurrentPosition(
+      navigator.geolocation,
       ({ coords }) => {
-        if (controller.signal.aborted) return;
         setLocation({ kind: 'ready', point: [coords.latitude, coords.longitude] });
         resetSelection();
       },
       (error) => {
-        if (controller.signal.aborted) return;
         setLocation({ kind: 'error', message: error.code === 1
           ? 'Konum izni verilmedi. Eczane adı veya ilçe ile arayabilirsin.'
           : 'Konum alınamadı. Tekrar deneyebilir veya bir ilçe seçebilirsin.' });
       },
       { enableHighAccuracy: true, timeout: 10_000, maximumAge: 30_000 },
+      () => !controller.signal.aborted,
     );
   }
 

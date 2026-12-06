@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, type Dispatch } from 'react';
+import { requestCurrentPosition } from '@/lib/browserGeolocation';
 import type { PlannerAction, PlannerEndpointRole, PlannerLookup, PlannerPrediction } from '@/lib/transit/presentation';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -31,23 +32,23 @@ export function useTransitLocationLookup(role: PlannerEndpointRole, lookup: Plan
       const { id } = lookup;
       let active = true;
       function fail(message: string) {
-        if (active) dispatch({ type: 'lookup-failed', role, id, message });
+        dispatch({ type: 'lookup-failed', role, id, message });
       }
       if (!navigator.geolocation) {
         fail('Tarayıcınız konum paylaşımını desteklemiyor. Bir yer arayabilirsiniz.');
         return;
       }
-      navigator.geolocation.getCurrentPosition(
+      requestCurrentPosition(
+        navigator.geolocation,
         ({ coords }) => {
-          if (active) {
-            const value = { name: 'Konumum', latitude: coords.latitude, longitude: coords.longitude };
-            dispatch({ type: 'resolve-location', role, id, value });
-          }
+          const value = { name: 'Konumum', latitude: coords.latitude, longitude: coords.longitude };
+          dispatch({ type: 'resolve-location', role, id, value });
         },
         (error) => fail(error.code === 1
           ? 'Konum izni verilmedi. Bir yer arayabilirsiniz.'
           : 'Konumunuz alınamadı. Bir yer arayabilir veya tekrar deneyebilirsiniz.'),
         { timeout: 10000 },
+        () => active,
       );
       return () => { active = false; };
     }

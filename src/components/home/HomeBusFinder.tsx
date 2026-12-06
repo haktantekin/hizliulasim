@@ -6,6 +6,7 @@ import type { IETTDurakDetay, IETTHatOtoKonum, IETTHat } from '@/types/iett';
 import { MapPin, Bus, Navigation, Loader2, Search, ChevronDown, ChevronUp } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { requestCurrentPosition } from '@/lib/browserGeolocation';
 import { buildDurakSlug } from '@/lib/slugify';
 import { useAppSelector } from '@/store/hooks';
 import AuthModal from '@/components/ui/AuthModal';
@@ -91,7 +92,8 @@ export default function HomeBusFinder() {
       return;
     }
     setUserLocation({ status: 'loading' });
-    navigator.geolocation.getCurrentPosition(
+    requestCurrentPosition(
+      navigator.geolocation,
       (pos) => setUserLocation({ status: 'active', lat: pos.coords.latitude, lng: pos.coords.longitude }),
       (err) => setUserLocation({ status: err.code === err.PERMISSION_DENIED ? 'denied' : 'error' }),
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }

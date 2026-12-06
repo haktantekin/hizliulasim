@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Clock3, Cross, LocateFixed, MapPin, Phone, Route } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { requestCurrentPosition } from '@/lib/browserGeolocation';
 import { homePharmacySectionId } from '@/lib/homeActionLinks';
 import type { Coordinate } from '@/lib/transit/contracts';
 import {
@@ -58,18 +59,17 @@ export default function HomeNearbyPharmacies() {
 
     const { signal } = controller;
     setState({ kind: 'locating' });
-    navigator.geolocation.getCurrentPosition(
-      ({ coords }) => {
-        if (!signal.aborted) setState({ kind: 'ready', coordinates: [coords.latitude, coords.longitude] });
-      },
+    requestCurrentPosition(
+      navigator.geolocation,
+      ({ coords }) => setState({ kind: 'ready', coordinates: [coords.latitude, coords.longitude] }),
       (error) => {
-        if (signal.aborted) return;
         const message = error.code === 1
           ? 'Konum izni verilmedi.'
           : 'Konum alınamadı. Tekrar deneyebilirsin.';
         setState({ kind: 'error', message });
       },
       { enableHighAccuracy: true, timeout: 10_000, maximumAge: 30_000 },
+      () => !signal.aborted,
     );
   }
 

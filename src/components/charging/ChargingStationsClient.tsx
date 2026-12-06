@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { Search, X, Loader2, MapPin, Zap, ExternalLink, Navigation, Battery, BatteryCharging } from 'lucide-react';
+import { requestCurrentPosition } from '@/lib/browserGeolocation';
 
 interface OCMAddress {
   Title?: string;
@@ -80,7 +81,8 @@ export default function ChargingStationsClient() {
       return;
     }
     setLocation({ status: 'loading' });
-    navigator.geolocation.getCurrentPosition(
+    requestCurrentPosition(
+      navigator.geolocation,
       (pos) => {
         setLocation({ status: 'active', lat: pos.coords.latitude, lng: pos.coords.longitude });
       },

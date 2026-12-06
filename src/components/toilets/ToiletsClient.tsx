@@ -3,6 +3,7 @@
 import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Accessibility, Baby, Clock3, ExternalLink, Loader2, LocateFixed, MapPin, Navigation, RefreshCw, Search, Toilet as ToiletIcon } from 'lucide-react';
+import { requestCurrentPosition } from '@/lib/browserGeolocation';
 import type { ToiletEnvelope } from '@/lib/toilets/contracts';
 import { decodeToiletEnvelope } from '@/lib/toilets/wire';
 import { buildLocationOptions, locationKey } from '@/lib/toilets/locations';
@@ -100,7 +101,8 @@ export default function ToiletsClient() {
       return;
     }
     setLocation({ status: 'loading' });
-    navigator.geolocation.getCurrentPosition(
+    requestCurrentPosition(
+      navigator.geolocation,
       ({ coords }) => {
         scrollAfterLocationRef.current = true;
         setLocation({ status: 'active', position: { lat: coords.latitude, lng: coords.longitude } });

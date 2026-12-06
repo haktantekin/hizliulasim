@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Loader2, ParkingCircle, MapPin } from 'lucide-react';
+import { requestCurrentPosition } from '@/lib/browserGeolocation';
 import type { ISPARKPark } from '@/types/ispark';
 
 interface NearestStopDistrict {
@@ -44,7 +45,8 @@ export default function DistrictIsparkWidget() {
     }
 
     setLocation({ status: 'loading' });
-    navigator.geolocation.getCurrentPosition(
+    requestCurrentPosition(
+      navigator.geolocation,
       (pos) => {
         setLocation({
           status: 'active',

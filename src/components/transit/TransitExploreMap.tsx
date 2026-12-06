@@ -4,6 +4,7 @@ import dynamic from 'next/dynamic';
 import { BusFront, LocateFixed, LoaderCircle, Minus, Plus } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
+import { requestCurrentPosition } from '@/lib/browserGeolocation';
 import type { TransitItinerary } from '@/lib/transit/contracts';
 import { buildTransitMapModel } from '@/lib/transit/map-model';
 import type { TransitCmsPointLayer } from '@/lib/transit/points';
@@ -156,22 +157,22 @@ export default function TransitExploreMap({
     const request = ++locationRequest.current;
     setLocating(true);
     setLocationMessage('');
-    navigator.geolocation.getCurrentPosition(
+    requestCurrentPosition(
+      navigator.geolocation,
       ({ coords: { latitude, longitude, accuracy } }) => {
-        if (request !== locationRequest.current) return;
         onClearPharmacyFocus();
         setFocusPosition({ latitude, longitude, accuracy });
         setLocating(false);
         if (showNearby) onOpenNearby({ latitude, longitude, name: 'Konumum' });
       },
       (error) => {
-        if (request !== locationRequest.current) return;
         setLocating(false);
         setLocationMessage(error.code === 1
           ? 'Konum izni verilmedi. Bir harita pini seçebilir veya konum izni verebilirsiniz.'
           : 'Konumunuz alınamadı. Tekrar deneyebilirsiniz.');
       },
       { enableHighAccuracy: true, timeout: 10_000, maximumAge: 30_000 },
+      () => request === locationRequest.current,
     );
   }
 

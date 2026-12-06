@@ -4,6 +4,7 @@ import { BusFront, LocateFixed, Search } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import TransitNearbyDepartures from '@/components/transit/TransitNearbyDepartures';
 import { useSavedTransit } from '@/components/transit/useSavedTransit';
+import { requestCurrentPosition } from '@/lib/browserGeolocation';
 import type { NearbyDeparturesStop } from '@/lib/transit/nearby-departures-contract';
 import { getFavoriteStopId } from '@/lib/transit/saved-transit';
 import type { PlannerLocation } from '@/lib/transit/share-url';
@@ -44,21 +45,21 @@ export default function HomeNearbyDepartures() {
       return;
     }
 
-    navigator.geolocation.getCurrentPosition(
+    requestCurrentPosition(
+      navigator.geolocation,
       ({ coords }) => {
-        if (signal.aborted) return;
         resultsTrigger.current = trigger;
         setFeedback(null);
         setSelection({ anchor: { name: 'Konumum', latitude: coords.latitude, longitude: coords.longitude } });
       },
       (error) => {
-        if (signal.aborted) return;
         const message = error.code === 1
           ? 'Konum izni verilmedi. Durak adı veya koduyla arayabilirsin.'
           : 'Konum alınamadı. Durak adı veya koduyla arayabilirsin.';
         setFeedback({ kind: 'error', message });
       },
       { timeout: 10_000, maximumAge: 60_000 },
+      () => !signal.aborted,
     );
   }
 

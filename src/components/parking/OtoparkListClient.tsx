@@ -6,6 +6,7 @@ import { Search, X, Loader2, Car, MapPin, Clock, ParkingCircle, Heart } from 'lu
 import { useAppSelector } from '@/store/hooks';
 import { useUpdateFavorite } from '@/hooks/useAuth';
 import AuthModal from '@/components/ui/AuthModal';
+import { requestCurrentPosition } from '@/lib/browserGeolocation';
 import { ISPARK_FETCHED_AT_HEADER } from '@/lib/isparkSnapshot';
 import IsparkFees from './IsparkFees';
 
@@ -82,7 +83,8 @@ export default function OtoparkListClient() {
     }
 
     setLocationStatus('loading');
-    navigator.geolocation.getCurrentPosition(
+    requestCurrentPosition(
+      navigator.geolocation,
       async (pos) => {
         try {
           let ilce = '';

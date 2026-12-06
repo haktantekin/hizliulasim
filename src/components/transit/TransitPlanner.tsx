@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useId, useMemo, useReducer, useRef, useState, type CSSProperties, type Dispatch, type ReactNode } from 'react';
 import { ArrowLeft, ArrowLeftRight, ChevronUp, Download, Info, Maximize2, Navigation, WifiOff, X } from 'lucide-react';
+import { requestCurrentPosition } from '@/lib/browserGeolocation';
 import { requestTransitRoutes, TransitRouteError } from '@/lib/transit/client';
 import type { TransitItinerary as TransitRouteItinerary } from '@/lib/transit/contracts';
 import { hasDutyPharmacyCoordinates, nearestDutyPharmacies, type DutyPharmacy } from '@/lib/transit/duty-pharmacies';
@@ -398,19 +399,19 @@ function PlannerControls({ variant, fixedDestination, initialState, initialShort
       return;
     }
     setPharmacyProximity({ status: 'locating' });
-    navigator.geolocation.getCurrentPosition(
+    requestCurrentPosition(
+      navigator.geolocation,
       ({ coords: { latitude, longitude, accuracy } }) => {
-        if (request !== pharmacyLocationRequest.current) return;
         setPharmacyProximity({ status: 'ready', position: { latitude, longitude, accuracy }, receivedAt: Date.now() });
         setPharmacyFocus({ latitude, longitude, accuracy: Math.max(3_000, accuracy) });
       },
       (error) => {
-        if (request !== pharmacyLocationRequest.current) return;
         setPharmacyProximity({ status: 'error', message: error.code === 1
           ? 'Konum izni verilmedi. Eczaneleri ad veya ilçeye göre arayabilirsin.'
           : 'Konum alınamadı. Tekrar deneyebilir veya bir ilçe arayabilirsin.' });
       },
       { enableHighAccuracy: true, timeout: 10_000, maximumAge: 30_000 },
+      () => request === pharmacyLocationRequest.current,
     );
   }
 
