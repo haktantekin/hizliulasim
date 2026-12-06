@@ -15,6 +15,9 @@ register_shutdown_function(static function () use ($fixtureRoot, $upgradeDirecto
 define('ABSPATH', $fixtureRoot . '/');
 
 $actions = $options = $menu = $route = [];
+$analyticsTransients = $analyticsRequests = $analyticsResponses = [];
+$validRealtimeNonce = false;
+$ajaxResponse = [];
 $canManageOptions = false;
 $assertions = 0;
 
@@ -28,7 +31,9 @@ function check(bool $condition, string $message): void
 
 class WP_Error
 {
-    public function __construct(public string $code, public string $message, public array $data) {}
+    public function __construct(public string $code, public string $message, public array $data = []) {}
+    public function get_error_code(): string { return $this->code; }
+    public function get_error_message(): string { return $this->message; }
 }
 
 class WP_REST_Request
@@ -119,6 +124,27 @@ function update_option(string $option, mixed $value, bool $autoload): void { $GL
 function dbDelta(string $sql): void { $GLOBALS['wpdb']->schemaQueries[] = $sql; }
 function current_user_can(string $capability): bool { return $capability === 'manage_options' && $GLOBALS['canManageOptions']; }
 function esc_html(string $text): string { return htmlspecialchars($text, ENT_QUOTES, 'UTF-8'); }
+function esc_attr(string $text): string { return esc_html($text); }
+function esc_url(string $url): string { return esc_html($url); }
+function admin_url(string $path): string { return 'https://cms.example.com/wp-admin/' . $path; }
+function wp_create_nonce(string $action): string { return 'test-' . $action; }
+function wp_json_encode(mixed $value, int $flags = 0): string|false { return json_encode($value, $flags); }
+function get_transient(string $key): mixed { return $GLOBALS['analyticsTransients'][$key]['value'] ?? false; }
+function set_transient(string $key, mixed $value, int $expiration): void
+{
+    $GLOBALS['analyticsTransients'][$key] = ['value' => $value, 'expiration' => $expiration];
+}
+function wp_safe_remote_get(string $url, array $args): array|WP_Error
+{
+    $GLOBALS['analyticsRequests'][] = [$url, $args];
+    return $GLOBALS['analyticsResponses'][$url] ?? ['status' => 503, 'body' => '{"error":"ga4_not_configured"}'];
+}
+function wp_remote_retrieve_response_code(array $response): int { return $response['status']; }
+function wp_remote_retrieve_body(array $response): string { return $response['body']; }
+function is_wp_error(mixed $value): bool { return $value instanceof WP_Error; }
+function check_ajax_referer(string $action, string $field, bool $stop): bool { return $GLOBALS['validRealtimeNonce']; }
+function wp_send_json_success(mixed $data): void { $GLOBALS['ajaxResponse'] = [200, $data]; }
+function wp_send_json_error(mixed $data, int $status): void { $GLOBALS['ajaxResponse'] = [$status, $data]; }
 function number_format_i18n(int $number): string { return number_format($number, 0, ',', '.'); }
 
 require_once __DIR__ . '/../mu-plugins/hizliulasim-anonymous-analytics.php';
@@ -185,10 +211,51 @@ check($wpdb->lastReadParams === [$today->modify('-29 days')->format('Y-m-d'), $t
 check(str_contains($html, '<h2>Bugün</h2>') && str_contains($html, '<strong>2</strong> sayfa görüntülemesi'), 'admin renders today’s full count');
 check(str_contains($html, '<h2>Son 30 gün</h2>') && str_contains($html, '<table') && str_contains($html, $today->format('d.m.Y')) && str_contains($html, '<td>10</td>') && !str_contains($html, '<td>99</td>'), 'history table displays in-range records only');
 check(!str_contains($html, 'test-analytics-key'), 'admin output never renders the server key');
+check(str_contains($html, 'Kayıt yok') && str_contains($html, 'Google Analytics bağlantısı gerekli') && !str_contains($html, 'data-ajax-url='), 'daily chart works before GA4 setup and the disconnected realtime panel does not poll');
 
 $wpdb->dailyCounts = [];
 check(str_contains(render_analytics(), '<strong>0</strong> sayfa görüntülemesi'), 'shows zero for a day with no records');
 $wpdb->failReads = true;
 check(str_contains(render_analytics(), 'Görüntüleme sayıları şu anda alınamıyor.'), 'database read failure shows an unavailable state');
+
+$analyticsRequests = [];
+$readRealtime = $actions['wp_ajax_hizliulasim_analytics_realtime'];
+$canManageOptions = false;
+$validRealtimeNonce = true;
+$readRealtime();
+check($ajaxResponse === [403, ['error' => 'forbidden']] && $analyticsRequests === [], 'non-admin cannot call realtime reporting');
+$canManageOptions = true;
+$validRealtimeNonce = false;
+$readRealtime();
+check($ajaxResponse === [403, ['error' => 'forbidden']] && $analyticsRequests === [], 'missing nonce blocks realtime reporting');
+$validRealtimeNonce = true;
+$readRealtime();
+check($ajaxResponse === [503, ['error' => 'ga4_not_configured']] && $analyticsTransients === [], 'unconfigured reports are distinct from zero and are not cached');
+
+$analyticsBase = 'https://hizliulasim.com/api/analytics/summary?report=';
+$analyticsResponses[$analyticsBase . 'history'] = ['status' => 200, 'body' => '{"users7d":0,"users30d":52}'];
+$history = hizliulasim_analytics_get_report('history');
+check($history === ['users7d' => 0, 'users30d' => 52], 'valid GA4 period totals are shown unchanged, including a real zero');
+[$reportUrl, $reportArguments] = $analyticsRequests[array_key_last($analyticsRequests)];
+check($reportUrl === $analyticsBase . 'history' && $reportArguments['redirection'] === 0, 'report connection uses the canonical HTTPS endpoint without redirects');
+check($reportArguments['headers']['X-Hizliulasim-Analytics-Report-Key'] === hash_hmac('sha256', 'hizliulasim/analytics/summary/v1', 'test-analytics-key'), 'reports use a scoped key, not the page counter key');
+$reportCalls = count($analyticsRequests);
+check(hizliulasim_analytics_get_report('history') === $history && count($analyticsRequests) === $reportCalls, 'history cache avoids repeated reporting calls');
+
+$analyticsResponses[$analyticsBase . 'realtime'] = ['status' => 200, 'body' => '{"activeUsers":2,"minutes":[2]}'];
+$readRealtime();
+check($ajaxResponse === [502, ['error' => 'ga4_unavailable']], 'malformed minutes do not replace a realtime count with zero');
+$live = ['activeUsers' => 2, 'minutes' => array_fill(0, 30, 2)];
+$analyticsResponses[$analyticsBase . 'realtime']['body'] = json_encode($live);
+$readRealtime();
+check($ajaxResponse === [200, $live], 'realtime returns the distinct 30-minute total, not the sum of per-minute counts');
+check($analyticsTransients['hizliulasim_ga4_report_v1_realtime']['expiration'] === 20, 'realtime retains only a short-lived aggregate report');
+
+$wpdb->failReads = false;
+$wpdb->last_error = '';
+$wpdb->dailyCounts = [$todayKey => 2, $yesterday->format('Y-m-d') => 10];
+$connected = render_analytics();
+check(str_contains($connected, '>Tekil kullanıcılar</h2>') && str_contains($connected, '>52</p>') && str_contains($connected, 'data-active>2</p>'), 'dashboard shows the separate period and distinct realtime totals');
+check(substr_count($connected, 'class="hu-analytics-bar') === 60 && str_contains($connected, 'data-ajax-url='), 'connected admin renders both 30-point charts and same-origin refresh settings');
 
 echo "PASS ({$assertions} anonymous analytics checks)\n";

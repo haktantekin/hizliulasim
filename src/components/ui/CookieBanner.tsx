@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { X } from 'lucide-react';
 import Link from 'next/link';
 import Script from 'next/script';
 import { googleAnalyticsId, googleAnalyticsSetup } from '@/lib/googleAnalytics';
@@ -8,6 +9,7 @@ import { googleAnalyticsId, googleAnalyticsSetup } from '@/lib/googleAnalytics';
 const ANALYTICS_CONSENT_KEY = 'analytics_consent';
 const LEGACY_CONSENT_KEY = 'cookie_consent';
 const OPEN_PREFERENCES_EVENT = 'hizliulasim:open-cookie-preferences';
+const CONSENT_BUTTON_CLASS = 'min-h-11 rounded-xl border border-brand-dark-blue px-3 py-2 text-sm font-semibold text-brand-dark-blue transition-colors hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2';
 
 type AnalyticsConsent = 'accepted' | 'rejected';
 
@@ -56,7 +58,9 @@ export function CookiePreferencesButton() {
 export default function CookieBanner() {
   const [consent, setConsent] = useState<AnalyticsConsent | null>();
   const [preferencesOpen, setPreferencesOpen] = useState(false);
-  const panelRef = useRef<HTMLElement>(null);
+  const [promptDismissed, setPromptDismissed] = useState(false);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const shouldOpenDialog = preferencesOpen || (consent === null && !promptDismissed);
 
   useEffect(() => {
     function restoreConsent() {
@@ -85,8 +89,17 @@ export default function CookieBanner() {
   }, []);
 
   useEffect(() => {
-    if (preferencesOpen) panelRef.current?.focus();
-  }, [preferencesOpen]);
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+
+    if (shouldOpenDialog && !dialog.open) dialog.showModal();
+    if (!shouldOpenDialog && dialog.open) dialog.close();
+  }, [shouldOpenDialog]);
+
+  function closePreferences() {
+    setPromptDismissed(true);
+    setPreferencesOpen(false);
+  }
 
   function handleConsent(value: AnalyticsConsent) {
     try {
@@ -97,7 +110,7 @@ export default function CookieBanner() {
     }
     applyAnalyticsConsent(value);
     setConsent(value);
-    setPreferencesOpen(false);
+    closePreferences();
   }
 
   return (
@@ -113,41 +126,48 @@ export default function CookieBanner() {
           </Script>
         </>
       )}
-      {(consent === null || preferencesOpen) && (
-        <section
-          ref={panelRef}
-          tabIndex={-1}
-          aria-label="Analiz çerezi tercihleri"
-          className="fixed bottom-16 sm:bottom-0 left-0 right-0 z-[9999] p-3 sm:p-4"
+      <dialog
+        ref={dialogRef}
+        aria-labelledby="analytics-consent-title"
+        aria-describedby="analytics-consent-description"
+        onCancel={(event) => {
+          event.preventDefault();
+          closePreferences();
+        }}
+        className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl bg-white p-5 text-slate-900 shadow-2xl backdrop:bg-slate-950/60 sm:p-6"
+      >
+        <div className="flex items-center justify-between gap-3">
+          <h2 id="analytics-consent-title" className="text-xl font-semibold text-brand-dark-blue">
+            Çerez tercihleri
+          </h2>
+          <button
+            type="button"
+            aria-label="Çerez tercihlerini kapat"
+            onClick={closePreferences}
+            className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2"
+          >
+            <X size={20} aria-hidden="true" />
+          </button>
+        </div>
+        <p id="analytics-consent-description" className="mt-2 text-sm leading-relaxed text-slate-700">
+          Google Analytics ile ziyaretleri ve site kullanımını ölçmek için izin istiyoruz.
+        </p>
+        <Link
+          href="/cerez-politikasi"
+          onClick={closePreferences}
+          className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-brand-dark-blue underline underline-offset-2"
         >
-          <div className="mx-auto max-w-4xl rounded-2xl bg-gray-900/95 backdrop-blur-sm p-4 sm:p-5 shadow-2xl border border-gray-700/50">
-            <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 sm:gap-4">
-              <p className="text-sm text-gray-200 flex-1">
-                Google Analytics ile ziyaretleri ve site kullanımını ölçmek için izin istiyoruz.{' '}
-                <Link href="/cerez-politikasi" className="underline text-blue-400 hover:text-blue-300">
-                  Çerez Politikası
-                </Link>
-              </p>
-              <div className="flex gap-2 w-full sm:w-auto shrink-0">
-                <button
-                  type="button"
-                  onClick={() => handleConsent('rejected')}
-                  className="flex-1 sm:flex-none px-4 py-2 text-sm rounded-lg border border-gray-500 text-gray-300 hover:bg-gray-700 transition-colors"
-                >
-                  Reddet
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleConsent('accepted')}
-                  className="flex-1 sm:flex-none px-4 py-2 text-sm rounded-lg bg-blue-600 text-white hover:bg-blue-500 transition-colors font-medium"
-                >
-                  Kabul Et
-                </button>
-              </div>
-            </div>
-          </div>
-        </section>
-      )}
+          Çerez Politikası
+        </Link>
+        <div className="mt-3 grid grid-cols-2 gap-3">
+          <button type="button" onClick={() => handleConsent('rejected')} className={CONSENT_BUTTON_CLASS}>
+            Reddet
+          </button>
+          <button type="button" onClick={() => handleConsent('accepted')} className={CONSENT_BUTTON_CLASS}>
+            Kabul Et
+          </button>
+        </div>
+      </dialog>
     </>
   );
 }

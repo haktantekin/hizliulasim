@@ -37,6 +37,14 @@ php wordpress/tests/nobetci-eczaneler.test.php
 1. `mu-plugins/hizliulasim-anonymous-analytics.php` dosyasını CMS'te `wp-content/mu-plugins/` dizinine yükleyin veya `hizliulasim-anonymous-analytics` klasörüyle ZIP paketine alıp WordPress Eklentiler ekranından kurarak etkinleştirin. Tek bir kurulum yöntemi kullanın.
 2. Web ve CMS, mevcut ortak yeniden doğrulama anahtarından sayaca özel bir anahtar türetir. Ayrı bir anahtar kullanılacaksa web sunucusunda `ANONYMOUS_ANALYTICS_SECRET` ve CMS sunucusunda aynı ortam değişkeni veya `HIZLIULASIM_ANONYMOUS_ANALYTICS_SECRET` sabiti tanımlanır. Anahtarı repoya eklemeyin.
 3. Web uygulamasını sunucu ayarları tanımlandıktan sonra derleyin. WordPress adresi için mevcut `NEXT_PUBLIC_WP_API_URL` ayarı kullanılır.
-4. WordPress yönetim menüsünde **Analytics** sayfasını açın. Bugünün ve son 30 günün kayıtları Türkiye saatine göre gösterilir.
+4. WordPress yönetim menüsünde **Analytics** sayfasını açın. Bugünün sayfa görüntülemeleri ve son 30 günün grafiği Türkiye saatine göre gösterilir.
 
 CMS tablosu yalnızca tarih ve günlük görüntüleme toplamını yazar. Kayıtlar ilk geçerli bildirimden itibaren oluşur.
+
+### GA4 tekil kullanıcı raporları
+
+1. Google Cloud projesinde Google Analytics Data API'yi etkinleştirin ve hizmet hesabına Hızlı Ulaşım GA4 mülkünde görüntüleyici erişimi verin. [Google Analytics Data API kurulumu](https://developers.google.com/analytics/devguides/reporting/data/v1/quickstart)
+2. Web sunucusuna sayısal `GA4_PROPERTY_ID` değerini ve hizmet hesabının JSON içeriğini `GA4_REPORTING_CREDENTIALS_JSON` olarak ekleyin. Bunlar sunucu ayarlarıdır.
+3. GA4 rapor rotasını içeren web sürümü yayımlandıktan sonra güncel CMS eklentisini etkinleştirin. 7 ve 30 günlük tekil sayıları bugünü hariç bırakan iki ayrı GA4 raporundan gelir. Son 30 dakikanın tekil sayısı ve dakika grafiği GA4 gerçek zamanlı raporlarından alınır.
+
+CMS yalnızca toplu raporları geçici olarak önbelleğe alır. GA4 bağlantısı kurulana kadar günlük anonim grafik çalışmaya devam eder.
