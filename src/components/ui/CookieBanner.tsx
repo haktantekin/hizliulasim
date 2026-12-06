@@ -1,15 +1,17 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { ShieldCheck, X } from 'lucide-react';
 import Link from 'next/link';
 import Script from 'next/script';
 import { googleAnalyticsId, googleAnalyticsSetup } from '@/lib/googleAnalytics';
+import { getTurkishCalendarContext } from '@/lib/recommendations/calendar';
 
 const ANALYTICS_CONSENT_KEY = 'analytics_consent';
 const LEGACY_CONSENT_KEY = 'cookie_consent';
+const PROMPT_DISMISSED_DAY_KEY = 'analytics_prompt_dismissed_day';
 const OPEN_PREFERENCES_EVENT = 'hizliulasim:open-cookie-preferences';
-const CONSENT_BUTTON_CLASS = 'min-h-11 rounded-xl border border-brand-dark-blue px-3 py-2 text-sm font-semibold text-brand-dark-blue transition-colors hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2';
+const CONSENT_BUTTON_CLASS = 'min-h-11 rounded-xl px-3 py-2 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-dark-blue';
 
 type AnalyticsConsent = 'accepted' | 'rejected';
 
@@ -59,6 +61,7 @@ export default function CookieBanner() {
   const [consent, setConsent] = useState<AnalyticsConsent | null>();
   const [preferencesOpen, setPreferencesOpen] = useState(false);
   const [promptDismissed, setPromptDismissed] = useState(false);
+  const dismissedDayFallback = useRef<string | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const shouldOpenDialog = preferencesOpen || (consent === null && !promptDismissed);
 
@@ -69,10 +72,28 @@ export default function CookieBanner() {
       setConsent(saved);
     }
 
+    function restorePromptDismissal() {
+      const today = getTurkishCalendarContext(new Date()).localDate;
+      let storedDay: string | null = null;
+      try {
+        storedDay = window.localStorage.getItem(PROMPT_DISMISSED_DAY_KEY);
+      } catch {
+        // Use the current document's dismissal if browser storage is unavailable.
+      }
+      setPromptDismissed(storedDay === today || dismissedDayFallback.current === today);
+    }
+
     function handleStorage(event: StorageEvent) {
       if (event.key === ANALYTICS_CONSENT_KEY || event.key === LEGACY_CONSENT_KEY || event.key === null) {
         restoreConsent();
       }
+      if (event.key === PROMPT_DISMISSED_DAY_KEY || event.key === null) {
+        restorePromptDismissal();
+      }
+    }
+
+    function handleVisibilityChange() {
+      if (document.visibilityState === 'visible') restorePromptDismissal();
     }
 
     function openPreferences() {
@@ -80,11 +101,14 @@ export default function CookieBanner() {
     }
 
     restoreConsent();
+    restorePromptDismissal();
     window.addEventListener('storage', handleStorage);
     window.addEventListener(OPEN_PREFERENCES_EVENT, openPreferences);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
     return () => {
       window.removeEventListener('storage', handleStorage);
       window.removeEventListener(OPEN_PREFERENCES_EVENT, openPreferences);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
   }, []);
 
@@ -97,7 +121,15 @@ export default function CookieBanner() {
   }, [shouldOpenDialog]);
 
   function closePreferences() {
-    setPromptDismissed(true);
+    if (consent === null) {
+      const today = getTurkishCalendarContext(new Date()).localDate;
+      try {
+        window.localStorage.setItem(PROMPT_DISMISSED_DAY_KEY, today);
+      } catch {
+        dismissedDayFallback.current = today;
+      }
+      setPromptDismissed(true);
+    }
     setPreferencesOpen(false);
   }
 
@@ -105,12 +137,15 @@ export default function CookieBanner() {
     try {
       window.localStorage.setItem(ANALYTICS_CONSENT_KEY, value);
       window.localStorage.removeItem(LEGACY_CONSENT_KEY);
+      window.localStorage.removeItem(PROMPT_DISMISSED_DAY_KEY);
     } catch {
       // The choice still applies to this page if browser storage is unavailable.
     }
     applyAnalyticsConsent(value);
     setConsent(value);
-    closePreferences();
+    dismissedDayFallback.current = null;
+    setPromptDismissed(false);
+    setPreferencesOpen(false);
   }
 
   return (
@@ -134,22 +169,27 @@ export default function CookieBanner() {
           event.preventDefault();
           closePreferences();
         }}
-        className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl bg-white p-5 text-slate-900 shadow-2xl backdrop:bg-slate-950/60 sm:p-6"
+        className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-3xl bg-white bg-linear-to-b from-blue-50 via-white to-white p-5 text-slate-900 shadow-2xl ring-1 ring-slate-900/10 backdrop:bg-slate-950/60 sm:p-6"
       >
         <div className="flex items-center justify-between gap-3">
-          <h2 id="analytics-consent-title" className="text-xl font-semibold text-brand-dark-blue">
-            Çerez tercihleri
-          </h2>
+          <div className="flex items-center gap-3">
+            <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-blue-100 text-blue-800">
+              <ShieldCheck size={22} aria-hidden="true" />
+            </span>
+            <h2 id="analytics-consent-title" className="text-xl font-bold text-brand-dark-blue">
+              Çerez tercihleri
+            </h2>
+          </div>
           <button
             type="button"
             aria-label="Çerez tercihlerini kapat"
             onClick={closePreferences}
-            className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2"
+            className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2"
           >
             <X size={20} aria-hidden="true" />
           </button>
         </div>
-        <p id="analytics-consent-description" className="mt-2 text-sm leading-relaxed text-slate-700">
+        <p id="analytics-consent-description" className="mt-4 text-sm leading-relaxed text-slate-700">
           Google Analytics ile ziyaretleri ve site kullanımını ölçmek için izin istiyoruz.
         </p>
         <Link
@@ -159,11 +199,19 @@ export default function CookieBanner() {
         >
           Çerez Politikası
         </Link>
-        <div className="mt-3 grid grid-cols-2 gap-3">
-          <button type="button" onClick={() => handleConsent('rejected')} className={CONSENT_BUTTON_CLASS}>
+        <div className="mt-3 grid grid-cols-[2fr_3fr] gap-3">
+          <button
+            type="button"
+            onClick={() => handleConsent('rejected')}
+            className={`${CONSENT_BUTTON_CLASS} font-medium text-brand-dark-blue underline underline-offset-4 hover:bg-blue-50`}
+          >
             Reddet
           </button>
-          <button type="button" onClick={() => handleConsent('accepted')} className={CONSENT_BUTTON_CLASS}>
+          <button
+            type="button"
+            onClick={() => handleConsent('accepted')}
+            className={`${CONSENT_BUTTON_CLASS} bg-blue-700 bg-linear-to-r from-blue-600 to-blue-800 font-semibold text-white shadow-sm hover:from-blue-700 hover:to-blue-900`}
+          >
             Kabul Et
           </button>
         </div>

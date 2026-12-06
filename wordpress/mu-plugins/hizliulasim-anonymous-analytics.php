@@ -1,13 +1,17 @@
 <?php
 /**
  * Plugin Name: Hızlı Ulaşım Analytics
- * Description: Hızlı Ulaşım için günlük anonim sayfa görüntülemelerini ve GA4 raporlarını gösterir.
- * Version: 1.1.0
+ * Description: Hızlı Ulaşım için günlük ve anlık anonim sayfa görüntülemelerini gösterir.
+ * Version: 1.2.0
  */
 
 if (!defined('ABSPATH')) {
     exit;
 }
+
+const HIZLIULASIM_ANALYTICS_SCHEMA_OPTION = 'hizliulasim_analytics_schema_version';
+const HIZLIULASIM_ANALYTICS_SCHEMA_VERSION = '2';
+const HIZLIULASIM_ANALYTICS_REALTIME_MINUTES = 30;
 
 function hizliulasim_analytics_secret(): string {
     $dedicated = trim((string) (defined('HIZLIULASIM_ANONYMOUS_ANALYTICS_SECRET')
@@ -33,29 +37,53 @@ function hizliulasim_analytics_table(): string {
     return $wpdb->prefix . 'hizliulasim_daily_page_views';
 }
 
+function hizliulasim_analytics_minute_table(): string {
+    global $wpdb;
+    return $wpdb->prefix . 'hizliulasim_realtime_page_views';
+}
+
 function hizliulasim_analytics_install(): bool {
     global $wpdb;
 
-    $option = 'hizliulasim_analytics_schema_version';
-    if (get_option($option) === '1') {
+    $version = get_option(HIZLIULASIM_ANALYTICS_SCHEMA_OPTION);
+    if ($version === HIZLIULASIM_ANALYTICS_SCHEMA_VERSION) {
         return true;
     }
 
     require_once ABSPATH . 'wp-admin/includes/upgrade.php';
-    $table = hizliulasim_analytics_table();
     $charset = $wpdb->get_charset_collate();
 
-    dbDelta("CREATE TABLE {$table} (
-        view_date date NOT NULL,
-        view_count bigint unsigned NOT NULL DEFAULT 0,
-        PRIMARY KEY  (view_date)
-    ) {$charset};");
+    if ($version !== '1') {
+        $table = hizliulasim_analytics_table();
+        dbDelta("CREATE TABLE {$table} (
+            view_date date NOT NULL,
+            view_count bigint unsigned NOT NULL DEFAULT 0,
+            PRIMARY KEY  (view_date)
+        ) {$charset};");
 
-    if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($table))) !== $table) {
-        return false;
+        if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($table))) !== $table) {
+            return false;
+        }
     }
 
-    update_option($option, '1', false);
+    $minute_table = hizliulasim_analytics_minute_table();
+    $was_suppressed = $wpdb->suppress_errors();
+    try {
+        dbDelta("CREATE TABLE {$minute_table} (
+            slot tinyint unsigned NOT NULL,
+            epoch_minute bigint unsigned NOT NULL,
+            view_count bigint unsigned NOT NULL DEFAULT 0,
+            PRIMARY KEY  (slot)
+        ) {$charset};");
+
+        if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($minute_table))) === $minute_table) {
+            update_option(HIZLIULASIM_ANALYTICS_SCHEMA_OPTION, HIZLIULASIM_ANALYTICS_SCHEMA_VERSION, false);
+        }
+    } finally {
+        $wpdb->suppress_errors($was_suppressed);
+    }
+
+    // Daily reporting remains available while the new minute table is being installed.
     return true;
 }
 
@@ -84,8 +112,9 @@ function hizliulasim_analytics_increment(WP_REST_Request $request) {
         return new WP_Error('analytics_unavailable', 'Görüntüleme sayacı kullanılamıyor.', ['status' => 503]);
     }
 
+    $now = new DateTimeImmutable('now', new DateTimeZone('Europe/Istanbul'));
     $table = hizliulasim_analytics_table();
-    $day = hizliulasim_analytics_today()->format('Y-m-d');
+    $day = $now->format('Y-m-d');
     $updated = $wpdb->query($wpdb->prepare(
         "INSERT INTO {$table} (view_date, view_count) VALUES (%s, 1)
         ON DUPLICATE KEY UPDATE view_count = view_count + 1",
@@ -94,6 +123,30 @@ function hizliulasim_analytics_increment(WP_REST_Request $request) {
 
     if ($updated === false) {
         return new WP_Error('analytics_unavailable', 'Görüntüleme sayacı kullanılamıyor.', ['status' => 503]);
+    }
+
+    if (get_option(HIZLIULASIM_ANALYTICS_SCHEMA_OPTION) === HIZLIULASIM_ANALYTICS_SCHEMA_VERSION) {
+        $minute = intdiv($now->getTimestamp(), 60);
+        $minute_table = hizliulasim_analytics_minute_table();
+        $was_suppressed = $wpdb->suppress_errors();
+        try {
+            $wpdb->query($wpdb->prepare(
+                "INSERT INTO {$minute_table} (slot, epoch_minute, view_count) VALUES (%d, %d, 1)
+                ON DUPLICATE KEY UPDATE view_count = CASE
+                    WHEN epoch_minute = %d THEN view_count + 1
+                    WHEN epoch_minute < %d THEN 1
+                    ELSE view_count
+                END,
+                epoch_minute = GREATEST(epoch_minute, %d)",
+                $minute % HIZLIULASIM_ANALYTICS_REALTIME_MINUTES,
+                $minute,
+                $minute,
+                $minute,
+                $minute
+            ));
+        } finally {
+            $wpdb->suppress_errors($was_suppressed);
+        }
     }
 
     $response = new WP_REST_Response(null, 204);
@@ -108,6 +161,42 @@ add_action('rest_api_init', static function () {
         'permission_callback' => 'hizliulasim_analytics_authorize',
     ]);
 });
+
+/** @return array{views: int, minutes: list<int>}|WP_Error */
+function hizliulasim_analytics_realtime(): array|WP_Error {
+    global $wpdb;
+
+    if (!hizliulasim_analytics_install()
+        || get_option(HIZLIULASIM_ANALYTICS_SCHEMA_OPTION) !== HIZLIULASIM_ANALYTICS_SCHEMA_VERSION) {
+        return new WP_Error('analytics_realtime_unavailable', 'Anlık görüntülemeler şu anda alınamıyor.', ['status' => 503]);
+    }
+
+    $minute_table = hizliulasim_analytics_minute_table();
+    $current_minute = intdiv(time(), 60);
+    $first_minute = $current_minute - HIZLIULASIM_ANALYTICS_REALTIME_MINUTES + 1;
+    $was_suppressed = $wpdb->suppress_errors();
+    try {
+        $rows = $wpdb->get_results($wpdb->prepare(
+            "SELECT epoch_minute, view_count FROM {$minute_table}
+            WHERE epoch_minute BETWEEN %d AND %d ORDER BY epoch_minute ASC",
+            $first_minute,
+            $current_minute
+        ));
+    } finally {
+        $wpdb->suppress_errors($was_suppressed);
+    }
+
+    if (!is_array($rows) || $wpdb->last_error !== '') {
+        return new WP_Error('analytics_realtime_unavailable', 'Anlık görüntülemeler şu anda alınamıyor.', ['status' => 503]);
+    }
+
+    $minutes = array_fill(0, HIZLIULASIM_ANALYTICS_REALTIME_MINUTES, 0);
+    foreach ($rows as $row) {
+        $minutes[(int) $row->epoch_minute - $first_minute] = (int) $row->view_count;
+    }
+
+    return ['views' => array_sum($minutes), 'minutes' => $minutes];
+}
 
 function hizliulasim_analytics_daily_series(DateTimeImmutable $today, array $rows): array {
     $counts = array_column($rows, 'view_count', 'view_date');
@@ -143,17 +232,12 @@ function hizliulasim_analytics_admin_page(): void {
         }
     }
 
-    $history = hizliulasim_analytics_get_report('history');
-    $realtime = hizliulasim_analytics_get_report('realtime');
-    $history_error = $history instanceof WP_Error ? $history->get_error_code() : '';
-    $realtime_error = $realtime instanceof WP_Error ? $realtime->get_error_code() : '';
-    $refresh_realtime = $realtime_error !== 'ga4_not_configured';
-    $realtime_fallback = 'Canlı kullanıcı bilgisi şu anda alınamıyor.';
-    $realtime_disconnected = 'Canlı kullanıcı sayısı için Google Analytics bağlantısı gerekli.';
-    $realtime_message = $realtime_error === 'ga4_not_configured'
-        ? $realtime_disconnected
-        : ($realtime_error !== '' ? $realtime_fallback : '');
-    $realtime_minutes = $realtime_error === '' ? $realtime['minutes'] : [];
+    $series = $rows === null ? [] : hizliulasim_analytics_daily_series($today, $rows);
+    $daily_counts = array_column($series, 'count');
+    $realtime = hizliulasim_analytics_realtime();
+    $realtime_available = !is_wp_error($realtime);
+    $realtime_fallback = 'Son 30 dakikanın görüntülemeleri şu anda alınamıyor.';
+    $realtime_minutes = $realtime_available ? $realtime['minutes'] : [];
     $realtime_peak = max([1, ...$realtime_minutes]);
     ?>
     <style>
@@ -180,43 +264,34 @@ function hizliulasim_analytics_admin_page(): void {
     </style>
     <div class="wrap hu-analytics-dashboard">
         <h1>Analytics</h1>
-        <section aria-labelledby="hu-analytics-users-heading">
-            <h2 id="hu-analytics-users-heading">Tekil kullanıcılar</h2>
-            <p class="description">7 ve 30 günlük toplamlar bugün hariç tamamlanmış günleri kapsar.</p>
+        <section aria-labelledby="hu-analytics-overview-heading">
+            <h2 id="hu-analytics-overview-heading">Kaydedilen sayfa görüntülemeleri</h2>
+            <p class="description">7 ve 30 günlük toplamlar bugünü içerir. Gün sınırı Türkiye saatine göre belirlenir.</p>
             <div class="hu-analytics-metrics">
                 <article class="hu-analytics-metric">
                     <h3>Son 7 gün</h3>
-                    <p class="hu-analytics-metric-value"><?php echo $history_error === '' ? esc_html(number_format_i18n($history['users7d'])) : '—'; ?></p>
+                    <p class="hu-analytics-metric-value"><?php echo $rows === null ? '—' : esc_html(number_format_i18n(array_sum(array_slice($daily_counts, -7)))); ?></p>
                 </article>
                 <article class="hu-analytics-metric">
                     <h3>Son 30 gün</h3>
-                    <p class="hu-analytics-metric-value"><?php echo $history_error === '' ? esc_html(number_format_i18n($history['users30d'])) : '—'; ?></p>
+                    <p class="hu-analytics-metric-value"><?php echo $rows === null ? '—' : esc_html(number_format_i18n(array_sum($daily_counts))); ?></p>
                 </article>
-                <article class="hu-analytics-metric" id="hu-analytics-realtime"<?php if ($refresh_realtime) : ?>
+                <article class="hu-analytics-metric" id="hu-analytics-realtime"
                     data-ajax-url="<?php echo esc_url(admin_url('admin-ajax.php')); ?>"
                     data-nonce="<?php echo esc_attr(wp_create_nonce('hizliulasim_analytics_realtime')); ?>"
-                    data-error="<?php echo esc_attr($realtime_fallback); ?>"
-                    data-disconnected="<?php echo esc_attr($realtime_disconnected); ?>"<?php endif; ?>>
-                    <h3>Canlı kullanıcılar</h3>
-                    <p class="hu-analytics-metric-value" data-active><?php echo $realtime_error === '' ? esc_html(number_format_i18n($realtime['activeUsers'])) : '—'; ?></p>
-                    <p>Son 30 dakikadaki tekil aktif kullanıcılar</p>
-                    <?php if ($refresh_realtime) : ?>
-                        <div class="hu-analytics-graph hu-analytics-spark" data-spark aria-hidden="true"<?php echo $realtime_minutes === [] ? ' hidden' : ''; ?>>
-                            <?php for ($index = 0; $index < 30; $index++) : ?>
-                                <?php $active = $realtime_minutes[$index] ?? 0; ?>
-                                <span class="hu-analytics-bar" style="--bar-height: <?php echo esc_attr((string) round(100 * $active / $realtime_peak, 2)); ?>%"
-                                    title="<?php echo esc_attr(sprintf('%d dk önce · %s aktif kullanıcı', 29 - $index, number_format_i18n($active))); ?>"></span>
-                            <?php endfor; ?>
-                        </div>
-                    <?php endif; ?>
-                    <p role="status" class="description" data-status<?php echo $realtime_message === '' ? ' hidden' : ''; ?>><?php echo esc_html($realtime_message); ?></p>
+                    data-error="<?php echo esc_attr($realtime_fallback); ?>">
+                    <h3>Son 30 dakika</h3>
+                    <p class="hu-analytics-metric-value" data-views><?php echo $realtime_available ? esc_html(number_format_i18n($realtime['views'])) : '—'; ?></p>
+                    <div class="hu-analytics-graph hu-analytics-spark" data-spark aria-hidden="true"<?php echo $realtime_available ? '' : ' hidden'; ?>>
+                        <?php for ($index = 0; $index < 30; $index++) : ?>
+                            <?php $views = $realtime_minutes[$index] ?? 0; ?>
+                            <span class="hu-analytics-bar" style="--bar-height: <?php echo esc_attr((string) round(100 * $views / $realtime_peak, 2)); ?>%"<?php if ($realtime_available) : ?>
+                                title="<?php echo esc_attr(sprintf('%d dk önce · %s görüntüleme', 29 - $index, number_format_i18n($views))); ?>"<?php endif; ?>></span>
+                        <?php endfor; ?>
+                    </div>
+                    <p role="status" class="description" data-status<?php echo $realtime_available ? ' hidden' : ''; ?>><?php echo $realtime_available ? '' : esc_html($realtime_fallback); ?></p>
                 </article>
             </div>
-            <?php if ($history_error !== '') : ?>
-                <p class="description"><?php echo $history_error === 'ga4_not_configured'
-                    ? '7 ve 30 günlük kullanıcı toplamları için Google Analytics bağlantısı gerekli.'
-                    : '7 ve 30 günlük kullanıcı toplamları şu anda alınamıyor.'; ?></p>
-            <?php endif; ?>
         </section>
 
         <?php if (hizliulasim_analytics_secret() === '') : ?>
@@ -226,13 +301,11 @@ function hizliulasim_analytics_admin_page(): void {
             <div class="notice notice-error inline"><p>Görüntüleme sayıları şu anda alınamıyor.</p></div>
         <?php else : ?>
             <?php
-            $series = hizliulasim_analytics_daily_series($today, $rows);
             $today_count = $series[29]['count'];
-            $peak = max([1, ...array_column($series, 'count')]);
+            $peak = max([1, ...$daily_counts]);
             ?>
             <section class="hu-analytics-views" aria-labelledby="hu-analytics-views-heading">
                 <h2 id="hu-analytics-views-heading">Sayfa görüntülemeleri</h2>
-                <p class="description">Günlük toplamlar Türkiye saatine göre gösterilir.</p>
                 <h2>Bugün</h2>
                 <p><strong><?php echo esc_html(number_format_i18n($today_count ?? 0)); ?></strong> sayfa görüntülemesi</p>
                 <?php if ($today_count === null) : ?>
@@ -274,65 +347,61 @@ function hizliulasim_analytics_admin_page(): void {
             </section>
         <?php endif; ?>
     </div>
-    <?php if ($refresh_realtime) : ?>
-        <script>
-            (() => {
-                const card = document.getElementById('hu-analytics-realtime');
-                const active = card.querySelector('[data-active]');
-                const spark = card.querySelector('[data-spark]');
-                const status = card.querySelector('[data-status]');
-                const format = new Intl.NumberFormat('tr-TR');
-                const refreshInterval = 30000;
-                let lastRequest = Date.now();
-                let pending = false;
-                let disconnected = false;
+    <script>
+        (() => {
+            const card = document.getElementById('hu-analytics-realtime');
+            const views = card.querySelector('[data-views]');
+            const spark = card.querySelector('[data-spark]');
+            const status = card.querySelector('[data-status]');
+            const format = new Intl.NumberFormat('tr-TR');
+            const refreshInterval = 30000;
+            let lastRequest = Date.now();
+            let pending = false;
 
-                async function refresh() {
-                    const now = Date.now();
-                    if (document.hidden || pending || disconnected || now - lastRequest < refreshInterval - 500) return;
-                    lastRequest = now;
-                    pending = true;
-                    try {
-                        const response = await fetch(card.dataset.ajaxUrl, {
-                            method: 'POST',
-                            mode: 'same-origin',
-                            credentials: 'same-origin',
-                            signal: AbortSignal.timeout(15000),
-                            body: new URLSearchParams({ action: 'hizliulasim_analytics_realtime', nonce: card.dataset.nonce }),
-                        });
-                        const result = await response.json();
-                        const data = result.data;
-                        disconnected = data?.error === 'ga4_not_configured';
-                        if (!response.ok || result.success !== true || !data || !Number.isSafeInteger(data.activeUsers)
-                            || data.activeUsers < 0 || !Array.isArray(data.minutes) || data.minutes.length !== 30
-                            || data.minutes.some((count) => !Number.isSafeInteger(count) || count < 0)) {
-                            throw new Error('Realtime unavailable');
-                        }
-                        active.textContent = format.format(data.activeUsers);
-                        const peak = Math.max(1, ...data.minutes);
-                        data.minutes.forEach((count, index) => {
-                            const bar = spark.children[index];
-                            bar.style.setProperty('--bar-height', `${100 * count / peak}%`);
-                            bar.title = `${29 - index} dk önce · ${format.format(count)} aktif kullanıcı`;
-                        });
-                        spark.hidden = false;
-                        status.textContent = '';
-                        status.hidden = true;
-                    } catch {
-                        active.textContent = '—';
-                        spark.hidden = true;
-                        status.textContent = disconnected ? card.dataset.disconnected : card.dataset.error;
-                        status.hidden = false;
-                    } finally {
-                        pending = false;
+            async function refresh() {
+                const now = Date.now();
+                if (document.hidden || pending || now - lastRequest < refreshInterval - 500) return;
+                lastRequest = now;
+                pending = true;
+                try {
+                    const response = await fetch(card.dataset.ajaxUrl, {
+                        method: 'POST',
+                        mode: 'same-origin',
+                        credentials: 'same-origin',
+                        signal: AbortSignal.timeout(15000),
+                        body: new URLSearchParams({ action: 'hizliulasim_analytics_realtime', nonce: card.dataset.nonce }),
+                    });
+                    const result = await response.json();
+                    const data = result.data;
+                    if (!response.ok || result.success !== true || !data || !Number.isSafeInteger(data.views)
+                        || data.views < 0 || !Array.isArray(data.minutes) || data.minutes.length !== 30
+                        || data.minutes.some((count) => !Number.isSafeInteger(count) || count < 0)) {
+                        throw new Error('Realtime unavailable');
                     }
+                    views.textContent = format.format(data.views);
+                    const peak = Math.max(1, ...data.minutes);
+                    data.minutes.forEach((count, index) => {
+                        const bar = spark.children[index];
+                        bar.style.setProperty('--bar-height', `${100 * count / peak}%`);
+                        bar.title = `${29 - index} dk önce · ${format.format(count)} görüntüleme`;
+                    });
+                    spark.hidden = false;
+                    status.textContent = '';
+                    status.hidden = true;
+                } catch {
+                    views.textContent = '—';
+                    spark.hidden = true;
+                    status.textContent = card.dataset.error;
+                    status.hidden = false;
+                } finally {
+                    pending = false;
                 }
+            }
 
-                window.setInterval(refresh, refreshInterval);
-                document.addEventListener('visibilitychange', refresh);
-            })();
-        </script>
-    <?php endif; ?>
+            window.setInterval(refresh, refreshInterval);
+            document.addEventListener('visibilitychange', refresh);
+        })();
+    </script>
     <?php
 }
 
@@ -348,77 +417,15 @@ add_action('admin_menu', static function () {
     );
 });
 
-function hizliulasim_analytics_get_report(string $report) {
-    $lifetimes = ['history' => 600, 'realtime' => 20];
-    $secret = hizliulasim_analytics_secret();
-    if (!isset($lifetimes[$report]) || $secret === '') {
-        return new WP_Error('ga4_not_configured', 'GA4 rapor bağlantısı henüz yapılandırılmadı.');
-    }
-
-    $cache_key = 'hizliulasim_ga4_report_v1_' . $report;
-    $cached = get_transient($cache_key);
-    if (is_array($cached)) {
-        return $cached;
-    }
-
-    $response = wp_safe_remote_get('https://hizliulasim.com/api/analytics/summary?report=' . $report, [
-        'timeout' => 7,
-        'redirection' => 0,
-        'headers' => [
-            'Accept' => 'application/json',
-            'X-Hizliulasim-Analytics-Report-Key' => hash_hmac('sha256', 'hizliulasim/analytics/summary/v1', $secret),
-        ],
-    ]);
-    if (is_wp_error($response)) {
-        return new WP_Error('ga4_unavailable', 'GA4 verisi şu anda alınamıyor.');
-    }
-
-    $status = wp_remote_retrieve_response_code($response);
-    $payload = json_decode(wp_remote_retrieve_body($response), true);
-    if ($status === 503 && ($payload['error'] ?? null) === 'ga4_not_configured') {
-        return new WP_Error('ga4_not_configured', 'GA4 rapor bağlantısı henüz yapılandırılmadı.');
-    }
-    if ($status !== 200 || !is_array($payload)) {
-        return new WP_Error('ga4_unavailable', 'GA4 verisi şu anda alınamıyor.');
-    }
-
-    $fields = $report === 'history' ? ['users7d', 'users30d'] : ['activeUsers'];
-    $data = [];
-    foreach ($fields as $field) {
-        $value = $payload[$field] ?? null;
-        if (!is_int($value) || $value < 0) {
-            return new WP_Error('ga4_unavailable', 'GA4 verisi şu anda alınamıyor.');
-        }
-        $data[$field] = $value;
-    }
-
-    if ($report === 'realtime') {
-        $minutes = $payload['minutes'] ?? null;
-        if (!is_array($minutes) || array_keys($minutes) !== range(0, 29)) {
-            return new WP_Error('ga4_unavailable', 'GA4 verisi şu anda alınamıyor.');
-        }
-        foreach ($minutes as $value) {
-            if (!is_int($value) || $value < 0) {
-                return new WP_Error('ga4_unavailable', 'GA4 verisi şu anda alınamıyor.');
-            }
-        }
-        $data['minutes'] = $minutes;
-    }
-
-    set_transient($cache_key, $data, $lifetimes[$report]);
-    return $data;
-}
-
 add_action('wp_ajax_hizliulasim_analytics_realtime', static function () {
     if (!current_user_can('manage_options') || !check_ajax_referer('hizliulasim_analytics_realtime', 'nonce', false)) {
         wp_send_json_error(['error' => 'forbidden'], 403);
         return;
     }
 
-    $report = hizliulasim_analytics_get_report('realtime');
+    $report = hizliulasim_analytics_realtime();
     if (is_wp_error($report)) {
-        $code = $report->get_error_code();
-        wp_send_json_error(['error' => $code], $code === 'ga4_not_configured' ? 503 : 502);
+        wp_send_json_error(['error' => 'analytics_unavailable'], 503);
         return;
     }
 
