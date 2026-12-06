@@ -142,7 +142,14 @@ check($route[0] === 'hizliulasim/v1' && $route[1] === '/analytics/page-view' && 
 putenv('ANONYMOUS_ANALYTICS_SECRET=');
 check(dispatch(new WP_REST_Request())->data['status'] === 503, 'missing server secret disables writes');
 
+$options['hizliulasim_revalidate_secret'] = 'fake-revalidation-key';
+$derivedKey = '905f8707f0e31d8e3037b89f791a285756af7e90826b39cc8034235d624f0536';
+check(hizliulasim_analytics_secret() === $derivedKey, 'CMS derives the same analytics-only key as web');
+check(hizliulasim_analytics_authorize(new WP_REST_Request(['x-hizliulasim-analytics-key' => $derivedKey])) === true, 'accepts the derived key');
+check(hizliulasim_analytics_authorize(new WP_REST_Request(['x-hizliulasim-analytics-key' => 'fake-revalidation-key']))->data['status'] === 403, 'never accepts the raw revalidation key');
 putenv('ANONYMOUS_ANALYTICS_SECRET=test-analytics-key');
+check(hizliulasim_analytics_secret() === 'test-analytics-key', 'a dedicated key takes priority over derivation');
+unset($options['hizliulasim_revalidate_secret']);
 $goodHeaders = ['x-hizliulasim-analytics-key' => 'test-analytics-key'];
 check(dispatch(new WP_REST_Request())->data['status'] === 403, 'missing request key is forbidden');
 check(dispatch(new WP_REST_Request(['x-hizliulasim-analytics-key' => 'wrong-key']))->data['status'] === 403, 'incorrect request key is forbidden');

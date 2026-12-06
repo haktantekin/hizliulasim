@@ -2,6 +2,7 @@
 /**
  * Plugin Name: Hızlı Ulaşım Analytics
  * Description: Hızlı Ulaşım için günlük anonim sayfa görüntülemelerini saklar.
+ * Version: 1.0.0
  */
 
 if (!defined('ABSPATH')) {
@@ -9,9 +10,18 @@ if (!defined('ABSPATH')) {
 }
 
 function hizliulasim_analytics_secret(): string {
-    return trim((string) (defined('HIZLIULASIM_ANONYMOUS_ANALYTICS_SECRET')
+    $dedicated = trim((string) (defined('HIZLIULASIM_ANONYMOUS_ANALYTICS_SECRET')
         ? HIZLIULASIM_ANONYMOUS_ANALYTICS_SECRET
         : getenv('ANONYMOUS_ANALYTICS_SECRET')));
+    if ($dedicated !== '') {
+        return $dedicated;
+    }
+
+    $revalidation = trim((string) (defined('HIZLIULASIM_REVALIDATE_SECRET')
+        ? HIZLIULASIM_REVALIDATE_SECRET
+        : get_option('hizliulasim_revalidate_secret', '')));
+
+    return $revalidation === '' ? '' : hash_hmac('sha256', 'hizliulasim/analytics/page-view/v1', $revalidation);
 }
 
 function hizliulasim_analytics_today(): DateTimeImmutable {

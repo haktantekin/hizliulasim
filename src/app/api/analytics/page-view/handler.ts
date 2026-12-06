@@ -1,3 +1,5 @@
+import { getAnonymousAnalyticsSecret } from '../../../../lib/anonymousAnalyticsSecret.ts';
+
 const API_PATH = '/hizliulasim/v1/analytics/page-view';
 const DEFAULT_WORDPRESS_API = 'https://cms.hizliulasim.com/wp-json';
 
@@ -27,7 +29,7 @@ function emptyResponse(status: number) {
 }
 
 export function createPageViewPost({
-  secret = process.env.ANONYMOUS_ANALYTICS_SECRET?.trim() || '',
+  secret = getAnonymousAnalyticsSecret(),
   wpApi = process.env.NEXT_PUBLIC_WP_API_URL?.trim() ?? DEFAULT_WORDPRESS_API,
   siteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim() || 'https://hizliulasim.com',
   fetchImpl = fetch,
