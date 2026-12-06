@@ -9,7 +9,6 @@ import Footer from '../components/ui/Footer';
 import Header from '../components/ui/Header';
 import Script from "next/script";
 import CookieBanner from '../components/ui/CookieBanner';
-import { googleAnalyticsId, googleAnalyticsSetup } from '../lib/googleAnalytics';
 import IettAlertBar from '../components/iett/IettAlertBar';
 import { getCachedIettAlertBarAlerts } from '../services/iett-alert-bar-cache';
 
@@ -84,73 +83,27 @@ export default async function RootLayout({
         {/* RSS Feed */}
         <link rel="alternate" type="application/rss+xml" title="Hızlı Ulaşım Blog RSS" href="/feed.xml" />
       </head>
-  <body className={outfit.className}>
-        {/* Google Consent Mode v2 — must load BEFORE any Google tags */}
+      <body className={outfit.className}>
         <Script
           id="consent-mode-defaults"
           strategy="beforeInteractive"
           dangerouslySetInnerHTML={{
             __html: `
               window.dataLayer = window.dataLayer || [];
-              function gtag(){dataLayer.push(arguments);}
-              gtag('consent', 'default', {
+              window.gtag = window.gtag || function(){window.dataLayer.push(arguments);};
+              window.gtag('consent', 'default', {
                 'ad_storage': 'denied',
                 'ad_user_data': 'denied',
                 'ad_personalization': 'denied',
                 'analytics_storage': 'denied',
                 'functionality_storage': 'denied',
                 'personalization_storage': 'denied',
-                'security_storage': 'granted',
-                'wait_for_update': 500,
-                'regions': ['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR',
-                            'DE','GR','HU','IE','IT','LV','LT','LU','MT','NL',
-                            'PL','PT','RO','SK','SI','ES','SE','IS','LI','NO',
-                            'GB','CH']
-              });
-              gtag('consent', 'default', {
-                'ad_storage': 'granted',
-                'ad_user_data': 'granted',
-                'ad_personalization': 'granted',
-                'analytics_storage': 'granted',
-                'functionality_storage': 'granted',
-                'personalization_storage': 'granted',
                 'security_storage': 'granted'
               });
             `,
           }}
         />
 
-        {/* Google Funding Choices CMP */}
-        <Script
-          id="fc-loader"
-          src="https://fundingchoicesmessages.google.com/i/pub-8627901921754492?ers=1"
-          strategy="beforeInteractive"
-        />
-        <Script
-          id="fc-setup"
-          strategy="beforeInteractive"
-          dangerouslySetInnerHTML={{
-            __html: `(function() {function signalGooglefcPresent() {if (!window.frames['googlefcPresent']) {if (document.body) {const iframe = document.createElement('iframe'); iframe.style = 'width: 0; height: 0; border: none; z-index: -1000; left: -1000px; top: -1000px;'; iframe.style.display = 'none'; iframe.name = 'googlefcPresent'; iframe.id = 'googlefcPresent'; document.body.appendChild(iframe);} else {setTimeout(signalGooglefcPresent, 0);}}}signalGooglefcPresent();})();`,
-          }}
-        />
-
-        {process.env.NODE_ENV === 'production' && (
-          <>
-            <Script
-              id="adsense-loader"
-              src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-2206148989585201"
-              strategy="afterInteractive"
-              crossOrigin="anonymous"
-            />
-            <Script
-              src={`https://www.googletagmanager.com/gtag/js?id=${googleAnalyticsId}`}
-              strategy="afterInteractive"
-            />
-            <Script id="ga-setup" strategy="afterInteractive">
-              {googleAnalyticsSetup}
-            </Script>
-          </>
-        )}
         <ReduxProvider>
           <QueryProvider>
             <DrawerProvider>
