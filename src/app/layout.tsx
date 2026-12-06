@@ -9,6 +9,7 @@ import Footer from '../components/ui/Footer';
 import Header from '../components/ui/Header';
 import Script from "next/script";
 import CookieBanner from '../components/ui/CookieBanner';
+import AnonymousPageView from '../components/analytics/AnonymousPageView';
 import IettAlertBar from '../components/iett/IettAlertBar';
 import { getCachedIettAlertBarAlerts } from '../services/iett-alert-bar-cache';
 
@@ -121,6 +122,7 @@ export default async function RootLayout({
             </div>
             <BottomBar />
             <CookieBanner />
+            {process.env.ANONYMOUS_ANALYTICS_SECRET?.trim() && <AnonymousPageView />}
             </DrawerProvider>
           </QueryProvider>
         </ReduxProvider>

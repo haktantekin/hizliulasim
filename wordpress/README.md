@@ -31,3 +31,12 @@ Bu adres `404 rest_no_route` döndürüp yanıtta `X-LiteSpeed-Cache: hit` gör�
 ```sh
 php wordpress/tests/nobetci-eczaneler.test.php
 ```
+
+## Analytics
+
+1. `mu-plugins/hizliulasim-anonymous-analytics.php` dosyasını CMS'te `wp-content/mu-plugins/` dizinine yükleyin.
+2. Web uygulamasının sunucu ortamında `ANONYMOUS_ANALYTICS_SECRET` tanımlayın. Aynı değeri CMS sunucusuna `ANONYMOUS_ANALYTICS_SECRET` ortam değişkeni olarak ya da `wp-config.php` içinde `HIZLIULASIM_ANONYMOUS_ANALYTICS_SECRET` sabiti olarak verin. Anahtarı repoya eklemeyin.
+3. Web uygulamasını anahtar tanımlandıktan sonra derleyin. WordPress adresi için mevcut `NEXT_PUBLIC_WP_API_URL` ayarı kullanılır.
+4. WordPress yönetim menüsünde **Analytics** sayfasını açın. Bugünün ve son 30 günün kayıtları Türkiye saatine göre gösterilir.
+
+CMS tablosu yalnızca tarih ve günlük görüntüleme toplamını yazar. Kayıtlar ilk geçerli bildirimden itibaren oluşur.

@@ -32,6 +32,13 @@ export default function Page() {
           bilgileri gibi teknik verileri işleyebilir.
         </p>
 
+        <h2>Toplam sayfa görüntülemeleri</h2>
+        <p>
+          Analiz çerezi tercihinizden bağımsız olarak tarayıcınız, sayfa açıldığında Hızlı Ulaşım sunucusuna
+          bir görüntüleme bildirimi gönderir. Günlük sayaç yalnızca tarihi ve toplam görüntüleme sayısını tutar.
+          Bu sayımda çerez veya cihaz kimliği kullanılmaz. IP adresi, sayfa adresi ve çerez tercihi sayaçta saklanmaz.
+        </p>
+
         <h2>Reklam tercihleri</h2>
         <p>
           Google AdSense üzerinden reklam sunulduğunda Google ve diğer reklam sağlayıcıları reklamları sunmak
