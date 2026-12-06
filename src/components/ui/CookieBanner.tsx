@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ShieldCheck, X } from 'lucide-react';
 import Link from 'next/link';
 import Script from 'next/script';
@@ -11,6 +11,7 @@ const ANALYTICS_CONSENT_KEY = 'analytics_consent';
 const LEGACY_CONSENT_KEY = 'cookie_consent';
 const PROMPT_DISMISSED_DAY_KEY = 'analytics_prompt_dismissed_day';
 const OPEN_PREFERENCES_EVENT = 'hizliulasim:open-cookie-preferences';
+const PREFERENCES_DIALOG_ID = 'analytics-consent-dialog';
 const CONSENT_BUTTON_CLASS = 'min-h-11 rounded-xl px-3 py-2 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-dark-blue';
 
 type AnalyticsConsent = 'accepted' | 'rejected';
@@ -45,14 +46,19 @@ function applyAnalyticsConsent(consent: AnalyticsConsent | null) {
   }
 }
 
-export function CookiePreferencesButton() {
+export function CookiePreferencesButton({
+  children = 'Gizlilik seçenekleri',
+  className = 'hover:text-brand-dark-blue',
+}: { children?: ReactNode; className?: string }) {
   return (
     <button
       type="button"
+      aria-haspopup="dialog"
+      aria-controls={PREFERENCES_DIALOG_ID}
       onClick={() => window.dispatchEvent(new Event(OPEN_PREFERENCES_EVENT))}
-      className="hover:text-brand-dark-blue"
+      className={className}
     >
-      Gizlilik seçenekleri
+      {children}
     </button>
   );
 }
@@ -162,6 +168,7 @@ export default function CookieBanner() {
         </>
       )}
       <dialog
+        id={PREFERENCES_DIALOG_ID}
         ref={dialogRef}
         aria-labelledby="analytics-consent-title"
         aria-describedby="analytics-consent-description"
@@ -190,7 +197,7 @@ export default function CookieBanner() {
           </button>
         </div>
         <p id="analytics-consent-description" className="mt-4 text-sm leading-relaxed text-slate-700">
-          Google Analytics ile ziyaretleri ve site kullanımını ölçmek için izin istiyoruz.
+          Google Analytics ile site kullanımını ölçmek için izin istiyoruz. Siteyi her iki tercihle de kullanabilirsiniz.
         </p>
         <Link
           href="/cerez-politikasi"

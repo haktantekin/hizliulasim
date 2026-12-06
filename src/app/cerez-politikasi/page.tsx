@@ -55,7 +55,8 @@ export default function Page() {
 
         <h2>Çerez tercihlerini değiştirme</h2>
         <p>
-          Sayfanın altındaki <strong>Gizlilik seçenekleri</strong> düğmesinden Google Analytics izninizi değiştirebilirsiniz.
+          Menüdeki <strong>Çerez Tercihleri</strong> veya sayfanın altındaki <strong>Gizlilik seçenekleri</strong>
+          {' '}düğmesinden Google Analytics izninizi değiştirebilirsiniz.
           Analiz iznini reddettiğinizde siteye ait analiz çerezleri kaldırılır. Tarayıcı ayarlarınızdan diğer
           çerezleri de yönetebilirsiniz. Site verilerini silmek oturumunuzu kapatabilir ve bu cihazda kayıtlı
           tercihleri veya çevrimdışı rotaları kaldırabilir.
