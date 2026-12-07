@@ -40,3 +40,11 @@ php wordpress/tests/nobetci-eczaneler.test.php
 4. WordPress yönetim menüsünde **Analytics** sayfasını açın. Bugünün ve son 7 ve 30 günün sayfa görüntülemeleri Türkiye saatine göre gösterilir. Son 30 dakikanın toplamı ve dakika grafiği, panel açıkken yenilenir.
 
 CMS, görüntülemeleri gün ve dakika bazında toplar. Dakika sayacı 30 kayıtla sınırlıdır. Kişi, cihaz ve sayfa adresi bilgileri sayaçta saklanmaz. Günlük geçmiş korunur ve dakika grafiği eklenti güncellemesinden sonraki ilk geçerli bildirimle veri almaya başlar.
+
+## Kent Lokantaları
+
+1. `mu-plugins/hizliulasim-city-restaurants.php` dosyasını CMS’te `wp-content/mu-plugins/` dizinine yükleyin veya eklenti ZIP paketini **Eklentiler** ekranından kurup etkinleştirin. Tek bir kurulum yöntemi kullanın. Aktarım PHP DOM uzantısını kullanır.
+2. WordPress yönetim panelinde **Kent Lokantaları → Şimdi Güncelle** işlemini çalıştırın. Panel son başarılı aktarımın tarihini ve lokanta listesini gösterir.
+3. `/wp-json/hizliulasim/v1/city-restaurants` adresinde `updatedAt` ve `restaurants` alanlarını kontrol edin. Web bu veriyi `/kent-lokantalari/istanbul` sayfasında gösterir. Sayfa artımlı olarak beş dakikada bir yenilenebilir.
+
+CMS, [İBB’nin tesis dizinini](https://tesislerimiz.ibb.istanbul/kentlokantalari) WP-Cron ile günde iki kez kontrol eder. Aktarım başarısız olursa son başarılı liste saklanır ve panelde hata görünür. CMS’ten geçerli bir liste alınamazsa web depodaki doğrulanmış ilk listeyi gösterir.

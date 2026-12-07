@@ -1,4 +1,5 @@
 import { dutyPharmacyFinderUrl } from './transit/duty-pharmacies.ts';
+import { cityRestaurantsPath } from './city-restaurants.ts';
 
 export type DrawerIconKey =
   | 'home'
@@ -12,6 +13,7 @@ export type DrawerIconKey =
   | 'accessibility'
   | 'toilets'
   | 'pharmacy'
+  | 'restaurants'
   | 'mail';
 
 type DrawerNavigationItem = {
@@ -26,6 +28,12 @@ const pharmacyDrawerItem = {
   label: 'Nöbetçi Eczaneler',
 } as const satisfies DrawerNavigationItem;
 
+const cityRestaurantsDrawerItem = {
+  href: cityRestaurantsPath,
+  icon: 'restaurants',
+  label: 'Kent Lokantaları',
+} as const satisfies DrawerNavigationItem;
+
 export const headerDrawerItems = [
   { href: '/', icon: 'home', label: 'Ana Sayfa' },
   { href: '/ulasim-rehberi', icon: 'map', label: 'Ulaşım Rehberi' },
@@ -36,6 +44,7 @@ export const headerDrawerItems = [
   { href: '/otopark-ucretleri', icon: 'parking', label: 'Otopark Ücretleri' },
   { href: '/tuvaletler', icon: 'toilets', label: 'Yakınımdaki Tuvaletler' },
   pharmacyDrawerItem,
+  cityRestaurantsDrawerItem,
   { href: '/engelsiz-erisim', icon: 'accessibility', label: 'Engelsiz Erişim' },
   { href: '/iletisim', icon: 'mail', label: 'İletişim' },
 ] as const satisfies readonly DrawerNavigationItem[];
@@ -51,6 +60,7 @@ export const bottomDrawerItems = [
   { href: '/otopark-ucretleri', icon: 'parking', label: 'Otopark Ücretleri' },
   { href: '/tuvaletler', icon: 'toilets', label: 'Yakınımdaki Tuvaletler' },
   pharmacyDrawerItem,
+  cityRestaurantsDrawerItem,
   { href: '/engelsiz-erisim', icon: 'accessibility', label: 'Engelsiz Erişim' },
   { href: '/iletisim', icon: 'mail', label: 'İletişim' },
 ] as const satisfies readonly DrawerNavigationItem[];
