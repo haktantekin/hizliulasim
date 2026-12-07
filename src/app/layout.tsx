@@ -29,6 +29,7 @@ export const metadata: Metadata = {
   publisher: 'Hızlı Ulaşım',
   applicationName: 'Hızlı Ulaşım',
   manifest: '/manifest.webmanifest',
+  other: { 'google-adsense-account': 'ca-pub-2206148989585201' },
   icons: {
     icon: [
       { url: '/favicon.ico' },
