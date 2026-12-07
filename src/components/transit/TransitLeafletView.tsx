@@ -252,6 +252,7 @@ export default function TransitLeafletView({
   usePointLayer(mapState, 'guides', points.guides, onSelectDestination, onOpenNearby, insetsRef);
   usePointLayer(mapState, 'toilets', points.toilets, onSelectDestination, onOpenNearby, insetsRef);
   usePointLayer(mapState, 'pharmacies', points.pharmacies, onSelectDestination, onOpenNearby, insetsRef);
+  usePointLayer(mapState, 'restaurants', points.restaurants, onSelectDestination, onOpenNearby, insetsRef);
 
   useEffect(() => {
     if (!mapState || !model || !canDrawTransitMap(mapRef.current, mapState.map)) return;

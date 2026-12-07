@@ -24,7 +24,7 @@ import {
   type TransitMapInsets,
 } from './transit-explore-map';
 
-const pointLayers = ['toilets', 'guides', 'pharmacies'] as const;
+const pointLayers = ['toilets', 'guides', 'pharmacies', 'restaurants'] as const;
 const routeSource = 'transit-journey';
 const landmarkSource = 'transit-route-landmarks';
 const landmarkPin = `${landmarkSource}-pin`;
@@ -491,7 +491,7 @@ export default function TransitMapboxView({
       const point = points[layer].find(({ id }) => id === feature.properties?.id);
       if (point) {
         const content = createTransitPointPopup(layer, point, (target) => {
-          if (layer === 'pharmacies') popup.remove();
+          if (layer === 'pharmacies' || layer === 'restaurants') popup.remove();
           onSelectDestination(target);
         }, (anchor) => {
           popup.remove();

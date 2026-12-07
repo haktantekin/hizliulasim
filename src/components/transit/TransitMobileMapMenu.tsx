@@ -1,6 +1,7 @@
-import { BusFront, Check, Cross, ListChecks, MapPinned, Route, SlidersHorizontal, Toilet, WifiOff, type LucideIcon } from 'lucide-react';
+import { BusFront, Check, Cross, ListChecks, MapPinned, Route, SlidersHorizontal, Toilet, Utensils, WifiOff, type LucideIcon } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { offlineTransitRouteUrl } from '@/lib/transit/offline-route';
+import { TRANSIT_POINT_LAYERS } from './transit-explore-map';
 
 export interface TransitMobileMapMenuProps {
   showPlanner: boolean;
@@ -8,9 +9,11 @@ export interface TransitMobileMapMenuProps {
   showGuides: boolean;
   showToilets: boolean;
   showPharmacies: boolean;
+  showRestaurants: boolean;
   onToggleGuides: () => void;
   onToggleToilets: () => void;
   onTogglePharmacies: () => void;
+  onToggleRestaurants: () => void;
   hasOfflineRoute: boolean;
   showNearby: boolean;
   nearbyDisabled: boolean;
@@ -24,6 +27,7 @@ export interface TransitMobileMapMenuProps {
 interface MapMenuOption {
   label: string;
   icon: LucideIcon;
+  iconColor?: string;
   active: boolean;
   toggle: () => void;
   disabled?: boolean;
@@ -32,7 +36,8 @@ interface MapMenuOption {
 const itemClass = 'flex min-h-11 w-full items-center gap-2 rounded-lg px-2.5 text-start text-sm font-semibold text-brand-dark-blue hover:bg-blue-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-soft-blue disabled:opacity-50';
 
 export default function TransitMobileMapMenu({
-  showPlanner, onTogglePlanner, showGuides, showToilets, showPharmacies, onToggleGuides, onToggleToilets, onTogglePharmacies, hasOfflineRoute,
+  showPlanner, onTogglePlanner, showGuides, showToilets, showPharmacies, showRestaurants,
+  onToggleGuides, onToggleToilets, onTogglePharmacies, onToggleRestaurants, hasOfflineRoute,
   showNearby, nearbyDisabled, onToggleNearby, hasRouteResult, showRouteResult, onToggleRouteResult, triggerRef,
 }: TransitMobileMapMenuProps) {
   const menuId = useId();
@@ -67,6 +72,8 @@ export default function TransitMobileMapMenu({
     { label: 'Nasıl Gidilir', icon: MapPinned, active: showGuides, toggle: onToggleGuides },
     { label: 'Tuvaletler', icon: Toilet, active: showToilets, toggle: onToggleToilets },
     { label: 'Nöbetçi Eczaneler', icon: Cross, active: showPharmacies, toggle: onTogglePharmacies },
+    { label: TRANSIT_POINT_LAYERS.restaurants.label, icon: Utensils, iconColor: TRANSIT_POINT_LAYERS.restaurants.color,
+      active: showRestaurants, toggle: onToggleRestaurants },
   ];
   const sections = [
     { id: `${menuId}-modules`, label: 'Modüller', options: modules, showOfflineRoute: hasOfflineRoute },
@@ -105,7 +112,7 @@ export default function TransitMobileMapMenu({
           <section key={id} aria-labelledby={id} className="p-1">
             <h2 id={id} className="px-2.5 pt-1 pb-0.5 text-xs font-semibold text-slate-600">{label}</h2>
             <ul>
-              {options.map(({ label, icon: Icon, active, toggle, disabled }) => (
+              {options.map(({ label, icon: Icon, iconColor, active, toggle, disabled }) => (
                 <li key={label}>
                   <button
                     type="button"
@@ -117,7 +124,7 @@ export default function TransitMobileMapMenu({
                     }}
                     className={`${itemClass} aria-pressed:bg-blue-50`}
                   >
-                    <Icon aria-hidden="true" className="size-4 shrink-0" />
+                    <Icon aria-hidden="true" className="size-4 shrink-0" color={iconColor} />
                     <span className="flex-1">{label}</span>
                     {active && <Check aria-hidden="true" className="size-4 shrink-0 text-brand-soft-blue" />}
                   </button>

@@ -3,7 +3,7 @@ import type { TransitCmsPointLayer, TransitMapPoint } from '../../../../lib/tran
 export function createTransitPointsHandler(load: Record<TransitCmsPointLayer, () => Promise<TransitMapPoint[]>>) {
   return async function GET(request: Request): Promise<Response> {
     const layer = new URL(request.url).searchParams.get('layer');
-    if (layer !== 'guides' && layer !== 'toilets') {
+    if (layer !== 'guides' && layer !== 'toilets' && layer !== 'restaurants') {
       return Response.json({ error: 'Geçersiz harita katmanı.' }, {
         status: 400, headers: { 'Cache-Control': 'no-store' },
       });

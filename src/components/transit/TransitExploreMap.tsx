@@ -1,7 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { BusFront, LocateFixed, LoaderCircle, Minus, Plus } from 'lucide-react';
+import { BusFront, LocateFixed, LoaderCircle, Minus, Plus, Utensils } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { requestCurrentPosition } from '@/lib/browserGeolocation';
@@ -85,7 +85,7 @@ interface TransitExploreMapProps {
   selectedStep: number | null;
   journeyPosition: TransitMapPosition | null;
   mapInsets?: TransitMapInsets;
-  mobileMenu: Omit<TransitMobileMapMenuProps, 'showGuides' | 'showToilets' | 'showPharmacies' | 'onToggleGuides' | 'onToggleToilets' | 'onTogglePharmacies' | 'nearbyDisabled' | 'onToggleNearby'> & {
+  mobileMenu: Omit<TransitMobileMapMenuProps, 'showGuides' | 'showToilets' | 'showPharmacies' | 'showRestaurants' | 'onToggleGuides' | 'onToggleToilets' | 'onTogglePharmacies' | 'onToggleRestaurants' | 'nearbyDisabled' | 'onToggleNearby'> & {
     target: HTMLElement | null;
     onCloseNearby: () => void;
   };
@@ -111,9 +111,10 @@ export default function TransitExploreMap({
   const wide = useSyncExternalStore(subscribeToMapWidth, mapIsWide);
   const guides = usePointLayer('guides', !startWithPharmacies);
   const toilets = usePointLayer('toilets', wide && !startWithPharmacies);
-  const layers = [guides, toilets];
-  const points = useMemo(() => ({ guides: guides.points, toilets: toilets.points, pharmacies: pharmacyPoints }),
-    [guides.points, toilets.points, pharmacyPoints]);
+  const restaurants = usePointLayer('restaurants', false);
+  const layers = [guides, toilets, restaurants];
+  const points = useMemo(() => ({ guides: guides.points, toilets: toilets.points, restaurants: restaurants.points, pharmacies: pharmacyPoints }),
+    [guides.points, toilets.points, restaurants.points, pharmacyPoints]);
   const model = useMemo(() => itinerary ? buildTransitMapModel(itinerary, selectedStep) : null, [itinerary, selectedStep]);
   const [mapboxUnavailable, setMapboxUnavailable] = useState(false);
   const [leafletUnavailable, setLeafletUnavailable] = useState(false);
@@ -177,11 +178,16 @@ export default function TransitExploreMap({
   }
 
   const layerButtons = (
-    <div role="group" aria-label="Harita katmanları" className="pointer-events-auto hidden flex-wrap justify-end gap-1 rounded-2xl bg-white p-1 shadow-md ring-1 ring-slate-900/10 md:flex">
+    <div role="group" aria-label="Harita filtreleri" className="pointer-events-auto hidden flex-wrap justify-end gap-1 rounded-2xl bg-white p-1 shadow-md ring-1 ring-slate-900/10 md:flex"
+      style={{ maxWidth: `calc(100vw - ${mapInsets.left}px - max(0.75rem, env(safe-area-inset-right)))` }}>
       {[...layers, { layer: 'pharmacies' as const, label: TRANSIT_POINT_LAYERS.pharmacies.label, enabled: showPharmacyList, toggle: onTogglePharmacies }].map(({ layer, label, enabled, toggle }) => (
         <button key={layer} ref={layer === 'pharmacies' ? pharmacyButtonRef : undefined} type="button" aria-pressed={enabled} onClick={toggle}
           className={`inline-flex min-h-9 items-center gap-1.5 rounded-xl px-2.5 text-sm font-semibold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue ${enabled ? 'bg-blue-50 text-brand-dark-blue' : 'text-gray-600 hover:bg-gray-50'}`}>
-          <span aria-hidden="true" className="size-2 rounded-full" style={{ backgroundColor: TRANSIT_POINT_LAYERS[layer].color, opacity: enabled ? 1 : 0.35 }} />
+          {layer === 'restaurants' ? (
+            <Utensils aria-hidden="true" className="size-4 shrink-0" color={TRANSIT_POINT_LAYERS.restaurants.color} />
+          ) : (
+            <span aria-hidden="true" className="size-2 rounded-full" style={{ backgroundColor: TRANSIT_POINT_LAYERS[layer].color, opacity: enabled ? 1 : 0.35 }} />
+          )}
           {label}
         </button>
       ))}
@@ -197,9 +203,11 @@ export default function TransitExploreMap({
           showGuides={guides.enabled}
           showToilets={toilets.enabled}
           showPharmacies={showPharmacyList}
+          showRestaurants={restaurants.enabled}
           onToggleGuides={guides.toggle}
           onToggleToilets={toilets.toggle}
           onTogglePharmacies={onTogglePharmacies}
+          onToggleRestaurants={restaurants.toggle}
           nearbyDisabled={!controls || locating}
           onToggleNearby={() => mobileMenuProps.showNearby ? onCloseNearby() : locate(true)}
         />,
@@ -210,7 +218,7 @@ export default function TransitExploreMap({
           Harita yüklenemedi. Başlangıç ve hedef aramasıyla rota hesaplayabilirsiniz.
         </p>
       ) : (
-        <div className="absolute inset-0">
+        <div className="absolute inset-0 isolate">
           {showingMapbox
             ? <MapboxView {...view} accessToken={accessToken} onUnavailable={handleMapboxUnavailable} />
             : <LeafletView {...view} onUnavailable={handleLeafletUnavailable} />}

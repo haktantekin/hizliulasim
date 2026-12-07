@@ -51,6 +51,10 @@ export const TRANSIT_POINT_LAYERS = {
     label: 'Tuvaletler', color: '#08776e',
     pictogram: 'M7 11.5v-5h4v5m-4 0h10v1a4 4 0 0 1-4 4h-1V18H8.5v-2.8A4 4 0 0 1 7 12.5Z',
   },
+  restaurants: {
+    label: 'Kent Lokantaları', color: '#a65014',
+    pictogram: 'M6.5 6.5v3a2.5 2.5 0 0 0 5 0v-3M9 6.5V17M17.5 6c-2 1.5-3 4-3 6h3m0-6v11',
+  },
   pharmacies: {
     label: 'Nöbetçi Eczaneler', color: '#b91c1c', pictogram: 'M8 11h8m-4-4v8',
   },
@@ -118,7 +122,11 @@ export function readTransitExplorePoints(payload: unknown): TransitExplorePoint[
       || typeof point.latitude !== 'number' || typeof point.longitude !== 'number'
       || !coordinatesInRouteSearchArea(point.latitude, point.longitude)) return [];
     const { id, name, latitude, longitude, href } = point;
-    return [{ id, name, latitude, longitude, ...(typeof href === 'string' && /^\/(?![\\/])[^\\\s]*$/u.test(href) ? { href } : {}) }];
+    const address = typeof point.address === 'string' ? point.address.trim() : '';
+    return [{ id, name, latitude, longitude,
+      ...(address && { address }),
+      ...(typeof href === 'string' && /^\/(?![\\/])[^\\\s]*$/u.test(href) ? { href } : {}),
+    }];
   });
 }
 
@@ -128,17 +136,25 @@ export function createTransitPointPopup(
   onSelectDestination: TransitExploreMapViewProps['onSelectDestination'],
   onOpenNearby: TransitExploreMapViewProps['onOpenNearby'],
 ) {
+  const isRestaurant = layer === 'restaurants';
+  const isPharmacy = layer === 'pharmacies';
   const content = document.createElement('div');
   content.className = 'grid min-w-36 max-w-60 gap-1 pt-1 text-sm text-gray-800';
   const category = document.createElement('span');
   category.className = 'text-xs font-medium';
   category.style.color = TRANSIT_POINT_LAYERS[layer].color;
-  category.textContent = layer === 'toilets' ? 'Tuvalet' : TRANSIT_POINT_LAYERS[layer].label;
+  category.textContent = isRestaurant ? 'Kent Lokantası' : layer === 'toilets' ? 'Tuvalet' : TRANSIT_POINT_LAYERS[layer].label;
   const title = document.createElement('strong');
   title.textContent = point.name;
   content.append(category, title);
 
-  const isPharmacy = layer === 'pharmacies';
+  if (isRestaurant && point.address) {
+    const address = document.createElement('span');
+    address.className = 'text-xs wrap-break-word';
+    address.textContent = point.address;
+    content.append(address);
+  }
+
   if (isPharmacy) {
     const pharmacy = point.pharmacy;
     if (pharmacy) {
@@ -162,9 +178,10 @@ export function createTransitPointPopup(
   const select = document.createElement('button');
   select.type = 'button';
   select.className = 'mt-1 min-h-10 rounded-md bg-brand-soft-blue px-3 text-xs font-semibold text-white hover:bg-brand-dark-blue';
-  select.textContent = isPharmacy ? 'Yol Tarifi Al' : 'Hedef olarak seç';
+  const useRouteLabel = isPharmacy || isRestaurant;
+  select.textContent = useRouteLabel ? 'Yol Tarifi Al' : 'Hedef olarak seç';
   select.addEventListener('click', () => {
-    if (!isPharmacy) select.textContent = 'Hedef seçildi';
+    if (!useRouteLabel) select.textContent = 'Hedef seçildi';
     onSelectDestination(point);
   });
   content.append(select);
