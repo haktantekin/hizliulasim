@@ -35,6 +35,7 @@ const POST_DETAIL_FIELDS = [
   'tags',
   'meta',
   'hizliulasim_meta',
+  'yoast_head_json.description',
   '_links',
   '_embedded',
 ].join(',');
@@ -58,7 +59,7 @@ type WPPostDetail = Pick<
   | 'meta'
   | 'hizliulasim_meta'
   | '_embedded'
->;
+> & { yoast_head_json?: { description?: string } };
 
 const isRenderedField = (value: unknown): value is { rendered: string } => (
   typeof value === 'object'
@@ -252,8 +253,7 @@ export const fetchCategories = async (): Promise<BlogCategory[]> => {
   }
 };
 
-// Fetch posts from WordPress
-export const fetchPosts = async (params?: {
+type PostListParams = {
   categoryId?: number;
   categoryIds?: number[];
   per_page?: number;
@@ -262,85 +262,101 @@ export const fetchPosts = async (params?: {
   search?: string;
   orderby?: string; // e.g., 'date'
   order?: 'asc' | 'desc';
-}): Promise<BlogPost[]> => {
+};
+
+// Preserve the existing list API for callers that only need posts.
+export async function fetchPosts(params?: PostListParams): Promise<BlogPost[]> {
   try {
-    const queryParams = new URLSearchParams();
-    
-    const categoryIds = params?.categoryIds?.length
-      ? [...new Set(params.categoryIds)].filter(Number.isFinite)
-      : params?.categoryId
-        ? [params.categoryId]
-        : [];
-    if (categoryIds.length) queryParams.append('categories', categoryIds.join(','));
-    if (params?.per_page) queryParams.append('per_page', params.per_page.toString());
-    if (params?.page) queryParams.append('page', params.page.toString());
-    if (params?.offset !== undefined) queryParams.append('offset', params.offset.toString());
-    if (params?.search) queryParams.append('search', params.search);
-    if (params?.orderby) queryParams.append('orderby', params.orderby);
-    if (params?.order) queryParams.append('order', params.order);
-    
-    // Always embed author and featured media
-    queryParams.append('_embed', 'author,wp:featuredmedia');
-    queryParams.append('_fields', POST_LIST_FIELDS);
-
-    const isClient = typeof window !== 'undefined';
-    let response: Response;
-
-    if (isClient) {
-      // Client-side: use local proxy to avoid CORS issues
-      queryParams.append('endpoint', 'posts');
-      response = await fetch(`/api/wp/proxy?${queryParams.toString()}`);
-    } else {
-      // Server-side: call WordPress API directly
-      response = await fetch(`${API_BASE_URL}/posts?${queryParams.toString()}`, {
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        next: { revalidate: WORDPRESS_REVALIDATE_SECONDS },
-      });
-    }
-
-    if (!response.ok) {
-      throw new Error(`HTTP error! status: ${response.status}`);
-    }
-
-    const posts: WPPostSummary[] = await response.json();
-    
-    return posts.map((post): BlogPost => {
-      // Get embedded author data
-      const authorData = post._embedded?.['author']?.[0] as WPAuthor;
-      
-      // Get embedded featured media
-      const featuredMedia = post._embedded?.['wp:featuredmedia']?.[0] as WPMedia;
-
-      return {
-        id: post.id,
-        title: decodeHtml(stripHtml(post.title.rendered)),
-        slug: post.slug,
-        excerpt: decodeHtml(stripHtml(post.excerpt.rendered)),
-        content: '',
-        categoryIds: post.categories,
-        author: {
-          id: post.author,
-          name: authorData?.name || 'Bilinmeyen Yazar',
-          avatar: authorData?.avatar_urls?.['96'] || undefined,
-        },
-        publishedAt: post.date,
-        modifiedAt: post.modified,
-        featuredImage: featuredMedia ? {
-          url: featuredMedia.source_url,
-          alt: featuredMedia.alt_text || post.title.rendered,
-          width: featuredMedia.media_details?.width || 800,
-          height: featuredMedia.media_details?.height || 600,
-        } : undefined,
-        tags: post.tags,
-      };
-    });
+    return (await fetchPostsPage(params))?.posts ?? [];
   } catch (error) {
     console.error('Error fetching posts:', error);
     return [];
   }
-};
+}
+
+export async function fetchPostsPage(params?: PostListParams): Promise<{
+  posts: BlogPost[];
+  totalPages: number | null;
+} | null> {
+  const queryParams = new URLSearchParams();
+
+  const categoryIds = params?.categoryIds?.length
+    ? [...new Set(params.categoryIds)].filter(Number.isFinite)
+    : params?.categoryId
+      ? [params.categoryId]
+      : [];
+  if (categoryIds.length) queryParams.append('categories', categoryIds.join(','));
+  if (params?.per_page) queryParams.append('per_page', params.per_page.toString());
+  if (params?.page) queryParams.append('page', params.page.toString());
+  if (params?.offset !== undefined) queryParams.append('offset', params.offset.toString());
+  if (params?.search) queryParams.append('search', params.search);
+  if (params?.orderby) queryParams.append('orderby', params.orderby);
+  if (params?.order) queryParams.append('order', params.order);
+
+  // Always embed author and featured media
+  queryParams.append('_embed', 'author,wp:featuredmedia');
+  queryParams.append('_fields', POST_LIST_FIELDS);
+
+  const isClient = typeof window !== 'undefined';
+  let response: Response;
+
+  if (isClient) {
+    // Client-side: use local proxy to avoid CORS issues
+    queryParams.append('endpoint', 'posts');
+    response = await fetch(`/api/wp/proxy?${queryParams.toString()}`);
+  } else {
+    // Server-side: call WordPress API directly
+    response = await fetch(`${API_BASE_URL}/posts?${queryParams.toString()}`, {
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      next: { revalidate: WORDPRESS_REVALIDATE_SECONDS },
+    });
+  }
+
+  if (response.status === 400 && (params?.page ?? 1) > 1) {
+    const error = await response.json().catch(() => null);
+    if (error?.code === 'rest_post_invalid_page_number') return null;
+  }
+  if (!response.ok) {
+    throw new Error(`HTTP error! status: ${response.status}`);
+  }
+
+  const posts: WPPostSummary[] = await response.json();
+  const pageCount = Number(response.headers.get('X-WP-TotalPages') ?? NaN);
+
+  const mappedPosts = posts.map((post): BlogPost => {
+    const authorData = post._embedded?.['author']?.[0] as WPAuthor;
+    const featuredMedia = post._embedded?.['wp:featuredmedia']?.[0] as WPMedia;
+
+    return {
+      id: post.id,
+      title: decodeHtml(stripHtml(post.title.rendered)),
+      slug: post.slug,
+      excerpt: decodeHtml(stripHtml(post.excerpt.rendered)),
+      content: '',
+      categoryIds: post.categories,
+      author: {
+        id: post.author,
+        name: authorData?.name || 'Bilinmeyen Yazar',
+        avatar: authorData?.avatar_urls?.['96'] || undefined,
+      },
+      publishedAt: post.date,
+      modifiedAt: post.modified,
+      featuredImage: featuredMedia ? {
+        url: featuredMedia.source_url,
+        alt: featuredMedia.alt_text || post.title.rendered,
+        width: featuredMedia.media_details?.width || 800,
+        height: featuredMedia.media_details?.height || 600,
+      } : undefined,
+      tags: post.tags,
+    };
+  });
+  return {
+    posts: mappedPosts,
+    totalPages: Number.isSafeInteger(pageCount) && pageCount >= 0 ? pageCount : null,
+  };
+}
 
 type WPInternalLinkPost = Pick<
   WPPost,
@@ -463,7 +479,7 @@ export const fetchInternalLinkCandidates = async ({
 };
 
 // Fetch single post by slug
-export const fetchPostBySlug = async (slug: string): Promise<BlogPost | null> => {
+export const fetchPostBySlug = async (slug: string): Promise<(BlogPost & { seoDescription: string }) | null> => {
   try {
     const queryParams = new URLSearchParams({
       slug,
@@ -483,6 +499,13 @@ export const fetchPostBySlug = async (slug: string): Promise<BlogPost | null> =>
     const post = posts[0];
     const authorData = post._embedded?.['author']?.[0] as WPAuthor;
     const featuredMedia = post._embedded?.['wp:featuredmedia']?.[0] as WPMedia;
+    const title = decodeHtml(stripHtml(post.title.rendered));
+    const excerpt = decodeHtml(stripHtml(post.excerpt.rendered));
+    const yoastDescription = post.yoast_head_json?.description;
+    const seoDescription = typeof yoastDescription === 'string'
+      ? decodeHtml(stripHtml(yoastDescription)).replace(/\s+/g, ' ').trim()
+      : '';
+    const excerptDescription = excerpt.replace(/\s*\[(?:&hellip;|…|\.\.\.)\]\s*$/, '').replace(/\s+/g, ' ').trim();
 
     const m = post.hizliulasim_meta ?? post.meta;
     let location: { latitude: number; longitude: number } | undefined = undefined;
@@ -504,9 +527,10 @@ export const fetchPostBySlug = async (slug: string): Promise<BlogPost | null> =>
 
     return {
       id: post.id,
-      title: decodeHtml(stripHtml(post.title.rendered)),
+      title,
       slug: post.slug,
-      excerpt: decodeHtml(stripHtml(post.excerpt.rendered)),
+      excerpt,
+      seoDescription: seoDescription || excerptDescription || title,
       content: decodeHtml(post.content.rendered),
       categoryIds: post.categories,
       author: {

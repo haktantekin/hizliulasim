@@ -2,7 +2,8 @@ import type { Metadata } from 'next';
 import Breadcrumb from '@/components/ui/Breadcrumb';
 import DataSourceNotice from '@/components/ui/DataSourceNotice';
 import MetroHatDetailClient from '@/components/metro/MetroHatDetailClient';
-import { getMetroSnapshot } from '@/services/metro';
+import { getMetroLineCodes } from '@/services/metro';
+import { metroLinePath } from '@/lib/metroRoutes';
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://hizliulasim.com';
 
@@ -10,8 +11,8 @@ export const revalidate = 300;
 
 export async function generateStaticParams() {
   try {
-    const { lines } = await getMetroSnapshot();
-    return lines.map(line => ({ hatKodu: line.Name }));
+    const codes = await getMetroLineCodes();
+    return codes.map(hatKodu => ({ hatKodu }));
   } catch {
     return [];
   }
@@ -24,6 +25,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { hatKodu } = await params;
   const code = hatKodu.toUpperCase();
+  const canonical = `${SITE_URL}${metroLinePath(code)}`;
 
   const title = `${code} Hattı - İstasyon, Sefer Saatleri ve Güzergah`;
   const description = `İstanbul ${code} raylı sistem hattı: istasyonlar, sefer saatleri, canlı hizmet durumu ve duyurular.`;
@@ -31,11 +33,11 @@ export async function generateMetadata({
   return {
     title,
     description,
-    alternates: { canonical: `${SITE_URL}/rayli-sistemler/${code}` },
+    alternates: { canonical },
     openGraph: {
       title: `${code} Hattı | Hızlı Ulaşım`,
       description,
-      url: `${SITE_URL}/rayli-sistemler/${code}`,
+      url: canonical,
       type: 'article',
       siteName: 'Hızlı Ulaşım',
       locale: 'tr_TR',

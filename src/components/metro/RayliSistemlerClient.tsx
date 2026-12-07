@@ -4,6 +4,7 @@ import { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import type { MetroLine, MetroRailwayGroup } from '@/types/metro';
 import { fetchMetroClientList } from '@/lib/metroClient';
+import { metroLinePath } from '@/lib/metroRoutes';
 import {
   Search, X, Loader2, Clock, ChevronDown, ChevronUp,
 } from 'lucide-react';
@@ -205,7 +206,7 @@ export default function RayliSistemlerClient() {
                     return (
                       <Link
                         key={line.Id}
-                        href={`/rayli-sistemler/${line.Name}`}
+                        href={metroLinePath(line.Name)}
                         className="flex items-center gap-3 p-3 rounded-lg hover:bg-gray-50 transition-colors"
                       >
                         {/* Color indicator */}

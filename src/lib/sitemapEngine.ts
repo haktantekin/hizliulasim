@@ -1,4 +1,5 @@
 import { ANKARA_BUS_PATH, ankaraBusLinePath, isEgoLineCode } from './egoBus.ts';
+import { metroLinePath } from './metroRoutes.ts';
 
 export type SitemapCategory = {
   id: number;
@@ -122,6 +123,7 @@ export function buildSitemapGroups({
   cmsItems,
   busCodes,
   ankaraBusCodes = [],
+  metroLineCodes,
 }: {
   baseUrl: string;
   staticPaths: string[];
@@ -129,6 +131,7 @@ export function buildSitemapGroups({
   cmsItems: SitemapCmsItem[];
   busCodes: string[];
   ankaraBusCodes?: string[];
+  metroLineCodes?: string[];
 }): SitemapGroup[] {
   const staticUrls = new Set(
     staticPaths
@@ -153,9 +156,17 @@ export function buildSitemapGroups({
 
   for (const url of staticUrls) addEntry(url, 'static');
 
+  const metroPaths = metroLineCodes && new Set(metroLineCodes.map(metroLinePath));
   const normalizedCmsItems = cmsItems.flatMap((item) => {
     const url = normalizeCanonicalUrl(item.url, baseUrl);
     if (!url || (item.type === 'page' && !staticUrls.has(url))) return [];
+    const parsed = new URL(url);
+    const metroCode = parsed.pathname.match(/^\/rayli-sistemler\/([a-z0-9-]+)$/i)?.[1];
+    if (metroCode) {
+      const path = metroLinePath(metroCode);
+      if (metroPaths && !metroPaths.has(path)) return [];
+      return [{ url: `${parsed.origin}${path}`, modified: item.modified }];
+    }
     return [{ url, modified: item.modified }];
   });
   for (const item of normalizedCmsItems) {
@@ -185,6 +196,9 @@ export function buildSitemapGroups({
   for (const code of new Set(ankaraBusCodes)) {
     if (isEgoLineCode(code)) addEntry(ankaraBusLinePath(code), 'otobus-hatlari');
   }
+
+  addEntry('/rayli-sistemler', 'rayli-sistemler');
+  for (const path of metroPaths ?? []) addEntry(path, 'rayli-sistemler');
 
   const grouped = new Map<string, SitemapEntry[]>();
   for (const { group, ...entry } of records.values()) {

@@ -8,21 +8,24 @@ import PostListItem from '@/components/blog/PostListItem';
 import { Search as SearchIcon } from 'lucide-react';
 import { fetchPosts } from '@/services/wordpress';
 import Breadcrumb from '@/components/ui/Breadcrumb';
+import { CATEGORY_POSTS_PER_PAGE, categoryPagePath } from './categoryPagination';
 
 interface Props {
   category: BlogCategory;
   mainCategory: BlogCategory;
-  allCategories: BlogCategory[];
   initialPosts: BlogPost[];
-  mainCategorySlug: string;
+  categoryPath: string;
+  page: number;
+  totalPages: number;
 }
 
 export default function SubCategoryClient({
   category,
   mainCategory,
-  allCategories,
   initialPosts,
-  mainCategorySlug,
+  categoryPath,
+  page,
+  totalPages,
 }: Props) {
   const {
     data: infiniteData,
@@ -30,19 +33,21 @@ export default function SubCategoryClient({
     fetchNextPage,
     isFetchingNextPage,
   } = useInfiniteQuery<BlogPost[], Error>({
-    queryKey: ['posts', 'category', 'infinite', category.id],
-    queryFn: ({ pageParam = 1 }) =>
+    queryKey: ['posts', 'category', 'infinite', category.id, page],
+    queryFn: ({ pageParam }) =>
       fetchPosts({
         categoryId: category.id,
-        per_page: 20,
+        per_page: CATEGORY_POSTS_PER_PAGE,
         page: pageParam as number,
         orderby: 'date',
         order: 'desc',
       }),
-    getNextPageParam: (lastPage, allPages) =>
-      lastPage.length === 20 ? allPages.length + 1 : undefined,
-    initialPageParam: 1,
-    initialData: { pages: [initialPosts], pageParams: [1] },
+    getNextPageParam: (lastPage, _allPages, lastPageParam) => {
+      const loadedPage = lastPageParam as number;
+      return lastPage.length > 0 && loadedPage < totalPages ? loadedPage + 1 : undefined;
+    },
+    initialPageParam: page,
+    initialData: { pages: [initialPosts], pageParams: [page] },
     staleTime: 1000 * 60 * 2,
     gcTime: 1000 * 60 * 5,
   });
@@ -72,11 +77,7 @@ export default function SubCategoryClient({
       observer.observe(observerTarget.current);
     }
 
-    return () => {
-      if (observerTarget.current) {
-        observer.unobserve(observerTarget.current);
-      }
-    };
+    return () => observer.disconnect();
   }, [hasNextPage, isFetchingNextPage, fetchNextPage, searching]);
 
   const onSubmitSearch = useCallback(async (e: React.FormEvent) => {
@@ -86,7 +87,7 @@ export default function SubCategoryClient({
     setSearching(true);
     setSearchLoading(true);
     try {
-      const data = await fetchPosts({ categoryId: category.id, search: term, per_page: 20, page: 1 });
+      const data = await fetchPosts({ categoryId: category.id, search: term, per_page: CATEGORY_POSTS_PER_PAGE, page: 1 });
       setSearchResults(data || []);
     } catch {
       setSearchResults([]);
@@ -102,10 +103,7 @@ export default function SubCategoryClient({
   }, []);
 
   function buildHref(post: BlogPost): string {
-    const postMainCategorySlug = category?.parentId
-      ? allCategories.find(c => c.id === category.parentId)?.slug
-      : mainCategorySlug;
-    return `/${postMainCategorySlug}/${category.slug}/${post.slug}`;
+    return `${categoryPath}/${post.slug}`;
   }
 
   return (
@@ -204,6 +202,21 @@ export default function SubCategoryClient({
               />
             ))}
           </div>
+
+          {totalPages > 1 && (
+            <nav aria-label="Kategori sayfaları" className="mt-6 flex justify-center gap-6">
+              {page > 1 && (
+                <Link href={categoryPagePath(categoryPath, page - 1)} className="font-medium text-brand-soft-blue hover:underline">
+                  Önceki sayfa
+                </Link>
+              )}
+              {page < totalPages && (
+                <Link href={categoryPagePath(categoryPath, page + 1)} className="font-medium text-brand-soft-blue hover:underline">
+                  Sonraki sayfa
+                </Link>
+              )}
+            </nav>
+          )}
 
           {/* Infinite scroll loading indicator */}
           <div ref={observerTarget} className="mt-8 flex justify-center">

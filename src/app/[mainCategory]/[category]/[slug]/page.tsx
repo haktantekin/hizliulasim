@@ -204,7 +204,7 @@ export async function generateMetadata({ params }: { params: Promise<{ mainCateg
   }
 
   const title = post.title;
-  const description = post.excerpt || post.title;
+  const description = post.seoDescription;
   const canonical = `${baseUrl}/${mainCategory}/${category}/${post.slug}`;
   const images = post.featuredImage
     ? [

@@ -1,5 +1,6 @@
 import { getStaticHatlar } from '@/services/iett-static';
 import { getEgoBusLines } from '@/services/ego-bus';
+import { getMetroLineCodes } from '@/services/metro';
 import { loadSitemapGroups } from '@/lib/sitemapData';
 import { serializeUrlSet } from '@/lib/sitemapEngine';
 
@@ -20,6 +21,7 @@ export async function GET(
     ...(groupName === 'otobus-hatlari' && {
       getAnkaraBusCodes: async () => (await getEgoBusLines()).map(({ code }) => code),
     }),
+    ...(groupName === 'rayli-sistemler' && { getMetroLineCodes }),
   });
   const group = groups.find((item) => item.name === groupName);
   if (!group) {

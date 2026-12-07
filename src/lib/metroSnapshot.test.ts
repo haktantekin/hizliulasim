@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readMetroSnapshot } from './metroSnapshot.ts';
+import { buildSitemapGroups } from './sitemapEngine.ts';
 
 const base = 'https://cms.example/metro/';
 const snapshot = {
@@ -36,4 +37,27 @@ test('falls back to the previous CMS snapshot when the current stations refer to
 test('reports unavailable data when both CMS snapshots are missing', async () => {
   await assert.rejects(readMetroSnapshot(base, async () => new Response(null, { status: 404 })),
     /Doğrulanmış Metro İstanbul CMS paketi bulunamadı/);
+});
+
+test('lists canonical Metro URLs from the snapshot and keeps known CMS URLs during an outage', () => {
+  const siteUrl = 'https://hizliulasim.com';
+  const cmsM2 = { url: `${siteUrl}/rayli-sistemler/m2`, modified: '2026-04-03T16:31:03.000Z' };
+  const inputs = { baseUrl: siteUrl, staticPaths: [], categories: [], cmsItems: [cmsM2], busCodes: [] };
+  const directory = { url: `${siteUrl}/rayli-sistemler` };
+  const m2 = { url: `${siteUrl}/rayli-sistemler/M2`, lastModified: cmsM2.modified };
+
+  const groups = buildSitemapGroups({
+    ...inputs,
+    cmsItems: [...inputs.cmsItems, { url: `${siteUrl}/rayli-sistemler/obsolete` }],
+    metroLineCodes: ['M2', 'M7'],
+  });
+  assert.deepEqual(groups.find(({ name }) => name === 'rayli-sistemler')?.entries, [
+    directory,
+    m2,
+    { url: `${siteUrl}/rayli-sistemler/M7` },
+  ]);
+  assert.deepEqual(buildSitemapGroups(inputs).find(({ name }) => name === 'rayli-sistemler')?.entries, [
+    directory,
+    m2,
+  ]);
 });

@@ -8,6 +8,11 @@ export function getMetroSnapshot() {
   return loadMetroSnapshot(process.env.METRO_STATIC_BASE_URL?.trim() || CMS_BASE);
 }
 
+export async function getMetroLineCodes() {
+  const { lines } = await getMetroSnapshot();
+  return lines.map(({ Name }) => Name);
+}
+
 export async function metroJson(select: (snapshot: MetroSnapshot) => unknown, errorMessage: string) {
   try {
     const snapshot = await getMetroSnapshot();

@@ -1,3 +1,5 @@
+import { metroLinePath } from '../metroRoutes.ts';
+
 export type TransitAlertMode = 'bus' | 'metro';
 export type TransitAlertSource = 'iett' | 'metro';
 
@@ -224,7 +226,7 @@ function normalizeMetroAlert(value: unknown, knownLines: ReadonlySet<string>): T
     message,
     updatedAt,
     ...(lineCode && knownLines.has(lineCode)
-      ? { href: `/rayli-sistemler/${lineCode.toLocaleLowerCase('tr-TR')}` }
+      ? { href: metroLinePath(lineCode) }
       : {}),
   };
 }

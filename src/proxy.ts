@@ -6,6 +6,7 @@ import {
   resolveLegacyPostDestination,
 } from './lib/legacyContentPaths';
 import { getCanonicalRequestUrl } from './lib/canonicalRequestUrl';
+import { metroLinePath } from './lib/metroRoutes';
 
 type RedirectRule = { source: string; destination: string };
 type WordPressPostLink = { slug: string; link: string };
@@ -72,12 +73,21 @@ export async function proxy(request: NextRequest) {
   const host = requestHeaders.get('host') || '';
   const pathname = request.nextUrl.pathname;
 
-  // Normalize domain, protocol, trailing slash, and bus route slug in one redirect.
+  // Normalize domain, protocol, trailing slash, and line slug in one redirect.
   const canonicalRequestUrl = getCanonicalRequestUrl({
     requestUrl: request.url,
     forwardedProtocol: protocol,
     host,
   });
+  const metroMatch = pathname.match(/^\/rayli-sistemler\/([a-z0-9-]+)\/?$/i);
+  if (metroMatch) {
+    const metroPath = metroLinePath(metroMatch[1]);
+    if (pathname !== metroPath) {
+      const url = canonicalRequestUrl ?? request.nextUrl.clone();
+      url.pathname = metroPath;
+      return NextResponse.redirect(url, 308);
+    }
+  }
   const hatMatch = pathname.match(/^\/otobus-hatlari\/([^/]+)\/?$/);
   const normalizedHatCode = hatMatch?.[1].toLowerCase();
   const hasNonCanonicalHatCode = Boolean(hatMatch && hatMatch[1] !== normalizedHatCode);
@@ -141,6 +151,7 @@ export const config = {
     '/u/:path*',
     '/otobus-duraklari/:path*',
     '/otobus-hatlari/:path*',
+    '/rayli-sistemler/:path*',
     {
       source: '/((?!api(?:/|$)|_next(?:/|$)|favicon.ico|robots.txt|sitemap.xml|sitemaps(?:/|$)|feed.xml|ads.txt|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|webmanifest|css|js|map|txt|xml|json|woff|woff2|ttf|eot)$).*)',
       missing: [

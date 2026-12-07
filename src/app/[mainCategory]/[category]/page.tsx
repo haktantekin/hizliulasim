@@ -3,7 +3,7 @@ import {
   fetchCategoryBySlug,
   fetchCategories,
   fetchInternalLinkCandidates,
-  fetchPosts,
+  fetchPostsPage,
   fetchPostBySlug,
 } from '@/services/wordpress';
 import type { Metadata } from 'next';
@@ -11,7 +11,7 @@ import { notFound } from 'next/navigation';
 import SubCategoryClient from './SubCategoryClient';
 import Breadcrumb from '@/components/ui/Breadcrumb';
 import PostLocationMap from '@/components/blog/PostLocationMap';
-import { Fragment } from 'react';
+import { cache, Fragment } from 'react';
 import { getDummyImageForCategory } from '@/lib/getDummyImage';
 import PostComments from '@/components/blog/PostComments';
 import InjectBusWidgetAfterTable from '@/components/blog/InjectBusWidgetAfterTable';
@@ -28,16 +28,30 @@ import SemanticInternalLinks from '@/components/blog/SemanticInternalLinks';
 import AnswerSummary from '@/components/blog/AnswerSummary';
 import { extractAnswerSummary } from '@/lib/answerSummary';
 import { coordinatesInRouteSearchArea } from '@/lib/transit/route-search-area';
+import { CATEGORY_POSTS_PER_PAGE, categoryPagePath, parseCategoryPage } from './categoryPagination';
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://hizliulasim.com';
 
 type PageProps = {
   params: Promise<{ mainCategory: string; category: string }>;
+  searchParams: Promise<{ page?: string | string[] }>;
 };
+
+const loadCategoryPosts = cache(async (categoryId: number, page: number) => {
+  const result = await fetchPostsPage({
+    categoryId,
+    per_page: CATEGORY_POSTS_PER_PAGE,
+    page,
+    orderby: 'date',
+    order: 'desc',
+  });
+  if (!result || (page > 1 && result.posts.length === 0)) notFound();
+  return result;
+});
 
 /* ─────────────────────── Metadata ─────────────────────── */
 
-export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+export async function generateMetadata({ params, searchParams }: PageProps): Promise<Metadata> {
   const { mainCategory, category: categorySlug } = await params;
   if (isLegacyContentPath(`/${mainCategory}`)) notFound();
 
@@ -53,16 +67,20 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       notFound();
     }
 
+    const page = parseCategoryPage((await searchParams).page);
+    if (page === null) notFound();
+    if (page > 1) await loadCategoryPosts(cat.id, page);
+    const canonical = `${SITE_URL}${categoryPagePath(`/${mainCategory}/${cat.slug}`, page)}`;
     const description =
       cat.description || `${cat.name} kategorisindeki tüm blog yazıları ve içerikler.`;
     return {
       title: cat.name,
       description,
-      alternates: { canonical: `${SITE_URL}/${mainCategory}/${cat.slug}` },
+      alternates: { canonical },
       openGraph: {
         title: `${cat.name} | Hızlı Ulaşım`,
         description,
-        url: `${SITE_URL}/${mainCategory}/${cat.slug}`,
+        url: canonical,
         type: 'website',
         siteName: 'Hızlı Ulaşım',
         locale: 'tr_TR',
@@ -87,7 +105,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     if (!route) notFound();
 
     const title = post.title;
-    const description = post.excerpt || post.title;
+    const description = post.seoDescription;
     const canonical = `${SITE_URL}${route.pathname}`;
     const images = post.featuredImage
       ? [
@@ -137,7 +155,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
 /* ─────────────────────── Page Component ─────────────────────── */
 
-export default async function SubCategoryPage({ params }: PageProps) {
+export default async function SubCategoryPage({ params, searchParams }: PageProps) {
   const { mainCategory: mainCategorySlug, category: categorySlug } = await params;
   if (isLegacyContentPath(`/${mainCategorySlug}`)) notFound();
 
@@ -154,12 +172,11 @@ export default async function SubCategoryPage({ params }: PageProps) {
 
   /* ────── CASE 1: Sub-category listing ────── */
   if (category) {
-    const initialPosts = await fetchPosts({
-      categoryId: category.id,
-      per_page: 20,
-      orderby: 'date',
-      order: 'desc',
-    });
+    const page = parseCategoryPage((await searchParams).page);
+    if (page === null) notFound();
+    const { posts: initialPosts, totalPages } = await loadCategoryPosts(category.id, page);
+    const categoryPath = `/${mainCategorySlug}/${category.slug}`;
+    const archiveUrl = `${SITE_URL}${categoryPagePath(categoryPath, page)}`;
 
     const parentCategory = category.parentId
       ? allCategories.find((c) => c.id === category.parentId)
@@ -177,7 +194,7 @@ export default async function SubCategoryPage({ params }: PageProps) {
               name: category.name,
               description:
                 category.description || `${category.name} kategorisindeki yazılar`,
-              url: `${SITE_URL}/${mainCategorySlug}/${category.slug}`,
+              url: archiveUrl,
               isPartOf: {
                 '@type': 'WebSite',
                 name: 'Hızlı Ulaşım',
@@ -230,17 +247,19 @@ export default async function SubCategoryPage({ params }: PageProps) {
                   '@type': 'ListItem',
                   position: mainCatForSchema ? 4 : 3,
                   name: category.name,
-                  item: `${SITE_URL}/${mainCategorySlug}/${category.slug}`,
+                  item: archiveUrl,
                 },
               ],
           }}
         />
         <SubCategoryClient
+          key={`${category.id}-${page}`}
           category={category}
-          mainCategory={mainCatForSchema || category}
-          allCategories={allCategories}
+          mainCategory={mainCategory ?? category}
           initialPosts={initialPosts}
-          mainCategorySlug={mainCategorySlug}
+          categoryPath={categoryPath}
+          page={page}
+          totalPages={totalPages ?? Math.ceil(category.postCount / CATEGORY_POSTS_PER_PAGE)}
         />
       </>
     );
