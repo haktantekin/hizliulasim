@@ -3,7 +3,7 @@ import {
   unverifiedIntegrationGates, type CardAmounts, type FareTier, type IstanbulkartTariff, type MinibusDistanceTariff,
 } from '../../data/transit/istanbul-fares.ts';
 import { findMinibusFarePair, type MinibusFareTariff } from '../minibusFare.ts';
-import type { FareCard, FareCharge, FareRide, FareRoute, PricedFareRoute } from './fare-contract.ts';
+import type { FareCard, FareCharge, FareQuote, FareRefundQuotes, FareRide, FareRoute, PricedFareRoute } from './fare-contract.ts';
 
 const dayMinutes = 24 * 60;
 const transferWindowMinutes = 120;
@@ -249,11 +249,15 @@ function amountsForRide(ride: FareRide, column: number, local: boolean, tariff: 
   return estimate(undefined, 'Bu hattın tarifesi doğrulanamadı');
 }
 
-export function priceFareRoute(route: FareRoute, card: FareCard,
-  minibuses: ReadonlyMap<string, MinibusFareTariff | null>,
-  { istanbulkart = fallbackIstanbulkartTariff, minibus = fallbackMinibusDistanceTariff, marmarayRefund = true, metrobusRefund = true }: {
-    istanbulkart?: IstanbulkartTariff; minibus?: MinibusDistanceTariff; marmarayRefund?: boolean; metrobusRefund?: boolean;
-  } = {}): PricedFareRoute {
+interface FarePricingOptions {
+  istanbulkart?: IstanbulkartTariff;
+  minibus?: MinibusDistanceTariff;
+  marmarayRefund?: boolean;
+  metrobusRefund?: boolean;
+}
+
+export function priceFareRoute(route: FareRoute, card: FareCard, minibuses: ReadonlyMap<string, MinibusFareTariff | null>,
+  { istanbulkart = fallbackIstanbulkartTariff, minibus = fallbackMinibusDistanceTariff, marmarayRefund = true, metrobusRefund = true }: FarePricingOptions = {}): PricedFareRoute {
   let firstBoarding: number | undefined;
   let transfersUsed = 0;
   let previous: FareRide | undefined;
@@ -311,4 +315,26 @@ export function priceFareRoute(route: FareRoute, card: FareCard,
     return fare;
   });
   return { ...route, fares, totalKurus: complete ? total : null };
+}
+
+export function quoteFareRoute(route: FareRoute, minibuses: ReadonlyMap<string, MinibusFareTariff | null>,
+  tariffs: Pick<FarePricingOptions, 'istanbulkart' | 'minibus'> = {}): Record<FareCard, FareRefundQuotes> {
+  const takesMarmaray = route.rides.some((ride) => ride.vehicle === 'marmaray');
+  const takesMetrobus = route.rides.some((ride) => ride.vehicle === 'metrobus');
+
+  function forCard(card: FareCard): FareRefundQuotes {
+    function quote(marmarayRefund: boolean, metrobusRefund: boolean): FareQuote {
+      const { fares, totalKurus } = priceFareRoute(route, card, minibuses, { ...tariffs, marmarayRefund, metrobusRefund });
+      return { fares, totalKurus };
+    }
+
+    return {
+      withRefunds: quote(true, true),
+      withoutMarmarayRefund: takesMarmaray ? quote(false, true) : undefined,
+      withoutMetrobusRefund: takesMetrobus ? quote(true, false) : undefined,
+      withoutRefunds: takesMarmaray && takesMetrobus ? quote(false, false) : undefined,
+    };
+  }
+
+  return { full: forCard('full'), student: forCard('student'), social: forCard('social'), student30: forCard('student30') };
 }

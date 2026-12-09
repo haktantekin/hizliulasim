@@ -5,7 +5,7 @@ import {
   fareCards, farePreferences, fareWalkingLimits,
   type FareCard, type FarePreference, type FareRoute, type FareWalking, type TransitFareResponse,
 } from '@/lib/transit/fare-contract';
-import { fareLineCode, fareStopName, priceFareRoute } from '@/lib/transit/fare-pricing';
+import { fareLineCode, fareStopName, priceFareRoute, quoteFareRoute } from '@/lib/transit/fare-pricing';
 import { highlightFareRoutes, rankFareRoutes } from '@/lib/transit/fare-ranking';
 import { localFareRoute, requestGoogleFareRoutes } from '@/lib/transit/fare-route-sources';
 import { requestGoogleWalkingItinerary } from '@/lib/transit/walking-route';
@@ -27,6 +27,7 @@ export async function POST(request: Request) {
   let walking: FareWalking;
   let marmarayRefund: boolean;
   let metrobusRefund: boolean;
+  let includeFareQuotes: boolean;
   let coordinateBody: Record<string, unknown>;
 
   const now = new Date();
@@ -36,11 +37,12 @@ export async function POST(request: Request) {
     const text = await request.text();
     if (text.length > 1024) throw new Error();
     const payload = JSON.parse(text);
-    ({ card, preference = 'any', walking = 'any', marmarayRefund = true, metrobusRefund = true, ...coordinateBody } = payload);
+    ({ card, preference = 'any', walking = 'any', marmarayRefund = true, metrobusRefund = true,
+      includeFareQuotes = false, ...coordinateBody } = payload);
     if (typeof card !== 'string' || typeof preference !== 'string' || typeof walking !== 'string'
       || !Object.hasOwn(fareCards, card) || !Object.hasOwn(farePreferences, preference)
       || !Object.hasOwn(fareWalkingLimits, walking)
-      || typeof marmarayRefund !== 'boolean' || typeof metrobusRefund !== 'boolean'
+      || typeof marmarayRefund !== 'boolean' || typeof metrobusRefund !== 'boolean' || typeof includeFareQuotes !== 'boolean'
       || Object.keys(coordinateBody).length !== 4
       || !['originLat', 'originLng', 'destinationLat', 'destinationLng'].every((key) => Object.hasOwn(coordinateBody, key))) throw new Error();
     input = parseRouteRequest({
@@ -101,8 +103,11 @@ export async function POST(request: Request) {
     const previous = unique.get(key);
     if (!previous || (previous.totalKurus === null && route.totalKurus !== null)) unique.set(key, route);
   }
+  const routes = [...unique.values()].map((route) => includeFareQuotes
+    ? { ...route, fareQuotes: quoteFareRoute(route, minibuses, pricing) }
+    : route);
   return json({
-    routes: rankFareRoutes(highlightFareRoutes([...unique.values()]), preference),
+    routes: rankFareRoutes(highlightFareRoutes(routes), preference),
     googleAvailable: google.status === 'fulfilled',
     walkLimitExceeded: candidates.length > 0 && eligibleRoutes.length === 0,
     tariff: {

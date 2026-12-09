@@ -7,6 +7,7 @@ import {
   fareCards, farePreferences, fareWalkingLimits, transitFarePath, transitFareTitle,
   type FareCard, type FarePreference, type FareVehicle, type FareWalking, type TransitFareResponse,
 } from '@/lib/transit/fare-contract';
+import { selectFareQuote } from '@/lib/transit/fare-quotes';
 import { getFareRouteHighlights, rankFareRoutes } from '@/lib/transit/fare-ranking';
 import { canonicalizeRouteCoordinates } from '@/lib/transit/route-search-area';
 import { createPlannerState, getModePresentation, reducePlanner } from '@/lib/transit/presentation';
@@ -30,12 +31,14 @@ type SearchState = { key: string } & (
   | { status: 'ready'; result: TransitFareResponse }
 );
 
-function FareResults({ result, preference, walking }: {
+function FareResults({ result, preference, walking, card, marmarayRefund, metrobusRefund }: {
   result: TransitFareResponse; preference: FarePreference; walking: FareWalking;
+  card: FareCard; marmarayRefund: boolean; metrobusRefund: boolean;
 }) {
   const headingId = useId();
   const walkingLimit = fareWalkingLimits[walking].minutes;
-  const routes = walkingLimit === null ? result.routes : result.routes.filter((route) => route.walkingMinutes <= walkingLimit);
+  const pricedRoutes = result.routes.map((route) => selectFareQuote(route, card, marmarayRefund, metrobusRefund));
+  const routes = walkingLimit === null ? pricedRoutes : pricedRoutes.filter((route) => route.walkingMinutes <= walkingLimit);
   if (routes.length === 0) {
     return <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
       {result.routes.length > 0 && walkingLimit !== null
@@ -64,7 +67,7 @@ function FareResults({ result, preference, walking }: {
         const estimated = route.fares.some((fare) => fare.estimated);
         const highlights = highlightsByRoute.get(route);
         return (
-          <details key={result.routes.indexOf(route)} open={index === 0} className="group rounded-xl border border-gray-200 bg-white">
+          <details key={pricedRoutes.indexOf(route)} open={index === 0} className="group rounded-xl border border-gray-200 bg-white">
             <summary className="grid cursor-pointer list-none gap-2 rounded-xl px-3 py-3 focus-visible:outline-2 focus-visible:outline-brand-soft-blue [&::-webkit-details-marker]:hidden sm:px-4">
               <span className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
                 <span className="min-w-0 break-words text-sm font-semibold text-brand-dark-blue">
@@ -137,7 +140,7 @@ export default function TransitFareCalculator({ home = false }: { home?: boolean
   const from = origin.value && canonicalizeRouteCoordinates(origin.value.latitude, origin.value.longitude);
   const to = destination.value && canonicalizeRouteCoordinates(destination.value.latitude, destination.value.longitude);
   const samePoint = from && to && from[0] === to[0] && from[1] === to[1];
-  const key = JSON.stringify([from, to, card, marmarayRefund, metrobusRefund]);
+  const key = JSON.stringify([from, to]);
   const active = state?.key === key ? state : null;
   const loading = active?.status === 'loading';
 
@@ -162,7 +165,7 @@ export default function TransitFareCalculator({ home = false }: { home?: boolean
         method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller.signal,
         body: JSON.stringify({
           originLat: from[0], originLng: from[1], destinationLat: to[0], destinationLng: to[1],
-          card, marmarayRefund, metrobusRefund,
+          card, marmarayRefund, metrobusRefund, includeFareQuotes: true,
         }),
       });
       if (!response.ok) {
@@ -237,7 +240,8 @@ export default function TransitFareCalculator({ home = false }: { home?: boolean
       {home && <p className="text-xs text-gray-600">Kişiselleştirilmiş İstanbulkart tarifesi esas alınır.</p>}
       {active?.status === 'loading' && <p role="status" className="sr-only">Rotalar ve ücretler hesaplanıyor.</p>}
       {active?.status === 'error' && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-900">{active.message}</p>}
-      {active?.status === 'ready' && <FareResults result={active.result} preference={preference} walking={walking} />}
+      {active?.status === 'ready' && <FareResults result={active.result} preference={preference} walking={walking}
+        card={card} marmarayRefund={marmarayRefund} metrobusRefund={metrobusRefund} />}
     </section>
   );
 }

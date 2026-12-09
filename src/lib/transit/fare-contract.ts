@@ -51,10 +51,21 @@ export interface FareRoute {
   rides: FareRide[];
 }
 
-export interface PricedFareRoute extends FareRoute {
+export interface FareQuote {
   totalKurus: number | null;
   fares: FareCharge[];
+}
+
+export interface FareRefundQuotes {
+  withRefunds: FareQuote;
+  withoutMarmarayRefund?: FareQuote;
+  withoutMetrobusRefund?: FareQuote;
+  withoutRefunds?: FareQuote;
+}
+
+export interface PricedFareRoute extends FareRoute, FareQuote {
   highlights?: FareRouteHighlight[];
+  fareQuotes?: Record<FareCard, FareRefundQuotes>;
 }
 
 export interface FareCharge {

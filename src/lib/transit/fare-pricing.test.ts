@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { FareRide, FareRoute } from './fare-contract.ts';
-import { priceFareRoute } from './fare-pricing.ts';
+import { fareCards, type FareCard, type FareRide, type FareRoute } from './fare-contract.ts';
+import { priceFareRoute, quoteFareRoute } from './fare-pricing.ts';
+import { selectFareQuote } from './fare-quotes.ts';
 import { getFareRouteHighlights, highlightFareRoutes, rankFareRoutes } from './fare-ranking.ts';
 import { parseGoogleFareRoutes } from './fare-route-sources.ts';
 import { extractTariffLinks, parseMinibusDistanceTariff, requireActiveTariff } from './official-fare-tables.ts';
@@ -151,6 +152,30 @@ test('uses the card-specific Metrobüs turnstile charge and updates the total wh
   assert.equal(priceFareRoute(mixed, 'full', noMinibuses).totalKurus, 9021);
   assert.equal(priceFareRoute(mixed, 'full', noMinibuses, { metrobusRefund: false }).totalKurus, 10599);
   assert.equal(priceFareRoute(mixed, 'full', noMinibuses, { marmarayRefund: false }).totalKurus, 11637);
+});
+
+test('selects the same fares as a fresh calculation for every card and refund choice', () => {
+  const metrobus = ride({ vehicle: 'metrobus', line: '34Z', board: 'Zincirlikuyu', alight: 'Söğütlüçeşme', stopCount: 7 });
+  const marmaray = ride({ vehicle: 'marmaray', line: 'B1', board: 'Söğütlüçeşme', alight: 'Bostancı', stopCount: 5, boardingMinute: 745 });
+  const examples = [route([metrobus]), route([marmaray]), route([metrobus, marmaray]),
+    route([{ ...metrobus, stopCount: 0 }, ride({ board: 'Farklı durak', boardingMinute: 740 })]), route([])];
+
+  for (const example of examples) {
+    const priced = priceFareRoute(example, 'full', noMinibuses);
+    const fareQuotes = quoteFareRoute(example, noMinibuses);
+    for (const card of Object.keys(fareCards) as FareCard[]) {
+      for (const [marmarayRefund, metrobusRefund] of [[true, true], [false, true], [true, false], [false, false]]) {
+        const expected = priceFareRoute(example, card, noMinibuses, { marmarayRefund, metrobusRefund });
+        assert.deepEqual(selectFareQuote({ ...priced, fareQuotes }, card, marmarayRefund, metrobusRefund), { ...expected, fareQuotes });
+      }
+    }
+  }
+
+  const bus = priceFareRoute(route([metrobus]), 'full', noMinibuses);
+  const withQuotes = { ...bus, fareQuotes: quoteFareRoute(bus, noMinibuses) };
+  const alternative = { ...priceFareRoute(route([ride()]), 'full', noMinibuses), totalKurus: 6000 };
+  assert.equal(rankFareRoutes([selectFareQuote(withQuotes, 'full', true, true), alternative], 'cheapest')[0].totalKurus, 5281);
+  assert.equal(rankFareRoutes([selectFareQuote(withQuotes, 'full', true, false), alternative], 'cheapest')[0], alternative);
 });
 
 test('only quotes a free connection at a confirmed shared stop and preserves unknown special fares', () => {
