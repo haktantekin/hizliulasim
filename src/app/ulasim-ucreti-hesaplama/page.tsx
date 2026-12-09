@@ -24,7 +24,7 @@ export default function TransitFarePage() {
       <details className="mt-4 rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-700">
         <summary className="cursor-pointer font-semibold text-brand-dark-blue">Hesaplama yöntemi ve tarife kaynakları</summary>
         <div className="mt-3 grid gap-2">
-          <p>En ucuz seçeneği, fiyatı hesaplanabilen rotaları toplam ücrete göre sıralar. En rahat seçeneği, az aktarmaya ve kısa yürümeye öncelik verir.</p>
+          <p>En ucuz seçeneği, ücreti hesaplanabilen toplu taşıma rotalarını toplam ücrete göre sıralayıp listenin başında gösterir. Yürüyüş rotası da listede yer alır. En rahat seçeneği, az aktarmaya ve kısa yürümeye öncelik verir.</p>
           <p>Hesap, kişiselleştirilmiş İstanbulkart ve varsa çıkış iadesi üzerinden yapılır. Minibüs için tam yolcu ücreti kullanılır. Bazı minibüs ücretleri mesafeden tahmin edilir. Yürüme ve aktarma süreleri tahminidir. Rota kaynaklarının minibüs kapsamı sınırlıdır.</p>
           <p>İBB tarifeleri düzenli olarak kontrol edilir. Hesap sonucu, kullanılan tarifenin yürürlük tarihini gösterir.</p>
           <ul className="flex flex-wrap gap-x-4 gap-y-1 text-brand-soft-blue">
