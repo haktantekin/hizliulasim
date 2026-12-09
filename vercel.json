@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "src/app/api/transit/nearby-departures/route.ts": {
+      "regions": ["fra1"],
+      "maxDuration": 30
+    }
+  }
+}

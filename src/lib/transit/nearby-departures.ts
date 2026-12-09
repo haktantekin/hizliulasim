@@ -44,7 +44,7 @@ async function loadTerminalName(snapshot: LoadedSnapshot, patternId: string): Pr
 export async function getNearbyDepartures(point: Coordinate, now: Date, signal: AbortSignal, stopCode?: string): Promise<NearbyDeparturesResponse> {
   const checkTime = () => signal.throwIfAborted();
   const snapshot = await loadActiveSnapshotWithPreflight(
-    (manifest) => [...getNearbyStopGridPaths(manifest, [point]).values()], { signal, checkTime },
+    (manifest) => [...getNearbyStopGridPaths(manifest, [point]).values()], { signal, checkTime, scheduledRouteReads: true },
   );
   if (!getServiceContext(now, snapshot.manifest).serviceDays.length) throw new TransitSnapshotError('DATA_UNAVAILABLE');
   const grid = await loadNearbyStopGrid(snapshot, [point], checkTime);

@@ -4,7 +4,7 @@ import { TransitSnapshotError } from '../../../../lib/transit/snapshot-source.ts
 import { getStaticStop } from '../../../../services/iett-static.ts';
 
 const coordinatePattern = /^-?\d{1,3}(?:\.\d{1,12})?$/u;
-const timeoutMs = 15_000;
+const timeoutMs = 25_000;
 
 function json(body: unknown, status = 200): Response {
   return Response.json(body, { status, headers: { 'Cache-Control': 'private, no-store' } });
@@ -26,6 +26,7 @@ export function createNearbyDeparturesHandler(now = () => new Date(), lookupStop
     let point = canonicalizeRouteCoordinates(latitude, longitude);
     if (!point && !byStopCode) return json({ error: 'Yalnızca İstanbul çevresindeki konumlarda sefer aranabilir.' }, 400);
 
+    const started = performance.now();
     const deadline = AbortSignal.timeout(timeoutMs);
     const signal = AbortSignal.any([request.signal, deadline]);
     try {
@@ -40,6 +41,8 @@ export function createNearbyDeparturesHandler(now = () => new Date(), lookupStop
       if (!request.signal.aborted) {
         console.warn('Yakındaki seferler alınamadı', {
           reason: deadline.aborted ? 'TIMEOUT' : error instanceof TransitSnapshotError ? error.code : 'LOOKUP_FAILED',
+          elapsedMs: Math.round(performance.now() - started),
+          lookup: byStopCode ? 'stop' : 'nearby',
         });
       }
       return json({ error: 'Yakındaki seferler şu anda alınamıyor.' }, 503);
