@@ -5,6 +5,7 @@ import { Bus, Clock, Info, MapPin } from 'lucide-react';
 import { useId, useState } from 'react';
 import { BusRouteInfoCards, BusRouteStopCard, BusRouteTabBar, BusRouteTimeGrid } from '@/components/bus/BusRouteDetailParts';
 import { buildBusRouteTabs, type BusRouteTab, type BusRouteTabId } from '@/components/bus/bus-route-tabs';
+import { buildCityBusDetailHeadings } from '@/lib/cityBusDetailHeadings';
 import type { EshotBusDetail } from '@/lib/eshotBus';
 import IzmirLiveBusPanel from './IzmirLiveBusPanel';
 
@@ -45,6 +46,7 @@ export default function IzmirBusDetailClient({ line, today }: { line: EshotBusDe
   const [serviceDate, setServiceDate] = useState(today);
   const [expanded, setExpanded] = useState(false);
 
+  const headings = buildCityBusDetailHeadings('İzmir', line.code);
   const direction = line.directions.find(({ id }) => id === directionId) ?? line.directions[0];
   const stops = direction?.stops ?? [];
   const times = direction?.departures[serviceDate] ?? EMPTY_TIMES;
@@ -103,9 +105,9 @@ export default function IzmirBusDetailClient({ line, today }: { line: EshotBusDe
         </div>
       )}
 
-      {tab === 'schedule' && (
-        <section aria-labelledby="izmir-departures-title" className="rounded-xl border border-gray-200 bg-white p-4">
-          <h2 id="izmir-departures-title" className="mb-3 text-lg font-semibold text-gray-900">Planlanan kalkış saatleri</h2>
+      <div>
+        <section hidden={tab !== 'schedule'} aria-labelledby="izmir-departures-title" className="rounded-xl border border-gray-200 bg-white p-4">
+          <h2 id="izmir-departures-title" className="mb-3 text-lg font-semibold text-gray-900">{headings.schedule}</h2>
           {times.length > 0 ? (
             <>
               <p className="mb-3 text-sm text-gray-600">{times.length} sefer</p>
@@ -121,12 +123,10 @@ export default function IzmirBusDetailClient({ line, today }: { line: EshotBusDe
             </>
           ) : <p className="text-sm text-gray-600">Seçilen tarih ve yön için planlı kalkış bilgisi bulunamadı.</p>}
         </section>
-      )}
 
-      {tab === 'route' && (
-        <section aria-labelledby="izmir-route-title" className="space-y-4">
-          <h2 id="izmir-route-title" className="text-lg font-semibold text-gray-900">Güzergâh ve duraklar</h2>
-          {direction && (direction.shape.length > 1 || stops.length > 0) && <RouteMap directions={[direction]} />}
+        <section hidden={tab !== 'route'} aria-labelledby="izmir-route-title" className="space-y-4">
+          <h2 id="izmir-route-title" className="text-lg font-semibold text-gray-900">{headings.route}</h2>
+          {tab === 'route' && direction && (direction.shape.length > 1 || stops.length > 0) && <RouteMap directions={[direction]} />}
           {stops.length > 0 ? (
             <ol>
               {stops.map(({ code, name, order }, index) => (
@@ -138,9 +138,9 @@ export default function IzmirBusDetailClient({ line, today }: { line: EshotBusDe
             </ol>
           ) : <p className="text-sm text-gray-600">Bu yön için sıralı durak bilgisi bulunamadı.</p>}
         </section>
-      )}
 
-      {tab === 'live' && <IzmirLiveBusPanel line={line} />}
+        {tab === 'live' && <IzmirLiveBusPanel line={line} />}
+      </div>
     </div>
   );
 }

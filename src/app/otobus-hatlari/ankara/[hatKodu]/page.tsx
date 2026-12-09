@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import Breadcrumb from '@/components/ui/Breadcrumb';
 import DataSourceNotice from '@/components/ui/DataSourceNotice';
+import { buildCityBusDetailHeadings } from '@/lib/cityBusDetailHeadings';
 import { ANKARA_BUS_PATH, ankaraBusLinePath, egoTimetableUrl } from '@/lib/egoBus';
 import { getEgoBusLine } from '@/services/ego-bus';
 import AnkaraBusDetailClient from './AnkaraBusDetailClient';
@@ -20,8 +21,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!line) notFound();
 
   return {
-    title: `Ankara ${line.code} Otobüs Hattı – EGO Hareket Saatleri ve Duraklar`,
-    description: `${line.name} hattının planlanan kalkış saatleri, güzergâh durakları ve canlı araç konumları.`,
+    title: buildCityBusDetailHeadings('Ankara', line.code).title,
+    description: `EGO ${line.code} (${line.name}) otobüsünün planlanan kalkış saatleri, güzergâhı, sıralı durakları ve canlı konumları.`,
     alternates: { canonical: ankaraBusLinePath(line.code) },
   };
 }
@@ -31,12 +32,13 @@ export default async function AnkaraBusDetailPage({ params }: Props) {
   const line = await getEgoBusLine(hatKodu);
   if (!line) notFound();
 
+  const headings = buildCityBusDetailHeadings('Ankara', line.code);
   return (
     <main className="container mx-auto px-4 py-6">
       <div className="mb-6">
         <div className="mb-2 flex items-center gap-3">
           <span className="rounded-lg bg-brand-soft-blue px-3 py-1 text-lg font-bold text-white">{line.code}</span>
-          <h1 className="text-xl font-bold text-gray-900 md:text-2xl">Ankara {line.code} Otobüs Hattı</h1>
+          <h1 className="text-xl font-bold text-gray-900 md:text-2xl">{headings.line}</h1>
         </div>
         <p className="text-sm text-gray-500">{line.name}</p>
       </div>

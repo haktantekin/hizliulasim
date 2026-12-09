@@ -4,6 +4,7 @@ import { Bus, ChevronDown, ChevronUp, CircleDot, Clock, Info, MapPin } from 'luc
 import { useId, useState } from 'react';
 import { BusRouteDaySelector, BusRouteInfoCards, BusRouteStopCard, BusRouteTabBar, BusRouteTimeGrid } from '@/components/bus/BusRouteDetailParts';
 import { buildBusRouteTabs, type BusRouteTabId } from '@/components/bus/bus-route-tabs';
+import { buildCityBusDetailHeadings } from '@/lib/cityBusDetailHeadings';
 import { EGO_SERVICE_DAYS, type EgoBusDetail, type EgoStop } from '@/lib/egoBus';
 import AnkaraLiveBusPanel from './AnkaraLiveBusPanel';
 
@@ -132,6 +133,7 @@ export default function AnkaraBusDetailClient({ line }: { line: EgoBusDetail }) 
   const [tab, setTab] = useState<BusRouteTabId>('schedule');
   const [day, setDay] = useState(0);
   const [expanded, setExpanded] = useState(false);
+  const headings = buildCityBusDetailHeadings('Ankara', line.code);
   const entries = line.departures[day];
   const tabs = buildBusRouteTabs({ lineCode: line.code, stopCount: line.stops.length, hasWpContent: false, hasNearestStop: false });
 
@@ -144,18 +146,21 @@ export default function AnkaraBusDetailClient({ line }: { line: EgoBusDetail }) 
         { label: 'Veri Kaynağı', value: 'EGO', icon: Info, compact: true },
       ]} />
       <BusRouteTabBar tabs={tabs} activeTab={tab} stopCount={line.stops.length} onChange={setTab} />
-      {tab === 'schedule' && (
-        <section aria-labelledby="ankara-departures-title" className="space-y-4">
+      <div>
+        <section hidden={tab !== 'schedule'} aria-labelledby="ankara-departures-title" className="space-y-4">
           <div className="rounded-xl border border-blue-100 bg-blue-50/50 px-4 py-3">
-            <h2 id="ankara-departures-title" className="text-sm font-medium text-brand-soft-blue">Planlanan sefer saatleri</h2>
+            <h2 id="ankara-departures-title" className="text-sm font-medium text-brand-soft-blue">{headings.schedule}</h2>
           </div>
           <BusRouteDaySelector days={DAYS} selected={day} onChange={value => { setDay(value); setExpanded(false); }} />
           <AnkaraSchedule lineName={line.name} entries={entries} expanded={expanded} onToggle={() => setExpanded(value => !value)} />
           {line.scheduleNote && <p className="text-xs leading-5 text-gray-600">{line.scheduleNote}</p>}
         </section>
-      )}
-      {tab === 'route' && <AnkaraStops stops={line.stops} />}
-      {tab === 'live' && <AnkaraLiveBusPanel lineCode={line.code} stops={line.stops} />}
+        <section hidden={tab !== 'route'} aria-labelledby="ankara-route-title" className="space-y-4">
+          <h2 id="ankara-route-title" className="text-lg font-semibold text-gray-900">{headings.route}</h2>
+          <AnkaraStops stops={line.stops} />
+        </section>
+        {tab === 'live' && <AnkaraLiveBusPanel lineCode={line.code} stops={line.stops} />}
+      </div>
     </div>
   );
 }
