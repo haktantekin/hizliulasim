@@ -327,13 +327,14 @@ export function rankFareRoutes(routes: readonly PricedFareRoute[], preference: F
 }
 
 export function highlightFareRoutes(routes: readonly PricedFareRoute[]): PricedFareRoute[] {
-  const [cheapest] = rankFareRoutes(routes, 'cheapest');
+  const pricedTransit = routes.filter((route) => route.rides.length > 0 && route.totalKurus !== null);
+  const [cheapest] = rankFareRoutes(pricedTransit, 'cheapest');
   const [fastest] = rankFareRoutes(routes, 'fastest');
   const [comfortable] = rankFareRoutes(routes, 'comfortable');
 
   return routes.map((route) => {
     const highlights: FareRouteHighlight[] = [];
-    if (route === cheapest && route.totalKurus !== null) highlights.push('cheapest');
+    if (route === cheapest) highlights.push('cheapest');
     if (route === fastest) highlights.push('fastest');
     if (route === comfortable) highlights.push('comfortable');
     return highlights.length > 0 ? { ...route, highlights } : route;

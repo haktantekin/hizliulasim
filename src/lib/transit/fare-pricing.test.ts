@@ -239,14 +239,16 @@ test('sorts by actual cost or by fewer transfers and less walking', () => {
 
 test('highlights the preferred routes without reordering or removing alternatives', () => {
   const comfortable = { ...route([ride()]), walkingMeters: 100, totalKurus: 6000, fares: [] };
-  const alternate = { ...route([ride()]), durationMinutes: 25, totalKurus: 7500, fares: [] };
+  const cheapestTransit = { ...route([ride()]), durationMinutes: 25, totalKurus: 4500, fares: [] };
+  const alternate = { ...route([ride()]), durationMinutes: 30, totalKurus: 7500, fares: [] };
   const fastest = { ...route([ride()]), durationMinutes: 12, walkingMeters: 450, totalKurus: null, fares: [] };
-  const cheapest = { ...route([]), durationMinutes: 45, walkingMeters: 3500, totalKurus: 0, fares: [] };
+  const walking = { ...route([]), durationMinutes: 45, walkingMeters: 3500, totalKurus: 0, fares: [] };
 
-  assert.deepEqual(highlightFareRoutes([comfortable, alternate, fastest, cheapest]), [
-    { ...comfortable, highlights: ['comfortable'] }, alternate,
-    { ...fastest, highlights: ['fastest'] }, { ...cheapest, highlights: ['cheapest'] },
+  assert.deepEqual(highlightFareRoutes([comfortable, walking, alternate, fastest, cheapestTransit]), [
+    { ...comfortable, highlights: ['comfortable'] }, walking, alternate,
+    { ...fastest, highlights: ['fastest'] }, { ...cheapestTransit, highlights: ['cheapest'] },
   ]);
-  assert.deepEqual(highlightFareRoutes([fastest]), [{ ...fastest, highlights: ['fastest', 'comfortable'] }]);
-  assert.deepEqual(highlightFareRoutes([cheapest]), [{ ...cheapest, highlights: ['cheapest', 'fastest', 'comfortable'] }]);
+  assert.ok(highlightFareRoutes([walking, fastest]).every((route) => !route.highlights?.includes('cheapest')));
+  const freeTransit = { ...cheapestTransit, totalKurus: 0 };
+  assert.deepEqual(highlightFareRoutes([freeTransit]), [{ ...freeTransit, highlights: ['cheapest', 'fastest', 'comfortable'] }]);
 });

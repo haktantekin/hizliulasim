@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowDownUp, Calculator, ChevronDown, Clock3, Footprints, Loader2 } from 'lucide-react';
+import { ArrowLeftRight, Calculator, ChevronDown, Clock3, Footprints, Loader2 } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useId, useReducer, useRef, useState, type FormEvent } from 'react';
 import {
@@ -137,6 +137,15 @@ export default function TransitFareCalculator({ home = false }: { home?: boolean
   const active = state?.key === key ? state : null;
   const loading = active?.status === 'loading';
 
+  function swapButton(layout: string) {
+    return (
+      <button type="button" aria-label="Başlangıç ve varış noktalarını değiştir" title="Yer değiştir"
+        disabled={!from || !to} onClick={() => dispatch({ type: 'swap-locations' })}
+        className={`size-10 place-items-center rounded-xl border border-gray-200 bg-white text-brand-soft-blue hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-brand-soft-blue disabled:opacity-40 ${layout}`}
+      ><ArrowLeftRight aria-hidden="true" className="size-4" /></button>
+    );
+  }
+
   async function calculate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!from || !to || samePoint || loading) return;
@@ -176,11 +185,9 @@ export default function TransitFareCalculator({ home = false }: { home?: boolean
       <form aria-busy={loading} className="grid gap-3" onSubmit={calculate}>
         <div className="grid items-start gap-2 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
           <TransitLocationField role="origin" label="Başlangıç" {...origin} allowCurrentLocation reserveStatusSpace savedLocations={saved} dispatch={dispatch} />
-          <button type="button" aria-label="Başlangıç ve varış noktalarını değiştir" title="Yer değiştir"
-            onClick={() => dispatch({ type: 'swap-locations' })}
-            className="grid min-h-10 w-10 place-items-center rounded-xl border border-blue-100 bg-white text-brand-soft-blue hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-brand-soft-blue sm:mt-6"
-          ><ArrowDownUp aria-hidden="true" className="size-4 sm:rotate-90" /></button>
-          <TransitLocationField role="destination" label="Varış" {...destination} allowCurrentLocation={false} reserveStatusSpace savedLocations={saved} dispatch={dispatch} />
+          {swapButton('hidden sm:mt-6 sm:grid')}
+          <TransitLocationField role="destination" label="Varış" {...destination} allowCurrentLocation={false} reserveStatusSpace savedLocations={saved}
+            sideAction={swapButton('grid sm:hidden')} className="sm:grid-cols-1" dispatch={dispatch} />
         </div>
         <div className="grid gap-2 sm:grid-cols-[repeat(3,minmax(0,1fr))_auto] sm:items-end">
           <label className="grid gap-1 text-sm font-semibold text-gray-800">
