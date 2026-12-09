@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { FareRide, FareRoute } from './fare-contract.ts';
 import { priceFareRoute } from './fare-pricing.ts';
-import { highlightFareRoutes, rankFareRoutes } from './fare-ranking.ts';
+import { getFareRouteHighlights, highlightFareRoutes, rankFareRoutes } from './fare-ranking.ts';
 import { parseGoogleFareRoutes } from './fare-route-sources.ts';
 import { extractTariffLinks, parseMinibusDistanceTariff, requireActiveTariff } from './official-fare-tables.ts';
 import { minibusFarePostFields } from '../minibusFare.ts';
@@ -256,4 +256,8 @@ test('highlights the preferred routes without reordering or removing alternative
   const freeTransit = { ...cheapestTransit, totalKurus: 0 };
   assert.deepEqual(highlightFareRoutes([freeTransit]), [{ ...freeTransit, highlights: ['cheapest', 'fastest', 'comfortable'] }]);
   assert.deepEqual(rankFareRoutes([walking, freeTransit], 'cheapest'), [freeTransit, walking]);
+
+  const [, previouslyUnlabelled] = highlightFareRoutes([walking, alternate, cheapestTransit, fastest, comfortable]);
+  assert.equal(previouslyUnlabelled.highlights, undefined);
+  assert.deepEqual(getFareRouteHighlights([previouslyUnlabelled]).get(previouslyUnlabelled), ['cheapest', 'fastest', 'comfortable']);
 });

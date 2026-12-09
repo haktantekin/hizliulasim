@@ -7,7 +7,7 @@ import {
   fareCards, farePreferences, fareWalkingLimits, transitFarePath, transitFareTitle,
   type FareCard, type FarePreference, type FareVehicle, type FareWalking, type TransitFareResponse,
 } from '@/lib/transit/fare-contract';
-import { rankFareRoutes } from '@/lib/transit/fare-ranking';
+import { getFareRouteHighlights, rankFareRoutes } from '@/lib/transit/fare-ranking';
 import { canonicalizeRouteCoordinates } from '@/lib/transit/route-search-area';
 import { createPlannerState, getModePresentation, reducePlanner } from '@/lib/transit/presentation';
 import TransitLocationField from './TransitLocationField';
@@ -35,20 +35,22 @@ function FareResults({ result, preference, walking }: {
 }) {
   const headingId = useId();
   const walkingLimit = fareWalkingLimits[walking].minutes;
-  if (result.routes.length === 0) {
+  const routes = walkingLimit === null ? result.routes : result.routes.filter((route) => route.walkingMinutes <= walkingLimit);
+  if (routes.length === 0) {
     return <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
-      {result.walkLimitExceeded && walkingLimit !== null
-        ? `Bulunan rotalar ${walkingLimit} dakika yürüme sınırını aşıyor. Daha fazla yürümeye izin vererek tekrar arayın.`
+      {result.routes.length > 0 && walkingLimit !== null
+        ? `Bulunan rotalar ${walkingLimit} dakika yürüme sınırını aşıyor. Daha uzun yürümeye izin veren bir seçenek seçin.`
         : 'Bu iki nokta arasında rota bulunamadı. Başlangıç veya varış noktasını değiştirerek tekrar deneyin.'}
     </p>;
   }
+  const highlightsByRoute = getFareRouteHighlights(routes);
 
   return (
     <section aria-labelledby={headingId} className="grid gap-3">
       <div>
         <h3 id={headingId} className="text-lg font-bold text-brand-dark-blue">Rota alternatifleri</h3>
         <p role="status" className="text-sm text-gray-600">
-          {result.routes.length} rota bulundu.
+          {routes.length} rota bulundu.
           {preference !== 'any' && ` ${farePreferences[preference]} tercihinize göre sıralandı.`}
           {!result.googleAvailable && ' Şu anda yalnızca Hızlı Ulaşım rota verisi kullanılabiliyor.'}
         </p>
@@ -57,9 +59,10 @@ function FareResults({ result, preference, walking }: {
           {result.tariff.fallback ? ' · Yedek tarife' : ` · Son kontrol ${tariffDate.format(new Date(result.tariff.checkedAt))}`}
         </p>}
       </div>
-      {rankFareRoutes(result.routes, preference).map((route, index) => {
+      {rankFareRoutes(routes, preference).map((route, index) => {
         const transfers = Math.max(0, route.rides.length - 1);
         const estimated = route.fares.some((fare) => fare.estimated);
+        const highlights = highlightsByRoute.get(route);
         return (
           <details key={result.routes.indexOf(route)} open={index === 0} className="group rounded-xl border border-gray-200 bg-white">
             <summary className="grid cursor-pointer list-none gap-2 rounded-xl px-3 py-3 focus-visible:outline-2 focus-visible:outline-brand-soft-blue [&::-webkit-details-marker]:hidden sm:px-4">
@@ -72,8 +75,8 @@ function FareResults({ result, preference, walking }: {
                   <ChevronDown aria-hidden="true" className="size-4 group-open:rotate-180" />
                 </span>
               </span>
-              {route.highlights && <span className="flex flex-wrap gap-1.5">
-                {route.highlights.map((highlight) => (
+              {highlights && <span className="flex flex-wrap gap-1.5">
+                {highlights.map((highlight) => (
                   <span key={highlight} className="rounded-full bg-brand-light-blue px-2 py-0.5 text-xs font-semibold text-brand-dark-blue">
                     {farePreferences[highlight]}
                   </span>
@@ -134,7 +137,7 @@ export default function TransitFareCalculator({ home = false }: { home?: boolean
   const from = origin.value && canonicalizeRouteCoordinates(origin.value.latitude, origin.value.longitude);
   const to = destination.value && canonicalizeRouteCoordinates(destination.value.latitude, destination.value.longitude);
   const samePoint = from && to && from[0] === to[0] && from[1] === to[1];
-  const key = JSON.stringify([from, to, card, walking, marmarayRefund, metrobusRefund]);
+  const key = JSON.stringify([from, to, card, marmarayRefund, metrobusRefund]);
   const active = state?.key === key ? state : null;
   const loading = active?.status === 'loading';
 
@@ -159,7 +162,7 @@ export default function TransitFareCalculator({ home = false }: { home?: boolean
         method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller.signal,
         body: JSON.stringify({
           originLat: from[0], originLng: from[1], destinationLat: to[0], destinationLng: to[1],
-          card, walking, marmarayRefund, metrobusRefund,
+          card, marmarayRefund, metrobusRefund,
         }),
       });
       if (!response.ok) {

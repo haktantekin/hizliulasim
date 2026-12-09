@@ -20,16 +20,26 @@ export function rankFareRoutes(routes: readonly PricedFareRoute[], preference: F
   });
 }
 
-export function highlightFareRoutes(routes: readonly PricedFareRoute[]): PricedFareRoute[] {
+export function getFareRouteHighlights(routes: readonly PricedFareRoute[]): Map<PricedFareRoute, FareRouteHighlight[]> {
   const [cheapest] = rankFareRoutes(routes, 'cheapest');
   const [fastest] = rankFareRoutes(routes, 'fastest');
   const [comfortable] = rankFareRoutes(routes, 'comfortable');
 
-  return routes.map((route) => {
+  const highlightsByRoute = new Map<PricedFareRoute, FareRouteHighlight[]>();
+  for (const route of routes) {
     const highlights: FareRouteHighlight[] = [];
     if (route === cheapest && hasPricedTransit(route)) highlights.push('cheapest');
     if (route === fastest) highlights.push('fastest');
     if (route === comfortable) highlights.push('comfortable');
-    return highlights.length > 0 ? { ...route, highlights } : route;
+    if (highlights.length > 0) highlightsByRoute.set(route, highlights);
+  }
+  return highlightsByRoute;
+}
+
+export function highlightFareRoutes(routes: readonly PricedFareRoute[]): PricedFareRoute[] {
+  const highlightsByRoute = getFareRouteHighlights(routes);
+  return routes.map((route) => {
+    const highlights = highlightsByRoute.get(route);
+    return highlights ? { ...route, highlights } : route;
   });
 }
