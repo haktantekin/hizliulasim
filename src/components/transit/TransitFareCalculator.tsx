@@ -7,6 +7,7 @@ import {
   fareCards, farePreferences, fareWalkingLimits, transitFarePath, transitFareTitle,
   type FareCard, type FarePreference, type FareVehicle, type FareWalking, type TransitFareResponse,
 } from '@/lib/transit/fare-contract';
+import { rankFareRoutes } from '@/lib/transit/fare-ranking';
 import { canonicalizeRouteCoordinates } from '@/lib/transit/route-search-area';
 import { createPlannerState, getModePresentation, reducePlanner } from '@/lib/transit/presentation';
 import TransitLocationField from './TransitLocationField';
@@ -56,11 +57,11 @@ function FareResults({ result, preference, walking }: {
           {result.tariff.fallback ? ' · Yedek tarife' : ` · Son kontrol ${tariffDate.format(new Date(result.tariff.checkedAt))}`}
         </p>}
       </div>
-      {result.routes.map((route, index) => {
+      {rankFareRoutes(result.routes, preference).map((route, index) => {
         const transfers = Math.max(0, route.rides.length - 1);
         const estimated = route.fares.some((fare) => fare.estimated);
         return (
-          <details key={index} open={index === 0} className="group rounded-xl border border-gray-200 bg-white">
+          <details key={result.routes.indexOf(route)} open={index === 0} className="group rounded-xl border border-gray-200 bg-white">
             <summary className="grid cursor-pointer list-none gap-2 rounded-xl px-3 py-3 focus-visible:outline-2 focus-visible:outline-brand-soft-blue [&::-webkit-details-marker]:hidden sm:px-4">
               <span className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
                 <span className="min-w-0 break-words text-sm font-semibold text-brand-dark-blue">
@@ -133,7 +134,7 @@ export default function TransitFareCalculator({ home = false }: { home?: boolean
   const from = origin.value && canonicalizeRouteCoordinates(origin.value.latitude, origin.value.longitude);
   const to = destination.value && canonicalizeRouteCoordinates(destination.value.latitude, destination.value.longitude);
   const samePoint = from && to && from[0] === to[0] && from[1] === to[1];
-  const key = JSON.stringify([from, to, card, preference, walking, marmarayRefund, metrobusRefund]);
+  const key = JSON.stringify([from, to, card, walking, marmarayRefund, metrobusRefund]);
   const active = state?.key === key ? state : null;
   const loading = active?.status === 'loading';
 
@@ -158,7 +159,7 @@ export default function TransitFareCalculator({ home = false }: { home?: boolean
         method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller.signal,
         body: JSON.stringify({
           originLat: from[0], originLng: from[1], destinationLat: to[0], destinationLng: to[1],
-          card, preference, walking, marmarayRefund, metrobusRefund,
+          card, walking, marmarayRefund, metrobusRefund,
         }),
       });
       if (!response.ok) {

@@ -5,7 +5,8 @@ import {
   fareCards, farePreferences, fareWalkingLimits,
   type FareCard, type FarePreference, type FareRoute, type FareWalking, type TransitFareResponse,
 } from '@/lib/transit/fare-contract';
-import { fareLineCode, fareStopName, highlightFareRoutes, priceFareRoute, rankFareRoutes } from '@/lib/transit/fare-pricing';
+import { fareLineCode, fareStopName, priceFareRoute } from '@/lib/transit/fare-pricing';
+import { highlightFareRoutes, rankFareRoutes } from '@/lib/transit/fare-ranking';
 import { localFareRoute, requestGoogleFareRoutes } from '@/lib/transit/fare-route-sources';
 import { requestGoogleWalkingItinerary } from '@/lib/transit/walking-route';
 import { createTransitRouteHandler } from '../route/handler';
@@ -51,10 +52,8 @@ export async function POST(request: Request) {
 
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(6500)]);
   const maxWalking = fareWalkingLimits[walking].minutes;
-  const planPreference: RoutePreference = walking === 'less' ? 'less-walking'
-    : preference === 'comfortable' || preference === 'cheapest' ? 'fewer-transfers' : 'fastest';
-  const googlePreference = planPreference === 'less-walking' ? 'less_walking'
-    : planPreference === 'fewer-transfers' ? 'fewer_transfers' : undefined;
+  const planPreference: RoutePreference = walking === 'less' ? 'less-walking' : 'fastest';
+  const googlePreference = walking === 'less' ? 'less_walking' : undefined;
 
   async function loadLocal(): Promise<FareRoute[]> {
     const response = await localRoute(new Request(request.url, {
@@ -103,7 +102,7 @@ export async function POST(request: Request) {
     if (!previous || (previous.totalKurus === null && route.totalKurus !== null)) unique.set(key, route);
   }
   return json({
-    routes: highlightFareRoutes(rankFareRoutes([...unique.values()], preference)),
+    routes: rankFareRoutes(highlightFareRoutes([...unique.values()]), preference),
     googleAvailable: google.status === 'fulfilled',
     walkLimitExceeded: candidates.length > 0 && eligibleRoutes.length === 0,
     tariff: {

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { FareRide, FareRoute } from './fare-contract.ts';
-import { highlightFareRoutes, priceFareRoute, rankFareRoutes } from './fare-pricing.ts';
+import { priceFareRoute } from './fare-pricing.ts';
+import { highlightFareRoutes, rankFareRoutes } from './fare-ranking.ts';
 import { parseGoogleFareRoutes } from './fare-route-sources.ts';
 import { extractTariffLinks, parseMinibusDistanceTariff, requireActiveTariff } from './official-fare-tables.ts';
 import { minibusFarePostFields } from '../minibusFare.ts';
@@ -229,15 +230,15 @@ test('marks a verified distance-band estimate independently from an exact stop-p
 
 test('sorts by actual cost or by fewer transfers and less walking', () => {
   const cheapest = priceFareRoute(route([ride({ line: '3B' })], { durationMinutes: 34, walkingMeters: 480 }), 'full', noMinibuses);
-  const comfortable = priceFareRoute(route([ride()]), 'full', noMinibuses);
+  const comfortable = priceFareRoute(route([ride()], { walkingMeters: 100 }), 'full', noMinibuses);
   const unknown = priceFareRoute(route([ride({ line: '500T' })], { durationMinutes: 18 }), 'full', noMinibuses);
-  const walking = priceFareRoute(route([]), 'full', noMinibuses);
+  const walking = priceFareRoute(route([], { durationMinutes: 50, walkingMeters: 3500 }), 'full', noMinibuses);
   const alternatives = [comfortable, walking, unknown, cheapest];
   assert.deepEqual(rankFareRoutes(alternatives, 'any'), alternatives);
   assert.deepEqual(rankFareRoutes(alternatives, 'cheapest'), [cheapest, comfortable, walking, unknown]);
   assert.deepEqual(rankFareRoutes([unknown, walking], 'cheapest'), [walking, unknown]);
-  assert.equal(rankFareRoutes([cheapest, comfortable], 'comfortable')[0], comfortable);
-  assert.equal(rankFareRoutes([comfortable, unknown], 'fastest')[0], unknown);
+  assert.deepEqual(rankFareRoutes(alternatives, 'comfortable'), [comfortable, unknown, cheapest, walking]);
+  assert.deepEqual(rankFareRoutes(alternatives, 'fastest'), [unknown, comfortable, cheapest, walking]);
 });
 
 test('highlights the preferred routes without reordering or removing alternatives', () => {
