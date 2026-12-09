@@ -5,11 +5,10 @@ import { ShieldCheck, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import Script from 'next/script';
-import { googleAnalyticsId, googleAnalyticsSetup } from '@/lib/googleAnalytics';
+import { analyticsConsentKey, googleAnalyticsId, googleAnalyticsSetup } from '@/lib/googleAnalytics';
 import { getTurkishCalendarContext } from '@/lib/recommendations/calendar';
 import { liveJourneyViewPath } from '@/lib/transit/live-journey';
 
-const ANALYTICS_CONSENT_KEY = 'analytics_consent';
 const LEGACY_CONSENT_KEY = 'cookie_consent';
 const PROMPT_DISMISSED_DAY_KEY = 'analytics_prompt_dismissed_day';
 const OPEN_PREFERENCES_EVENT = 'hizliulasim:open-cookie-preferences';
@@ -20,7 +19,7 @@ type AnalyticsConsent = 'accepted' | 'rejected';
 
 function readAnalyticsConsent(): AnalyticsConsent | null {
   try {
-    const saved = window.localStorage.getItem(ANALYTICS_CONSENT_KEY);
+    const saved = window.localStorage.getItem(analyticsConsentKey);
     if (saved === 'accepted' || saved === 'rejected') return saved;
 
     // Preserve earlier opt-outs. The old banner did not ask for analytics specifically.
@@ -71,7 +70,24 @@ export default function CookieBanner() {
     Object.assign(window, { [`ga-disable-${googleAnalyticsId}`]: browsingShare });
   }, [browsingShare]);
 
-  return browsingShare ? null : <SiteCookieBanner />;
+  if (browsingShare) return null;
+
+  return (
+    <>
+      {process.env.NODE_ENV === 'production' && (
+        <>
+          <Script
+            src={`https://www.googletagmanager.com/gtag/js?id=${googleAnalyticsId}`}
+            strategy="afterInteractive"
+          />
+          <Script id="ga-setup" strategy="afterInteractive">
+            {googleAnalyticsSetup}
+          </Script>
+        </>
+      )}
+      <SiteCookieBanner />
+    </>
+  );
 }
 
 function SiteCookieBanner() {
@@ -101,7 +117,7 @@ function SiteCookieBanner() {
     }
 
     function handleStorage(event: StorageEvent) {
-      if (event.key === ANALYTICS_CONSENT_KEY || event.key === LEGACY_CONSENT_KEY || event.key === null) {
+      if (event.key === analyticsConsentKey || event.key === LEGACY_CONSENT_KEY || event.key === null) {
         restoreConsent();
       }
       if (event.key === PROMPT_DISMISSED_DAY_KEY || event.key === null) {
@@ -152,7 +168,7 @@ function SiteCookieBanner() {
 
   function handleConsent(value: AnalyticsConsent) {
     try {
-      window.localStorage.setItem(ANALYTICS_CONSENT_KEY, value);
+      window.localStorage.setItem(analyticsConsentKey, value);
       window.localStorage.removeItem(LEGACY_CONSENT_KEY);
       window.localStorage.removeItem(PROMPT_DISMISSED_DAY_KEY);
     } catch {
@@ -167,17 +183,6 @@ function SiteCookieBanner() {
 
   return (
     <>
-      {process.env.NODE_ENV === 'production' && consent !== undefined && (
-        <>
-          <Script
-            src={`https://www.googletagmanager.com/gtag/js?id=${googleAnalyticsId}`}
-            strategy="afterInteractive"
-          />
-          <Script id="ga-setup" strategy="afterInteractive">
-            {googleAnalyticsSetup}
-          </Script>
-        </>
-      )}
       <dialog
         id={PREFERENCES_DIALOG_ID}
         ref={dialogRef}

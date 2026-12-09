@@ -1,4 +1,5 @@
 export const googleAnalyticsId = 'G-XJ33LRDG0G';
+export const analyticsConsentKey = 'analytics_consent';
 
 export const googleAnalyticsSetup = String.raw`
   window.dataLayer = window.dataLayer || [];
