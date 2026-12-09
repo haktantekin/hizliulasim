@@ -37,6 +37,7 @@ import TransitNearbyDepartures from './TransitNearbyDepartures';
 import TransitPharmacyPanel from './TransitPharmacyPanel';
 import TransitPlannerOptions from './TransitPlannerOptions';
 import TransitPlannerStatus from './TransitPlannerStatus';
+import TransitRouteFare from './TransitRouteFare';
 import TransitRouteMapLoader from './TransitRouteMapLoader';
 import TransitSavedShortcuts, { TransitSavedPanel, type TransitSavedPanelView } from './TransitSavedShortcuts';
 import TransitSummary from './TransitSummary';
@@ -239,6 +240,7 @@ function PlannerControls({ variant, fixedDestination, initialState, initialShort
   const currentLocationButtons = getCurrentLocationButtonVisibility(variant, origin, destination);
   const canCalculate = Boolean(origin.value && destination.value);
   const activeItinerary = route.kind === 'success' ? route.alternatives[route.selectedAlternative] : null;
+  const routeFare = activeItinerary?.steps.some((step) => step.kind === 'ride') ? activeItinerary.fare : undefined;
   const googleWalking = !compact && activeItinerary?.metadata.dataVersion === 'google-directions';
   const journey = useTransitJourney(compact || googleWalking ? null : activeItinerary);
   const journeyStep = journey.description;
@@ -591,6 +593,7 @@ function PlannerControls({ variant, fixedDestination, initialState, initialShort
           <TransitSummary itinerary={activeItinerary} />
         </div>
       )}
+      {routeFare && <TransitRouteFare fare={routeFare} summaryClassName={compact ? '' : 'hidden md:block'} />}
       {compact && canSaveOffline && (
         <div className="grid justify-items-start gap-1">
           {offlineSaveButton}
@@ -770,6 +773,7 @@ function PlannerControls({ variant, fixedDestination, initialState, initialShort
                   </button>
                 </div>
               </div>
+              {routeFare && <div className="md:hidden"><TransitRouteFare fare={routeFare} showDetails={false} /></div>}
               {hasRouteActions && (
                 <div className="flex gap-2">
                   {canStartJourney && (

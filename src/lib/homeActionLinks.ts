@@ -1,4 +1,6 @@
-export type HomeActionIconKey = 'guide' | 'bus' | 'minibus' | 'train' | 'parking' | 'charging' | 'navigation' | 'toilets' | 'pharmacy' | 'mail' | 'pin' | 'accessibility';
+import { transitFarePath, transitFareTitle } from './transit/fare-contract.ts';
+
+export type HomeActionIconKey = 'guide' | 'bus' | 'minibus' | 'train' | 'parking' | 'charging' | 'navigation' | 'calculator' | 'toilets' | 'pharmacy' | 'mail' | 'pin' | 'accessibility';
 
 export type HomeActionItem = {
   href: string;
@@ -33,6 +35,12 @@ export const homeGuideItems = [
     icon: 'minibus',
     label: 'Minibüs Hatları',
     gradient: 'from-cyan-600 to-teal-700',
+  },
+  {
+    href: transitFarePath,
+    icon: 'calculator',
+    label: transitFareTitle,
+    gradient: 'from-emerald-700 to-teal-800',
   },
 ] as const satisfies readonly HomeActionItem[];
 

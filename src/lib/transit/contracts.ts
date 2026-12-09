@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import type { TransitRouteFare } from './fare-contract.ts';
 import { isServiceDate, MAX_ROUTE_DEPARTURE_AHEAD_MS, parseInstant } from './iso-time.ts';
 import { routeSearchBounds } from './route-search-area.ts';
 
@@ -248,6 +249,7 @@ export interface TransitItinerary {
   arrivalTime: string;
   departureAt?: string;
   arrivalAt?: string;
+  fare?: TransitRouteFare;
   steps: TransitLeg[];
   keyPoints: TransitBoardingPoint[];
   metadata: {

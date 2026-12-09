@@ -1,0 +1,149 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import type { FareRide, FareRoute } from './fare-contract.ts';
+import { priceFareRoute, rankFareRoutes } from './fare-pricing.ts';
+import { parseGoogleFareRoutes } from './fare-route-sources.ts';
+
+const ride = (overrides: Partial<FareRide> = {}): FareRide => ({
+  vehicle: 'bus', line: '14F', board: 'Başlangıç', alight: 'Aktarma',
+  stopCount: 7, boardingMinute: 720, ...overrides,
+});
+const route = (rides: FareRide[], properties: Partial<FareRoute> = {}): FareRoute => ({
+  source: 'local', durationMinutes: 20, walkingMinutes: 5, walkingMeters: 360, rides, ...properties,
+});
+const noMinibuses = new Map();
+
+test('prices successive transfers in kuruş and restarts the 120-minute window', () => {
+  const itinerary = route([
+    ride(), ride({ board: 'İkinci', boardingMinute: 731, line: 'M2', vehicle: 'metro' }),
+    ride({ board: 'Üçüncü', boardingMinute: 801 }),
+    ride({ board: 'Dördüncü', boardingMinute: 841 }),
+  ]);
+  assert.deepEqual(priceFareRoute(itinerary, 'full', noMinibuses).fares.map((fare) => fare.amountKurus),
+    [4620, 3440, 2642, 4620]);
+  assert.equal(priceFareRoute(itinerary, 'student', noMinibuses).totalKurus, 6693);
+});
+
+test('uses Metrobüs stop bands, night pricing, and no incoming transfer', () => {
+  const metrobus = ride({ vehicle: 'metrobus', line: '34Z', stopCount: 3, board: 'Metrobüs', boardingMinute: 780 });
+  assert.equal(priceFareRoute(route([ride(), metrobus]), 'student', noMinibuses).totalKurus, 2255 + 1848);
+  assert.equal(priceFareRoute(route([{ ...metrobus, boardingMinute: 160 }]), 'full', noMinibuses).totalKurus, 6859);
+});
+
+test('prices the 89M three-ride example and limits a journey to five discounted transfers', () => {
+  const example = route([
+    ride({ line: '89M', board: 'Marmara Sanayi Sitesi' }),
+    ride({ line: 'MK31', board: 'İkitelli Köprüsü', boardingMinute: 732 }),
+    ride({ line: '142E', board: 'Atatürk Mahallesi', boardingMinute: 750 }),
+  ]);
+  assert.equal(priceFareRoute(example, 'full', noMinibuses).totalKurus, 10702);
+  assert.equal(priceFareRoute(example, 'student', noMinibuses).totalKurus, 4438);
+
+  const sevenRides = route(Array.from({ length: 7 }, (_, index) =>
+    ride({ board: `Durak ${index}`, boardingMinute: 720 + index * 10 })));
+  assert.deepEqual(priceFareRoute(sevenRides, 'full', noMinibuses).fares.map(({ amountKurus }) => amountKurus),
+    [4620, 3440, 2642, 1718, 1718, 1718, 4620]);
+
+  const atBoundary = (minute: number) => route([ride(), ride({ board: 'Diğer', boardingMinute: minute })]);
+  assert.equal(priceFareRoute(atBoundary(840), 'full', noMinibuses).fares[1].amountKurus, 3440);
+  assert.equal(priceFareRoute(atBoundary(841), 'full', noMinibuses).fares[1].amountKurus, 4620);
+});
+
+test('uses boarding IDs for a same-point return after 30 minutes and keeps privileged early repeats unpriced', () => {
+  const first = ride({ vehicle: 'metro', line: 'M2', board: 'İlk İstasyon', stopIds: ['metro:1', 'metro:2'] });
+  const second = ride({ board: 'Başka Durak', boardingMinute: 730, stopIds: ['iett:1', 'iett:2'] });
+  const last = ride({ vehicle: 'metro', line: 'M2', board: 'Farklı istasyon etiketi', stopIds: ['metro:1', 'metro:3'], boardingMinute: 751 });
+  assert.deepEqual(priceFareRoute(route([first, second, last]), 'full', noMinibuses).fares.map(({ amountKurus }) => amountKurus),
+    [4620, 3440, 4620]);
+  const student = priceFareRoute(route([first, second, { ...last, boardingMinute: 749 }]), 'student', noMinibuses);
+  assert.equal(student.fares[2].amountKurus, null);
+  assert.equal(student.totalKurus, null);
+});
+
+test('uses the marine transfer ladder and preserves separate night and operator rules', () => {
+  const departure = { vehicle: 'ferry', operator: 'Şehir Hatları', line: 'Üsküdar–Eminönü', board: 'Üsküdar', alight: 'Eminönü', boardingMinute: 740 } as const;
+  const inbound = priceFareRoute(route([ride(), ride(departure)]), 'full', noMinibuses);
+  assert.equal(inbound.fares[1].amountKurus, 2072);
+  const outbound = priceFareRoute(route([ride(departure), ride({ board: 'Eminönü', boardingMinute: 765 })]), 'full', noMinibuses);
+  assert.equal(outbound.fares[1].amountKurus, 1720);
+
+  const harem = ride({ ...departure, operator: 'İDO', board: 'Harem', alight: 'Sirkeci' });
+  assert.equal(priceFareRoute(route([ride(), harem]), 'full', noMinibuses).fares[1].amountKurus, 2072);
+  assert.equal(priceFareRoute(route([ride({ boardingMinute: 10 }), ride({ ...departure, boardingMinute: 35 })]), 'full', noMinibuses).fares[1].amountKurus, 8286);
+  assert.equal(priceFareRoute(route([ride({ ...departure, operator: 'Turyol' })]), 'full', noMinibuses).totalKurus, null);
+});
+
+test('uses exit time for Metrobüs refunds and preserves TCDD fare uncertainty', () => {
+  const crossing = ride({ vehicle: 'metrobus', line: '34Z', stopCount: 1, boardingMinute: 55, alightingMinute: 65 });
+  assert.equal(priceFareRoute(route([crossing]), 'full', noMinibuses).totalKurus, 6859);
+  assert.equal(priceFareRoute(route([{ ...crossing, boardingMinute: 355, alightingMinute: 365 }]), 'full', noMinibuses).totalKurus, 3308);
+  assert.equal(priceFareRoute(route([{ ...crossing, boardingMinute: 720, alightingMinute: 841 }]), 'full', noMinibuses).totalKurus, 6859);
+
+  const train = ride({ vehicle: 'marmaray', line: 'B1', stopCount: 1, boardingMinute: 720, alightingMinute: 961 });
+  assert.equal(priceFareRoute(route([train]), 'full', noMinibuses).totalKurus, 8217);
+  const m11 = ride({ vehicle: 'metro', line: 'M11', stopCount: 6, boardingMinute: 740, board: 'Gayrettepe' });
+  assert.equal(priceFareRoute(route([m11]), 'full', noMinibuses).totalKurus, 4234);
+  assert.equal(priceFareRoute(route([ride(), m11]), 'full', noMinibuses).totalKurus, null);
+});
+
+test('only quotes a free connection at a confirmed shared stop and preserves unknown special fares', () => {
+  const first = ride({ line: '16D', stopIds: ['iett:100', 'iett:200'] });
+  const second = ride({ line: '4', board: 'Ortak durak', stopIds: ['iett:200', 'iett:300'], boardingMinute: 735 });
+  assert.equal(priceFareRoute(route([first, second]), 'full', noMinibuses).fares[1].amountKurus, 0);
+  assert.equal(priceFareRoute(route([first, { ...second, stopIds: undefined }]), 'full', noMinibuses).totalKurus, null);
+  assert.equal(priceFareRoute(route([ride({ line: 'MK31' }), ride({ vehicle: 'metro', line: 'M9', board: 'M9', boardingMinute: 735 })]), 'full', noMinibuses).totalKurus, null);
+  for (const line of ['402', '403']) assert.equal(priceFareRoute(route([ride({ line })]), 'full', noMinibuses).totalKurus, null);
+  assert.equal(priceFareRoute(route([ride({ line: '19V-1' })]), 'full', noMinibuses).totalKurus, 4620);
+});
+
+test('reads Google’s actual Marmaray line format and prices a nine-stop ride', () => {
+  const [itinerary] = parseGoogleFareRoutes({ status: 'OK', routes: [{ legs: [{
+    duration: { value: 1200 }, steps: [
+      { travel_mode: 'WALKING', distance: { value: 200 }, duration: { value: 150 } },
+      { travel_mode: 'TRANSIT', transit_details: {
+        line: { short_name: 'B1 (Marmaray)', vehicle: { type: 'HEAVY_RAIL' } },
+        departure_stop: { name: 'Yenikapı' }, arrival_stop: { name: 'Bostancı' },
+        departure_time: { value: 1796808000 }, num_stops: 9,
+      } },
+    ],
+  }] }] });
+  assert.equal(itinerary.rides[0].vehicle, 'marmaray');
+  assert.equal(itinerary.walkingMinutes, 3);
+  assert.equal(priceFareRoute(itinerary, 'full', noMinibuses).totalKurus, 4774);
+});
+
+test('uses the official minibüs stop pair and leaves missing fare pairs unpriced', () => {
+  const tariffs = new Map([['A31', {
+    lineCode: 'A31', lineName: 'Bakırköy–İkitelli', flatFares: [], studentFareTry: 28,
+    entries: [{ boarding: 'BAKIRKÖY', alighting: 'İKİTELLİ-ORGANİZE SAN.', fareTry: 52, distanceKm: 17.11 }],
+  }]]);
+  const minibus = ride({ vehicle: 'minibus', line: 'A31', board: 'İKİTELLİ-ORGANİZE SAN.', alight: 'BAKIRKÖY' });
+  assert.equal(priceFareRoute(route([minibus]), 'student', tariffs).totalKurus, 5200);
+  assert.equal(priceFareRoute(route([{ ...minibus, board: 'Bakırköy', alight: '4. Caddesi' }]), 'full', tariffs).totalKurus, 5200);
+  assert.equal(priceFareRoute(route([ride(), { ...minibus, board: 'Başka Durak' }]), 'full', tariffs).totalKurus, null);
+});
+
+test('does not apply İstanbul fares to other cities with overlapping line codes', () => {
+  const itinerary = route([ride({ operator: 'BURULAŞ', line: '3B' })], { source: 'google' });
+  assert.equal(priceFareRoute(itinerary, 'full', noMinibuses).totalKurus, null);
+});
+
+test('marks a verified distance-band estimate independently from an exact stop-pair fare', () => {
+  const tariff = {
+    lineCode: 'A215', lineName: 'Sefaköy–İkitelli', flatFares: [],
+    entries: [{ boarding: 'SEFAKÖY', alighting: 'MASKO', fareTry: 45, distanceKm: 6 }],
+  };
+  const minibus = ride({ vehicle: 'minibus', line: tariff.lineCode, board: 'Marmara Sanayi A Kapısı', alight: '4. Caddesi', distanceMeters: 3589 });
+  const priced = priceFareRoute(route([minibus], { source: 'google' }), 'full', new Map([[tariff.lineCode, tariff]]));
+  assert.equal(priced.totalKurus, 4300);
+  assert.equal(priced.fares[0].estimated, true);
+});
+
+test('sorts by actual cost or by fewer transfers and less walking', () => {
+  const cheapest = priceFareRoute(route([ride({ line: '3B' })], { durationMinutes: 34, walkingMeters: 480 }), 'full', noMinibuses);
+  const comfortable = priceFareRoute(route([ride()]), 'full', noMinibuses);
+  const unknown = priceFareRoute(route([ride({ line: '500T' })], { durationMinutes: 18 }), 'full', noMinibuses);
+  assert.deepEqual(rankFareRoutes([comfortable, unknown, cheapest], 'cheapest'), [cheapest, comfortable, unknown]);
+  assert.equal(rankFareRoutes([cheapest, comfortable], 'comfortable')[0], comfortable);
+  assert.equal(rankFareRoutes([comfortable, unknown], 'fastest')[0], unknown);
+});

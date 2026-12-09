@@ -127,6 +127,18 @@ function hasValidExactTiming(departureAt: unknown, arrivalAt: unknown, arrivalDe
   return parseInstant(departureAt) <= arrival && (arrivalDeadline === undefined || arrival <= arrivalDeadline);
 }
 
+function isKurus(value: unknown): boolean {
+  return value === null || (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0);
+}
+
+function isRouteFare(value: unknown): boolean {
+  return isRecord(value) && typeof value.effectiveDate === 'string' && /^\d{4}-\d{2}-\d{2}$/u.test(value.effectiveDate)
+    && isKurus(value.fullKurus) && isKurus(value.studentKurus) && Array.isArray(value.rides)
+    && value.rides.every((ride) => isRecord(ride) && typeof ride.lineCode === 'string'
+      && isKurus(ride.fullKurus) && isKurus(ride.studentKurus)
+      && (ride.note === undefined || typeof ride.note === 'string'));
+}
+
 function isItinerary(value: unknown, arrivalDeadline?: number): boolean {
   return isRecord(value)
     && isNonnegativeNumber(value.durationMinutes) && isNonnegativeNumber(value.walkingMinutes)
@@ -184,6 +196,9 @@ async function fetchTransitRoutes(
   signal?.throwIfAborted();
   if (!response.ok) throw new TransitRouteError(getErrorCode(payload), arrivalAt !== undefined);
   if (!isRouteResponse(payload, arrivalAt?.getTime())) throw new TransitRouteError('DATA_UNAVAILABLE');
+  for (const itinerary of payload.itineraries) {
+    if (itinerary.fare !== undefined && !isRouteFare(itinerary.fare)) delete itinerary.fare;
+  }
   return payload;
 }
 

@@ -91,6 +91,19 @@ test('retries a now route once with the same request after data becomes unavaila
   assert.equal((second.arguments as Parameters<typeof fetch>)[1]?.signal, signal);
 });
 
+test('keeps a valid fare with its alternative and drops malformed optional fare data without losing a route', async (t) => {
+  const fare = { effectiveDate: '2026-07-20', fullKurus: 4620, studentKurus: 2255,
+    rides: [{ lineCode: '25G', fullKurus: 4620, studentKurus: 2255 }] };
+  const mock = t.mock.method(globalThis, 'fetch', async () => Response.json({ ...payload, itineraries: [
+    { ...itinerary, fare }, { ...itinerary, fare: { ...fare, fullKurus: -1 } },
+  ] }));
+
+  const result = await requestTransitRoutes(input);
+  assert.equal(mock.mock.callCount(), 1);
+  assert.deepEqual(result.itineraries[0].fare, fare);
+  assert.deepEqual(result.itineraries[1], itinerary);
+});
+
 test('posts the minibus filter without changing the requested mode', async (t) => {
   const fetchRoute = t.mock.method(globalThis, 'fetch', async () => Response.json(payload));
   await requestTransitRoutes({ ...input, travelMode: 'minibus' });

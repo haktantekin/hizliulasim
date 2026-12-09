@@ -3,7 +3,7 @@
 import { Fragment, useEffect, useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { usePathname } from 'next/navigation';
-import { Menu, X, Home, Map, Bus, BusFront, ParkingCircle, LogIn, User, LogOut, Mail, Zap, Navigation, Accessibility, TrainFront, Trash2, Toilet, Cross, UtensilsCrossed } from 'lucide-react';
+import { Menu, X, Home, Map, Bus, BusFront, ParkingCircle, LogIn, User, LogOut, Mail, Zap, Navigation, Accessibility, TrainFront, Trash2, Toilet, Cross, UtensilsCrossed, Calculator } from 'lucide-react';
 import { useDrawer } from '../providers/DrawerProvider';
 import { useAppSelector } from '../../store/hooks';
 import { useLogout } from '../../hooks/useAuth';
@@ -20,6 +20,7 @@ const drawerIcons = {
   bus: Bus,
   minibus: BusFront,
   navigation: Navigation,
+  calculator: Calculator,
   train: TrainFront,
   charging: Zap,
   parking: ParkingCircle,

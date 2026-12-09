@@ -10,6 +10,7 @@ export interface TransitLocationFieldProps extends PlannerEndpoint {
   hideLabel?: boolean;
   allowCurrentLocation: boolean;
   locked?: boolean;
+  reserveStatusSpace?: boolean;
   savedLocations?: SavedTransit;
   sideAction?: ReactNode;
   dispatch: Dispatch<PlannerAction>;
@@ -46,7 +47,7 @@ function getSavedSuggestions({ places, stops }: SavedTransit): SavedLocationSugg
 
 export default function TransitLocationField({
   role, label = role === 'origin' ? 'Başlangıç' : 'Hedef', hideLabel, value, query, lookup, allowCurrentLocation,
-  locked, savedLocations, sideAction, dispatch,
+  locked, reserveStatusSpace, savedLocations, sideAction, dispatch,
 }: TransitLocationFieldProps) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
@@ -209,7 +210,7 @@ export default function TransitLocationField({
         )}
       </div>
       {sideAction}
-      <p id={statusId} role="status" className={`col-span-full text-sm ${lookup.kind === 'error' ? 'text-red-700' : 'text-gray-600'}`}>
+      <p id={statusId} role="status" className={`col-span-full text-sm ${reserveStatusSpace ? 'min-h-5' : ''} ${lookup.kind === 'error' ? 'text-red-700' : 'text-gray-600'}`}>
         {message}
       </p>
     </div>

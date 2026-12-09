@@ -1,0 +1,67 @@
+import type { TransitMode } from './contracts.ts';
+
+export const transitFarePath = '/ulasim-ucreti-hesaplama';
+export const transitFareTitle = 'Ulaşım Ücreti Hesaplama';
+
+export const fareCards = {
+  full: 'Tam İstanbulkart',
+  student: 'Öğrenci İstanbulkart',
+  social: 'Sosyal İstanbulkart',
+  student30: '30+ Öğrenci İstanbulkart',
+} as const;
+
+export const farePreferences = {
+  cheapest: 'En ucuz',
+  comfortable: 'En rahat',
+  fastest: 'En hızlı',
+} as const;
+
+export const fareWalkingLimits = {
+  less: { label: 'Daha az yürü', minutes: 10 },
+  balanced: { label: 'Dengeli', minutes: 20 },
+  more: { label: 'Daha fazla yürü', minutes: 40 },
+} as const;
+
+export type FareCard = keyof typeof fareCards;
+export type FarePreference = keyof typeof farePreferences;
+export type FareWalking = keyof typeof fareWalkingLimits;
+export type FareVehicle = Exclude<TransitMode, 'walking'> | 'metrobus' | 'marmaray' | 'other';
+
+export interface FareRide {
+  vehicle: FareVehicle;
+  line: string;
+  board: string;
+  alight: string;
+  stopCount: number;
+  boardingMinute: number;
+  alightingMinute?: number;
+  operator?: string;
+  distanceMeters?: number;
+  stopIds?: [string, string];
+}
+
+export interface FareRoute {
+  source: 'local' | 'google';
+  durationMinutes: number;
+  walkingMinutes: number;
+  walkingMeters: number;
+  rides: FareRide[];
+}
+
+export interface PricedFareRoute extends FareRoute {
+  totalKurus: number | null;
+  fares: Array<{ amountKurus: number | null; note?: string; estimated?: boolean }>;
+}
+
+export interface TransitRouteFare {
+  effectiveDate: string;
+  fullKurus: number | null;
+  studentKurus: number | null;
+  rides: Array<{ lineCode: string; fullKurus: number | null; studentKurus: number | null; note?: string }>;
+}
+
+export interface TransitFareResponse {
+  routes: PricedFareRoute[];
+  googleAvailable: boolean;
+  walkLimitExceeded: boolean;
+}

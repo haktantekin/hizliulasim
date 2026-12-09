@@ -4,6 +4,7 @@ import HomeNearbyPharmacies from "@/components/home/HomeNearbyPharmacies";
 import HomeSearchBar from "@/components/home/HomeSearchBar";
 import DistrictIsparkWidget from "@/components/home/DistrictIsparkWidget";
 import TransitDirectionsWidget from "@/components/home/TransitDirectionsWidget";
+import TransitFareCalculator from "@/components/transit/TransitFareCalculator";
 import AvmPostsRow from "@/components/home/AvmPostsRow";
 import HospitalPostsRow from "@/components/home/HospitalPostsRow";
 import OfficialOfficesPostsRow from "@/components/home/OfficialOfficesPostsRow";
@@ -46,6 +47,10 @@ export default function Home() {
         <HomeNearbyDepartures />
         <HomeNearbyPharmacies />
         <TodayIstanbulPanel />
+      </div>
+
+      <div className="mt-6">
+        <TransitFareCalculator home />
       </div>
 
       <section aria-labelledby="home-transport-tools" className="mt-6 space-y-3">

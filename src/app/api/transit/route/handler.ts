@@ -1,4 +1,5 @@
 import { parseRouteRequest, type Coordinate, type TransitItinerary } from '../../../../lib/transit/contracts.ts';
+import { getTransitRouteFare } from '../../../../lib/transit/fare-route-sources.ts';
 import { buildItinerary } from '../../../../lib/transit/itinerary.ts';
 import { DEFAULT_ROUTER_LIMITS, getAllowedTransitModes, getArriveByConnectionPaths, getTopologyConnectionPaths,
   routeTransitArriveBy, routeTransitTopology, type RouterLimits, type StopWalk } from '../../../../lib/transit/router.ts';
@@ -163,7 +164,8 @@ export function createTransitRouteHandler({
           itinerary.departureAt = new Date(journey[0].departureEpochMs).toISOString();
           itinerary.arrivalAt = new Date(journey[journey.length - 1].arrivalEpochMs).toISOString();
         }
-        itineraries.push(itinerary);
+        const fare = getTransitRouteFare(itinerary);
+        itineraries.push(fare ? { ...itinerary, fare } : itinerary);
       }
       checkTime();
       if (!itineraries.length) return fail('NO_ROUTE');
