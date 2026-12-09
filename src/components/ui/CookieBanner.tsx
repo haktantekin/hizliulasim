@@ -32,7 +32,6 @@ function readAnalyticsConsent(): AnalyticsConsent | null {
 
 function applyAnalyticsConsent(consent: AnalyticsConsent | null) {
   const granted = consent === 'accepted' ? 'granted' : 'denied';
-  Object.assign(window, { [`ga-disable-${googleAnalyticsId}`]: consent === 'rejected' });
   window.gtag?.('consent', 'update', { analytics_storage: granted });
 
   if (consent === 'rejected') {
@@ -43,7 +42,7 @@ function applyAnalyticsConsent(consent: AnalyticsConsent | null) {
         document.cookie = `${expired}; Domain=${window.location.hostname}`;
       }
     } catch {
-      // Blocking cookies does not prevent Analytics from being disabled above.
+      // Consent Mode still denies storage if the browser blocks cookie deletion.
     }
   }
 }
@@ -69,7 +68,7 @@ export default function CookieBanner() {
   const browsingShare = usePathname() === liveJourneyViewPath;
 
   useEffect(() => {
-    if (browsingShare) Object.assign(window, { [`ga-disable-${googleAnalyticsId}`]: true });
+    Object.assign(window, { [`ga-disable-${googleAnalyticsId}`]: browsingShare });
   }, [browsingShare]);
 
   return browsingShare ? null : <SiteCookieBanner />;
@@ -168,7 +167,7 @@ function SiteCookieBanner() {
 
   return (
     <>
-      {process.env.NODE_ENV === 'production' && consent !== undefined && consent !== 'rejected' && (
+      {process.env.NODE_ENV === 'production' && consent !== undefined && (
         <>
           <Script
             src={`https://www.googletagmanager.com/gtag/js?id=${googleAnalyticsId}`}
@@ -209,8 +208,8 @@ function SiteCookieBanner() {
           </button>
         </div>
         <p id="analytics-consent-description" className="mt-4 text-sm leading-relaxed text-slate-700">
-          Tercih yapana kadar Google Analytics’e çerezsiz ölçüm sinyalleri gönderilir.
-          Kabul ederseniz analiz çerezleri kullanılır. Reddettiğinizde Google Analytics ölçümü durur.
+          Seçim yapmadığınızda veya reddettiğinizde Google Analytics’e çerezsiz ölçüm sinyalleri gönderilir.
+          Analiz çerezleri yalnızca kabul ettiğinizde kullanılır.
         </p>
         <Link
           href="/cerez-politikasi"

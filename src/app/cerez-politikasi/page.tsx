@@ -27,9 +27,9 @@ export default function Page() {
 
         <h2>Analiz çerezleri</h2>
         <p>
-          Tercihinizi belirleyene kadar Google Analytics’e çerezsiz ölçüm sinyalleri göndeririz.
+          Seçim yapmadığınızda veya reddettiğinizde Google Analytics’e çerezsiz ölçüm sinyalleri göndeririz.
           Google bu ölçüm sırasında ziyaret bilgileri, IP adresi ve tarayıcı bilgileri gibi teknik verileri işleyebilir.
-          Kabul ederseniz Google Analytics çerezleri de kullanılabilir. Reddettiğinizde Google Analytics ölçümü durur.
+          Google Analytics çerezleri yalnızca kabul ettiğinizde kullanılır.
         </p>
 
         <h2>Toplam sayfa görüntülemeleri</h2>
@@ -56,8 +56,8 @@ export default function Page() {
         <h2>Çerez tercihlerini değiştirme</h2>
         <p>
           Menüdeki <strong>Çerez Tercihleri</strong> veya sayfanın altındaki <strong>Gizlilik seçenekleri</strong>
-          {' '}düğmesinden Google Analytics izninizi değiştirebilirsiniz.
-          Analiz iznini reddettiğinizde siteye ait analiz çerezleri kaldırılır. Tarayıcı ayarlarınızdan diğer
+          {' '}düğmesinden Google Analytics çerez izninizi değiştirebilirsiniz.
+          Reddettiğinizde siteye ait analiz çerezleri kaldırılır ve çerezsiz ölçüm devam eder. Tarayıcı ayarlarınızdan diğer
           çerezleri de yönetebilirsiniz. Site verilerini silmek oturumunuzu kapatabilir ve bu cihazda kayıtlı
           tercihleri veya çevrimdışı rotaları kaldırabilir.
         </p>
