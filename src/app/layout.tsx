@@ -13,6 +13,8 @@ import AnonymousPageView from '../components/analytics/AnonymousPageView';
 import { getAnonymousAnalyticsSecret } from '../lib/anonymousAnalyticsSecret';
 import IettAlertBar from '../components/iett/IettAlertBar';
 import { getCachedIettAlertBarAlerts } from '../services/iett-alert-bar-cache';
+import { googleAnalyticsId } from '../lib/googleAnalytics';
+import { liveJourneyViewPath } from '../lib/transit/live-journey';
 
 const outfit = Outfit({ subsets: ["latin"], display: "swap" });
 
@@ -92,6 +94,7 @@ export default async function RootLayout({
           strategy="beforeInteractive"
           dangerouslySetInnerHTML={{
             __html: `
+              if (window.location.pathname === '${liveJourneyViewPath}') window['ga-disable-${googleAnalyticsId}'] = true;
               window.dataLayer = window.dataLayer || [];
               window.gtag = window.gtag || function(){window.dataLayer.push(arguments);};
               window.gtag('consent', 'default', {

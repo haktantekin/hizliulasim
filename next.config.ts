@@ -125,6 +125,18 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+      {
+        source: '/canli-yolculuk',
+        headers: [
+          { key: 'Referrer-Policy', value: 'no-referrer' },
+          { key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' },
+          { key: 'Permissions-Policy', value: 'geolocation=()' },
+          {
+            key: 'Content-Security-Policy',
+            value: `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === 'development' ? " 'unsafe-eval'" : ''}; object-src 'none'; frame-ancestors 'none'`,
+          },
+        ],
+      },
       // Cache static assets
       {
         source: '/fonts/:path*',

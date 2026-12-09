@@ -43,6 +43,7 @@ import TransitSavedShortcuts, { TransitSavedPanel, type TransitSavedPanelView } 
 import TransitSummary from './TransitSummary';
 import { useHasOfflineTransitRoute } from './useHasOfflineTransitRoute';
 import { useTransitJourney } from './useTransitJourney';
+import { useTransitLiveJourneyShare } from './useTransitLiveJourneyShare';
 import { useTransitLocationLookup } from './useTransitLocationLookup';
 import { useSavedTransit } from './useSavedTransit';
 import { TRANSIT_MAP_DESKTOP_QUERY, type TransitExplorePoint, type TransitMapInsets, type TransitMapPosition } from './transit-explore-map';
@@ -256,6 +257,7 @@ function PlannerControls({ variant, fixedDestination, initialState, initialShort
     return remaining;
   }, [destination.value, preference, travelMode]);
   const journey = useTransitJourney(compact || googleWalking ? null : activeItinerary, requestRemainingRoute);
+  const journeyShare = useTransitLiveJourneyShare(journey.shareSource, journey.getShareSnapshot);
   const journeyStep = journey.description;
   const showRouteResult = !nearbyAnchor && !journeyStep && !savedPanel && !showPharmacyList;
   const showMobileRouteResult = Boolean(showRouteResult && activeItinerary && hiddenMobileItinerary !== activeItinerary);
@@ -766,6 +768,7 @@ function PlannerControls({ variant, fixedDestination, initialState, initialShort
               onBack={journey.back}
               onAdvance={journey.advance}
               onStop={stopJourney}
+              share={journeyShare}
             />
           )}
           {showRouteResult && summary && (

@@ -7,6 +7,8 @@ import {
 } from './journey.ts';
 import { getJourneyAlightingChoices, joinRemainingJourney, replaceJourneyAlighting } from './journey-alighting.ts';
 import { buildTransitMapModel } from './map-model.ts';
+import { createLiveJourneySnapshot } from './live-journey-snapshot.ts';
+import { parseLiveJourneySnapshot } from './live-journey.ts';
 
 const stops: [TransitStopReference, TransitStopReference, TransitStopReference, TransitStopReference] = [
   { stopId: 'board', name: 'Başlangıç Durağı', coordinate: [41.001, 29] },
@@ -45,6 +47,22 @@ function makeItinerary(steps: TransitLeg[]): TransitItinerary {
 function fix([latitude, longitude]: Coordinate, accuracy = 8) {
   return { latitude, longitude, accuracy };
 }
+
+test('live sharing publishes only the current line, current fix and remaining route', () => {
+  const itinerary = makeItinerary([walking(origin, ride.board.coordinate), ride, walking(ride.alight.coordinate, destination)]);
+  const receivedAt = Date.parse('2026-12-02T05:04:00Z');
+  const position = { ...fix(stops[2].coordinate), recordedAt: receivedAt };
+  const snapshot = createLiveJourneySnapshot(itinerary, {
+    stage: 'ride', stepIndex: 1, rideStopIndex: 2, title: 'Sonraki durakta in', position,
+  });
+  assert.equal(snapshot.currentLine, '98MB');
+  assert.equal(snapshot.remainingStops, 1);
+  assert.deepEqual(snapshot.steps.map(({ kind }) => kind), ['ride', 'walk']);
+  assert.deepEqual(snapshot.steps[0].geometry, [stops[2].coordinate, stops[3].coordinate]);
+  assert.deepEqual(snapshot.position, position);
+  assert.equal(snapshot.destination?.name, '212 Outlet');
+  assert.equal(parseLiveJourneySnapshot({ ...snapshot, position: { ...position, recordedAt: Number.MAX_SAFE_INTEGER } })?.position, null);
+});
 
 test('walking advances near the intended stop, then boarding, alighting and transfer require confirmation', () => {
   const nextRide: typeof ride = {

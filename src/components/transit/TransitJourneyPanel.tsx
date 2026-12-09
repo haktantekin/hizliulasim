@@ -1,8 +1,9 @@
 'use client';
 
-import { ArrowLeft, ArrowRight, Navigation, X } from 'lucide-react';
-import { useEffect, useId, useRef } from 'react';
+import { ArrowLeft, ArrowRight, Navigation, Share2, X } from 'lucide-react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { JourneyBoardingDetails } from '@/lib/transit/journey';
+import TransitLiveJourneyShareControls, { type JourneyShareControls } from './TransitLiveJourneyShareControls';
 
 interface TransitJourneyPanelProps {
   stepNumber: number;
@@ -21,6 +22,7 @@ interface TransitJourneyPanelProps {
   alightingChoices?: { previous?: { name: string }; next?: { name: string } };
   onChangeAlighting: (direction: 'previous' | 'next') => void;
   replanning: boolean;
+  share: JourneyShareControls;
 }
 
 const alightingDirections = [
@@ -42,10 +44,13 @@ function BoardingStopName({ name, code }: JourneyBoardingDetails['board']) {
 
 export default function TransitJourneyPanel({
   stepNumber, stepCount, title, detail, boarding, status, complete, canGoBack, onBack, onAdvance, advanceLabel, advanceDisabled, onStop,
-  alightingChoices, onChangeAlighting, replanning,
+  alightingChoices, onChangeAlighting, replanning, share,
 }: TransitJourneyPanelProps) {
   const headingId = useId();
+  const shareId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
+  const [shareOpen, setShareOpen] = useState(false);
+  const sharing = share.phase === 'active';
 
   useEffect(() => {
     heading.current?.focus({ preventScroll: true });
@@ -61,6 +66,12 @@ export default function TransitJourneyPanel({
         {!complete && (
           <>
             <span className="shrink-0 text-xs text-gray-600 tabular-nums">Adım {stepNumber} / {stepCount}</span>
+            <button type="button" aria-label={sharing ? 'Canlı paylaşım açık' : 'Canlı yolculuğu paylaş'}
+              aria-expanded={shareOpen} aria-controls={shareId} onClick={() => setShareOpen((open) => !open)}
+              className={`relative grid size-9 shrink-0 place-items-center rounded-lg hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-brand-soft-blue ${sharing ? 'bg-blue-100' : ''}`}>
+              <Share2 aria-hidden="true" className="size-4" />
+              {sharing && <span aria-hidden="true" className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-emerald-600" />}
+            </button>
             <button type="button" aria-label="Yolculuğu bitir" title="Yolculuğu bitir" onClick={onStop}
               className="grid size-10 shrink-0 place-items-center rounded-lg hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-brand-soft-blue">
               <X aria-hidden="true" className="size-5" />
@@ -70,6 +81,9 @@ export default function TransitJourneyPanel({
       </header>
 
       <div className="min-h-0 overflow-y-auto overscroll-contain px-3 py-2.5">
+        <div id={shareId} hidden={complete || !shareOpen} className="mb-2">
+          {shareOpen && !complete && <TransitLiveJourneyShareControls share={share} />}
+        </div>
         <div role="status" aria-live="polite" aria-atomic="true">
           <p className="text-base leading-snug font-bold text-brand-dark-blue wrap-break-word">{title}</p>
           {detail && <p className="mt-1 text-sm leading-snug text-gray-700 wrap-break-word">{detail}</p>}

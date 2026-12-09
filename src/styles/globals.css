@@ -119,6 +119,10 @@ body:has(main[data-transit-map-screen]) [data-site-chrome] {
   display: none;
 }
 
+body:has(main[data-live-journey-screen]) :is([data-site-chrome], [data-site-bottom-bar]) {
+  display: none;
+}
+
 body:has(main[data-transit-map-screen]) [data-site-content] {
   min-height: 0;
 }

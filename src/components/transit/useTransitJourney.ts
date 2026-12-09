@@ -2,20 +2,22 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { Coordinate, TransitItinerary } from '@/lib/transit/contracts';
+import { createLiveJourneySnapshot } from '@/lib/transit/live-journey-snapshot';
+import type { LiveJourneyPosition } from '@/lib/transit/live-journey';
 import {
   advanceJourney, buildTransitJourney, describeJourneyStage, initialJourneyProgress,
   isJourneyPositionReliable, trackJourneyPosition,
 } from '@/lib/transit/journey';
 import { getJourneyAlightingChoices, joinRemainingJourney, replaceJourneyAlighting,
   type AlightingDirection, type JourneyAlightingChange } from '@/lib/transit/journey-alighting';
-import type { TransitMapPosition } from './transit-explore-map';
 
 interface ActiveJourney {
   source: TransitItinerary;
+  shareKey: symbol;
   itinerary: TransitItinerary;
   stages: ReturnType<typeof buildTransitJourney>;
   progress: typeof initialJourneyProgress;
-  position: TransitMapPosition | null;
+  position: LiveJourneyPosition | null;
   status?: string;
   alighting?: JourneyAlightingChange;
   rerouteStatus?: 'loading' | 'error';
@@ -56,6 +58,20 @@ export function useTransitJourney(itinerary: TransitItinerary | null, requestRem
   const active = run?.source === itinerary ? run : null;
   const description = active ? journeyDescription(active) : null;
   const trackingSource = active && !description?.complete ? active.source : null;
+  function getShareSnapshot() {
+    if (!active) return null;
+    const stage = active.stages[active.progress.stageIndex];
+    if (!stage) return null;
+    const current = journeyDescription(active);
+    return createLiveJourneySnapshot(active.itinerary, {
+      stage: active.rerouteStatus ? 'replanning' : stage.kind,
+      stepIndex: stage.stepIndex, rideStopIndex: active.progress.rideStopIndex,
+      title: current.title, detail: current.detail,
+      nextLine: stage.kind === 'walk' ? stage.nextRide?.lineCode : stage.kind === 'board' ? stage.ride.lineCode : undefined,
+      destination: active.alighting?.original.keyPoints.find(({ role }) => role === 'destination'),
+      position: active.position,
+    });
+  }
 
   useEffect(() => () => {
     rerouteRequest.current?.abort();
@@ -80,9 +96,10 @@ export function useTransitJourney(itinerary: TransitItinerary | null, requestRem
       if (!navigator.geolocation || document.visibilityState !== 'visible') return;
       const currentGeneration = generation;
       watch = navigator.geolocation.watchPosition(
-        ({ coords: { latitude, longitude, accuracy } }) => {
+        ({ coords: { latitude, longitude, accuracy }, timestamp }) => {
           if (generation !== currentGeneration) return;
-          const position = { latitude, longitude, accuracy };
+          const position = { latitude, longitude, accuracy,
+            recordedAt: Number.isSafeInteger(timestamp) && timestamp > 0 ? timestamp : Date.now() };
           const reliable = isJourneyPositionReliable(position);
           setRun((current) => {
             if (current?.source !== trackingSource) return current;
@@ -131,7 +148,7 @@ export function useTransitJourney(itinerary: TransitItinerary | null, requestRem
     rerouteRequest.current = null;
     const stages = buildTransitJourney(itinerary);
     if (stages.length) setRun({
-      source: itinerary, itinerary, stages, progress: initialJourneyProgress, position: null, firstAvailableStage: 0,
+      source: itinerary, shareKey: Symbol(), itinerary, stages, progress: initialJourneyProgress, position: null, firstAvailableStage: 0,
       status: navigator.geolocation ? waitingForLocation : locationUnavailable,
     });
   }
@@ -198,6 +215,8 @@ export function useTransitJourney(itinerary: TransitItinerary | null, requestRem
     status: description?.complete || active?.rerouteStatus ? undefined : active?.alighting?.needsReroute
       ? 'İndikten sonra kalan rota bu duraktan yeniden hesaplanacak.' : active?.status,
     position: active?.position ?? null,
+    shareSource: trackingSource ? active?.shareKey ?? null : null,
+    getShareSnapshot,
     start,
     stop,
     back: () => changeStage('back'),

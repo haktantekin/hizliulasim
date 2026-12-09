@@ -3,9 +3,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ShieldCheck, X } from 'lucide-react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import Script from 'next/script';
 import { googleAnalyticsId, googleAnalyticsSetup } from '@/lib/googleAnalytics';
 import { getTurkishCalendarContext } from '@/lib/recommendations/calendar';
+import { liveJourneyViewPath } from '@/lib/transit/live-journey';
 
 const ANALYTICS_CONSENT_KEY = 'analytics_consent';
 const LEGACY_CONSENT_KEY = 'cookie_consent';
@@ -64,6 +66,16 @@ export function CookiePreferencesButton({
 }
 
 export default function CookieBanner() {
+  const browsingShare = usePathname() === liveJourneyViewPath;
+
+  useEffect(() => {
+    if (browsingShare) Object.assign(window, { [`ga-disable-${googleAnalyticsId}`]: true });
+  }, [browsingShare]);
+
+  return browsingShare ? null : <SiteCookieBanner />;
+}
+
+function SiteCookieBanner() {
   const [consent, setConsent] = useState<AnalyticsConsent | null>();
   const [preferencesOpen, setPreferencesOpen] = useState(false);
   const [promptDismissed, setPromptDismissed] = useState(false);

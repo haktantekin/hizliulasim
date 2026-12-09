@@ -2,6 +2,7 @@
 
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef } from 'react';
+import { liveJourneyViewPath } from '@/lib/transit/live-journey';
 
 export default function AnonymousPageView() {
   const pathname = usePathname();
@@ -9,6 +10,10 @@ export default function AnonymousPageView() {
 
   useEffect(() => {
     if (!pathname) return;
+    if (pathname === liveJourneyViewPath) {
+      currentView.current = null;
+      return;
+    }
 
     if (currentView.current?.pathname !== pathname) {
       currentView.current = { pathname, sent: false };
