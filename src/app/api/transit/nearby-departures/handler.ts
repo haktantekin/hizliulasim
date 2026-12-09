@@ -1,6 +1,7 @@
 import { getNearbyDepartures } from '../../../../lib/transit/nearby-departures.ts';
 import { canonicalizeRouteCoordinates } from '../../../../lib/transit/route-search-area.ts';
 import { TransitSnapshotError } from '../../../../lib/transit/snapshot-source.ts';
+import type { IettAlertsResult } from '../../../../services/iett-alerts.ts';
 import { getStaticStop } from '../../../../services/iett-static.ts';
 
 const coordinatePattern = /^-?\d{1,3}(?:\.\d{1,12})?$/u;
@@ -10,7 +11,8 @@ function json(body: unknown, status = 200): Response {
   return Response.json(body, { status, headers: { 'Cache-Control': 'private, no-store' } });
 }
 
-export function createNearbyDeparturesHandler(now = () => new Date(), lookupStop = getStaticStop) {
+export function createNearbyDeparturesHandler(now = () => new Date(), lookupStop = getStaticStop,
+  loadAlerts?: () => Promise<IettAlertsResult>) {
   return async function GET(request: Request): Promise<Response> {
     const { searchParams } = new URL(request.url);
     const codes = searchParams.getAll('stopCode');
@@ -36,7 +38,7 @@ export function createNearbyDeparturesHandler(now = () => new Date(), lookupStop
         point = canonicalizeRouteCoordinates(data.YKOORDINATI, data.XKOORDINATI);
       }
       if (!point) throw new Error('Durak konumu doğrulanamadı.');
-      return json(await getNearbyDepartures(point, now(), signal, stopCode));
+      return json(await getNearbyDepartures(point, now(), signal, stopCode, loadAlerts));
     } catch (error) {
       if (!request.signal.aborted) {
         console.warn('Yakındaki seferler alınamadı', {

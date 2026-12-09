@@ -53,10 +53,10 @@ function response(
   });
 }
 
-function getCookie(request: Request, name: string): string | null {
+export function getLiveIettToken(request: Request): string | null {
   const header = request.headers.get('cookie');
   if (!header) return null;
-  const prefix = `${name}=`;
+  const prefix = 'auth_token=';
   const raw = header.split(';').map((part) => part.trim()).find((part) => part.startsWith(prefix))?.slice(prefix.length);
   if (!raw || raw.length > 8192) return null;
   try {
@@ -173,7 +173,7 @@ export function createLiveVehicleHandler(dependencies: LiveVehicleDependencies) 
       return response({ error: 'Geçerli bir hatKodu parametresi gerekli' }, 400);
     }
 
-    const token = getCookie(request, 'auth_token');
+    const token = getLiveIettToken(request);
     if (token === null) {
       return response({
         code: 'AUTH_REQUIRED',

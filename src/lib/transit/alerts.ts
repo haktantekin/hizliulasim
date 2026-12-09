@@ -71,7 +71,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-function decodeHtmlEntities(value: string): string {
+export function decodeHtmlEntities(value: string): string {
   return value.replace(/&(#(?:x[0-9a-f]+|\d+)|[a-z][a-z0-9]+);/giu, (entity, token: string) => {
     if (token.startsWith('#')) {
       const hexadecimal = token[1]?.toLocaleLowerCase('en-US') === 'x';

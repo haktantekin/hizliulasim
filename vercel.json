@@ -4,6 +4,10 @@
     "src/app/api/transit/nearby-departures/route.ts": {
       "regions": ["fra1"],
       "maxDuration": 30
+    },
+    "src/app/api/transit/nearby-departures/live/route.ts": {
+      "regions": ["fra1"],
+      "maxDuration": 20
     }
   }
 }

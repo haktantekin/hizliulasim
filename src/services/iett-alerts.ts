@@ -2,7 +2,8 @@ import { normalizeIettStaticCode } from '../lib/iett-static/contracts.ts';
 import { repairTurkishMojibake } from '../lib/textEncoding.ts';
 import type { IETTDuyuru } from '../types/iett.ts';
 
-const defaultEndpoint = 'https://cms.hizliulasim.com/wp-json/hizliulasim/v1/iett-alerts?consumer=web-v2';
+export const iettAlertsCmsEndpoint = 'https://cms.hizliulasim.com/wp-json/hizliulasim/v1/iett-alerts';
+const defaultEndpoint = `${iettAlertsCmsEndpoint}?consumer=web-v2`;
 const maxAlerts = 500;
 const maxBodyBytes = 2 * 1024 * 1024;
 const requestTimeoutMs = 10_000;

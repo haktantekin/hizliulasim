@@ -1,7 +1,10 @@
 import { getIettServiceDisplayCode } from '../iett-route-variant-codes.ts';
 import { repairTurkishMojibake } from '../textEncoding.ts';
+import type { IettAlertsResult } from '../../services/iett-alerts.ts';
+import { getStaticLinesByStop } from '../../services/iett-static.ts';
 import type { Coordinate, TransitPattern, TransitRoute, TransitStop } from './contracts.ts';
-import type { NearbyDeparture, NearbyDeparturesResponse } from './nearby-departures-contract.ts';
+import { getNearbyTripCancellations } from './nearby-cancellations.ts';
+import type { NearbyCancellation, NearbyDeparture, NearbyDeparturesResponse } from './nearby-departures-contract.ts';
 import { streamScheduledStopDepartures, type ConnectionInstance } from './router.ts';
 import { getServiceContext } from './service-calendar.ts';
 import { loadActiveSnapshotWithPreflight, loadSnapshotShard, TransitSnapshotError, type LoadedSnapshot } from './snapshot-source.ts';
@@ -27,12 +30,18 @@ async function loadLineCode(snapshot: LoadedSnapshot, routeId: string): Promise<
   return route.shortName.trim() || route.longName.trim() || routeId.replace(/^iett:/u, '');
 }
 
-async function loadTerminalName(snapshot: LoadedSnapshot, patternId: string): Promise<string> {
-  const { patterns, stops } = snapshot.manifest.indexes;
+async function loadPattern(snapshot: LoadedSnapshot, patternId: string): Promise<TransitPattern> {
+  const { patterns } = snapshot.manifest.indexes;
   const shard = await loadSnapshotShard<{ patterns: TransitPattern[] }>(snapshot, patterns[patternId]);
   if (!Array.isArray(shard.patterns)) throw new TransitSnapshotError('INVALID_SHARD');
   const pattern = shard.patterns.find((record) => record?.patternId === patternId);
-  const terminalId = Array.isArray(pattern?.stopIds) ? pattern.stopIds.at(-1) : undefined;
+  if (!pattern || !Array.isArray(pattern.stopIds)) throw new TransitSnapshotError('INVALID_SHARD');
+  return pattern;
+}
+
+async function loadTerminalName(snapshot: LoadedSnapshot, patternId: string): Promise<string> {
+  const { stops } = snapshot.manifest.indexes;
+  const terminalId = (await loadPattern(snapshot, patternId)).stopIds.at(-1);
   if (typeof terminalId !== 'string' || !Object.hasOwn(stops, terminalId)) throw new TransitSnapshotError('INVALID_SHARD');
   const terminal = await loadSnapshotShard<{ stops: TransitStop[] }>(snapshot, stops[terminalId]);
   if (!Array.isArray(terminal.stops)) throw new TransitSnapshotError('INVALID_SHARD');
@@ -41,8 +50,38 @@ async function loadTerminalName(snapshot: LoadedSnapshot, patternId: string): Pr
   return name.trim() || 'Yön bilgisi yok';
 }
 
-export async function getNearbyDepartures(point: Coordinate, now: Date, signal: AbortSignal, stopCode?: string): Promise<NearbyDeparturesResponse> {
+async function optionalWithin<T>(operation: Promise<T>, timeoutMs: number): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([operation, new Promise<null>((resolve) => { timer = setTimeout(resolve, timeoutMs, null); })]);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function compareStopNames(name: string): string {
+  return repairTurkishMojibake(name).trim().toLocaleLowerCase('tr-TR')
+    .replaceAll('ı', 'i').normalize('NFKD').replace(/\p{M}/gu, '').replace(/\s+/gu, ' ');
+}
+
+async function getConfirmedCancellation(snapshot: LoadedSnapshot, cancellation: NearbyCancellation, stop: TransitStop,
+  scheduled: readonly ConnectionInstance[], departures: NearbyDeparture[], ambiguous: ReadonlySet<ConnectionInstance>): Promise<number | null> {
+  if (compareStopNames(cancellation.origin) !== compareStopNames(stop.name)) return null;
+  const indexes = departures.flatMap(({ lineCode, departureAt }, index) =>
+    lineCode === cancellation.lineCode && departureAt.slice(0, 16) === cancellation.scheduledAt.slice(0, 16) ? [index] : []);
+  if (indexes.length !== 1 || ambiguous.has(scheduled[indexes[0]])) return null;
+  const { connection } = scheduled[indexes[0]];
+  const pattern = await loadPattern(snapshot, connection.patternId);
+  return pattern.routeId === connection.routeId && pattern.stopIds[0] === stop.stopId && pattern.stopIds.lastIndexOf(stop.stopId) === 0
+    ? indexes[0] : null;
+}
+
+export async function getNearbyDepartures(point: Coordinate, now: Date, signal: AbortSignal, stopCode?: string,
+  loadAlerts?: () => Promise<IettAlertsResult>): Promise<NearbyDeparturesResponse> {
   const checkTime = () => signal.throwIfAborted();
+  const alerts = loadAlerts ? optionalWithin(loadAlerts(), 2_500) : null;
   const snapshot = await loadActiveSnapshotWithPreflight(
     (manifest) => [...getNearbyStopGridPaths(manifest, [point]).values()], { signal, checkTime, scheduledRouteReads: true },
   );
@@ -51,7 +90,11 @@ export async function getNearbyDepartures(point: Coordinate, now: Date, signal: 
   const nearby = findNearbyDepartureStops(point, grid, snapshot.manifest.schemaVersion, stopCode);
   if (!nearby.length) return { stops: [] };
 
+  const passingLines = new Map(nearby.map(({ stop }) => [stop.stopId, alerts?.then((result) =>
+    result?.data.length && stop.stopCode ? optionalWithin(getStaticLinesByStop(stop.stopCode), 1_500) : null)]));
+
   const schedules = new Map<string, ConnectionInstance[]>(nearby.map(({ stop }) => [stop.stopId, []]));
+  const ambiguousDepartures = new Set<ConnectionInstance>();
   const until = new Date(now.getTime() + departureHorizonMs);
   // Scan every earlier bucket and every bucket starting at the cutoff before returning the first departures.
   const readBucket = (startsAt: number) => [...schedules.values()].some((selections) => (
@@ -59,7 +102,13 @@ export async function getNearbyDepartures(point: Coordinate, now: Date, signal: 
   ));
   for await (const departure of streamScheduledStopDepartures(snapshot, new Set(schedules.keys()), now, until, checkTime, readBucket)) {
     const next = schedules.get(departure.connection.fromStopId)!;
-    if (next.some((item) => matchesDeparture(item, departure))) continue;
+    const duplicate = next.find((item) => matchesDeparture(item, departure));
+    if (duplicate) {
+      if (duplicate.connection.tripId !== departure.connection.tripId || duplicate.serviceDate !== departure.serviceDate) {
+        ambiguousDepartures.add(duplicate);
+      }
+      continue;
+    }
     next.push(departure);
     next.sort((a, b) => a.departureEpochMs - b.departureEpochMs);
     if (next.length > maxDeparturesPerStop) next.pop();
@@ -84,7 +133,20 @@ export async function getNearbyDepartures(point: Coordinate, now: Date, signal: 
   }
 
   const stops = await Promise.all(nearby.map(async ({ stop, distanceMeters }) => {
-    const departures = await Promise.all(schedules.get(stop.stopId)!.map(presentDeparture));
+    const scheduled = schedules.get(stop.stopId)!;
+    const departures = await Promise.all(scheduled.map(presentDeparture));
+    checkTime();
+    const alertResult = await alerts;
+    const additionalLines = await passingLines.get(stop.stopId);
+    const lineCodes = new Set([...departures.map(({ lineCode }) => lineCode), ...(additionalLines?.data.map(({ hatKodu }) => hatKodu) ?? [])]);
+    const cancellations = alertResult ? getNearbyTripCancellations(alertResult, now, lineCodes) : [];
+    if (cancellations.length) {
+      const confirmed = await optionalWithin(Promise.all(cancellations.map((cancellation) =>
+        getConfirmedCancellation(snapshot, cancellation, stop, scheduled, departures, ambiguousDepartures).catch(() => null))), 500);
+      for (const index of confirmed ?? []) {
+        if (index !== null) departures[index].cancelled = true;
+      }
+    }
     const uniqueDepartures = new Map(departures.map((item) => [JSON.stringify([item.lineCode, item.direction, item.departureAt]), item]));
     return {
       stopId: stop.stopId,
@@ -93,8 +155,8 @@ export async function getNearbyDepartures(point: Coordinate, now: Date, signal: 
       coordinate: [stop.latitude, stop.longitude] as Coordinate,
       distanceMeters: Math.round(distanceMeters),
       departures: [...uniqueDepartures.values()],
+      ...(cancellations.length > 0 && { cancellations }),
     };
   }));
-  checkTime();
   return { stops };
 }

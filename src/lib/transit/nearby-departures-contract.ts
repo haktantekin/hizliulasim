@@ -3,6 +3,15 @@ export interface NearbyDeparture {
   direction: string;
   departureAt: string;
   source: 'scheduled' | 'live';
+  cancelled?: true;
+}
+
+export interface NearbyCancellation {
+  lineCode: string;
+  origin: string;
+  scheduledAt: string;
+  message: string;
+  sourceUrl: string | null;
 }
 
 export interface NearbyDeparturesStop {
@@ -12,8 +21,24 @@ export interface NearbyDeparturesStop {
   coordinate: [number, number];
   distanceMeters: number;
   departures: NearbyDeparture[];
+  cancellations?: NearbyCancellation[];
 }
 
 export interface NearbyDeparturesResponse {
   stops: NearbyDeparturesStop[];
+}
+
+export interface NearbyLiveArrival {
+  lineCode: string;
+  direction: string;
+  estimatedAt: string;
+}
+
+export type NearbyLiveStop = { stopCode: string } & (
+  { status: 'available'; updatedAt: string; arrivals: NearbyLiveArrival[] }
+  | { status: 'unavailable' }
+);
+
+export interface NearbyLiveDeparturesResponse {
+  stops: NearbyLiveStop[];
 }
