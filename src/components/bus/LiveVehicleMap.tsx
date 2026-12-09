@@ -10,6 +10,7 @@ import { compactLeafletAttribution, OPENSTREETMAP_ATTRIBUTION, OPENSTREETMAP_TIL
 interface LiveVehicleMapProps {
   duraklar: IETTDurakDetay[];
   konumlar: IETTHatOtoKonum[];
+  showRoute?: boolean;
 }
 
 const COLORS: Record<string, string> = {
@@ -26,7 +27,7 @@ function escapeHtml(value: string): string {
     .replaceAll("'", '&#039;');
 }
 
-export default function LiveVehicleMap({ duraklar, konumlar }: LiveVehicleMapProps) {
+export default function LiveVehicleMap({ duraklar, konumlar, showRoute = true }: LiveVehicleMapProps) {
   const directions = useMemo(() => {
     const dirSet = new Set(duraklar.map((d) => d.YON));
     return Array.from(dirSet);
@@ -43,6 +44,7 @@ export default function LiveVehicleMap({ duraklar, konumlar }: LiveVehicleMapPro
   const mapRef = useRef<LeafletMap | null>(null);
   const routeLayerRef = useRef<FeatureGroup | null>(null);
   const vehicleLayerRef = useRef<FeatureGroup | null>(null);
+  const hasFittedVehicleBounds = useRef(false);
   const leafletRef = useRef<typeof import('leaflet') | null>(null);
   const [isLoaded, setIsLoaded] = useState(false);
 
@@ -94,6 +96,7 @@ export default function LiveVehicleMap({ duraklar, konumlar }: LiveVehicleMapPro
         mapRef.current.remove();
         mapRef.current = null;
       }
+      hasFittedVehicleBounds.current = false;
       setIsLoaded(false);
     };
   }, []);
@@ -102,7 +105,7 @@ export default function LiveVehicleMap({ duraklar, konumlar }: LiveVehicleMapPro
   useEffect(() => {
     const map = mapRef.current;
     const L = leafletRef.current;
-    if (!map || !L || !isLoaded) return;
+    if (!map || !L || !isLoaded || !showRoute) return;
 
     if (routeLayerRef.current) {
       map.removeLayer(routeLayerRef.current);
@@ -140,7 +143,7 @@ export default function LiveVehicleMap({ duraklar, konumlar }: LiveVehicleMapPro
     group.addTo(map);
     routeLayerRef.current = group;
     map.fitBounds(group.getBounds(), { padding: [40, 40] });
-  }, [duraklar, selectedDirection, isLoaded]);
+  }, [duraklar, selectedDirection, isLoaded, showRoute]);
 
   // Update vehicle markers (runs on every konumlar change without re-drawing route)
   useEffect(() => {
@@ -152,9 +155,7 @@ export default function LiveVehicleMap({ duraklar, konumlar }: LiveVehicleMapPro
       map.removeLayer(vehicleLayerRef.current);
     }
 
-    const vehicles = konumlar.filter((v) => {
-      return getIettLiveVehicleDirection(v) === selectedDirection;
-    });
+    const vehicles = showRoute ? konumlar.filter((vehicle) => getIettLiveVehicleDirection(vehicle) === selectedDirection) : konumlar;
     if (vehicles.length === 0) return;
 
     const group = L.featureGroup();
@@ -215,11 +216,16 @@ export default function LiveVehicleMap({ duraklar, konumlar }: LiveVehicleMapPro
 
     group.addTo(map);
     vehicleLayerRef.current = group;
-  }, [konumlar, duraklar, selectedDirection, isLoaded]);
+    const bounds = group.getBounds();
+    if (!showRoute && !hasFittedVehicleBounds.current && bounds.isValid()) {
+      map.fitBounds(bounds, { padding: [40, 40], maxZoom: 15 });
+      hasFittedVehicleBounds.current = true;
+    }
+  }, [konumlar, duraklar, selectedDirection, isLoaded, showRoute]);
 
   return (
     <div className="space-y-2">
-      {directions.length > 1 && (
+      {showRoute && directions.length > 1 && (
         <div className="flex gap-2">
           {directions.map((dir) => (
             <button

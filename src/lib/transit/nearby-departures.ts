@@ -1,3 +1,5 @@
+import { getIettServiceDisplayCode } from '../iett-route-variant-codes.ts';
+import { repairTurkishMojibake } from '../textEncoding.ts';
 import type { Coordinate, TransitPattern, TransitRoute, TransitStop } from './contracts.ts';
 import type { NearbyDeparture, NearbyDeparturesResponse } from './nearby-departures-contract.ts';
 import { streamScheduledStopDepartures, type ConnectionInstance } from './router.ts';
@@ -51,7 +53,11 @@ export async function getNearbyDepartures(point: Coordinate, now: Date, signal: 
 
   const schedules = new Map<string, ConnectionInstance[]>(nearby.map(({ stop }) => [stop.stopId, []]));
   const until = new Date(now.getTime() + departureHorizonMs);
-  for await (const departure of streamScheduledStopDepartures(snapshot, new Set(schedules.keys()), now, until, checkTime)) {
+  // Scan every earlier bucket and every bucket starting at the cutoff before returning the first departures.
+  const readBucket = (startsAt: number) => [...schedules.values()].some((selections) => (
+    selections.length < maxDeparturesPerStop || selections[maxDeparturesPerStop - 1].departureEpochMs >= startsAt
+  ));
+  for await (const departure of streamScheduledStopDepartures(snapshot, new Set(schedules.keys()), now, until, checkTime, readBucket)) {
     const next = schedules.get(departure.connection.fromStopId)!;
     if (next.some((item) => matchesDeparture(item, departure))) continue;
     next.push(departure);
@@ -73,7 +79,8 @@ export async function getNearbyDepartures(point: Coordinate, now: Date, signal: 
       direction = terminal;
     }
     const [lineCode, directionLabel] = await Promise.all([line, direction]);
-    return { lineCode, direction: directionLabel, departureAt: new Date(departureEpochMs).toISOString(), source: 'scheduled' };
+    return { lineCode: getIettServiceDisplayCode(repairTurkishMojibake(lineCode), patternId), direction: repairTurkishMojibake(directionLabel),
+      departureAt: new Date(departureEpochMs).toISOString(), source: 'scheduled' };
   }
 
   const stops = await Promise.all(nearby.map(async ({ stop, distanceMeters }) => {
@@ -82,7 +89,7 @@ export async function getNearbyDepartures(point: Coordinate, now: Date, signal: 
     return {
       stopId: stop.stopId,
       stopCode: stop.stopCode,
-      name: stop.name,
+      name: repairTurkishMojibake(stop.name),
       coordinate: [stop.latitude, stop.longitude] as Coordinate,
       distanceMeters: Math.round(distanceMeters),
       departures: [...uniqueDepartures.values()],

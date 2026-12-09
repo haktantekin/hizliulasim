@@ -787,13 +787,14 @@ async function* streamBucket(snapshot: LoadedSnapshot, bucket: Bucket, manifest:
 
 /** Read boarding departures from the dated schedule without running the journey planner. */
 export async function* streamScheduledStopDepartures(snapshot: LoadedSnapshot, stopIds: ReadonlySet<string>,
-  from: Date, until: Date, checkTime: () => void): AsyncGenerator<ConnectionInstance> {
+  from: Date, until: Date, checkTime: () => void, readBucket: (startsAt: number) => boolean): AsyncGenerator<ConnectionInstance> {
   const start = from.getTime();
   const end = until.getTime();
   const { manifest } = snapshot;
   const buckets = selectBuckets(manifest, start, end, checkTime);
   for (const bucket of buckets) {
     checkTime();
+    if (!readBucket(bucket.startEpochMs)) break;
     if (manifest.schemaVersion === 2 && !manifest.indexes.serviceClasses[bucket.classId].serviceIds.some((id) => id.startsWith('iett:'))) continue;
     for await (const instance of streamBucket(snapshot, bucket, manifest, checkTime)) {
       const { connection, departureEpochMs } = instance;

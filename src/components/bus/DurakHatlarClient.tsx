@@ -5,12 +5,15 @@ import Link from 'next/link';
 import { Bus, ArrowRight, Loader2 } from 'lucide-react';
 import IettDataFreshness from './IettDataFreshness';
 import { parseIettFreshnessHeaders, type IettFreshness } from '@/lib/iett-static/presentation';
+import { buildIettLineContextHref, getIettDirectionLabel, iettHospitalVariantParentCode } from '@/lib/iett-route-variant-codes';
+import { useIett19vPatterns } from './useIett19vPatterns';
 
 interface GecenHat {
   hatKodu: string;
   hatAdi: string;
   yon: string;
   sirano: number;
+  patternId?: string;
 }
 
 export default function DurakHatlarClient({ durakKodu, durakAdi }: { durakKodu: string; durakAdi: string }) {
@@ -43,11 +46,26 @@ export default function DurakHatlarClient({ durakKodu, durakAdi }: { durakKodu: 
     return () => { cancelled = true; };
   }, [durakKodu]);
 
+  const verifiedPatterns = useIett19vPatterns(freshness?.version ?? null,
+    !loading && !error && hatlar.some((line) => line.hatKodu === iettHospitalVariantParentCode));
+  const visibleLines = verifiedPatterns.length > 0
+    ? hatlar.flatMap((hat) => {
+      if (hat.hatKodu !== iettHospitalVariantParentCode) return [hat];
+      const exactMatches = verifiedPatterns.flatMap((pattern): GecenHat[] => {
+        if (pattern.direction !== hat.yon) return [];
+        const stop = pattern.stops.find((row) => row.DURAKKODU === durakKodu);
+        return stop ? [{ hatKodu: pattern.displayCode, hatAdi: pattern.title, yon: pattern.direction,
+          sirano: stop.SIRANO, patternId: pattern.id }] : [];
+      });
+      return exactMatches.length ? exactMatches : [hat];
+    })
+    : hatlar;
+
   return (
     <div className="mb-6">
       <h2 className="text-basetext-brand-soft-blue mb-4 flex flex-col items-center gap-2">
         {durakAdi} Durağından Geçen Otobüs Hatları
-        {!loading && <span className="text-sm font-normal text-gray-400">({hatlar.length} hat)</span>}
+        {!loading && <span className="text-sm font-normal text-gray-400">({new Set(visibleLines.map((line) => line.hatKodu)).size} hat)</span>}
         {!loading && <IettDataFreshness freshness={freshness} />}
       </h2>
 
@@ -74,19 +92,19 @@ export default function DurakHatlarClient({ durakKodu, durakAdi }: { durakKodu: 
 
       {!loading && !error && hatlar.length > 0 && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          {hatlar.map((hat) => (
+          {visibleLines.map((hat) => (
             <Link
-              key={`${hat.hatKodu}-${hat.yon}`}
-              href={`/otobus-hatlari/${hat.hatKodu.toLowerCase()}`}
+              key={`${hat.hatKodu}-${hat.yon}-${hat.patternId ?? ''}`}
+              href={buildIettLineContextHref(hat.hatKodu, { direction: hat.yon, stopCode: durakKodu, patternId: hat.patternId })}
               className="flex items-center gap-3 bg-white border border-gray-100 rounded-lg p-4 hover:border-brand-soft-blue/30 hover:shadow-sm transition-all group"
             >
               <div className="bg-brand-orange/10 rounded-lg px-3 py-2 flex-shrink-0">
                 <span className="font-bold text-brand-orange text-sm">{hat.hatKodu}</span>
               </div>
               <div className="min-w-0 flex-1">
-                <div className="font-medium text-sm text-gray-900 truncate">{hat.hatAdi}</div>
+                <div className="font-medium text-sm text-gray-900">{hat.hatAdi}</div>
                 <div className="flex items-center gap-2 text-xs text-gray-500 mt-0.5">
-                  <span>{hat.yon === 'G' ? 'Gidiş' : 'Dönüş'}</span>
+                  <span>{getIettDirectionLabel(hat.yon)}</span>
                   <span>•</span>
                   <span>{hat.sirano}. durak</span>
                 </div>

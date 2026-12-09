@@ -562,6 +562,10 @@ function createComplexityTracker() {
   let escaped = false;
   let stringLength = 0;
   return {
+    pushStringRun(length: number) {
+      stringLength += length;
+      if (stringLength > maxJsonStringLength) throw new TransitSnapshotError('JSON_COMPLEXITY');
+    },
     push(character: string) {
       if (inString) {
         stringLength++;
@@ -601,9 +605,23 @@ async function* parseConnectionChunks(chunks: AsyncIterable<Buffer>): AsyncGener
   let recordInString = false;
   let recordEscaped = false;
   const complexity = createComplexityTracker();
+  const stringBoundary = /["\\]/gu;
 
   function* accept(text: string): Generator<unknown> {
-    for (const character of text) {
+    for (let offset = 0; offset < text.length; offset++) {
+      // Most of a timetable shard is quoted IDs. Only quotes and escapes can change
+      // the parser's state, so append literal string runs as slices.
+      if (recordInString && !recordEscaped) {
+        stringBoundary.lastIndex = offset;
+        const next = stringBoundary.exec(text)?.index ?? text.length;
+        if (next > offset) {
+          complexity.pushStringRun(next - offset);
+          record += text.slice(offset, next);
+          offset = next;
+        }
+        if (offset === text.length) break;
+      }
+      const character = text[offset];
       complexity.push(character);
       if (phase === 'prefix') {
         if (character !== prefix[prefixAt++]) throw new TransitSnapshotError('INVALID_SHARD');

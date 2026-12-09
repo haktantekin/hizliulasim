@@ -507,7 +507,7 @@ test('loads 70,000 producer-layout connection records in one hour bucket', async
     directionId: '0',
     dropOffType: 0,
     fromStopId: '0',
-    headsign: 'İstanbul',
+    headsign: 'İstanbul ["Durak"] \\ {Meydan}\n',
     patternId: Object.keys(manifestFixture.indexes.patterns)[0],
     pickupType: 0,
     routeId: '0',
@@ -533,6 +533,7 @@ test('loads 70,000 producer-layout connection records in one hour bucket', async
   const snapshot = await loadActiveSnapshot();
   const connections = await collectConnections(snapshot, path) as TransitConnection[];
   assert.equal(connections.length, count);
+  assert.ok(connections.every(({ headsign }) => headsign === record.headsign));
   assert.deepEqual(connections.at(-1), record);
 });
 

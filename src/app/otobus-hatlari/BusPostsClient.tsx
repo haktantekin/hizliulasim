@@ -11,6 +11,9 @@ import Breadcrumb from '@/components/ui/Breadcrumb';
 import { useAppSelector } from '@/store/hooks';
 import { useUpdateFavorite } from '@/hooks/useAuth';
 import AuthModal from '@/components/ui/AuthModal';
+import { hospitalRouteName } from '@/components/bus/bus-route-variants';
+import { fetchIett19vPatterns } from '@/components/bus/useIett19vPatterns';
+import { buildIettLineContextHref, iettHospitalVariantCode, iettHospitalVariantParentCode } from '@/lib/iett-route-variant-codes';
 
 interface Props {
   category: BlogCategory;
@@ -49,8 +52,10 @@ export default function BusPostsClient({ category, allCategories, subCategories,
   const [searching, setSearching] = useState(false);
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchResults, setSearchResults] = useState<BlogPost[]>([]);
+  const [hasHospitalVariant, setHasHospitalVariant] = useState(false);
 
   const observerTarget = useRef<HTMLDivElement>(null);
+  const lastSearchId = useRef(0);
 
   const { isAuthenticated, favorites } = useAppSelector((state) => state.user);
   const updateFavorite = useUpdateFavorite();
@@ -73,21 +78,28 @@ export default function BusPostsClient({ category, allCategories, subCategories,
     e.preventDefault();
     const term = searchTerm.trim();
     if (term.length < 2) return;
+    const searchId = ++lastSearchId.current;
+    const candidate = term.toLocaleUpperCase('tr-TR');
+    const searchHospitalVariant = candidate === iettHospitalVariantCode || candidate === iettHospitalVariantParentCode
+      || candidate.includes('İLHAN VARANK');
     setSearching(true);
     setSearchLoading(true);
-    try {
-      const data = await fetchPosts({ categoryId: category.id, search: term, per_page: 20, page: 1 });
-      setSearchResults(data || []);
-    } catch {
-      setSearchResults([]);
-    } finally {
-      setSearchLoading(false);
-    }
+    const [posts, patterns] = await Promise.all([
+      fetchPosts({ categoryId: category.id, search: term, per_page: 20, page: 1 }).catch(() => []),
+      searchHospitalVariant ? fetchIett19vPatterns() : Promise.resolve([]),
+    ]);
+    if (searchId !== lastSearchId.current) return;
+    setSearchResults(posts || []);
+    setHasHospitalVariant(patterns.some(({ displayCode }) => displayCode === iettHospitalVariantCode));
+    setSearchLoading(false);
   }, [category.id, searchTerm]);
 
   const clearSearch = useCallback(() => {
+    lastSearchId.current += 1;
     setSearching(false);
+    setSearchLoading(false);
     setSearchResults([]);
+    setHasHospitalVariant(false);
     setSearchTerm("");
   }, []);
 
@@ -152,6 +164,8 @@ export default function BusPostsClient({ category, allCategories, subCategories,
     </div>
   );
 
+  const showHospitalResult = hasHospitalVariant && !searchResults.some((post) => post.slug.toUpperCase() === iettHospitalVariantCode);
+
   return (
     <>
     <div className="container mx-auto px-4 py-8">
@@ -205,7 +219,14 @@ export default function BusPostsClient({ category, allCategories, subCategories,
         <div>
           <h2 className="text-lg font-semibold mb-3">&ldquo;{searchTerm.trim()}&rdquo; için sonuçlar</h2>
           {searchLoading && <div className="text-sm text-gray-500">Yükleniyor…</div>}
-          {!searchLoading && searchResults.length === 0 && (
+          {!searchLoading && showHospitalResult && (
+            <Link href={buildIettLineContextHref(iettHospitalVariantCode)}
+              className="flex items-center justify-between gap-4 rounded-lg px-2 py-3 text-sm text-gray-800 transition-colors hover:bg-gray-50 hover:text-brand-soft-blue">
+              <span>{iettHospitalVariantCode} · {hospitalRouteName}</span>
+              <ChevronRight size={16} aria-hidden="true" className="shrink-0 text-gray-400" />
+            </Link>
+          )}
+          {!searchLoading && searchResults.length === 0 && !showHospitalResult && (
             <div className="text-gray-600 text-sm">Sonuç bulunamadı.</div>
           )}
           {!searchLoading && searchResults.length > 0 && renderTitleList(searchResults)}

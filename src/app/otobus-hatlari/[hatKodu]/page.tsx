@@ -4,6 +4,7 @@ import Breadcrumb from '@/components/ui/Breadcrumb';
 import BusRouteDetailClient from '@/components/bus/BusRouteDetailClient';
 import PostComments from '@/components/blog/PostComments';
 import DataSourceNotice from '@/components/ui/DataSourceNotice';
+import { iettHospitalVariantCode } from '@/lib/iett-route-variant-codes';
 
 const SITE_URL = 'https://hizliulasim.com';
 const DEFAULT_IMAGE = 'https://cms.hizliulasim.com/wp-content/uploads/2026/02/otobus-hatlari.jpeg';
@@ -25,7 +26,9 @@ export async function generateMetadata({
   const canonicalSlug = hatKodu.toLowerCase();
 
   const title = `${upperCode} Otobüs Hattı - Güzergah, Sefer Saatleri`;
-  const description = `İETT ${upperCode} otobüs hattı güzergahı, hareket saatleri, canlı araç konumları ve duyuruları.`;
+  const description = upperCode === iettHospitalVariantCode
+    ? 'İETT 19V-1 İlhan Varank Hastanesi güzergâhı, durakları ve planlanan sefer saatleri.'
+    : `İETT ${upperCode} otobüs hattı güzergahı, hareket saatleri, canlı araç konumları ve duyuruları.`;
 
   return {
     title,
@@ -56,6 +59,7 @@ export default async function BusRouteDetailPage({
 }) {
   const { hatKodu } = await params;
   const upperCode = hatKodu.toUpperCase();
+  const isHospitalVariant = upperCode === iettHospitalVariantCode;
 
   const wpPost = await fetchPostBySlug(upperCode.toLowerCase()).catch(() => null);
 
@@ -71,7 +75,8 @@ export default async function BusRouteDetailPage({
           </h1>
         </div>
         <p className="text-sm text-gray-500">
-          İETT otobüs hattı güzergah bilgileri, sefer saatleri ve canlı araç konumları
+          {isHospitalVariant ? 'İlhan Varank Hastanesi güzergâhı, duraklar ve planlanan sefer saatleri'
+            : 'İETT otobüs hattı güzergah bilgileri, sefer saatleri ve canlı araç konumları'}
         </p>
       </div>
 
@@ -90,8 +95,9 @@ export default async function BusRouteDetailPage({
       />
 
       <DataSourceNotice
-        sources={['iett', 'ibbOpenData', 'iettLive', 'ibbOpenDataLicense']}
-        note="Hat, durak ve sefer verileri ile canlı araç konumları İBB Açık Veri Lisansı kapsamında ilgili resmî kaynaklardan sağlanır; anlık koşullara göre değişebilir."
+        sources={isHospitalVariant ? ['iett', 'ibbOpenData', 'ibbOpenDataLicense'] : ['iett', 'ibbOpenData', 'iettLive', 'ibbOpenDataLicense']}
+        note={isHospitalVariant ? 'Hat, durak ve planlanan sefer verileri İBB Açık Veri Lisansı kapsamında ilgili resmî kaynaklardan sağlanır.'
+          : 'Hat, durak ve sefer verileri ile canlı araç konumları İBB Açık Veri Lisansı kapsamında ilgili resmî kaynaklardan sağlanır; anlık koşullara göre değişebilir.'}
       />
 
       {wpPost && <PostComments postId={wpPost.id} />}

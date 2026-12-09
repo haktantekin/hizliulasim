@@ -24,6 +24,7 @@ const LiveVehicleMap = dynamic(() => import('./LiveVehicleMap'), {
 interface Props {
   lineCode: string;
   stops: IETTDurakDetay[];
+  hasApproachingVehicles?: boolean;
   userLocation:
     | { status: 'idle' }
     | { status: 'loading' }
@@ -90,7 +91,7 @@ function formatUpdateTime(timestamp: number | null): string | null {
   }).format(timestamp);
 }
 
-export default function LiveVehiclePanel({ lineCode, stops, userLocation, onRequestLocation }: Props) {
+export default function LiveVehiclePanel({ lineCode, stops, hasApproachingVehicles = true, userLocation, onRequestLocation }: Props) {
   const { isAuthenticated, isLoading: authLoading } = useAppSelector((state) => state.user);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [vehicles, setVehicles] = useState<IETTHatOtoKonum[] | null>(null);
@@ -358,7 +359,7 @@ export default function LiveVehiclePanel({ lineCode, stops, userLocation, onRequ
         </button>
       </div>
 
-      {userLocation.status !== 'active' && (
+      {hasApproachingVehicles && userLocation.status !== 'active' && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 bg-gray-50 px-4 py-3">
           <div className="flex items-center gap-2 text-sm text-gray-600">
             {userLocation.status === 'loading'
@@ -395,7 +396,7 @@ export default function LiveVehiclePanel({ lineCode, stops, userLocation, onRequ
         </p>
       )}
 
-      <section aria-labelledby="approaching-vehicles-title" className="overflow-hidden rounded-xl border border-gray-200 bg-white">
+      {hasApproachingVehicles ? <section aria-labelledby="approaching-vehicles-title" className="overflow-hidden rounded-xl border border-gray-200 bg-white">
         <div className="border-b border-gray-100 bg-gray-50/70 p-4">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
@@ -483,7 +484,11 @@ export default function LiveVehiclePanel({ lineCode, stops, userLocation, onRequ
             </p>
           )}
         </div>
-      </section>
+      </section> : (
+        <p className="rounded-lg bg-blue-50 px-3 py-2 text-xs text-brand-soft-blue">
+          Canlı konumlar hattın tüm seferlerini kapsar. Güzergâha göre biniş durağını Güzergah sekmesinden kontrol edin.
+        </p>
+      )}
 
       {vehicles !== null && vehicles.length > 0 && (
         <section aria-labelledby="active-vehicles-title" className="overflow-hidden rounded-xl border border-gray-200 bg-white">
@@ -491,7 +496,9 @@ export default function LiveVehiclePanel({ lineCode, stops, userLocation, onRequ
             <h3 id="active-vehicles-title" className="text-sm font-bold text-gray-900">
               Hattaki Aktif Araçlar <span className="font-normal text-gray-500">({activeVehicleRows.length})</span>
             </h3>
-            <p className="mt-1 text-xs text-gray-500">Araçların GPS konumuna göre eşleştirilen en yakın güzergâh durakları.</p>
+            <p className="mt-1 text-xs text-gray-500">{hasApproachingVehicles
+              ? 'Araçların GPS konumuna göre eşleştirilen en yakın güzergâh durakları.'
+              : 'İETT tarafından bildirilen araç konumları ve yönleri.'}</p>
           </div>
           <div className="grid gap-2 p-4 md:grid-cols-2">
             {activeVehicleRows.map(({ vehicle, directionLabel, nearbyStop, nearbyStopDistance, updateTime }) => (
@@ -520,13 +527,14 @@ export default function LiveVehiclePanel({ lineCode, stops, userLocation, onRequ
         <div className="flex h-[350px] items-center justify-center rounded-xl bg-gray-100 md:h-[450px]">
           <Loader2 className="h-7 w-7 animate-spin text-brand-soft-blue" />
         </div>
-      ) : (
-        <LiveVehicleMap duraklar={stops} konumlar={vehicles ?? []} />
+      ) : (hasApproachingVehicles || Boolean(vehicles?.length)) && (
+        <LiveVehicleMap duraklar={stops} konumlar={vehicles ?? []} showRoute={hasApproachingVehicles} />
       )}
 
       {vehicles !== null && vehicles.length === 0 && !error && (
         <p className="rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-600">
-          Bu hat için şu anda aktif araç konumu paylaşılmıyor. Haritada güzergâh ve duraklar gösterilmeye devam eder.
+          Bu hat için şu anda aktif araç konumu paylaşılmıyor.
+          {hasApproachingVehicles && ' Haritada güzergâh ve duraklar gösterilmeye devam eder.'}
         </p>
       )}
 
