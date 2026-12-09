@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import dynamic from 'next/dynamic';
 import type { MetroLine, MetroStation, MetroAnnouncement } from '@/types/metro';
 import { fetchMetroClientList } from '@/lib/metroClient';
+import { buildMetroDetailHeadings } from '@/lib/metroRoutes';
 import MetroAnnouncementList from './MetroAnnouncementList';
 import {
   Loader2, Clock, CircleDot, Megaphone,
@@ -38,6 +39,7 @@ export default function MetroHatDetailClient({ hatKodu }: Props) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [activeTab, setActiveTab] = useState<'stations' | 'announcements'>('stations');
+  const headings = buildMetroDetailHeadings(hatKodu);
 
   useEffect(() => {
     let cancelled = false;
@@ -85,9 +87,13 @@ export default function MetroHatDetailClient({ hatKodu }: Props) {
 
   if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center py-16 text-gray-400">
-        <Loader2 className="w-8 h-8 animate-spin mb-3" />
-        <p className="text-sm">Hat bilgileri yükleniyor...</p>
+      <div className="space-y-5" aria-busy="true">
+        {headings && <h2 className="text-lg font-semibold text-gray-900">{headings.schedule}</h2>}
+        <div className="flex flex-col items-center justify-center py-16 text-gray-400">
+          <Loader2 className="w-8 h-8 animate-spin mb-3" />
+          <p className="text-sm">Hat bilgileri yükleniyor...</p>
+        </div>
+        {headings && <h2 className="text-lg font-semibold text-gray-900">{headings.route}</h2>}
       </div>
     );
   }
@@ -120,6 +126,7 @@ export default function MetroHatDetailClient({ hatKodu }: Props) {
             {line.IsActive ? 'Aktif' : 'Kapalı'}
           </span>
         </div>
+        {headings && <h2 className="mb-2 text-lg font-semibold text-gray-900">{headings.schedule}</h2>}
         <div className="flex flex-wrap gap-4 text-sm text-gray-500">
           {line.FirstTime && (
             <div className="flex items-center gap-1">
@@ -133,6 +140,7 @@ export default function MetroHatDetailClient({ hatKodu }: Props) {
               Son sefer: {line.LastTime}
             </div>
           )}
+          {headings && !line.FirstTime && !line.LastTime && <p>İlk ve son sefer saati bilgisi bulunamadı.</p>}
           {!stationsUnavailable && (
             <div className="flex items-center gap-1">
               <CircleDot className="w-4 h-4" />
@@ -142,7 +150,7 @@ export default function MetroHatDetailClient({ hatKodu }: Props) {
         </div>
       </div>
 
-      {/* Map */}
+      {headings && <h2 className="text-lg font-semibold text-gray-900">{headings.route}</h2>}
       {stations.length > 0 && (
         <StationMap stations={stations} lineColor={colorToCSS(line.Color)} />
       )}

@@ -3,7 +3,7 @@ import Breadcrumb from '@/components/ui/Breadcrumb';
 import DataSourceNotice from '@/components/ui/DataSourceNotice';
 import MetroHatDetailClient from '@/components/metro/MetroHatDetailClient';
 import { getMetroLineCodes } from '@/services/metro';
-import { metroLinePath } from '@/lib/metroRoutes';
+import { buildMetroDetailHeadings, metroLinePath } from '@/lib/metroRoutes';
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://hizliulasim.com';
 
@@ -26,16 +26,19 @@ export async function generateMetadata({
   const { hatKodu } = await params;
   const code = hatKodu.toUpperCase();
   const canonical = `${SITE_URL}${metroLinePath(code)}`;
+  const headings = buildMetroDetailHeadings(code);
 
-  const title = `${code} Hattı - İstasyon, Sefer Saatleri ve Güzergah`;
-  const description = `İstanbul ${code} raylı sistem hattı: istasyonlar, sefer saatleri, canlı hizmet durumu ve duyurular.`;
+  const title = headings?.title ?? `${code} Hattı - İstasyon, Sefer Saatleri ve Güzergah`;
+  const description = headings
+    ? `${headings.line} için ilk ve son sefer saatlerini, istasyonları, güzergâh haritasını ve hat duyurularını inceleyin.`
+    : `İstanbul ${code} raylı sistem hattı: istasyonlar, sefer saatleri, canlı hizmet durumu ve duyurular.`;
 
   return {
     title,
     description,
     alternates: { canonical },
     openGraph: {
-      title: `${code} Hattı | Hızlı Ulaşım`,
+      title: `${headings?.title ?? `${code} Hattı`} | Hızlı Ulaşım`,
       description,
       url: canonical,
       type: 'article',
@@ -52,6 +55,7 @@ export default async function MetroHatDetailPage({
 }) {
   const { hatKodu } = await params;
   const code = hatKodu.toUpperCase();
+  const headings = buildMetroDetailHeadings(code);
 
   return (
     <div className="container mx-auto px-4 py-6">
@@ -61,7 +65,7 @@ export default async function MetroHatDetailPage({
             {code}
           </span>
           <h1 className="text-xl md:text-2xl font-bold text-gray-900">
-            {code} Hattı
+            {headings?.line ?? `${code} Hattı`}
           </h1>
         </div>
         <p className="text-sm text-gray-500">
