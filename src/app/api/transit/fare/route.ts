@@ -5,7 +5,7 @@ import {
   fareCards, farePreferences, fareWalkingLimits,
   type FareCard, type FarePreference, type FareRoute, type FareWalking, type TransitFareResponse,
 } from '@/lib/transit/fare-contract';
-import { fareLineCode, fareStopName, priceFareRoute, rankFareRoutes } from '@/lib/transit/fare-pricing';
+import { fareLineCode, fareStopName, highlightFareRoutes, priceFareRoute, rankFareRoutes } from '@/lib/transit/fare-pricing';
 import { localFareRoute, requestGoogleFareRoutes } from '@/lib/transit/fare-route-sources';
 import { requestGoogleWalkingItinerary } from '@/lib/transit/walking-route';
 import { createTransitRouteHandler } from '../route/handler';
@@ -103,7 +103,7 @@ export async function POST(request: Request) {
     if (!previous || (previous.totalKurus === null && route.totalKurus !== null)) unique.set(key, route);
   }
   return json({
-    routes: rankFareRoutes([...unique.values()], preference),
+    routes: highlightFareRoutes(rankFareRoutes([...unique.values()], preference)),
     googleAvailable: google.status === 'fulfilled',
     walkLimitExceeded: candidates.length > 0 && eligibleRoutes.length === 0,
     tariff: {

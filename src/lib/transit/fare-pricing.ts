@@ -3,7 +3,7 @@ import {
   unverifiedIntegrationGates, type CardAmounts, type FareTier, type IstanbulkartTariff, type MinibusDistanceTariff,
 } from '../../data/transit/istanbul-fares.ts';
 import { findMinibusFarePair, type MinibusFareTariff } from '../minibusFare.ts';
-import type { FareCard, FareCharge, FarePreference, FareRide, FareRoute, PricedFareRoute } from './fare-contract.ts';
+import type { FareCard, FareCharge, FarePreference, FareRide, FareRoute, FareRouteHighlight, PricedFareRoute } from './fare-contract.ts';
 
 const dayMinutes = 24 * 60;
 const transferWindowMinutes = 120;
@@ -323,5 +323,19 @@ export function rankFareRoutes(routes: readonly PricedFareRoute[], preference: F
     if (preference === 'cheapest') return price || time || walking || transfers;
     if (preference === 'comfortable') return transfers || walking || time || price || 0;
     return time || walking || transfers || price || 0;
+  });
+}
+
+export function highlightFareRoutes(routes: readonly PricedFareRoute[]): PricedFareRoute[] {
+  const [cheapest] = rankFareRoutes(routes, 'cheapest');
+  const [fastest] = rankFareRoutes(routes, 'fastest');
+  const [comfortable] = rankFareRoutes(routes, 'comfortable');
+
+  return routes.map((route) => {
+    const highlights: FareRouteHighlight[] = [];
+    if (route === cheapest && route.totalKurus !== null) highlights.push('cheapest');
+    if (route === fastest) highlights.push('fastest');
+    if (route === comfortable) highlights.push('comfortable');
+    return highlights.length > 0 ? { ...route, highlights } : route;
   });
 }

@@ -71,6 +71,13 @@ function FareResults({ result, preference, walking }: {
                   <ChevronDown aria-hidden="true" className="size-4 group-open:rotate-180" />
                 </span>
               </span>
+              {route.highlights && <span className="flex flex-wrap gap-1.5">
+                {route.highlights.map((highlight) => (
+                  <span key={highlight} className="rounded-full bg-brand-light-blue px-2 py-0.5 text-xs font-semibold text-brand-dark-blue">
+                    {farePreferences[highlight]}
+                  </span>
+                ))}
+              </span>}
               <span className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-600">
                 <span className="inline-flex items-center gap-1"><Clock3 aria-hidden="true" className="size-3.5" /> {route.durationMinutes} dk</span>
                 <span className="inline-flex items-center gap-1"><Footprints aria-hidden="true" className="size-3.5" /> {route.walkingMinutes} dk yürüme</span>

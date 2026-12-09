@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { FareRide, FareRoute } from './fare-contract.ts';
-import { priceFareRoute, rankFareRoutes } from './fare-pricing.ts';
+import { highlightFareRoutes, priceFareRoute, rankFareRoutes } from './fare-pricing.ts';
 import { parseGoogleFareRoutes } from './fare-route-sources.ts';
 import { extractTariffLinks, parseMinibusDistanceTariff, requireActiveTariff } from './official-fare-tables.ts';
 import { minibusFarePostFields } from '../minibusFare.ts';
@@ -235,4 +235,18 @@ test('sorts by actual cost or by fewer transfers and less walking', () => {
   assert.deepEqual(rankFareRoutes([comfortable, unknown, cheapest], 'cheapest'), [cheapest, comfortable, unknown]);
   assert.equal(rankFareRoutes([cheapest, comfortable], 'comfortable')[0], comfortable);
   assert.equal(rankFareRoutes([comfortable, unknown], 'fastest')[0], unknown);
+});
+
+test('highlights the preferred routes without reordering or removing alternatives', () => {
+  const comfortable = { ...route([ride()]), walkingMeters: 100, totalKurus: 6000, fares: [] };
+  const alternate = { ...route([ride()]), durationMinutes: 25, totalKurus: 7500, fares: [] };
+  const fastest = { ...route([ride()]), durationMinutes: 12, walkingMeters: 450, totalKurus: null, fares: [] };
+  const cheapest = { ...route([]), durationMinutes: 45, walkingMeters: 3500, totalKurus: 0, fares: [] };
+
+  assert.deepEqual(highlightFareRoutes([comfortable, alternate, fastest, cheapest]), [
+    { ...comfortable, highlights: ['comfortable'] }, alternate,
+    { ...fastest, highlights: ['fastest'] }, { ...cheapest, highlights: ['cheapest'] },
+  ]);
+  assert.deepEqual(highlightFareRoutes([fastest]), [{ ...fastest, highlights: ['fastest', 'comfortable'] }]);
+  assert.deepEqual(highlightFareRoutes([cheapest]), [{ ...cheapest, highlights: ['cheapest', 'fastest', 'comfortable'] }]);
 });

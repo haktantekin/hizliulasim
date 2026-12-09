@@ -26,6 +26,7 @@ export const fareWalkingLimits = {
 
 export type FareCard = keyof typeof fareCards;
 export type FarePreference = keyof typeof farePreferences;
+export type FareRouteHighlight = Exclude<FarePreference, 'any'>;
 export type FareWalking = keyof typeof fareWalkingLimits;
 export type FareVehicle = Exclude<TransitMode, 'walking'> | 'metrobus' | 'marmaray' | 'other';
 
@@ -53,6 +54,7 @@ export interface FareRoute {
 export interface PricedFareRoute extends FareRoute {
   totalKurus: number | null;
   fares: FareCharge[];
+  highlights?: FareRouteHighlight[];
 }
 
 export interface FareCharge {
