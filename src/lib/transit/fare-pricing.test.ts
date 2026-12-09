@@ -231,6 +231,7 @@ test('sorts by actual cost or by fewer transfers and less walking', () => {
   const cheapest = priceFareRoute(route([ride({ line: '3B' })], { durationMinutes: 34, walkingMeters: 480 }), 'full', noMinibuses);
   const comfortable = priceFareRoute(route([ride()]), 'full', noMinibuses);
   const unknown = priceFareRoute(route([ride({ line: '500T' })], { durationMinutes: 18 }), 'full', noMinibuses);
+  assert.deepEqual(rankFareRoutes([comfortable, unknown, cheapest], 'any'), [comfortable, unknown, cheapest]);
   assert.deepEqual(rankFareRoutes([comfortable, unknown, cheapest], 'cheapest'), [cheapest, comfortable, unknown]);
   assert.equal(rankFareRoutes([cheapest, comfortable], 'comfortable')[0], comfortable);
   assert.equal(rankFareRoutes([comfortable, unknown], 'fastest')[0], unknown);

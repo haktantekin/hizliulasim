@@ -314,6 +314,7 @@ export function priceFareRoute(route: FareRoute, card: FareCard,
 }
 
 export function rankFareRoutes(routes: readonly PricedFareRoute[], preference: FarePreference): PricedFareRoute[] {
+  if (preference === 'any') return [...routes];
   return [...routes].sort((a, b) => {
     const price = (a.totalKurus ?? Infinity) - (b.totalKurus ?? Infinity);
     const walking = a.walkingMeters - b.walkingMeters;

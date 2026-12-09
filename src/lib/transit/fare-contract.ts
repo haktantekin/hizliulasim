@@ -11,12 +11,14 @@ export const fareCards = {
 } as const;
 
 export const farePreferences = {
+  any: 'Fark etmez',
   cheapest: 'En ucuz',
   comfortable: 'En rahat',
   fastest: 'En hızlı',
 } as const;
 
 export const fareWalkingLimits = {
+  any: { label: 'Fark etmez', minutes: null },
   less: { label: 'Daha az yürü', minutes: 10 },
   balanced: { label: 'Dengeli', minutes: 20 },
   more: { label: 'Daha fazla yürü', minutes: 40 },

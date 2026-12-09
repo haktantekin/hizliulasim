@@ -33,10 +33,11 @@ function FareResults({ result, preference, walking }: {
   result: TransitFareResponse; preference: FarePreference; walking: FareWalking;
 }) {
   const headingId = useId();
+  const walkingLimit = fareWalkingLimits[walking].minutes;
   if (result.routes.length === 0) {
     return <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
-      {result.walkLimitExceeded
-        ? `Bulunan rotalar ${fareWalkingLimits[walking].minutes} dakika yürüme sınırını aşıyor. Daha fazla yürümeye izin vererek tekrar arayın.`
+      {result.walkLimitExceeded && walkingLimit !== null
+        ? `Bulunan rotalar ${walkingLimit} dakika yürüme sınırını aşıyor. Daha fazla yürümeye izin vererek tekrar arayın.`
         : 'Bu iki nokta arasında rota bulunamadı. Başlangıç veya varış noktasını değiştirerek tekrar deneyin.'}
     </p>;
   }
@@ -46,7 +47,8 @@ function FareResults({ result, preference, walking }: {
       <div>
         <h3 id={headingId} className="text-lg font-bold text-brand-dark-blue">Rota alternatifleri</h3>
         <p role="status" className="text-sm text-gray-600">
-          {result.routes.length} rota bulundu. {farePreferences[preference]} tercihinize göre sıralandı.
+          {result.routes.length} rota bulundu.
+          {preference !== 'any' && ` ${farePreferences[preference]} tercihinize göre sıralandı.`}
           {!result.googleAvailable && ' Şu anda yalnızca Hızlı Ulaşım rota verisi kullanılabiliyor.'}
         </p>
         {result.tariff && <p className="text-xs text-gray-600">
@@ -110,8 +112,8 @@ export default function TransitFareCalculator({ home = false }: { home?: boolean
   const headingId = useId();
   const [{ origin, destination }, dispatch] = useReducer(reducePlanner, {}, createPlannerState);
   const [card, setCard] = useState<FareCard>('full');
-  const [preference, setPreference] = useState<FarePreference>('cheapest');
-  const [walking, setWalking] = useState<FareWalking>('balanced');
+  const [preference, setPreference] = useState<FarePreference>('any');
+  const [walking, setWalking] = useState<FareWalking>('any');
   const [marmarayRefund, setMarmarayRefund] = useState(true);
   const [metrobusRefund, setMetrobusRefund] = useState(true);
   const [state, setState] = useState<SearchState | null>(null);
@@ -189,7 +191,9 @@ export default function TransitFareCalculator({ home = false }: { home?: boolean
           <label className="grid gap-1 text-sm font-semibold text-gray-800">
             Yürüme tercihi
             <select value={walking} onChange={(event) => setWalking(event.currentTarget.value as FareWalking)} className={selectClass}>
-              {Object.entries(fareWalkingLimits).map(([value, option]) => <option key={value} value={value}>{option.label} · en çok {option.minutes} dk</option>)}
+              {Object.entries(fareWalkingLimits).map(([value, { label, minutes }]) => (
+                <option key={value} value={value}>{minutes === null ? label : `${label} · en çok ${minutes} dk`}</option>
+              ))}
             </select>
           </label>
           <button type="submit" disabled={!from || !to || Boolean(samePoint) || loading}

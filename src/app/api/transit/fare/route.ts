@@ -35,7 +35,7 @@ export async function POST(request: Request) {
     const text = await request.text();
     if (text.length > 1024) throw new Error();
     const payload = JSON.parse(text);
-    ({ card, preference, walking, marmarayRefund = true, metrobusRefund = true, ...coordinateBody } = payload);
+    ({ card, preference = 'any', walking = 'any', marmarayRefund = true, metrobusRefund = true, ...coordinateBody } = payload);
     if (typeof card !== 'string' || typeof preference !== 'string' || typeof walking !== 'string'
       || !Object.hasOwn(fareCards, card) || !Object.hasOwn(farePreferences, preference)
       || !Object.hasOwn(fareWalkingLimits, walking)
@@ -52,7 +52,7 @@ export async function POST(request: Request) {
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(6500)]);
   const maxWalking = fareWalkingLimits[walking].minutes;
   const planPreference: RoutePreference = walking === 'less' ? 'less-walking'
-    : preference === 'fastest' ? 'fastest' : 'fewer-transfers';
+    : preference === 'comfortable' || preference === 'cheapest' ? 'fewer-transfers' : 'fastest';
   const googlePreference = planPreference === 'less-walking' ? 'less_walking'
     : planPreference === 'fewer-transfers' ? 'fewer_transfers' : undefined;
 
@@ -71,7 +71,7 @@ export async function POST(request: Request) {
 
   async function loadWalking(): Promise<FareRoute[]> {
     // A straight line is a lower bound on the walking distance.
-    if (haversineDistanceMeters(input.origin, input.destination) > maxWalking * 90) return [];
+    if (maxWalking !== null && haversineDistanceMeters(input.origin, input.destination) > maxWalking * 90) return [];
     const itinerary = await requestGoogleWalkingItinerary({ ...input, travelMode: 'walking' }, { signal });
     return [{ ...localFareRoute(itinerary), source: 'google' }];
   }
@@ -84,15 +84,15 @@ export async function POST(request: Request) {
   if (candidates.length === 0 && local.status === 'rejected' && google.status === 'rejected') {
     return json({ error: 'Rota kaynaklarına şu anda ulaşılamıyor. Biraz sonra yeniden deneyin.' }, 503);
   }
-  const withinWalkingLimit = candidates.filter((route) => route.walkingMinutes <= maxWalking);
-  const lines = new Set(withinWalkingLimit.flatMap((route) =>
+  const eligibleRoutes = maxWalking === null ? candidates : candidates.filter((route) => route.walkingMinutes <= maxWalking);
+  const lines = new Set(eligibleRoutes.flatMap((route) =>
     route.rides.filter((ride) => ride.vehicle === 'minibus').map((ride) => ride.line)));
   const minibus = lines.size ? await getMinibusDistanceTariff() : undefined;
   const minibuses = new Map(await Promise.all([...lines].map(async (line) =>
     [line, minibus ? await getMinibusLineFare(line, minibus.table.effectiveDate) : null] as const)));
 
   const pricing = { istanbulkart: istanbulkart.table, minibus: minibus?.table, marmarayRefund, metrobusRefund };
-  const priced = withinWalkingLimit.map((route) => priceFareRoute(route, card, minibuses, pricing));
+  const priced = eligibleRoutes.map((route) => priceFareRoute(route, card, minibuses, pricing));
   // Two providers can return the same trip. Keep the priced version, and retain
   // genuinely distinct trips even when they use the same line.
   const unique = new Map<string, (typeof priced)[number]>();
@@ -105,7 +105,7 @@ export async function POST(request: Request) {
   return json({
     routes: rankFareRoutes([...unique.values()], preference),
     googleAvailable: google.status === 'fulfilled',
-    walkLimitExceeded: candidates.length > 0 && withinWalkingLimit.length === 0,
+    walkLimitExceeded: candidates.length > 0 && eligibleRoutes.length === 0,
     tariff: {
       effectiveDate: istanbulkart.table.effectiveDate,
       checkedAt: istanbulkart.table.checkedAt,
