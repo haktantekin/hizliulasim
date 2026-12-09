@@ -32,7 +32,7 @@ function readAnalyticsConsent(): AnalyticsConsent | null {
 
 function applyAnalyticsConsent(consent: AnalyticsConsent | null) {
   const granted = consent === 'accepted' ? 'granted' : 'denied';
-  Object.assign(window, { [`ga-disable-${googleAnalyticsId}`]: granted === 'denied' });
+  Object.assign(window, { [`ga-disable-${googleAnalyticsId}`]: consent === 'rejected' });
   window.gtag?.('consent', 'update', { analytics_storage: granted });
 
   if (consent === 'rejected') {
@@ -168,7 +168,7 @@ function SiteCookieBanner() {
 
   return (
     <>
-      {process.env.NODE_ENV === 'production' && consent === 'accepted' && (
+      {process.env.NODE_ENV === 'production' && consent !== undefined && consent !== 'rejected' && (
         <>
           <Script
             src={`https://www.googletagmanager.com/gtag/js?id=${googleAnalyticsId}`}
@@ -209,7 +209,8 @@ function SiteCookieBanner() {
           </button>
         </div>
         <p id="analytics-consent-description" className="mt-4 text-sm leading-relaxed text-slate-700">
-          Google Analytics ile site kullanımını ölçmek için izin istiyoruz. Siteyi her iki tercihle de kullanabilirsiniz.
+          Tercih yapana kadar Google Analytics’e çerezsiz ölçüm sinyalleri gönderilir.
+          Kabul ederseniz analiz çerezleri kullanılır. Reddettiğinizde Google Analytics ölçümü durur.
         </p>
         <Link
           href="/cerez-politikasi"

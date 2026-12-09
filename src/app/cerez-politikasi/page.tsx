@@ -27,9 +27,9 @@ export default function Page() {
 
         <h2>Analiz çerezleri</h2>
         <p>
-          İzin verirseniz Google Analytics ile sayfa ziyaretlerini ve site kullanımını ölçeriz.
-          Google bu işlem sırasında çerez tanımlayıcıları, IP adresi, ziyaret bilgileri ve cihaz veya tarayıcı
-          bilgileri gibi teknik verileri işleyebilir.
+          Tercihinizi belirleyene kadar Google Analytics’e çerezsiz ölçüm sinyalleri göndeririz.
+          Google bu ölçüm sırasında ziyaret bilgileri, IP adresi ve tarayıcı bilgileri gibi teknik verileri işleyebilir.
+          Kabul ederseniz Google Analytics çerezleri de kullanılabilir. Reddettiğinizde Google Analytics ölçümü durur.
         </p>
 
         <h2>Toplam sayfa görüntülemeleri</h2>
