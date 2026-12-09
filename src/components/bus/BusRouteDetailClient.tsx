@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useState, useMemo, useEffect, useCallback } from 'react';
+import { Suspense, useState, useMemo, useEffect, useCallback, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
 import type { IETTPlanlananSefer, IETTHat, IETTDurakDetay } from '@/types/iett';
@@ -11,6 +11,7 @@ import AuthModal from '@/components/ui/AuthModal';
 import NearestStopAssistant from './NearestStopAssistant';
 import Link from 'next/link';
 import { requestCurrentPosition } from '@/lib/browserGeolocation';
+import { buildCityBusDetailHeadings } from '@/lib/cityBusDetailHeadings';
 import { buildDurakSlug } from '@/lib/slugify';
 import IettDataFreshness from './IettDataFreshness';
 import { parseIettFreshnessHeaders, scheduleDataLabel, type IettFreshness } from '@/lib/iett-static/presentation';
@@ -53,7 +54,7 @@ export type UserLocation =
 
 export default function BusRouteDetailClient(props: Props) {
   return (
-    <Suspense fallback={<BusRouteDetailSkeleton />}>
+    <Suspense fallback={<BusRouteDetailSkeleton hatKodu={props.hatKodu} />}>
       <BusRouteDetailWithContext {...props} />
     </Suspense>
   );
@@ -203,7 +204,7 @@ function BusRouteDetail({ hatKodu, wpContent, direction, stopCode, patternId }: 
     return `${m} dk`;
   };
 
-  if (dataLoading) return <BusRouteDetailSkeleton />;
+  if (dataLoading) return <BusRouteDetailSkeleton hatKodu={hatKodu} activeTab={activeTab} />;
 
   if (dataError || !hat) {
     return (
@@ -233,6 +234,7 @@ function BusRouteDetail({ hatKodu, wpContent, direction, stopCode, patternId }: 
     );
   }
 
+  const headings = buildCityBusDetailHeadings('İstanbul', hatKodu);
   return (
     <div className="space-y-6">
       {/* Favorite Button */}
@@ -290,29 +292,31 @@ function BusRouteDetail({ hatKodu, wpContent, direction, stopCode, patternId }: 
         <article className="post-detail prose prose-sm max-w-none" dangerouslySetInnerHTML={{ __html: wpContent }} />
       )}
 
-      {activeTab === 'route' && (
-        <div className="space-y-4">
-          {routeVariants.length > 0 && (
-            <label className="block space-y-1.5 text-sm font-medium text-gray-800">
-              <span>Güzergâh ve yön</span>
-              <select
-                className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:border-brand-soft-blue"
-                value={activeVariant?.id ?? ''}
-                onChange={(event) => setSelectedPatternId(event.target.value)}
-              >
-                {!activeVariant && <option value="" disabled>Güzergâh seçin</option>}
-                {routeVariants.map((variant) => (
-                  <option key={variant.id} value={variant.id}>
-                    {variant.displayCode} · {getIettDirectionLabel(variant.direction)} · {variant.title}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          <RouteStopsTab key={activeVariant?.id} paths={displayedPaths} duraklar={displayedStops}
-            userLocation={userLocation} initialDirection={initialDirection} initialStopCode={initialStop} />
-        </div>
-      )}
+      <IstanbulBusTabSection id="route" activeTab={activeTab} title={headings.route}>
+        {activeTab === 'route' && (
+          <div className="space-y-4">
+            {routeVariants.length > 0 && (
+              <label className="block space-y-1.5 text-sm font-medium text-gray-800">
+                <span>Güzergâh ve yön</span>
+                <select
+                  className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:border-brand-soft-blue"
+                  value={activeVariant?.id ?? ''}
+                  onChange={(event) => setSelectedPatternId(event.target.value)}
+                >
+                  {!activeVariant && <option value="" disabled>Güzergâh seçin</option>}
+                  {routeVariants.map((variant) => (
+                    <option key={variant.id} value={variant.id}>
+                      {variant.displayCode} · {getIettDirectionLabel(variant.direction)} · {variant.title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <RouteStopsTab key={activeVariant?.id} paths={displayedPaths} duraklar={displayedStops}
+              userLocation={userLocation} initialDirection={initialDirection} initialStopCode={initialStop} />
+          </div>
+        )}
+      </IstanbulBusTabSection>
 
       {activeTab === 'live' && !isHospitalVariant && (
         <LiveVehiclePanel
@@ -352,96 +356,123 @@ function BusRouteDetail({ hatKodu, wpContent, direction, stopCode, patternId }: 
         </div>
       )}
 
-      {activeTab === 'schedule' && (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-100 bg-blue-50/50 px-4 py-3">
-            <span className="text-sm font-medium text-brand-soft-blue">{scheduleDataLabel} sefer saatleri</span>
-            <IettDataFreshness freshness={freshness} />
-          </div>
-          {/* Day Type Selector */}
-          {dayTypes.length > 0 && (
-            <BusRouteDaySelector days={dayTypes.map(value => ({ value, label: DAY_TYPE_LABELS[value] || value }))}
-              selected={effectiveDay} onChange={setSelectedDayType} />
-          )}
-
-          {filteredSchedule.length === 0 ? (
-            <div className="text-center py-8 text-gray-500">
-              Bu gün tipi için sefer bilgisi bulunamadı.
+      <IstanbulBusTabSection id="schedule" activeTab={activeTab} title={headings.schedule}>
+        {activeTab === 'schedule' && (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-100 bg-blue-50/50 px-4 py-3">
+              <span className="text-sm font-medium text-brand-soft-blue">{scheduleDataLabel} sefer saatleri</span>
+              <IettDataFreshness freshness={freshness} />
             </div>
-          ) : (
-            filteredSchedule.map((group) => {
-              const groupKey = group.key;
-              const isExpanded = expandedGroups.has(groupKey) || filteredSchedule.length <= 2;
-              const displayTimes = isExpanded ? group.times : group.times.slice(0, 12);
+            {/* Day Type Selector */}
+            {dayTypes.length > 0 && (
+              <BusRouteDaySelector days={dayTypes.map(value => ({ value, label: DAY_TYPE_LABELS[value] || value }))}
+                selected={effectiveDay} onChange={setSelectedDayType} />
+            )}
 
-              return (
-                <div key={groupKey} className="bg-white border border-gray-200 rounded-xl overflow-hidden">
-                  <button
-                    onClick={() => toggleGroup(groupKey)}
-                    className="w-full flex items-center justify-between p-4 hover:bg-gray-50 transition-colors"
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className={`w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-bold ${
-                        group.direction === 'D' ? 'bg-brand-soft-blue' : 'bg-brand-green'
-                      }`}>
-                        {group.direction === 'D' ? 'G' : 'D'}
-                      </div>
-                      <div className="text-left">
-                        <div className="font-medium text-sm">
-                          {supportsVariantMap && `${group.displayCode} · `}{getIettDirectionLabel(group.direction)} · {group.routeName}
+            {filteredSchedule.length === 0 ? (
+              <div className="text-center py-8 text-gray-500">
+                Bu gün tipi için sefer bilgisi bulunamadı.
+              </div>
+            ) : (
+              filteredSchedule.map((group) => {
+                const groupKey = group.key;
+                const isExpanded = expandedGroups.has(groupKey) || filteredSchedule.length <= 2;
+                const displayTimes = isExpanded ? group.times : group.times.slice(0, 12);
+
+                return (
+                  <div key={groupKey} className="bg-white border border-gray-200 rounded-xl overflow-hidden">
+                    <button
+                      onClick={() => toggleGroup(groupKey)}
+                      className="w-full flex items-center justify-between p-4 hover:bg-gray-50 transition-colors"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className={`w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-bold ${
+                          group.direction === 'D' ? 'bg-brand-soft-blue' : 'bg-brand-green'
+                        }`}>
+                          {group.direction === 'D' ? 'G' : 'D'}
                         </div>
-                        <div className="text-xs text-gray-500">
-                          {group.times.length} sefer • {group.serviceType && `${group.serviceType} • `}
-                          İlk: {group.times[0]} - Son: {group.times[group.times.length - 1]}
+                        <div className="text-left">
+                          <div className="font-medium text-sm">
+                            {supportsVariantMap && `${group.displayCode} · `}{getIettDirectionLabel(group.direction)} · {group.routeName}
+                          </div>
+                          <div className="text-xs text-gray-500">
+                            {group.times.length} sefer • {group.serviceType && `${group.serviceType} • `}
+                            İlk: {group.times[0]} - Son: {group.times[group.times.length - 1]}
+                          </div>
                         </div>
                       </div>
+                      {group.times.length > 12 && (
+                        isExpanded ? <ChevronUp className="w-5 h-5 text-gray-400" /> : <ChevronDown className="w-5 h-5 text-gray-400" />
+                      )}
+                    </button>
+                    <div className="px-4 pb-4">
+                      <BusRouteTimeGrid times={displayTimes} />
+                      {routeVariants.some(({ id }) => id === group.patternId) && (
+                        <button type="button" onClick={() => {
+                          setSelectedPatternId(group.patternId);
+                          setActiveTab('route');
+                        }} className="mt-2 mr-3 text-xs font-medium text-brand-soft-blue hover:underline">
+                          Bu güzergâhı aç
+                        </button>
+                      )}
+                      {!isExpanded && group.times.length > 12 && (
+                        <button
+                          onClick={() => toggleGroup(groupKey)}
+                          className="mt-2 text-xs text-brand-soft-blue hover:underline"
+                        >
+                          +{group.times.length - 12} sefer daha göster
+                        </button>
+                      )}
                     </div>
-                    {group.times.length > 12 && (
-                      isExpanded ? <ChevronUp className="w-5 h-5 text-gray-400" /> : <ChevronDown className="w-5 h-5 text-gray-400" />
-                    )}
-                  </button>
-                  <div className="px-4 pb-4">
-                    <BusRouteTimeGrid times={displayTimes} />
-                    {routeVariants.some(({ id }) => id === group.patternId) && (
-                      <button type="button" onClick={() => {
-                        setSelectedPatternId(group.patternId);
-                        setActiveTab('route');
-                      }} className="mt-2 mr-3 text-xs font-medium text-brand-soft-blue hover:underline">
-                        Bu güzergâhı aç
-                      </button>
-                    )}
-                    {!isExpanded && group.times.length > 12 && (
-                      <button
-                        onClick={() => toggleGroup(groupKey)}
-                        className="mt-2 text-xs text-brand-soft-blue hover:underline"
-                      >
-                        +{group.times.length - 12} sefer daha göster
-                      </button>
-                    )}
                   </div>
-                </div>
-              );
-            })
-          )}
-        </div>
-      )}
+                );
+              })
+            )}
+          </div>
+        )}
+      </IstanbulBusTabSection>
 
     </div>
   );
 }
 
-function BusRouteDetailSkeleton() {
+function IstanbulBusTabSection({ id, activeTab, title, children }: {
+  id: 'route' | 'schedule';
+  activeTab: BusRouteTabId;
+  title: string;
+  children: ReactNode;
+}) {
+  const headingId = `istanbul-${id}-title`;
   return (
-    <div className="space-y-4 animate-pulse">
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+    <section hidden={activeTab !== id} aria-labelledby={headingId} className="space-y-4">
+      <h2 id={headingId} className="text-lg font-semibold text-gray-900">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+function BusRouteDetailSkeleton({ hatKodu, activeTab = 'schedule' }: { hatKodu: string; activeTab?: BusRouteTabId }) {
+  const headings = buildCityBusDetailHeadings('İstanbul', hatKodu);
+  const placeholder = (
+    <div className="space-y-3 animate-pulse" aria-hidden="true">
+      {[...Array(3)].map((_, i) => <div key={i} className="bg-gray-100 rounded-xl h-24" />)}
+    </div>
+  );
+
+  return (
+    <div className="space-y-4" aria-busy="true">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 animate-pulse" aria-hidden="true">
         {[...Array(4)].map((_, i) => <div key={i} className="bg-gray-100 rounded-xl p-4 h-20" />)}
       </div>
-      <div className="flex gap-2 border-b border-gray-200 pb-2">
+      <div className="flex gap-2 border-b border-gray-200 pb-2 animate-pulse" aria-hidden="true">
         {[...Array(3)].map((_, i) => <div key={i} className="bg-gray-100 rounded h-9 w-32" />)}
       </div>
-      <div className="space-y-3">
-        {[...Array(3)].map((_, i) => <div key={i} className="bg-gray-100 rounded-xl h-24" />)}
-      </div>
+      <IstanbulBusTabSection id="route" activeTab={activeTab} title={headings.route}>
+        {activeTab === 'route' && placeholder}
+      </IstanbulBusTabSection>
+      <IstanbulBusTabSection id="schedule" activeTab={activeTab} title={headings.schedule}>
+        {activeTab === 'schedule' && placeholder}
+      </IstanbulBusTabSection>
     </div>
   );
 }

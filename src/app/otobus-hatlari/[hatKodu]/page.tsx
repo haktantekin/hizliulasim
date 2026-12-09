@@ -4,6 +4,7 @@ import Breadcrumb from '@/components/ui/Breadcrumb';
 import BusRouteDetailClient from '@/components/bus/BusRouteDetailClient';
 import PostComments from '@/components/blog/PostComments';
 import DataSourceNotice from '@/components/ui/DataSourceNotice';
+import { buildCityBusDetailHeadings } from '@/lib/cityBusDetailHeadings';
 import { iettHospitalVariantCode } from '@/lib/iett-route-variant-codes';
 
 const SITE_URL = 'https://hizliulasim.com';
@@ -25,27 +26,27 @@ export async function generateMetadata({
   const upperCode = hatKodu.toUpperCase();
   const canonicalSlug = hatKodu.toLowerCase();
 
-  const title = `${upperCode} Otobüs Hattı - Güzergah, Sefer Saatleri`;
+  const headings = buildCityBusDetailHeadings('İstanbul', upperCode);
   const description = upperCode === iettHospitalVariantCode
     ? 'İETT 19V-1 İlhan Varank Hastanesi güzergâhı, durakları ve planlanan sefer saatleri.'
     : `İETT ${upperCode} otobüs hattı güzergahı, hareket saatleri, canlı araç konumları ve duyuruları.`;
 
   return {
-    title,
+    title: headings.title,
     description,
     alternates: { canonical: `${SITE_URL}/otobus-hatlari/${canonicalSlug}` },
     openGraph: {
-      title: `${upperCode} Otobüs Hattı | Hızlı Ulaşım`,
+      title: `${headings.title} | Hızlı Ulaşım`,
       description,
       url: `${SITE_URL}/otobus-hatlari/${canonicalSlug}`,
       type: 'article',
       siteName: 'Hızlı Ulaşım',
       locale: 'tr_TR',
-      images: [{ url: DEFAULT_IMAGE, width: 1200, height: 630, alt: `${upperCode} Otobüs Hattı` }],
+      images: [{ url: DEFAULT_IMAGE, width: 1200, height: 630, alt: headings.line }],
     },
     twitter: {
       card: 'summary_large_image',
-      title: `${upperCode} - Otobüs Güzergahı | Hızlı Ulaşım`,
+      title: `${headings.title} | Hızlı Ulaşım`,
       description,
       images: [DEFAULT_IMAGE],
     },
@@ -59,6 +60,7 @@ export default async function BusRouteDetailPage({
 }) {
   const { hatKodu } = await params;
   const upperCode = hatKodu.toUpperCase();
+  const headings = buildCityBusDetailHeadings('İstanbul', upperCode);
   const isHospitalVariant = upperCode === iettHospitalVariantCode;
 
   const wpPost = await fetchPostBySlug(upperCode.toLowerCase()).catch(() => null);
@@ -71,7 +73,7 @@ export default async function BusRouteDetailPage({
             {upperCode}
           </span>
           <h1 className="text-xl md:text-2xl font-bold text-gray-900">
-            {upperCode} Otobüs Hattı
+            {headings.line}
           </h1>
         </div>
         <p className="text-sm text-gray-500">
