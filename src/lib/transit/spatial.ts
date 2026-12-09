@@ -1,5 +1,5 @@
 import type { Coordinate, TransitManifest, TransitStop, TransitTransfer } from './contracts.ts';
-import { haversineDistanceMeters } from './distance.ts';
+import { haversineDistanceMeters, transitWalkingMetersPerSecond as walkingMetersPerSecond } from './distance.ts';
 import { loadSnapshotShard, TransitSnapshotError, type LoadedSnapshot } from './snapshot-source.ts';
 
 const gridCellsPerDegree = 100;
@@ -8,7 +8,6 @@ const maxNearbyRadiusMeters = 350;
 const maxNearbyCandidates = 8;
 const departuresRadiusMeters = 800;
 const maxDepartureStops = 3;
-const walkingMetersPerSecond = 1.1;
 const boardingBufferSeconds = 30;
 const transferBufferSeconds = 60;
 const maxTransferDistanceMeters = 350;

@@ -195,6 +195,26 @@ test('preserves each stop in the ride sequence', async (t) => {
   assert.deepEqual(await requestTransitRoutes(input), orderedPayload);
 });
 
+test('keeps valid adjacent alighting data and strips an unsafe option without losing the route', async (t) => {
+  const ordered = payloadWithStops();
+  const { steps } = ordered.itineraries[0];
+  const options = {
+    previous: { point: { role: 'alight', ...orderedStops[1] }, arrivalAt: '2026-11-10T07:07:00.000Z', durationMinutes: 7 },
+    next: { point: { role: 'alight', name: 'Sonraki', stopId: 'next', coordinate: [41.03, 29.03] },
+      arrivalAt: '2026-11-10T07:14:00.000Z', durationMinutes: 14 },
+  };
+  const withOptions = { ...ordered, itineraries: [{ ...ordered.itineraries[0], steps: [{ ...steps[0], alightingOptions: options }] }] };
+  const invalidPrevious = { ...options.previous, point: { role: 'alight', ...orderedStops[0] } };
+  const invalid = { ...ordered, itineraries: [{ ...ordered.itineraries[0], steps: [
+    { ...steps[0], alightingOptions: { ...options, previous: invalidPrevious } },
+  ] }] };
+  const fetchRoute = t.mock.method(globalThis, 'fetch', async () => Response.json(invalid));
+  fetchRoute.mock.mockImplementationOnce(async () => Response.json(withOptions));
+
+  assert.deepEqual(await requestTransitRoutes(input), withOptions);
+  assert.deepEqual(await requestTransitRoutes(input), ordered);
+});
+
 test('rejects unknown or incomplete provider coverage', async (t) => {
   t.mock.method(globalThis, 'fetch', async () => Response.json({
     ...payload,

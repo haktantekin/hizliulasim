@@ -1,13 +1,16 @@
 import { createHash } from 'node:crypto';
 import { BROKEN_DURAK_SLUGS } from '../../broken-redirects.ts';
 import {
-  TRANSIT_SCHEMA_VERSION, type Coordinate, type TransitBoardingPoint, type TransitContentLink, type TransitGeometry,
+  TRANSIT_SCHEMA_VERSION, type Coordinate, type TransitAlightingOption, type TransitBoardingPoint, type TransitContentLink, type TransitGeometry,
   type TransitItinerary, type TransitLeg, type TransitManifest, type TransitMode, type TransitPattern,
   type TransitRoute, type TransitStop,
 } from './contracts.ts';
+import { collectKeyPoints } from './itinerary-points.ts';
 import type { JourneySegment } from './router.ts';
 import { loadSnapshotShard, TransitSnapshotError, type LoadedSnapshot } from './snapshot-source.ts';
 import { getStopGridCell } from './spatial.ts';
+
+export { collectKeyPoints } from './itinerary-points.ts';
 
 type Ride = Extract<JourneySegment, { kind: 'ride' }>;
 type Walk = Extract<JourneySegment, { kind: 'walk' }>;
@@ -228,14 +231,21 @@ async function loadJourneyAssets(journey: JourneySegment[], rides: Ride[], snaps
     }
   }
 
-  const requests = { stops: stopIds, routes: rides.map(({ routeId }) => routeId),
+  const neighborIds = new Set(rides.flatMap(({ alightingOptions }) => {
+    const id = alightingOptions?.next?.stopId;
+    return id !== undefined && !stopIds.has(id) && Object.hasOwn(indexes.stops, id) ? [id] : [];
+  }));
+  const requests = { stops: new Set([...stopIds, ...neighborIds]), routes: rides.map(({ routeId }) => routeId),
     patterns: rides.map(({ patternId }) => patternId), shapes: rides.map(({ shapeId }) => shapeId) };
   const expected = expectedRecordCounts(indexes, requests);
   const read = (path: string) => loadSnapshotShard<unknown>(snapshot, path);
 
   const cells = new Map(Object.entries(indexes.stopGrid).map(([cell, path]) => [path, cell]));
-  const [stops, routes, patterns, shapes, links] = await Promise.all([
-    loadIndexed(requests.stops, indexes.stops, expected, async (path) => {
+  const stopGrids = new Map<string, Promise<Map<string, TransitStop>>>();
+  function readStopGrid(path: string) {
+    const cached = stopGrids.get(path);
+    if (cached) return cached;
+    const loading = (async () => {
       const cell = cells.get(path);
       if (!cell || path !== `stops-grid/${sha256(cell)}.json.gz`) return invalidShard();
       const shard = await read(path);
@@ -245,7 +255,13 @@ async function loadJourneyAssets(journey: JourneySegment[], rides: Ride[], snaps
         if (getStopGridCell(stopCoordinate(stop)) !== cell) return invalidShard();
       }
       return records;
-    }),
+    })();
+    stopGrids.set(path, loading);
+    return loading;
+  }
+
+  const [stops, routes, patterns, shapes, links, neighbors] = await Promise.all([
+    loadIndexed(stopIds, indexes.stops, expected, readStopGrid),
     loadIndexed(requests.routes, indexes.routes, expected, async (path) => {
       const route = await read(path);
       if (!isRoute(route) || !hasPath(indexes.routes, route.routeId, path)
@@ -276,7 +292,18 @@ async function loadJourneyAssets(journey: JourneySegment[], rides: Ride[], snaps
       return records;
     }),
     read(contentLinksPath).then((payload) => readContentLinks(payload, indexes.stops)),
+    Promise.all([...neighborIds].map(async (id) => {
+      try {
+        const path = indexes.stops[id];
+        const records = await readStopGrid(path);
+        return records.size === getRequired(expected, path).count ? records.get(id) : undefined;
+      } catch (error) {
+        if (!(error instanceof TransitSnapshotError)) throw error;
+        return undefined;
+      }
+    })),
   ]);
+  for (const stop of neighbors) if (stop) stops.set(stop.stopId, stop);
   for (const [sourceId, shapeId] of Object.entries(indexes.sourceShapes)) {
     const shape = shapes.get(shapeId);
     if (shape && shape.sourceShapeId !== sourceId) return invalidShard();
@@ -312,10 +339,14 @@ function validateJourney(journey: JourneySegment[]) {
   return { start, end };
 }
 
-function isPatternSection(rideStops: string[], patternStops: string[]): boolean {
+function isPatternSection(rideStops: string[], patternStops: string[], nextStopId?: string): boolean {
   // The router collapses consecutive dwell entries and GTFS sequences may have gaps.
   const ordered = patternStops.filter((id, index) => index === 0 || patternStops[index - 1] !== id);
-  return ordered.some((id, start) => id === rideStops[0] && rideStops.every((stop, offset) => ordered[start + offset] === stop));
+  const matches = (id: string, start: number) => id === rideStops[0]
+    && rideStops.every((stop, offset) => ordered[start + offset] === stop);
+  if (nextStopId === undefined) return ordered.some(matches);
+  const starts = ordered.flatMap((id, index) => matches(id, index) ? [index] : []);
+  return starts.length > 0 && starts.every((index) => ordered[index + rideStops.length] === nextStopId);
 }
 
 function validateRides(rides: Ride[], assets: Awaited<ReturnType<typeof loadJourneyAssets>>, manifest: TransitManifest): void {
@@ -348,6 +379,7 @@ function coalesceRides(journey: JourneySegment[]): JourneySegment[] {
       previous.arrivalStopSequence = segment.arrivalStopSequence;
       previous.arrivalEpochMs = segment.arrivalEpochMs;
       previous.durationSecondsEstimated ||= segment.durationSecondsEstimated;
+      previous.alightingOptions = segment.alightingOptions;
     } else {
       legs.push(segment.kind === 'ride' ? { ...segment, stopIds: [...segment.stopIds] } : segment);
     }
@@ -469,30 +501,23 @@ function boardingPoint(role: 'board' | 'alight' | 'transfer', stop: TransitStop,
     ...(stop.stopCode === null ? {} : { code: stop.stopCode }), ...(contentLink ? { contentLink } : {}) };
 }
 
-/** Keep origin, destination and walk-only transfer endpoints from the itinerary's named points. */
-export function collectKeyPoints(itinerary: TransitItinerary): TransitBoardingPoint[] {
-  const points: TransitBoardingPoint[] = [];
-  const origin = itinerary.keyPoints.find(({ role }) => role === 'origin');
-  const destination = itinerary.keyPoints.find(({ role }) => role === 'destination');
-  const transfers = itinerary.keyPoints.filter(({ role }) => role === 'transfer');
-  if (origin) points.push(origin);
-  for (const [index, step] of itinerary.steps.entries()) {
-    const previous = itinerary.steps[index - 1];
-    const next = itinerary.steps[index + 1];
-    if (step.kind === 'ride') {
-      if (previous?.kind !== 'ride' || previous.alight.stopId === undefined || previous.alight.stopId !== step.board.stopId) {
-        points.push(step.board);
-      }
-      const changeHere = next?.kind === 'ride' && step.alight.stopId !== undefined && step.alight.stopId === next.board.stopId;
-      points.push(changeHere ? { ...step.alight, role: 'transfer' } : step.alight);
-    } else if (index > 0 && next?.kind === 'walk') {
-      const end = step.geometry.at(-1);
-      const transferIndex = end ? transfers.findIndex((point) => sameCoordinate(point.coordinate, end)) : -1;
-      if (transferIndex >= 0) points.push(...transfers.splice(transferIndex, 1));
-    }
+function buildAlightingOptions(ride: Ride, assets: Awaited<ReturnType<typeof loadJourneyAssets>>) {
+  if (!ride.alightingOptions) return;
+  const { previous, next } = ride.alightingOptions;
+  const pattern = getRequired(assets.patterns, ride.patternId);
+  function present(candidate: NonNullable<Ride['alightingOptions']>['next']): TransitAlightingOption | undefined {
+    if (!candidate || !Number.isFinite(candidate.arrivalEpochMs) || candidate.arrivalEpochMs <= ride.departureEpochMs) return;
+    const stop = assets.stops.get(candidate.stopId);
+    if (!stop) return;
+    return { point: boardingPoint('alight', stop, assets.links), arrivalAt: new Date(candidate.arrivalEpochMs).toISOString(),
+      durationMinutes: Math.ceil((candidate.arrivalEpochMs - ride.departureEpochMs) / 60_000) };
   }
-  if (destination) points.push(destination);
-  return points;
+
+  const previousOption = previous && ride.stopIds.length > 2 && previous.stopId === ride.stopIds.at(-2)
+    && previous.stopId !== ride.toStopId && previous.arrivalEpochMs < ride.arrivalEpochMs ? present(previous) : undefined;
+  const nextOption = next && next.stopId !== ride.toStopId && next.stopId !== ride.fromStopId && next.arrivalEpochMs > ride.arrivalEpochMs
+    && isPatternSection(ride.stopIds, pattern.stopIds, next.stopId) ? present(next) : undefined;
+  if (previousOption || nextOption) return { previous: previousOption, next: nextOption };
 }
 
 function stepDistance(points: Coordinate[]): number {
@@ -531,6 +556,7 @@ export async function buildItinerary(journey: JourneySegment[], snapshot: Loaded
     const route = getRequired(assets.routes, leg.routeId);
     const mode = rideModes[route.routeType] ?? invalidShard();
     const headsign = typeof leg.headsign === 'string' ? leg.headsign.trim() : '';
+    const alightingOptions = buildAlightingOptions(leg, assets);
     return {
       kind: 'ride', mode, color: rideColors[mode], lineCode: route.shortName || route.longName || route.routeId,
       ...(headsign ? { headsign } : {}),
@@ -541,6 +567,7 @@ export async function buildItinerary(journey: JourneySegment[], snapshot: Loaded
         const stop = getRequired(assets.stops, stopId);
         return { stopId, name: stop.name, coordinate: stopCoordinate(stop) };
       }),
+      ...(alightingOptions && { alightingOptions }),
       ...(leg.durationSecondsEstimated !== undefined && { estimatedDuration: leg.durationSecondsEstimated }),
       distanceMeters: stepDistance(geometry), geometry, geometryQuality, ...times,
     };

@@ -89,10 +89,13 @@ type WalkSegment = SegmentTime & { kind: 'walk'; distanceMeters: number; walking
 type Vehicle = Pick<TransitConnection, 'tripId' | 'routeId' | 'serviceId' | 'patternId' | 'shapeId' | 'directionId'
   | 'headsign' | 'durationSecondsEstimated'>;
 
+type AlightingCandidate = { stopId: string; arrivalEpochMs: number };
+
 type RideSegment = SegmentTime & Vehicle & {
   kind: 'ride';
   serviceDate: string;
   stopIds: string[];
+  alightingOptions?: { previous?: AlightingCandidate; next?: AlightingCandidate };
 } & Pick<TransitConnection, 'fromStopId' | 'toStopId' | 'stopSequence' | 'arrivalStopSequence'>;
 
 export type JourneySegment = WalkSegment | RideSegment;
@@ -1160,6 +1163,7 @@ export function routeTransitArriveBy(snapshot: LoadedSnapshot, input: RouterQuer
 interface TopologyEdge {
   connection: TransitConnection;
   durationSeconds: number;
+  regularDropOff: boolean;
 }
 
 interface TransitTopology {
@@ -1290,9 +1294,12 @@ async function loadTransitTopology(snapshot: LoadedSnapshot, buckets: readonly B
       const edges = outgoing.get(connection.fromStopId) ?? new Map<string, TopologyEdge>();
       const edgeKey = `${connection.patternId}\0${connection.stopSequence}\0${connection.arrivalStopSequence}\0${connection.toStopId}`;
       const previous = edges.get(edgeKey);
+      const regularDropOff = connection.dropOffType === 0 && (previous?.regularDropOff ?? true);
       if (!previous || durationSeconds < previous.durationSeconds
         || (durationSeconds === previous.durationSeconds && compareIds(connection.tripId, previous.connection.tripId) < 0)) {
-        edges.set(edgeKey, { connection, durationSeconds });
+        edges.set(edgeKey, { connection, durationSeconds, regularDropOff });
+      } else {
+        previous.regularDropOff = regularDropOff;
       }
       outgoing.set(connection.fromStopId, edges);
     }
@@ -1327,8 +1334,35 @@ async function loadTransitTopology(snapshot: LoadedSnapshot, buckets: readonly B
   }
 }
 
+function isTopologyContinuation(previous: TransitConnection, next: TransitConnection): boolean {
+  return previous.patternId === next.patternId && previous.routeId === next.routeId
+    && previous.directionId === next.directionId && previous.toStopId === next.fromStopId
+    && previous.arrivalStopSequence === next.stopSequence;
+}
+
+function adjacentTopologyAlighting(transitions: readonly TopologyTransition[], index: number, ride: TopologyRideTransition,
+  topology: TransitTopology, startEpochMs: number): RideSegment['alightingOptions'] {
+  const { connection } = ride.edge;
+  const following = transitions[index + 1];
+  if (following?.kind === 'ride' && isTopologyContinuation(connection, following.edge.connection)) return;
+
+  const preceding = transitions[index - 1];
+  const previous = preceding?.kind === 'ride' && preceding.edge.regularDropOff
+    && connection.fromStopId !== connection.toStopId && isTopologyContinuation(preceding.edge.connection, connection)
+    ? { stopId: preceding.edge.connection.toStopId, arrivalEpochMs: startEpochMs + preceding.arrivalSeconds * 1000 }
+    : undefined;
+
+  const candidates = (topology.outgoing.get(connection.toStopId) ?? [])
+    .filter(({ connection: next }) => isTopologyContinuation(connection, next));
+  const candidate = candidates.length === 1 ? candidates[0] : undefined;
+  const next = candidate?.regularDropOff && candidate.connection.toStopId !== connection.toStopId
+    ? { stopId: candidate.connection.toStopId, arrivalEpochMs: startEpochMs + (ride.arrivalSeconds + candidate.durationSeconds) * 1000 }
+    : undefined;
+  if (previous || next) return { previous, next };
+}
+
 function topologyJourney(destination: TopologyDestination, input: RouterQuery,
-  representatives: TransitTopology['representatives'], serviceDate: string): JourneySegment[] {
+  topology: TransitTopology, serviceDate: string): JourneySegment[] {
   const transitions: TopologyTransition[] = [];
   for (let state: TopologyState | null = destination.state; state?.transition; state = state.transition.previous) {
     transitions.push(state.transition);
@@ -1341,7 +1375,7 @@ function topologyJourney(destination: TopologyDestination, input: RouterQuery,
     departureEpochMs: start, arrivalEpochMs: accessArrival, distanceMeters: destination.state.access.distanceMeters,
     walkingSeconds: destination.state.access.walkingSeconds,
   }];
-  for (const transition of transitions) {
+  for (const [index, transition] of transitions.entries()) {
     if (transition.kind === 'transfer') {
       const transfer = transition.transfer;
       journey.push({
@@ -1354,7 +1388,8 @@ function topologyJourney(destination: TopologyDestination, input: RouterQuery,
       continue;
     }
     const edge = transition.edge.connection;
-    const vehicle = representatives.get(edge.patternId) ?? edge;
+    const vehicle = topology.representatives.get(edge.patternId) ?? edge;
+    const alightingOptions = adjacentTopologyAlighting(transitions, index, transition, topology, start);
     journey.push({
       kind: 'ride', serviceDate, tripId: vehicle.tripId, routeId: vehicle.routeId, serviceId: vehicle.serviceId,
       patternId: edge.patternId, shapeId: vehicle.shapeId, directionId: vehicle.directionId, headsign: vehicle.headsign,
@@ -1363,6 +1398,7 @@ function topologyJourney(destination: TopologyDestination, input: RouterQuery,
       durationSecondsEstimated: edge.durationSecondsEstimated,
       departureEpochMs: start + transition.departureSeconds * 1000,
       arrivalEpochMs: start + transition.arrivalSeconds * 1000,
+      ...(alightingOptions && { alightingOptions }),
     });
   }
   const rideArrival = start + destination.state.elapsedSeconds * 1000;
@@ -1515,7 +1551,7 @@ export async function routeTransitTopology(snapshot: LoadedSnapshot, input: Rout
 
     if (!choice) return { status: 'no-route', diagnostics };
     const serviceDate = buckets[0].day.serviceDate;
-    return { status: 'ok', journeys: [topologyJourney(choice, input, topology.representatives, serviceDate)], diagnostics };
+    return { status: 'ok', journeys: [topologyJourney(choice, input, topology, serviceDate)], diagnostics };
   } catch (error) {
     return { ...budgetResult(error), diagnostics };
   }

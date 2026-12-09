@@ -5,6 +5,8 @@ import {
   advanceJourney, buildTransitJourney, describeJourneyStage, initialJourneyProgress,
   isJourneyPositionReliable, trackJourneyPosition,
 } from './journey.ts';
+import { getJourneyAlightingChoices, joinRemainingJourney, replaceJourneyAlighting } from './journey-alighting.ts';
+import { buildTransitMapModel } from './map-model.ts';
 
 const stops: [TransitStopReference, TransitStopReference, TransitStopReference, TransitStopReference] = [
   { stopId: 'board', name: 'Başlangıç Durağı', coordinate: [41.001, 29] },
@@ -113,4 +115,76 @@ test('existing routes without stop coordinates support manual guidance and compl
   assert.equal(describeJourneyStage(stages, complete).complete, true);
   assert.equal(describeJourneyStage(stages, complete).stepIndex, null);
   assert.deepEqual(advanceJourney(stages, complete, 'back'), walkingToDestination);
+});
+
+const nextStop: TransitStopReference = { stopId: 'after', name: 'Sonraki Durak', coordinate: [41.0045, 29] };
+const adjustableRide: typeof ride = {
+  ...ride,
+  alightingOptions: {
+    previous: { point: { ...stops[2], role: 'alight', code: '103' }, arrivalAt: '2026-12-02T05:05:00Z', durationMinutes: 5 },
+    next: { point: { ...nextStop, role: 'alight', code: '105' }, arrivalAt: '2026-12-02T05:09:00Z', durationMinutes: 9 },
+  },
+};
+
+test('offers only validated neighboring targets and hides choices once the target is behind the rider', () => {
+  assert.deepEqual(getJourneyAlightingChoices(adjustableRide, 1), {
+    previous: { name: 'İkinci Durak', target: 'previous' }, next: { name: 'Sonraki Durak', target: 'next' },
+  });
+  assert.equal(getJourneyAlightingChoices(adjustableRide, 3).previous, undefined);
+  assert.equal(getJourneyAlightingChoices(adjustableRide, 2, 'previous').next?.target, 'original');
+  assert.equal(getJourneyAlightingChoices(adjustableRide, 3, 'next').previous?.target, 'original');
+  assert.deepEqual(getJourneyAlightingChoices(adjustableRide, 4, 'next'), {});
+  assert.deepEqual(getJourneyAlightingChoices(ride, 0), {});
+});
+
+test('moves the map marker, stop count and final walk while keeping the same journey stage and position', () => {
+  const original = makeItinerary([walking(origin, ride.board.coordinate), adjustableRide, walking(ride.alight.coordinate, destination)]);
+  const baseStages = buildTransitJourney(original);
+  const progress = { stageIndex: 2, rideStopIndex: 1 };
+  assert.equal(describeJourneyStage(baseStages, progress).title, '2 durak sonra in');
+  for (const [direction, expectedCount, coordinate, code] of [
+    ['previous', 2, stops[2].coordinate, '103'], ['next', 4, nextStop.coordinate, '105'],
+  ] as const) {
+    const result = replaceJourneyAlighting(original, 1, direction);
+    assert.ok(result);
+    const stages = buildTransitJourney(result.itinerary);
+    const description = describeJourneyStage(stages, progress);
+    assert.equal(description.stepIndex, 1);
+    assert.equal(description.boarding?.stopCount, expectedCount);
+    assert.equal(description.boarding?.alight.code, code);
+    assert.deepEqual(result.itinerary.steps[2].geometry, [coordinate, destination]);
+    assert.equal(result.itinerary.steps[2].geometryQuality, 'approximate');
+    const marker = buildTransitMapModel(result.itinerary, 1).markers.find((item) => item.points.some(({ role }) => role === 'alight'));
+    assert.deepEqual(marker?.coordinate, coordinate);
+    assert.equal(describeJourneyStage(stages, advanceJourney(stages, progress, 'next')).title, 'Hedefe yürü');
+  }
+  assert.equal(adjustableRide.alight.code, '104');
+});
+
+test('does not keep a stale transfer after changing its arrival, and resumes from the replacement route', () => {
+  const staleRide = { ...ride, lineCode: '76D' };
+  const original = makeItinerary([adjustableRide, walking(ride.alight.coordinate, staleRide.board.coordinate), staleRide,
+    walking(staleRide.alight.coordinate, destination)]);
+  const result = replaceJourneyAlighting(original, 0, 'next');
+  assert.ok(result);
+  assert.equal(result.change.needsReroute, true);
+  assert.equal(result.itinerary.steps.length, 1);
+  const remaining = makeItinerary([walking(nextStop.coordinate, destination)]);
+  const joined = joinRemainingJourney(result.itinerary, 0, remaining);
+  const stages = buildTransitJourney(joined);
+  assert.equal(describeJourneyStage(stages, { stageIndex: 2, rideStopIndex: 0 }).title, 'Hedefe yürü');
+  assert.deepEqual(joined.steps[1].geometry, [nextStop.coordinate, destination]);
+  assert.deepEqual(joined.keyPoints.at(-1)?.coordinate, destination);
+});
+
+test('monotonically tracks the original ride stops after an earlier target was selected', () => {
+  const result = replaceJourneyAlighting(makeItinerary([adjustableRide]), 0, 'previous');
+  assert.ok(result);
+  const stages = buildTransitJourney(result.itinerary);
+  const progress = { stageIndex: 1, rideStopIndex: 2 };
+  const laterFix = trackJourneyPosition(stages, progress, fix(stops[3].coordinate), [...stops, nextStop]);
+  assert.equal(laterFix.rideStopIndex, 3);
+  assert.equal(describeJourneyStage(stages, laterFix).title, 'Planlanan iniş durağını geçtin');
+  assert.equal(describeJourneyStage(stages, laterFix).advanceDisabled, true);
+  assert.strictEqual(trackJourneyPosition(stages, laterFix, fix(stops[2].coordinate), [...stops, nextStop]), laterFix);
 });

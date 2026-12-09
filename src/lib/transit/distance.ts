@@ -1,6 +1,7 @@
 import type { Coordinate } from './contracts.ts';
 
 const earthRadiusMeters = 6_371_000;
+export const transitWalkingMetersPerSecond = 1.1;
 
 export function haversineDistanceMeters(from: Coordinate, to: Coordinate): number {
   const radians = Math.PI / 180;

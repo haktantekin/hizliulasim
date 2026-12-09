@@ -185,6 +185,28 @@ test('uses only meaningful marker points, with supplied names and one marker for
   assert.deepEqual(collectKeyPoints(result), result.keyPoints);
 });
 
+test('adds adjacent alighting points with elapsed time without extending the original stop sequence', async (t) => {
+  snapshotStorage(t).publish('itinerary_adjacent');
+  const segments = journey();
+  const [first, lastBus] = segments.slice(1, 3);
+  assert.ok(first.kind === 'ride' && lastBus.kind === 'ride');
+  const nextArrival = lastBus.arrivalEpochMs + 3 * 60_000;
+  lastBus.alightingOptions = {
+    previous: { stopId: first.toStopId, arrivalEpochMs: first.arrivalEpochMs },
+    next: { stopId: 'after', arrivalEpochMs: nextArrival },
+  };
+  const result = await buildItinerary(segments, await loadActiveSnapshot());
+  const bus = result.steps[1];
+  assert.equal(bus.kind, 'ride');
+  assert.deepEqual(bus.stops?.map(({ stopId }) => stopId), ['0', 'middle', 'alight']);
+  assert.deepEqual(bus.alightingOptions, {
+    previous: { point: { role: 'alight', stopId: 'middle', name: 'Durak middle', coordinate: middle },
+      arrivalAt: '2026-11-10T21:11:00.000Z', durationMinutes: 4 },
+    next: { point: { role: 'alight', stopId: 'after', name: 'Durak after', coordinate: after },
+      arrivalAt: '2026-11-10T21:19:00.000Z', durationMinutes: 12 },
+  });
+});
+
 test('preserves a transfer walk endpoint even when the rider continues on foot', async (t) => {
   snapshotStorage(t).publish('itinerary_v1');
   const [access, first, second, transfer, , egress] = journey();

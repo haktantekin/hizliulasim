@@ -214,6 +214,13 @@ export interface TransitStopReference {
   coordinate: Coordinate;
 }
 
+export interface TransitAlightingOption {
+  point: TransitBoardingPoint;
+  arrivalAt: string;
+  /** Elapsed time from boarding this ride. */
+  durationMinutes: number;
+}
+
 interface TransitLegDetails {
   durationMinutes: number;
   distanceMeters: number;
@@ -237,6 +244,7 @@ export type TransitLeg = TransitLegDetails & (
       stopCount: number;
       /** Ordered stops from boarding through alighting, when supplied by the route provider. */
       stops?: TransitStopReference[];
+      alightingOptions?: { previous?: TransitAlightingOption; next?: TransitAlightingOption };
       estimatedDuration?: boolean;
     }
 );

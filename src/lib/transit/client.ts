@@ -1,4 +1,7 @@
-import type { TransitBoardingPoint, TransitItinerary, TransitProviderCoverage, TransitProviderMode, TransitRouteRequest, TransitStopReference } from './contracts.ts';
+import type {
+  TransitAlightingOption, TransitBoardingPoint, TransitItinerary, TransitLeg, TransitProviderCoverage, TransitProviderMode,
+  TransitRouteRequest, TransitStopReference,
+} from './contracts.ts';
 import { parseInstant } from './iso-time.ts';
 import { canonicalizeRouteCoordinates } from './route-search-area.ts';
 
@@ -85,6 +88,28 @@ function hasRideStopSequence(value: unknown, stopCount: number, board: TransitBo
   return first.stopId === board.stopId && last.stopId === alight.stopId
     && first.coordinate[0] === board.coordinate[0] && first.coordinate[1] === board.coordinate[1]
     && last.coordinate[0] === alight.coordinate[0] && last.coordinate[1] === alight.coordinate[1];
+}
+
+function isAlightingOption(value: unknown): value is TransitAlightingOption {
+  return isRecord(value) && isPoint(value.point) && value.point.role === 'alight'
+    && typeof value.point.stopId === 'string' && value.point.stopId.trim() !== '' && value.point.name.trim() !== ''
+    && Number.isFinite(parseInstant(value.arrivalAt))
+    && typeof value.durationMinutes === 'number' && Number.isSafeInteger(value.durationMinutes) && value.durationMinutes > 0;
+}
+
+function hasAlightingOptions(value: unknown, { stops, board, alight, durationMinutes }: Extract<TransitLeg, { kind: 'ride' }>): boolean {
+  if (!stops || !isRecord(value) || !Object.keys(value).every((key) => key === 'previous' || key === 'next')) return false;
+  const { previous, next } = value;
+  if (previous === undefined && next === undefined) return false;
+  if (previous !== undefined) {
+    const penultimate = stops.length > 2 ? stops.at(-2) : undefined;
+    if (!isAlightingOption(previous) || !penultimate || previous.durationMinutes > durationMinutes
+      || previous.point.stopId === alight.stopId || previous.point.stopId !== penultimate.stopId
+      || previous.point.coordinate[0] !== penultimate.coordinate[0] || previous.point.coordinate[1] !== penultimate.coordinate[1]) return false;
+  }
+  if (next !== undefined && (!isAlightingOption(next) || next.durationMinutes < durationMinutes
+    || next.point.stopId === alight.stopId || next.point.stopId === board.stopId)) return false;
+  return previous === undefined || next === undefined || parseInstant(previous.arrivalAt) < parseInstant(next.arrivalAt);
 }
 
 function isStep(value: unknown): boolean {
@@ -201,6 +226,10 @@ async function fetchTransitRoutes(
   if (!isRouteResponse(payload, arrivalAt?.getTime())) throw new TransitRouteError('DATA_UNAVAILABLE');
   for (const itinerary of payload.itineraries) {
     if (itinerary.fare !== undefined && !isRouteFare(itinerary.fare)) delete itinerary.fare;
+    for (const step of itinerary.steps) {
+      if (step.kind === 'ride' && step.alightingOptions !== undefined
+        && !hasAlightingOptions(step.alightingOptions, step)) delete step.alightingOptions;
+    }
   }
   return payload;
 }

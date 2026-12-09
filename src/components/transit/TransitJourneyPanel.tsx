@@ -16,8 +16,17 @@ interface TransitJourneyPanelProps {
   onBack: () => void;
   onAdvance: () => void;
   advanceLabel: string;
+  advanceDisabled?: boolean;
   onStop: () => void;
+  alightingChoices?: { previous?: { name: string }; next?: { name: string } };
+  onChangeAlighting: (direction: 'previous' | 'next') => void;
+  replanning: boolean;
 }
+
+const alightingDirections = [
+  { key: 'previous', label: 'Önceki iniş durağı', Icon: ArrowLeft },
+  { key: 'next', label: 'Sonraki iniş durağı', Icon: ArrowRight },
+] as const;
 
 function BoardingStopName({ name, code }: JourneyBoardingDetails['board']) {
   const stopCode = code?.trim();
@@ -32,7 +41,8 @@ function BoardingStopName({ name, code }: JourneyBoardingDetails['board']) {
 }
 
 export default function TransitJourneyPanel({
-  stepNumber, stepCount, title, detail, boarding, status, complete, canGoBack, onBack, onAdvance, advanceLabel, onStop,
+  stepNumber, stepCount, title, detail, boarding, status, complete, canGoBack, onBack, onAdvance, advanceLabel, advanceDisabled, onStop,
+  alightingChoices, onChangeAlighting, replanning,
 }: TransitJourneyPanelProps) {
   const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -59,33 +69,53 @@ export default function TransitJourneyPanel({
         )}
       </header>
 
-      <div role="status" aria-live="polite" aria-atomic="true" className="min-h-0 overflow-y-auto overscroll-contain px-3 py-2.5">
-        <p className="text-base leading-snug font-bold text-brand-dark-blue wrap-break-word">{title}</p>
-        {detail && <p className="mt-1 text-sm leading-snug text-gray-700 wrap-break-word">{detail}</p>}
-        {boarding && (
-          <dl aria-label="Biniş ve aktarma bilgileri" className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2.5 gap-y-1 rounded-lg border border-blue-100 bg-blue-50/50 px-2.5 py-2 text-sm leading-snug text-brand-dark-blue">
-            <dt className="text-xs font-medium text-gray-600">Biniş</dt>
-            <dd className="font-semibold wrap-break-word"><BoardingStopName {...boarding.board} /></dd>
-            <dt className="text-xs font-medium text-gray-600">Yön</dt>
-            <dd className="wrap-break-word">{boarding.headsign?.trim() || 'Bilgi yok'}</dd>
-            <dt className="text-xs font-medium text-gray-600">Kaç durak</dt>
-            <dd className="tabular-nums">{boarding.stopCount} durak</dd>
-            <dt className="text-xs font-medium text-gray-600">İniş</dt>
-            <dd className="font-semibold wrap-break-word"><BoardingStopName {...boarding.alight} /></dd>
-          </dl>
+      <div className="min-h-0 overflow-y-auto overscroll-contain px-3 py-2.5">
+        <div role="status" aria-live="polite" aria-atomic="true">
+          <p className="text-base leading-snug font-bold text-brand-dark-blue wrap-break-word">{title}</p>
+          {detail && <p className="mt-1 text-sm leading-snug text-gray-700 wrap-break-word">{detail}</p>}
+          {boarding && (
+            <dl aria-label="Biniş ve aktarma bilgileri" className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2.5 gap-y-1 rounded-lg border border-blue-100 bg-blue-50/50 px-2.5 py-2 text-sm leading-snug text-brand-dark-blue">
+              <dt className="text-xs font-medium text-gray-600">Biniş</dt>
+              <dd className="font-semibold wrap-break-word"><BoardingStopName {...boarding.board} /></dd>
+              <dt className="text-xs font-medium text-gray-600">Yön</dt>
+              <dd className="wrap-break-word">{boarding.headsign?.trim() || 'Bilgi yok'}</dd>
+              <dt className="text-xs font-medium text-gray-600">Kaç durak</dt>
+              <dd className="tabular-nums">{boarding.stopCount} durak</dd>
+              <dt className="text-xs font-medium text-gray-600">İniş</dt>
+              <dd className="font-semibold wrap-break-word"><BoardingStopName {...boarding.alight} /></dd>
+            </dl>
+          )}
+          {status && <p className="mt-1 text-xs leading-snug text-gray-600 wrap-break-word">{status}</p>}
+        </div>
+        {(alightingChoices?.previous || alightingChoices?.next) && (
+          <div role="group" aria-label="İniş durağını değiştir" className="mt-2 flex flex-wrap gap-1.5">
+            {alightingDirections.map(({ key, label, Icon }) => {
+              const stop = alightingChoices[key];
+              return stop && (
+                <button key={key} type="button" disabled={replanning} onClick={() => onChangeAlighting(key)}
+                  aria-label={`${label}: ${stop.name}`}
+                  className="flex min-h-10 min-w-0 flex-1 basis-28 items-center gap-1.5 rounded-lg border border-blue-100 bg-white px-2 py-1.5 text-left text-brand-dark-blue hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-brand-soft-blue disabled:opacity-50">
+                  <Icon aria-hidden="true" className="size-3.5 shrink-0" />
+                  <span className="min-w-0 text-xs leading-tight wrap-break-word">
+                    <span className="block text-[11px] text-gray-600">{label}</span>
+                    <span className="font-semibold">{stop.name}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         )}
-        {status && <p className="mt-1 text-xs leading-snug text-gray-600 wrap-break-word">{status}</p>}
       </div>
 
       <footer className="flex items-center justify-end gap-2 border-t border-gray-100 px-3 py-2">
         {!complete && canGoBack && (
-          <button type="button" onClick={onBack}
-            className="inline-flex min-h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-gray-200 px-2.5 text-sm font-semibold text-brand-dark-blue hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-brand-soft-blue">
+          <button type="button" onClick={onBack} disabled={replanning}
+            className="inline-flex min-h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-gray-200 px-2.5 text-sm font-semibold text-brand-dark-blue hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-brand-soft-blue disabled:opacity-50">
             <ArrowLeft aria-hidden="true" className="size-4" /> Önceki adım
           </button>
         )}
-        <button type="button" onClick={complete ? onStop : onAdvance}
-          className="inline-flex min-h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg bg-brand-soft-blue px-3 py-1 text-sm leading-tight font-semibold text-white hover:bg-brand-dark-blue focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue">
+        <button type="button" onClick={complete ? onStop : onAdvance} disabled={!complete && (replanning || advanceDisabled)}
+          className="inline-flex min-h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg bg-brand-soft-blue px-3 py-1 text-sm leading-tight font-semibold text-white hover:bg-brand-dark-blue focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue disabled:opacity-50">
           {complete ? 'Kapat' : advanceLabel}
           {!complete && <ArrowRight aria-hidden="true" className="size-4 shrink-0" />}
         </button>

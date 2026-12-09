@@ -548,6 +548,30 @@ test('Tümü can select a faster ferry edge', async (t) => {
   assert.deepEqual(result.status === 'ok' ? trips(result.journeys[0]) : [], ['FERRY']);
 });
 
+test('uses ordered occurrences for adjacent drop-offs and suppresses a conflicting later drop-off', async (t) => {
+  const storage = publishedStorage(t);
+  const base = 10 * hour;
+  const edges = [
+    connection('LOOP', 'A', 'B', base, base + 60),
+    connection('LOOP', 'B', 'X', base + 60, base + 120, { stopSequence: 1, arrivalStopSequence: 3 }),
+    connection('LOOP', 'X', 'B', base + 120, base + 180, { stopSequence: 3, arrivalStopSequence: 4 }),
+    connection('LOOP', 'B', 'C', base + 180, base + 240, { stopSequence: 4, arrivalStopSequence: 6 }),
+  ];
+  const previous = { stopId: 'B', arrivalEpochMs: departureAt.getTime() + 90_000 };
+  for (const withConflict of [false, true]) {
+    const connections = withConflict ? [...edges, connection('OTHER', 'X', 'B', base + 300, base + 360,
+      { stopSequence: 3, arrivalStopSequence: 4, dropOffType: 1 })] : edges;
+    storage.publish(publishedManifest(), `alight_loop_${withConflict}`, { [bucket(serviceClass, 10)]: { connections } });
+    const result = await routeTransitTopology(await loadActiveSnapshot(), query({ egress: [walk('X')] }));
+    assert.equal(result.status, 'ok');
+    assert.equal(result.diagnostics.connectionBuckets, 1);
+    const finalRide = result.journeys[0].at(-2);
+    assert.ok(finalRide?.kind === 'ride');
+    assert.deepEqual(finalRide.alightingOptions, { previous, next: withConflict ? undefined
+      : { stopId: 'B', arrivalEpochMs: departureAt.getTime() + 210_000 } });
+  }
+});
+
 test('a corrupt compact transfer graph fails closed', async (t) => {
   const storage = publishedStorage(t);
   const manifest = publishedManifest(2);

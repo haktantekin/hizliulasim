@@ -7,7 +7,7 @@ import { useCallback, useEffect, useId, useMemo, useReducer, useRef, useState, t
 import { ArrowLeft, ArrowLeftRight, ChevronUp, Download, Info, Maximize2, Navigation, WifiOff, X } from 'lucide-react';
 import { requestCurrentPosition } from '@/lib/browserGeolocation';
 import { requestTransitRoutes, TransitRouteError } from '@/lib/transit/client';
-import type { TransitItinerary as TransitRouteItinerary } from '@/lib/transit/contracts';
+import type { Coordinate, TransitItinerary as TransitRouteItinerary } from '@/lib/transit/contracts';
 import { hasDutyPharmacyCoordinates, nearestDutyPharmacies, type DutyPharmacy } from '@/lib/transit/duty-pharmacies';
 import { dutyPharmaciesQueryKey, fetchDutyPharmacies } from '@/lib/transit/duty-pharmacies-client';
 import type { TransitPilotMode } from '@/lib/transit/pilot-data';
@@ -242,7 +242,20 @@ function PlannerControls({ variant, fixedDestination, initialState, initialShort
   const activeItinerary = route.kind === 'success' ? route.alternatives[route.selectedAlternative] : null;
   const routeFare = activeItinerary?.steps.some((step) => step.kind === 'ride') ? activeItinerary.fare : undefined;
   const googleWalking = !compact && activeItinerary?.metadata.dataVersion === 'google-directions';
-  const journey = useTransitJourney(compact || googleWalking ? null : activeItinerary);
+  const requestRemainingRoute = useCallback(async (remainingOrigin: Coordinate, signal: AbortSignal) => {
+    if (!destination.value) throw new TransitRouteError('INVALID_REQUEST');
+    const { itineraries } = await requestTransitRoutes({
+      origin: remainingOrigin,
+      destination: [destination.value.latitude, destination.value.longitude],
+      departureAt: new Date(),
+      preference,
+      travelMode,
+    }, signal);
+    const remaining = itineraries[0];
+    if (!remaining) throw new TransitRouteError('NO_ROUTE');
+    return remaining;
+  }, [destination.value, preference, travelMode]);
+  const journey = useTransitJourney(compact || googleWalking ? null : activeItinerary, requestRemainingRoute);
   const journeyStep = journey.description;
   const showRouteResult = !nearbyAnchor && !journeyStep && !savedPanel && !showPharmacyList;
   const showMobileRouteResult = Boolean(showRouteResult && activeItinerary && hiddenMobileItinerary !== activeItinerary);
@@ -745,7 +758,15 @@ function PlannerControls({ variant, fixedDestination, initialState, initialShort
             />
           )}
           {!savedPanel && !nearbyAnchor && !showPharmacyList && journeyStep && (
-            <TransitJourneyPanel {...journeyStep} status={journey.status} onBack={journey.back} onAdvance={journey.advance} onStop={stopJourney} />
+            <TransitJourneyPanel
+              {...journeyStep}
+              status={journey.status}
+              replanning={journey.replanning}
+              onChangeAlighting={journey.changeAlighting}
+              onBack={journey.back}
+              onAdvance={journey.advance}
+              onStop={stopJourney}
+            />
           )}
           {showRouteResult && summary && (
             <div className={`grid gap-2 p-3 ${hasRouteActions ? '' : 'md:hidden'}`}>
@@ -797,7 +818,7 @@ function PlannerControls({ variant, fixedDestination, initialState, initialShort
       </div>
       <TransitExploreMap
         accessToken={mapboxAccessToken}
-        itinerary={googleWalking ? null : activeItinerary}
+        itinerary={googleWalking ? null : (journey.itinerary ?? activeItinerary)}
         selectedStep={journeyStep ? journeyStep.stepIndex : route.kind === 'success' ? route.selectedStep : null}
         journeyPosition={journey.position}
         pharmacyPoints={pharmacyPoints}

@@ -1,4 +1,4 @@
-import type { Coordinate, TransitItinerary, TransitLeg } from './contracts.ts';
+import type { Coordinate, TransitItinerary, TransitLeg, TransitStopReference } from './contracts.ts';
 
 type Ride = Extract<TransitLeg, { kind: 'ride' }>;
 
@@ -30,6 +30,7 @@ interface JourneyStageDescription {
   stepCount: number;
   complete: boolean;
   canGoBack: boolean;
+  advanceDisabled?: boolean;
   title: string;
   detail?: string;
   boarding?: JourneyBoardingDetails;
@@ -85,7 +86,8 @@ function distanceTo({ latitude, longitude }: JourneyPosition, coordinate: Coordi
   return Math.hypot((coordinate[0] - latitude) * metersPerDegree, (coordinate[1] - longitude) * longitudeMeters);
 }
 
-export function trackJourneyPosition(stages: readonly JourneyStage[], progress: JourneyProgress, position: JourneyPosition): JourneyProgress {
+export function trackJourneyPosition(stages: readonly JourneyStage[], progress: JourneyProgress, position: JourneyPosition,
+  trackingStops?: readonly TransitStopReference[]): JourneyProgress {
   const stage = stages[progress.stageIndex];
   if (!stage || stage.kind === 'board' || !isJourneyPositionReliable(position)) return progress;
   if (stage.kind === 'walk') {
@@ -94,7 +96,7 @@ export function trackJourneyPosition(stages: readonly JourneyStage[], progress: 
       : progress;
   }
 
-  const stops = stage.ride.stops;
+  const stops = trackingStops ?? stage.ride.stops;
   if (!stops || stops.length < 2) return progress;
 
   let closestIndex = 0;
@@ -145,8 +147,10 @@ export function describeJourneyStage(stages: readonly JourneyStage[], progress: 
 
   const remaining = ride.stops ? Math.max(0, ride.stops.length - 1 - progress.rideStopIndex) : undefined;
   let title = 'İniş durağında in';
-  if (remaining === 0) title = 'İniş durağına yaklaştın';
+  const passedAlighting = progress.rideStopIndex > ride.stopCount;
+  if (passedAlighting) title = 'Planlanan iniş durağını geçtin';
+  else if (remaining === 0) title = 'İniş durağına yaklaştın';
   else if (remaining === 1) title = 'Sonraki durakta in';
   else if (remaining !== undefined) title = `${remaining} durak sonra in`;
-  return { ...counter, title, detail: ride.lineCode, boarding: ride, advanceLabel: 'İndim' };
+  return { ...counter, title, detail: ride.lineCode, boarding: ride, advanceLabel: 'İndim', advanceDisabled: passedAlighting };
 }
