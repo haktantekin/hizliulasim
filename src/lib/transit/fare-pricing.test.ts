@@ -109,9 +109,13 @@ test('uses the marine transfer ladder and preserves separate night and operator 
 
 test('uses exit time for Metrobüs refunds and preserves TCDD fare uncertainty', () => {
   const crossing = ride({ vehicle: 'metrobus', line: '34Z', stopCount: 1, boardingMinute: 55, alightingMinute: 65 });
-  assert.equal(priceFareRoute(route([crossing]), 'full', noMinibuses).totalKurus, 6859);
+  const night = priceFareRoute(route([crossing]), 'full', noMinibuses);
+  assert.equal(night.totalKurus, 6859);
+  assert.deepEqual(night.fares[0].metrobus, { chargedKurus: 6859, refundKurus: 0 });
   assert.equal(priceFareRoute(route([{ ...crossing, boardingMinute: 355, alightingMinute: 365 }]), 'full', noMinibuses).totalKurus, 3308);
-  assert.equal(priceFareRoute(route([{ ...crossing, boardingMinute: 720, alightingMinute: 841 }]), 'full', noMinibuses).totalKurus, 6859);
+  const late = priceFareRoute(route([{ ...crossing, boardingMinute: 720, alightingMinute: 841 }]), 'full', noMinibuses);
+  assert.equal(late.totalKurus, 6859);
+  assert.deepEqual(late.fares[0].metrobus, { chargedKurus: 6859, refundKurus: 0 });
 
   const train = ride({ vehicle: 'marmaray', line: 'B1', board: 'Halkalı', alight: 'Mustafa Kemal', stopCount: 1,
     boardingMinute: 720, alightingMinute: 961 });
@@ -119,6 +123,33 @@ test('uses exit time for Metrobüs refunds and preserves TCDD fare uncertainty',
   const m11 = ride({ vehicle: 'metro', line: 'M11', stopCount: 6, boardingMinute: 740, board: 'Gayrettepe' });
   assert.equal(priceFareRoute(route([m11]), 'full', noMinibuses).totalKurus, 4234);
   assert.equal(priceFareRoute(route([ride(), m11]), 'full', noMinibuses).totalKurus, null);
+});
+
+test('uses the card-specific Metrobüs turnstile charge and updates the total when the refund is disabled', () => {
+  const bus = ride({ vehicle: 'metrobus', line: '34Z', board: 'Zincirlikuyu', alight: 'Söğütlüçeşme', stopCount: 7,
+    boardingMinute: 720, alightingMinute: 750 });
+  const example = route([bus]);
+  const full = priceFareRoute(example, 'full', noMinibuses);
+  assert.equal(full.totalKurus, 5281);
+  assert.deepEqual(full.fares[0].metrobus, { chargedKurus: 6859, refundKurus: 1578 });
+  const withoutRefund = priceFareRoute(example, 'full', noMinibuses, { metrobusRefund: false });
+  assert.equal(withoutRefund.totalKurus, 6859);
+  assert.deepEqual(withoutRefund.fares[0].metrobus, { chargedKurus: 6859, refundKurus: 0 });
+
+  const student = priceFareRoute(example, 'student', noMinibuses);
+  assert.equal(student.totalKurus, 2109);
+  assert.deepEqual(student.fares[0].metrobus, { chargedKurus: 2255, refundKurus: 146 });
+
+  const missingStops = priceFareRoute(route([{ ...bus, stopCount: 0 }]), 'full', noMinibuses);
+  assert.equal(missingStops.totalKurus, null);
+  assert.deepEqual(missingStops.fares[0].metrobus, { chargedKurus: 6859, refundKurus: null });
+
+  const train = ride({ vehicle: 'marmaray', line: 'B1', board: 'Söğütlüçeşme', alight: 'Bostancı', stopCount: 5,
+    boardingMinute: 760, alightingMinute: 775 });
+  const mixed = route([bus, train]);
+  assert.equal(priceFareRoute(mixed, 'full', noMinibuses).totalKurus, 9021);
+  assert.equal(priceFareRoute(mixed, 'full', noMinibuses, { metrobusRefund: false }).totalKurus, 10599);
+  assert.equal(priceFareRoute(mixed, 'full', noMinibuses, { marmarayRefund: false }).totalKurus, 11637);
 });
 
 test('only quotes a free connection at a confirmed shared stop and preserves unknown special fares', () => {

@@ -25,6 +25,7 @@ export async function POST(request: Request) {
   let preference: FarePreference;
   let walking: FareWalking;
   let marmarayRefund: boolean;
+  let metrobusRefund: boolean;
   let coordinateBody: Record<string, unknown>;
 
   const now = new Date();
@@ -34,11 +35,11 @@ export async function POST(request: Request) {
     const text = await request.text();
     if (text.length > 1024) throw new Error();
     const payload = JSON.parse(text);
-    ({ card, preference, walking, marmarayRefund = true, ...coordinateBody } = payload);
+    ({ card, preference, walking, marmarayRefund = true, metrobusRefund = true, ...coordinateBody } = payload);
     if (typeof card !== 'string' || typeof preference !== 'string' || typeof walking !== 'string'
       || !Object.hasOwn(fareCards, card) || !Object.hasOwn(farePreferences, preference)
       || !Object.hasOwn(fareWalkingLimits, walking)
-      || typeof marmarayRefund !== 'boolean'
+      || typeof marmarayRefund !== 'boolean' || typeof metrobusRefund !== 'boolean'
       || Object.keys(coordinateBody).length !== 4
       || !['originLat', 'originLng', 'destinationLat', 'destinationLng'].every((key) => Object.hasOwn(coordinateBody, key))) throw new Error();
     input = parseRouteRequest({
@@ -90,8 +91,8 @@ export async function POST(request: Request) {
   const minibuses = new Map(await Promise.all([...lines].map(async (line) =>
     [line, minibus ? await getMinibusLineFare(line, minibus.table.effectiveDate) : null] as const)));
 
-  const priced = withinWalkingLimit.map((route) =>
-    priceFareRoute(route, card, minibuses, { istanbulkart: istanbulkart.table, minibus: minibus?.table, marmarayRefund }));
+  const pricing = { istanbulkart: istanbulkart.table, minibus: minibus?.table, marmarayRefund, metrobusRefund };
+  const priced = withinWalkingLimit.map((route) => priceFareRoute(route, card, minibuses, pricing));
   // Two providers can return the same trip. Keep the priced version, and retain
   // genuinely distinct trips even when they use the same line.
   const unique = new Map<string, (typeof priced)[number]>();

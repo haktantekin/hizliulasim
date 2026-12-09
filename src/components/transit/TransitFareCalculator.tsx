@@ -80,15 +80,16 @@ function FareResults({ result, preference, walking }: {
                 {route.rides.map((ride, rideIndex) => {
                   const fare = route.fares[rideIndex];
                   const vehicle = vehicleLabel(ride.vehicle);
+                  const refund = fare.marmaray ?? fare.metrobus;
                   return <li key={rideIndex} className="grid gap-1 py-2.5 first:pt-0">
                     <div className="flex flex-wrap justify-between gap-x-4 gap-y-1 text-sm font-semibold text-brand-dark-blue">
                       <span>{ride.line === vehicle ? vehicle : [vehicle, ride.line].filter(Boolean).join(' · ')}</span>
-                      <span>{fare.amountKurus === null ? '—' : `${fare.marmaray ? 'Net ' : ''}${amount(fare.amountKurus)}`}</span>
+                      <span>{refund && 'Net ücret '}{fare.amountKurus === null ? '—' : amount(fare.amountKurus)}</span>
                     </div>
                     <p className="text-sm text-gray-700">{ride.board} → {ride.alight}</p>
-                    {fare.marmaray && <dl className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-700 tabular-nums">
-                      <div className="flex gap-1"><dt>Turnikede çekilen</dt><dd className="font-semibold">{amount(fare.marmaray.chargedKurus)}</dd></div>
-                      <div className="flex gap-1"><dt>Çıkışta iade</dt><dd className="font-semibold">{fare.marmaray.refundKurus === null ? '—' : amount(fare.marmaray.refundKurus)}</dd></div>
+                    {refund && <dl className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-700 tabular-nums">
+                      <div className="flex gap-1"><dt>Turnikede çekilen</dt><dd className="font-semibold">{amount(refund.chargedKurus)}</dd></div>
+                      <div className="flex gap-1"><dt>Çıkışta iade</dt><dd className="font-semibold">{refund.refundKurus === null ? '—' : amount(refund.refundKurus)}</dd></div>
                     </dl>}
                     {fare.note && <p className="text-xs text-gray-600">{fare.note}</p>}
                   </li>;
@@ -112,6 +113,7 @@ export default function TransitFareCalculator({ home = false }: { home?: boolean
   const [preference, setPreference] = useState<FarePreference>('cheapest');
   const [walking, setWalking] = useState<FareWalking>('balanced');
   const [marmarayRefund, setMarmarayRefund] = useState(true);
+  const [metrobusRefund, setMetrobusRefund] = useState(true);
   const [state, setState] = useState<SearchState | null>(null);
   const pending = useRef<AbortController | null>(null);
   const { saved } = useSavedTransit();
@@ -122,7 +124,7 @@ export default function TransitFareCalculator({ home = false }: { home?: boolean
   const from = origin.value && canonicalizeRouteCoordinates(origin.value.latitude, origin.value.longitude);
   const to = destination.value && canonicalizeRouteCoordinates(destination.value.latitude, destination.value.longitude);
   const samePoint = from && to && from[0] === to[0] && from[1] === to[1];
-  const key = JSON.stringify([from, to, card, preference, walking, marmarayRefund]);
+  const key = JSON.stringify([from, to, card, preference, walking, marmarayRefund, metrobusRefund]);
   const active = state?.key === key ? state : null;
   const loading = active?.status === 'loading';
 
@@ -137,7 +139,8 @@ export default function TransitFareCalculator({ home = false }: { home?: boolean
       const response = await fetch('/api/transit/fare', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller.signal,
         body: JSON.stringify({
-          originLat: from[0], originLng: from[1], destinationLat: to[0], destinationLng: to[1], card, preference, walking, marmarayRefund,
+          originLat: from[0], originLng: from[1], destinationLat: to[0], destinationLng: to[1],
+          card, preference, walking, marmarayRefund, metrobusRefund,
         }),
       });
       if (!response.ok) {
@@ -195,11 +198,18 @@ export default function TransitFareCalculator({ home = false }: { home?: boolean
             {loading ? 'Hesaplanıyor…' : 'Ücreti hesapla'}
           </button>
         </div>
-        <label className="flex min-h-8 w-fit cursor-pointer items-center gap-2 text-sm text-gray-800">
-          <input type="checkbox" checked={marmarayRefund} onChange={(event) => setMarmarayRefund(event.currentTarget.checked)}
-            className="size-4 accent-brand-dark-blue focus-visible:outline-2 focus-visible:outline-brand-soft-blue" />
-          Marmaray çıkış iadesini hesaba kat
-        </label>
+        <div className="flex flex-wrap gap-x-5 gap-y-1">
+          <label className="flex min-h-8 cursor-pointer items-center gap-2 text-sm text-gray-800">
+            <input type="checkbox" checked={marmarayRefund} onChange={(event) => setMarmarayRefund(event.currentTarget.checked)}
+              className="size-4 accent-brand-dark-blue focus-visible:outline-2 focus-visible:outline-brand-soft-blue" />
+            Marmaray çıkış iadesini hesaba kat
+          </label>
+          <label className="flex min-h-8 cursor-pointer items-center gap-2 text-sm text-gray-800">
+            <input type="checkbox" checked={metrobusRefund} onChange={(event) => setMetrobusRefund(event.currentTarget.checked)}
+              className="size-4 accent-brand-dark-blue focus-visible:outline-2 focus-visible:outline-brand-soft-blue" />
+            Metrobüs çıkış iadesini hesaba kat
+          </label>
+        </div>
         {samePoint && <p role="status" className="text-sm text-gray-700">Başlangıç ve varış için farklı noktalar seçin.</p>}
       </form>
       {home && <p className="text-xs text-gray-600">Kişiselleştirilmiş İstanbulkart tarifesi esas alınır.</p>}

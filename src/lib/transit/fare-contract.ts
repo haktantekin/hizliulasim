@@ -57,7 +57,13 @@ export interface FareCharge {
   amountKurus: number | null;
   note?: string;
   estimated?: boolean;
-  marmaray?: { chargedKurus: number; refundKurus: number | null };
+  marmaray?: FareRefund;
+  metrobus?: FareRefund;
+}
+
+interface FareRefund {
+  chargedKurus: number;
+  refundKurus: number | null;
 }
 
 export interface TransitRouteFare {
