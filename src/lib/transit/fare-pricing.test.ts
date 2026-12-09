@@ -3,6 +3,8 @@ import test from 'node:test';
 import type { FareRide, FareRoute } from './fare-contract.ts';
 import { priceFareRoute, rankFareRoutes } from './fare-pricing.ts';
 import { parseGoogleFareRoutes } from './fare-route-sources.ts';
+import { extractTariffLinks, parseMinibusDistanceTariff, requireActiveTariff } from './official-fare-tables.ts';
+import { minibusFarePostFields } from '../minibusFare.ts';
 
 const ride = (overrides: Partial<FareRide> = {}): FareRide => ({
   vehicle: 'bus', line: '14F', board: 'Başlangıç', alight: 'Aktarma',
@@ -12,6 +14,38 @@ const route = (rides: FareRide[], properties: Partial<FareRoute> = {}): FareRout
   source: 'local', durationMinutes: 20, walkingMinutes: 5, walkingMeters: 360, rides, ...properties,
 });
 const noMinibuses = new Map();
+
+test('discovers a changed official PDF link and rejects a document hosted elsewhere', () => {
+  const site = 'https://tuhim.ibb.gov.tr/ucret-tarifeler/';
+  const index = '<a href="/media/27550/yeni.pdf">İSTANBULKART (Elektronik Bilet) Ücret Tarifeleri</a>'
+    + '<a href="https://third-party.invalid/media/1/minibus.pdf">Minibüs Ücret Tarifeleri</a>';
+  assert.deepEqual(extractTariffLinks(index, site), {
+    istanbulkart: 'https://tuhim.ibb.gov.tr/media/27550/yeni.pdf', minibus: undefined,
+  });
+});
+
+test('uses a complete minibüs distance decision only once it takes effect in Istanbul', () => {
+  const table = parseMinibusDistanceTariff([
+    '15 Ocak 2027 Tarihinden İtibaren Geçerlidir', '0 - 4 KM 45,00', '4 - 7 KM 47,00',
+    '7 - 11 KM 48,00', '11 - 15 KM 49,00', '15 - 20 KM 54,00',
+  ], 'https://tuhim.ibb.gov.tr/media/27552/minibus.pdf', '2027-01-14T21:00:00Z');
+  assert.equal(table.effectiveDate, '2027-01-15');
+  assert.equal(table.bands[0][1], 4500);
+  assert.throws(() => requireActiveTariff(table.effectiveDate, '2026-07-20', Date.parse('2027-01-14T20:59:59Z')));
+  assert.doesNotThrow(() => requireActiveTariff(table.effectiveDate, '2026-07-20', Date.parse('2027-01-14T21:00:00Z')));
+  assert.throws(() => parseMinibusDistanceTariff(['15.01.2027 Tarihinden İtibaren Geçerlidir', '0 - 4 KM 45,00'],
+    table.sourceUrl, table.checkedAt));
+});
+
+test('posts only a listed minibüs code with the official form session fields', () => {
+  const html = '<select id="UcretSelect"><option value="A31">A31</option></select>'
+    + '<input value="state&amp;value" name="__VIEWSTATE"><input name="__EVENTVALIDATION" value="validation">';
+  const body = minibusFarePostFields(html, 'a31');
+  assert.equal(body?.get('UcretSelect'), 'A31');
+  assert.equal(body?.get('__VIEWSTATE'), 'state&value');
+  assert.equal(body?.get('__EVENTVALIDATION'), 'validation');
+  assert.equal(minibusFarePostFields(html, 'A33'), null);
+});
 
 test('prices successive transfers in kuruş and restarts the 120-minute window', () => {
   const itinerary = route([
@@ -79,7 +113,8 @@ test('uses exit time for Metrobüs refunds and preserves TCDD fare uncertainty',
   assert.equal(priceFareRoute(route([{ ...crossing, boardingMinute: 355, alightingMinute: 365 }]), 'full', noMinibuses).totalKurus, 3308);
   assert.equal(priceFareRoute(route([{ ...crossing, boardingMinute: 720, alightingMinute: 841 }]), 'full', noMinibuses).totalKurus, 6859);
 
-  const train = ride({ vehicle: 'marmaray', line: 'B1', stopCount: 1, boardingMinute: 720, alightingMinute: 961 });
+  const train = ride({ vehicle: 'marmaray', line: 'B1', board: 'Halkalı', alight: 'Mustafa Kemal', stopCount: 1,
+    boardingMinute: 720, alightingMinute: 961 });
   assert.equal(priceFareRoute(route([train]), 'full', noMinibuses).totalKurus, 8217);
   const m11 = ride({ vehicle: 'metro', line: 'M11', stopCount: 6, boardingMinute: 740, board: 'Gayrettepe' });
   assert.equal(priceFareRoute(route([m11]), 'full', noMinibuses).totalKurus, 4234);
@@ -109,7 +144,29 @@ test('reads Google’s actual Marmaray line format and prices a nine-stop ride',
   }] }] });
   assert.equal(itinerary.rides[0].vehicle, 'marmaray');
   assert.equal(itinerary.walkingMinutes, 3);
-  assert.equal(priceFareRoute(itinerary, 'full', noMinibuses).totalKurus, 4774);
+  const priced = priceFareRoute(itinerary, 'full', noMinibuses);
+  assert.equal(priced.totalKurus, 4774);
+  assert.deepEqual(priced.fares[0].marmaray, { chargedKurus: 7424, refundKurus: 2650 });
+  const noRefund = priceFareRoute(itinerary, 'full', noMinibuses, { marmarayRefund: false });
+  assert.equal(noRefund.totalKurus, 7424);
+  assert.deepEqual(noRefund.fares[0].marmaray, { chargedKurus: 7424, refundKurus: 0 });
+
+  const reverse = route([ride({ vehicle: 'marmaray', line: 'B1', board: 'Bostancı', alight: 'Yenikapı', stopCount: 9 })]);
+  assert.deepEqual(priceFareRoute(reverse, 'student', noMinibuses).fares[0].marmaray, { chargedKurus: 2658, refundKurus: 426 });
+  const sameStation = route([ride({ vehicle: 'marmaray', line: 'B1', board: 'Bostancı', alight: 'Bostancı', stopCount: 0 })]);
+  assert.equal(priceFareRoute(sameStation, 'full', noMinibuses).totalKurus, 5511);
+});
+
+test('quotes the refund using a replacement tariff without changing route data', async () => {
+  const { fallbackIstanbulkartTariff } = await import('../../data/transit/istanbul-fares.ts');
+  const change = { ...fallbackIstanbulkartTariff, marmaray: [
+    [7, [5000, 2000, 3000, 4500]], [43, [9000, 4000, 6000, 8100]],
+  ] } as const;
+  const itinerary = route([ride({ vehicle: 'marmaray', line: 'B1', board: 'Yenikapı', alight: 'Üsküdar', stopCount: 2 })]);
+  const priced = priceFareRoute(itinerary, 'full', noMinibuses, { istanbulkart: change });
+  assert.equal(priced.totalKurus, 5000);
+  assert.deepEqual(priced.fares[0].marmaray, { chargedKurus: 9000, refundKurus: 4000 });
+  assert.equal(priceFareRoute(itinerary, 'full', noMinibuses).totalKurus, 3740);
 });
 
 test('uses the official minibüs stop pair and leaves missing fare pairs unpriced', () => {

@@ -21,6 +21,7 @@ export default function TransitRouteFare({ fare, summaryClassName = '', showDeta
       <div className={`rounded-lg border border-blue-100 bg-blue-50/60 px-2.5 py-1.5 text-brand-dark-blue ${summaryClassName}`}>
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
           <p className="text-xs font-medium">Yaklaşık İstanbulkart ücreti</p>
+          {fare.tariff?.fallback && <p className="text-xs text-amber-900">Yedek tarife</p>}
           {fare.fullKurus === null && fare.studentKurus === null ? (
             <p className="text-xs font-semibold">Toplam hesaplanamadı</p>
           ) : (
@@ -58,6 +59,7 @@ export default function TransitRouteFare({ fare, summaryClassName = '', showDeta
             <p className="border-t border-slate-100 py-2 text-slate-600">
               Kişiselleştirilmiş kart ve varsa çıkış iadesi esas alınır. Öğrenci tutarı standart öğrenci tarifesine göredir.
               {Number.isFinite(effectiveAt) && <span className="block">Tarife başlangıcı <time dateTime={fare.effectiveDate}>{tariffDate.format(effectiveAt)}</time></span>}
+              {fare.tariff && <a href={fare.tariff.sourceUrl} className="underline underline-offset-2">İBB tarifesi</a>}
             </p>
           </div>
         </details>

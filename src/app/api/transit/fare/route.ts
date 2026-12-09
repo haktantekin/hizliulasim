@@ -1,4 +1,4 @@
-import { fetchMinibusFareTariff } from '@/services/minibus';
+import { getIstanbulkartTariff, getMinibusDistanceTariff, getMinibusLineFare } from '@/services/transit-fares';
 import { parseRouteRequest, type RoutePreference, type TransitItinerary } from '@/lib/transit/contracts';
 import { haversineDistanceMeters } from '@/lib/transit/distance';
 import {
@@ -11,7 +11,6 @@ import { requestGoogleWalkingItinerary } from '@/lib/transit/walking-route';
 import { createTransitRouteHandler } from '../route/handler';
 
 export const runtime = 'nodejs';
-export const dynamic = 'force-dynamic';
 
 const localRoute = createTransitRouteHandler({ limits: { wallTimeMs: 6500 } });
 const privateHeaders = { 'Cache-Control': 'private, no-store' };
@@ -25,6 +24,7 @@ export async function POST(request: Request) {
   let card: FareCard;
   let preference: FarePreference;
   let walking: FareWalking;
+  let marmarayRefund: boolean;
   let coordinateBody: Record<string, unknown>;
 
   const now = new Date();
@@ -34,10 +34,11 @@ export async function POST(request: Request) {
     const text = await request.text();
     if (text.length > 1024) throw new Error();
     const payload = JSON.parse(text);
-    ({ card, preference, walking, ...coordinateBody } = payload);
+    ({ card, preference, walking, marmarayRefund = true, ...coordinateBody } = payload);
     if (typeof card !== 'string' || typeof preference !== 'string' || typeof walking !== 'string'
       || !Object.hasOwn(fareCards, card) || !Object.hasOwn(farePreferences, preference)
       || !Object.hasOwn(fareWalkingLimits, walking)
+      || typeof marmarayRefund !== 'boolean'
       || Object.keys(coordinateBody).length !== 4
       || !['originLat', 'originLng', 'destinationLat', 'destinationLng'].every((key) => Object.hasOwn(coordinateBody, key))) throw new Error();
     input = parseRouteRequest({
@@ -74,8 +75,9 @@ export async function POST(request: Request) {
     return [{ ...localFareRoute(itinerary), source: 'google' }];
   }
 
-  const [local, google, walkingOnly] = await Promise.allSettled([
-    loadLocal(), requestGoogleFareRoutes(input.origin, input.destination, googlePreference, signal), loadWalking(),
+  const [[local, google, walkingOnly], istanbulkart] = await Promise.all([
+    Promise.allSettled([loadLocal(), requestGoogleFareRoutes(input.origin, input.destination, googlePreference, signal), loadWalking()]),
+    getIstanbulkartTariff(),
   ]);
   const candidates = [google, local, walkingOnly].flatMap((result) => result.status === 'fulfilled' ? result.value : []);
   if (candidates.length === 0 && local.status === 'rejected' && google.status === 'rejected') {
@@ -84,9 +86,12 @@ export async function POST(request: Request) {
   const withinWalkingLimit = candidates.filter((route) => route.walkingMinutes <= maxWalking);
   const lines = new Set(withinWalkingLimit.flatMap((route) =>
     route.rides.filter((ride) => ride.vehicle === 'minibus').map((ride) => ride.line)));
-  const minibuses = new Map(await Promise.all([...lines].map(async (line) => [line, await fetchMinibusFareTariff(line)] as const)));
+  const minibus = lines.size ? await getMinibusDistanceTariff() : undefined;
+  const minibuses = new Map(await Promise.all([...lines].map(async (line) =>
+    [line, minibus ? await getMinibusLineFare(line, minibus.table.effectiveDate) : null] as const)));
 
-  const priced = withinWalkingLimit.map((route) => priceFareRoute(route, card, minibuses));
+  const priced = withinWalkingLimit.map((route) =>
+    priceFareRoute(route, card, minibuses, { istanbulkart: istanbulkart.table, minibus: minibus?.table, marmarayRefund }));
   // Two providers can return the same trip. Keep the priced version, and retain
   // genuinely distinct trips even when they use the same line.
   const unique = new Map<string, (typeof priced)[number]>();
@@ -100,5 +105,11 @@ export async function POST(request: Request) {
     routes: rankFareRoutes([...unique.values()], preference),
     googleAvailable: google.status === 'fulfilled',
     walkLimitExceeded: candidates.length > 0 && withinWalkingLimit.length === 0,
+    tariff: {
+      effectiveDate: istanbulkart.table.effectiveDate,
+      checkedAt: istanbulkart.table.checkedAt,
+      sourceUrl: istanbulkart.table.sourceUrl,
+      fallback: istanbulkart.fallback,
+    },
   });
 }

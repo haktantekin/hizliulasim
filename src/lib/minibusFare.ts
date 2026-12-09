@@ -23,6 +23,26 @@ export class MinibusFareError extends Error {
   }
 }
 
+export function minibusFarePostFields(html: string, code: string): URLSearchParams | null {
+  const lines = /<select\b[^>]*\bid=["']UcretSelect["'][^>]*>([\s\S]*?)<\/select>/i.exec(html)?.[1];
+  if (!lines) throw new MinibusFareError('Minibüs tarife seçimi bulunamadı.');
+  const matching = [...lines.matchAll(/<option\b[^>]*\bvalue=["']([^"']+)["']/gi)]
+    .map(([, value]) => decodeHtml(value)).find((value) => normalizedCode(value) === normalizedCode(code));
+  if (!matching) return null;
+  const fields = new URLSearchParams({
+    __EVENTTARGET: '', __EVENTARGUMENT: '', __LASTFOCUS: '',
+    CarTypeSelect: 'MİNİBÜS', UcretSelect: matching, Search: 'Arama',
+  });
+  for (const [tag] of html.matchAll(/<input\b[^>]*>/gi)) {
+    const name = /\bname=["']([^"']+)["']/i.exec(tag)?.[1];
+    if (!name || !/^__(?:VIEWSTATE(?:GENERATOR|FIELDCOUNT|\d+)?|EVENTVALIDATION)$/u.test(name)) continue;
+    const value = /\bvalue=["']([^"']*)["']/i.exec(tag)?.[1];
+    if (value !== undefined) fields.set(name, decodeHtml(value));
+  }
+  if (!fields.get('__VIEWSTATE')) throw new MinibusFareError('Minibüs tarife formu doğrulanamadı.');
+  return fields;
+}
+
 const NAMED_ENTITIES: Record<string, string> = {
   amp: '&', apos: "'", gt: '>', lt: '<', nbsp: ' ', quot: '"',
 };

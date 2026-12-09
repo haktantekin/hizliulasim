@@ -50,7 +50,14 @@ export interface FareRoute {
 
 export interface PricedFareRoute extends FareRoute {
   totalKurus: number | null;
-  fares: Array<{ amountKurus: number | null; note?: string; estimated?: boolean }>;
+  fares: FareCharge[];
+}
+
+export interface FareCharge {
+  amountKurus: number | null;
+  note?: string;
+  estimated?: boolean;
+  marmaray?: { chargedKurus: number; refundKurus: number | null };
 }
 
 export interface TransitRouteFare {
@@ -58,10 +65,12 @@ export interface TransitRouteFare {
   fullKurus: number | null;
   studentKurus: number | null;
   rides: Array<{ lineCode: string; fullKurus: number | null; studentKurus: number | null; note?: string }>;
+  tariff?: { checkedAt: string; fallback: boolean; sourceUrl: string };
 }
 
 export interface TransitFareResponse {
   routes: PricedFareRoute[];
   googleAvailable: boolean;
   walkLimitExceeded: boolean;
+  tariff: { effectiveDate: string; checkedAt: string; fallback: boolean; sourceUrl: string };
 }

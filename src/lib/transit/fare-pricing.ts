@@ -1,10 +1,9 @@
 import {
-  airportMetro, bidirectionalBusIntegrations, cardColumn, ferryPairs, ferryTransfers, fixedBus, islandFerry,
-  marmaray, metrobus, minibusDistanceBands, standard, transfers, unverifiedIntegrationGates, zonalBus,
-  type CardAmounts, type FareTier,
+  bidirectionalBusIntegrations, cardColumn, fallbackIstanbulkartTariff, fallbackMinibusDistanceTariff,
+  unverifiedIntegrationGates, type CardAmounts, type FareTier, type IstanbulkartTariff, type MinibusDistanceTariff,
 } from '../../data/transit/istanbul-fares.ts';
 import { findMinibusFarePair, type MinibusFareTariff } from '../minibusFare.ts';
-import type { FareCard, FarePreference, FareRide, FareRoute, PricedFareRoute } from './fare-contract.ts';
+import type { FareCard, FareCharge, FarePreference, FareRide, FareRoute, PricedFareRoute } from './fare-contract.ts';
 
 const dayMinutes = 24 * 60;
 const transferWindowMinutes = 120;
@@ -27,8 +26,22 @@ export function fareStopName(value: string): string {
   );
 }
 
-const knownBusFares = new Map(fixedBus.flatMap(({ codes, amounts }) => codes.map((code) => [fareLineCode(code), amounts] as const)));
-const knownFerries = new Map(ferryPairs.map(([a, b, amounts]) => [pairKey(a, b), amounts]));
+// The routing catalogue can omit intermediate platforms. Pricing needs the
+// complete Halkalı–Gebze sequence to determine the turnstile charge.
+const marmarayStations = [
+  'Halkalı', 'Mustafa Kemal', 'Küçükçekmece', 'Florya', 'Florya Akvaryum', 'Yeşilköy', 'Yeşilyurt',
+  'Ataköy', 'Bakırköy', 'Yenimahalle', 'Zeytinburnu', 'Kazlıçeşme', 'Yenikapı', 'Sirkeci', 'Üsküdar',
+  'Ayrılık Çeşmesi', 'Söğütlüçeşme', 'Feneryolu', 'Göztepe', 'Erenköy', 'Suadiye', 'Bostancı',
+  'Küçükyalı', 'İdealtepe', 'Süreyya Plajı', 'Maltepe', 'Cevizli', 'Atalar', 'Başak', 'Kartal', 'Yunus',
+  'Pendik', 'Kaynarca', 'Tersane', 'Güzelyalı', 'Aydıntepe', 'İçmeler', 'Tuzla', 'Çayırova', 'Fatih',
+  'Osmangazi', 'Darıca', 'Gebze',
+].map(fareStopName);
+
+export function marmarayStopCount(board: string, alight: string): number {
+  const first = marmarayStations.indexOf(fareStopName(board));
+  const last = marmarayStations.indexOf(fareStopName(alight));
+  return first >= 0 && last >= 0 ? Math.abs(last - first) : 0;
+}
 
 function pairKey(a: string, b: string): string {
   return [fareStopName(a), fareStopName(b)].sort().join('|');
@@ -111,9 +124,39 @@ function getMinibusAmount(ride: FareRide, tariff: MinibusFareTariff | null | und
   return null;
 }
 
-function amountsForRide(ride: FareRide, column: number, local: boolean, transfer?: number, fromFerry = false): {
-  amountKurus: number | null; note?: string; usedTransfer?: boolean;
-} {
+function marmarayCharge(ride: FareRide, column: number, tariff: IstanbulkartTariff, includeRefund: boolean): FareCharge {
+  const start = fareStopName(ride.board);
+  const index = marmarayStations.indexOf(start);
+  const sameStation = (ride.stopIds && ride.stopIds[0] === ride.stopIds[1])
+    || (Boolean(start) && start === fareStopName(ride.alight));
+  const late = ride.alightingMinute !== undefined && ride.alightingMinute - ride.boardingMinute > tariff.marmarayRefundMinutes;
+  const farthest = index < 0 ? undefined : Math.max(index, marmarayStations.length - 1 - index);
+  const factor = isNight(ride) ? 2 : 1;
+  const charge = farthest === undefined ? undefined : tierAmounts(tariff.marmaray, farthest)?.[column];
+  const traveled = tierAmounts(tariff.marmaray, ride.stopCount)?.[column];
+  if (charge === undefined) {
+    return {
+      amountKurus: includeRefund && !sameStation && !late && traveled !== undefined ? factor * traveled : null,
+      note: 'Biniş istasyonu doğrulanamadığı için turnike ve iade tutarı gösterilemiyor',
+    };
+  }
+  if (includeRefund && !sameStation && !late && (traveled === undefined || traveled > charge)) {
+    return {
+      amountKurus: null,
+      marmaray: { chargedKurus: factor * charge, refundKurus: null },
+      note: 'Gidilen istasyon sayısı doğrulanamadı',
+    };
+  }
+  const net = includeRefund && !sameStation && !late && traveled !== undefined ? traveled : charge;
+  const note = sameStation ? 'Aynı istasyondan çıkışta iade yok'
+    : late ? 'İade süresi aşıldı'
+    : !includeRefund ? 'Çıkış iadesi uygulanmadı'
+    : 'İade için çıkışta aynı İstanbulkartı iade cihazına okutun';
+  return { amountKurus: factor * net, marmaray: { chargedKurus: factor * charge, refundKurus: factor * (charge - net) }, note };
+}
+
+function amountsForRide(ride: FareRide, column: number, local: boolean, tariff: IstanbulkartTariff,
+  includeMarmarayRefund: boolean, transfer?: number, fromFerry = false): FareCharge & { usedTransfer?: boolean } {
   const code = tariffLineCode(ride);
   const operator = normalizeFareName(ride.operator ?? '');
   const estimate = (amounts: CardAmounts | undefined, note?: string, multiplier = 1) => ({
@@ -123,8 +166,8 @@ function amountsForRide(ride: FareRide, column: number, local: boolean, transfer
     isNight(ride) ? estimate(amounts, 'Gece tarifesi', 2) : estimate(amounts, note);
   const hasLateExit = (limit: number) => ride.alightingMinute !== undefined && ride.alightingMinute - ride.boardingMinute > limit;
   const ordinary = () => {
-    if (transfer === undefined) return pricedRide(standard);
-    const amounts = transfers[Math.min(transfer, 2)];
+    if (transfer === undefined) return pricedRide(tariff.standard);
+    const amounts = tariff.transfers[Math.min(transfer, tariff.transfers.length - 1)];
     const fare = fromFerry && !isNight(ride) ? estimate(amounts, 'Vapur sonrası aktarma indirimi', 0.5)
       : pricedRide(amounts, 'Aktarma tarifesi');
     return { ...fare, usedTransfer: true };
@@ -135,30 +178,24 @@ function amountsForRide(ride: FareRide, column: number, local: boolean, transfer
     const exitMinute = (ride.alightingMinute ?? ride.boardingMinute) % dayMinutes;
     const night = exitMinute >= 60 && exitMinute < 360;
     const late = hasLateExit(120);
-    return estimate(night || late ? metrobus.at(-1)?.[1] : tierAmounts(metrobus, ride.stopCount),
+    return estimate(night || late ? tariff.metrobus.at(-1)?.[1] : tierAmounts(tariff.metrobus, ride.stopCount),
       night ? 'Gece saatlerinde iade yok' : late ? 'İade süresi aşıldı' : 'Çıkışta iade sonrası');
   }
-  if (ride.vehicle === 'marmaray') {
-    const boarding = fareStopName(ride.board);
-    const sameStation = ride.stopIds ? ride.stopIds[0] === ride.stopIds[1] : Boolean(boarding) && boarding === fareStopName(ride.alight);
-    const late = hasLateExit(240);
-    const amounts = sameStation || late ? marmaray.at(-1)?.[1] : tierAmounts(marmaray, ride.stopCount);
-    return amounts ? pricedRide(amounts, sameStation ? 'Aynı istasyondan çıkışta iade yok' : late ? 'İade süresi aşıldı' : 'Çıkışta iade sonrası')
-      : estimate(undefined, 'Marmaray istasyon sayısı doğrulanamadı');
-  }
+  if (ride.vehicle === 'marmaray') return marmarayCharge(ride, column, tariff, includeMarmarayRefund);
   if (code === 'M11' && (ride.vehicle === 'metro' || ride.vehicle === 'rail')) {
     if (transfer !== undefined) return { ...estimate(undefined, 'M11 aktarma tutarı doğrulanamadı'), usedTransfer: true };
-    const amounts = tierAmounts(airportMetro, ride.stopCount);
+    const amounts = tierAmounts(tariff.airportMetro, ride.stopCount);
     return amounts ? pricedRide(amounts, 'Çıkışta iade sonrası') : estimate(undefined, 'M11 istasyon sayısı doğrulanamadı');
   }
-  if (code === 'T6' && (ride.vehicle === 'tram' || ride.vehicle === 'rail')) return pricedRide(marmaray[0][1]);
+  if (code === 'T6' && (ride.vehicle === 'tram' || ride.vehicle === 'rail')) return pricedRide(tariff.t6);
   if (ride.vehicle === 'ferry') {
     const kind = ferryTariffKind(ride, local);
     if (!kind) return estimate(undefined, 'Vapur işletmecisinin tarifesi doğrulanamadı');
-    const amounts = kind === 'island' ? islandFerry : knownFerries.get(pairKey(ride.board, ride.alight));
+    const pair = pairKey(ride.board, ride.alight);
+    const amounts = kind === 'island' ? tariff.islandFerry : tariff.ferryPairs.find(([a, b]) => pairKey(a, b) === pair)?.[2];
     if (!amounts) return estimate(undefined, 'Bu iskele çiftinin tarifesi doğrulanamadı');
     if (transfer !== undefined && kind !== 'island') {
-      const fee = ferryTransfers[Math.min(transfer, 2)];
+      const fee = tariff.ferryTransfers[Math.min(transfer, tariff.ferryTransfers.length - 1)];
       const fare = isNight(ride) ? estimate(fee, 'Gece tarifesi', 2) : estimate(fee, 'Vapur aktarma indirimi', 0.5);
       return { ...fare, usedTransfer: true };
     }
@@ -167,10 +204,10 @@ function amountsForRide(ride: FareRide, column: number, local: boolean, transfer
   if (ride.vehicle === 'bus') {
     if (!local && !operator.startsWith('IETT')) return estimate(undefined, 'İşletmecinin tarifesi doğrulanamadı');
     if (!code) return estimate(undefined, 'Hat kodu bulunamadı');
-    if (zonalBus.has(code) || /^(?:139[A-Z]?|300[A-Z]?|303[A-Z]?|304[A-Z]?|401[A-Z]?|404[A-Z]?|448[A-Z]?|AD[1-9])$/u.test(code)) {
+    if (tariff.zonalBus.includes(code) || /^(?:139[A-Z]?|300[A-Z]?|303[A-Z]?|304[A-Z]?|401[A-Z]?|404[A-Z]?|448[A-Z]?|AD[1-9])$/u.test(code)) {
       return estimate(undefined, 'Hat kesimine göre tarife değişiyor');
     }
-    const special = knownBusFares.get(code);
+    const special = tariff.fixedBus.find(([line]) => fareLineCode(line) === code)?.[1];
     if (special) return pricedRide(special, 'Hatta özel tarife');
     if (!(code === 'UK' || /^[A-ZÇĞİÖŞÜ]{0,3}\d{1,3}[A-ZÇĞİÖŞÜ]{0,3}$/u.test(code)) || /^(?:H\d|HVL\d|SG\d)/u.test(code)) {
       return estimate(undefined, 'Bu otobüs hattının tarifesi doğrulanamadı');
@@ -187,7 +224,10 @@ function amountsForRide(ride: FareRide, column: number, local: boolean, transfer
 }
 
 export function priceFareRoute(route: FareRoute, card: FareCard,
-  minibuses: ReadonlyMap<string, MinibusFareTariff | null>): PricedFareRoute {
+  minibuses: ReadonlyMap<string, MinibusFareTariff | null>,
+  { istanbulkart = fallbackIstanbulkartTariff, minibus = fallbackMinibusDistanceTariff, marmarayRefund = true }: {
+    istanbulkart?: IstanbulkartTariff; minibus?: MinibusDistanceTariff; marmarayRefund?: boolean;
+  } = {}): PricedFareRoute {
   let firstBoarding: number | undefined;
   let transfersUsed = 0;
   let previous: FareRide | undefined;
@@ -201,7 +241,7 @@ export function priceFareRoute(route: FareRoute, card: FareCard,
       const exact = getMinibusAmount(ride, tariff);
       // Regional and variant-specific tariffs can depart from the general table.
       // Use a distance estimate only when the line's published examples all match it.
-      const bandAmount = (meters: number) => minibusDistanceBands.find(([limit]) => meters <= limit)?.[1];
+      const bandAmount = (meters: number) => minibus.bands.find(([limit]) => meters <= limit)?.[1];
       const routeDistance = ride.distanceMeters;
       const estimated = exact === null && routeDistance && routeDistance > 0 && tariff?.entries.length
         && tariff.flatFares.length === 0
@@ -231,7 +271,7 @@ export function priceFareRoute(route: FareRoute, card: FareCard,
       ? integratedTransfer(previous, ride, local) : undefined;
     const restrictedRepeat = card !== 'full' && matchingBoarding && minutesSinceMatch < repeatWindowMinutes
       && (ride.vehicle !== 'bus' || tariffLineCode(ride) === tariffLineCode(matchingBoarding));
-    let estimate = amountsForRide(ride, cardColumn[card], local, transfer, fromFerry);
+    let estimate = amountsForRide(ride, cardColumn[card], local, istanbulkart, marmarayRefund, transfer, fromFerry);
     if (restrictedRepeat) estimate = { amountKurus: null, note: 'Aynı noktada 30 dakika içindeki indirimli biniş doğrulanamadı' };
     else if (integration === 'confirmed') estimate = { amountKurus: 0, note: 'Ücretsiz entegrasyon', usedTransfer: true };
     else if (integration === 'unverified') estimate = { amountKurus: null, note: 'Ücretsiz entegrasyon noktası veya yönü doğrulanamadı', usedTransfer: true };

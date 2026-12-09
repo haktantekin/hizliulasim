@@ -14,6 +14,7 @@ import { useSavedTransit } from './useSavedTransit';
 import { useTransitLocationLookup } from './useTransitLocationLookup';
 
 const money = new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY' });
+const tariffDate = new Intl.DateTimeFormat('tr-TR', { dateStyle: 'medium', timeZone: 'Europe/Istanbul' });
 const amount = (kurus: number) => money.format(kurus / 100);
 const selectClass = 'block min-h-11 w-full rounded-xl border border-gray-200 bg-white px-3 text-sm text-gray-900 focus-visible:outline-2 focus-visible:outline-brand-soft-blue';
 const extraVehicleLabels = { metrobus: 'Metrobüs', marmaray: 'Marmaray', other: 'Toplu taşıma' } as const;
@@ -48,6 +49,10 @@ function FareResults({ result, preference, walking }: {
           {result.routes.length} rota bulundu. {farePreferences[preference]} tercihinize göre sıralandı.
           {!result.googleAvailable && ' Şu anda yalnızca Hızlı Ulaşım rota verisi kullanılabiliyor.'}
         </p>
+        {result.tariff && <p className="text-xs text-gray-600">
+          <a href={result.tariff.sourceUrl} className="underline">İBB İstanbulkart tarifesi</a> · {tariffDate.format(new Date(result.tariff.effectiveDate))}
+          {result.tariff.fallback ? ' · Yedek tarife' : ` · Son kontrol ${tariffDate.format(new Date(result.tariff.checkedAt))}`}
+        </p>}
       </div>
       {result.routes.map((route, index) => {
         const transfers = Math.max(0, route.rides.length - 1);
@@ -78,9 +83,13 @@ function FareResults({ result, preference, walking }: {
                   return <li key={rideIndex} className="grid gap-1 py-2.5 first:pt-0">
                     <div className="flex flex-wrap justify-between gap-x-4 gap-y-1 text-sm font-semibold text-brand-dark-blue">
                       <span>{ride.line === vehicle ? vehicle : [vehicle, ride.line].filter(Boolean).join(' · ')}</span>
-                      <span>{fare.amountKurus === null ? '—' : amount(fare.amountKurus)}</span>
+                      <span>{fare.amountKurus === null ? '—' : `${fare.marmaray ? 'Net ' : ''}${amount(fare.amountKurus)}`}</span>
                     </div>
                     <p className="text-sm text-gray-700">{ride.board} → {ride.alight}</p>
+                    {fare.marmaray && <dl className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-700 tabular-nums">
+                      <div className="flex gap-1"><dt>Turnikede çekilen</dt><dd className="font-semibold">{amount(fare.marmaray.chargedKurus)}</dd></div>
+                      <div className="flex gap-1"><dt>Çıkışta iade</dt><dd className="font-semibold">{fare.marmaray.refundKurus === null ? '—' : amount(fare.marmaray.refundKurus)}</dd></div>
+                    </dl>}
                     {fare.note && <p className="text-xs text-gray-600">{fare.note}</p>}
                   </li>;
                 })}
@@ -102,6 +111,7 @@ export default function TransitFareCalculator({ home = false }: { home?: boolean
   const [card, setCard] = useState<FareCard>('full');
   const [preference, setPreference] = useState<FarePreference>('cheapest');
   const [walking, setWalking] = useState<FareWalking>('balanced');
+  const [marmarayRefund, setMarmarayRefund] = useState(true);
   const [state, setState] = useState<SearchState | null>(null);
   const pending = useRef<AbortController | null>(null);
   const { saved } = useSavedTransit();
@@ -112,7 +122,7 @@ export default function TransitFareCalculator({ home = false }: { home?: boolean
   const from = origin.value && canonicalizeRouteCoordinates(origin.value.latitude, origin.value.longitude);
   const to = destination.value && canonicalizeRouteCoordinates(destination.value.latitude, destination.value.longitude);
   const samePoint = from && to && from[0] === to[0] && from[1] === to[1];
-  const key = JSON.stringify([from, to, card, preference, walking]);
+  const key = JSON.stringify([from, to, card, preference, walking, marmarayRefund]);
   const active = state?.key === key ? state : null;
   const loading = active?.status === 'loading';
 
@@ -127,7 +137,7 @@ export default function TransitFareCalculator({ home = false }: { home?: boolean
       const response = await fetch('/api/transit/fare', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller.signal,
         body: JSON.stringify({
-          originLat: from[0], originLng: from[1], destinationLat: to[0], destinationLng: to[1], card, preference, walking,
+          originLat: from[0], originLng: from[1], destinationLat: to[0], destinationLng: to[1], card, preference, walking, marmarayRefund,
         }),
       });
       if (!response.ok) {
@@ -185,9 +195,14 @@ export default function TransitFareCalculator({ home = false }: { home?: boolean
             {loading ? 'Hesaplanıyor…' : 'Ücreti hesapla'}
           </button>
         </div>
+        <label className="flex min-h-8 w-fit cursor-pointer items-center gap-2 text-sm text-gray-800">
+          <input type="checkbox" checked={marmarayRefund} onChange={(event) => setMarmarayRefund(event.currentTarget.checked)}
+            className="size-4 accent-brand-dark-blue focus-visible:outline-2 focus-visible:outline-brand-soft-blue" />
+          Marmaray çıkış iadesini hesaba kat
+        </label>
         {samePoint && <p role="status" className="text-sm text-gray-700">Başlangıç ve varış için farklı noktalar seçin.</p>}
       </form>
-      {home && <p className="text-xs text-gray-600">Kişiselleştirilmiş İstanbulkart ve çıkış iadesi esas alınır.</p>}
+      {home && <p className="text-xs text-gray-600">Kişiselleştirilmiş İstanbulkart tarifesi esas alınır.</p>}
       {active?.status === 'loading' && <p role="status" className="sr-only">Rotalar ve ücretler hesaplanıyor.</p>}
       {active?.status === 'error' && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-900">{active.message}</p>}
       {active?.status === 'ready' && <FareResults result={active.result} preference={preference} walking={walking} />}

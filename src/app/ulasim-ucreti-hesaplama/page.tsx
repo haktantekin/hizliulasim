@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import TransitFareCalculator from '@/components/transit/TransitFareCalculator';
 import Breadcrumb from '@/components/ui/Breadcrumb';
-import { ferryTariff, istanbulkartTariff, minibusTariff, minibusDistanceTariff, effectiveDate, verifiedDate } from '@/data/transit/istanbul-fares';
+import { ferryTariff, minibusTariff, officialFareIndex } from '@/data/transit/istanbul-fares';
 import { transitFarePath, transitFareTitle } from '@/lib/transit/fare-contract';
 
 const description = 'İstanbul’da iki nokta arasındaki toplu taşıma ücretini hesaplayın. Metro, otobüs, minibüs, Marmaray, metrobüs ve vapur rotalarını ücret, süre ve yürüme mesafesine göre karşılaştırın.';
@@ -11,8 +11,6 @@ export const metadata: Metadata = {
   description,
   alternates: { canonical: transitFarePath },
 };
-
-const dateFormat = new Intl.DateTimeFormat('tr-TR', { dateStyle: 'long', timeZone: 'Europe/Istanbul' });
 
 export default function TransitFarePage() {
   return (
@@ -28,11 +26,10 @@ export default function TransitFarePage() {
         <div className="mt-3 grid gap-2">
           <p>En ucuz seçeneği, fiyatı hesaplanabilen rotaları toplam ücrete göre sıralar. En rahat seçeneği, az aktarmaya ve kısa yürümeye öncelik verir.</p>
           <p>Hesap, kişiselleştirilmiş İstanbulkart ve varsa çıkış iadesi üzerinden yapılır. Minibüs için tam yolcu ücreti kullanılır. Bazı minibüs ücretleri mesafeden tahmin edilir. Yürüme ve aktarma süreleri tahminidir. Rota kaynaklarının minibüs kapsamı sınırlıdır.</p>
-          <p>Tarife başlangıcı {dateFormat.format(new Date(effectiveDate))}. Son kontrol {dateFormat.format(new Date(verifiedDate))}.</p>
+          <p>İBB tarifeleri düzenli olarak kontrol edilir. Hesap sonucu, kullanılan tarifenin yürürlük tarihini gösterir.</p>
           <ul className="flex flex-wrap gap-x-4 gap-y-1 text-brand-soft-blue">
-            <li><a className="underline" href={istanbulkartTariff}>İBB İstanbulkart tarifesi</a></li>
+            <li><a className="underline" href={officialFareIndex}>İBB İstanbulkart ve minibüs tarifeleri</a></li>
             <li><a className="underline" href={minibusTariff}>İBB hat bazlı minibüs tarifeleri</a></li>
-            <li><a className="underline" href={minibusDistanceTariff}>İBB minibüs mesafe tarifesi</a></li>
             <li><a className="underline" href={ferryTariff}>Şehir Hatları vapur tarifesi</a></li>
           </ul>
         </div>

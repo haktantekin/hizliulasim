@@ -12,6 +12,7 @@ import {
 import { createTransitRouteHandler } from './handler.ts';
 import { dynamic, POST, runtime } from './route.ts';
 import type { TransitItinerary, TransitRouteRequest } from '../../../../lib/transit/contracts.ts';
+import { fallbackIstanbulkartTariff } from '../../../../data/transit/istanbul-fares.ts';
 
 const params: Record<string, unknown> = {
   originLat: 41.000987, originLng: 28.999913,
@@ -132,6 +133,23 @@ test('returns v2 provider coverage after preflighting the compact transfer graph
   assert.equal(metadata.providerCoverage[1].provider, 'metro');
   assert.equal(diagnostics.transferGraphLoaded, true);
   assert.equal(storage.reads.filter((path) => path === 'versions/multimodal_test/transfers/graph.json.gz').length, 1);
+});
+
+test('uses the refreshed tariff in route quotes and reports when the fallback is used', async (t) => {
+  fixtureStorage(t).publish('current', 'fare_test');
+  const table = { ...fallbackIstanbulkartTariff, effectiveDate: '2026-11-01', standard: [5000, 2500, 3308, 4158] as const };
+  const current = await routeHandler({ loadFareTariff: async () => ({ table, fallback: false }) }).get(routeRequest());
+  const unavailable = await routeHandler({ loadFareTariff: async () => { throw new Error('Official source unavailable'); } }).get(routeRequest());
+  assert.equal(current.status, 200);
+  assert.equal(unavailable.status, 200);
+  const currentFare = (await current.json()).itineraries[0].fare;
+  const fallbackFare = (await unavailable.json()).itineraries[0].fare;
+  assert.equal(currentFare.effectiveDate, table.effectiveDate);
+  assert.equal(currentFare.fullKurus, 5000);
+  assert.equal(currentFare.studentKurus, 2500);
+  assert.deepEqual(currentFare.tariff, { checkedAt: table.checkedAt, sourceUrl: table.sourceUrl, fallback: false });
+  assert.equal(fallbackFare.fullKurus, 4620);
+  assert.equal(fallbackFare.tariff.fallback, true);
 });
 
 test('arrive-by routes use scheduled ride times and return the actual door-to-door instants', async (t) => {

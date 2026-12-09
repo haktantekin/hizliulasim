@@ -1,23 +1,12 @@
-import { effectiveDate } from '../../data/transit/istanbul-fares.ts';
+import { fallbackIstanbulkartTariff, type IstanbulkartTariff } from '../../data/transit/istanbul-fares.ts';
 import type { Coordinate, TransitItinerary } from './contracts.ts';
 import type { FareRide, FareRoute, FareVehicle, TransitRouteFare } from './fare-contract.ts';
-import { fareLineCode, fareStopName, normalizeFareName, priceFareRoute } from './fare-pricing.ts';
+import { fareLineCode, marmarayStopCount, normalizeFareName, priceFareRoute } from './fare-pricing.ts';
 
 const dayMinutes = 24 * 60;
 const istanbulOffsetMinutes = 180;
 const metrobusCodes = /^(?:METROB[UÜ]S|34(?:A|AS|B|BZ|C|G|U|Z)?)$/;
 const minibusCode = /^([ABCÇSŞ]\d{1,3}|SRY[- ]?\d{1,2})(?:\s*[-–—/]|$)/iu;
-
-// The routing catalogue contains only selected Marmaray stations. The fare uses
-// every interval on the Halkalı–Gebze line, including stations absent from that catalogue.
-const marmarayStations = [
-  'Halkalı', 'Mustafa Kemal', 'Küçükçekmece', 'Florya', 'Florya Akvaryum', 'Yeşilköy', 'Yeşilyurt',
-  'Ataköy', 'Bakırköy', 'Yenimahalle', 'Zeytinburnu', 'Kazlıçeşme', 'Yenikapı', 'Sirkeci', 'Üsküdar',
-  'Ayrılık Çeşmesi', 'Söğütlüçeşme', 'Feneryolu', 'Göztepe', 'Erenköy', 'Suadiye', 'Bostancı',
-  'Küçükyalı', 'İdealtepe', 'Süreyya Plajı', 'Maltepe', 'Cevizli', 'Atalar', 'Başak', 'Kartal', 'Yunus',
-  'Pendik', 'Kaynarca', 'Tersane', 'Güzelyalı', 'Aydıntepe', 'İçmeler', 'Tuzla', 'Çayırova', 'Fatih',
-  'Osmangazi', 'Darıca', 'Gebze',
-].map(fareStopName);
 
 function identifyVehicle(mode: FareVehicle, line: string, longName = ''): FareVehicle {
   const code = fareLineCode(line.split(' (')[0]);
@@ -41,12 +30,6 @@ function localFareOperator(step: Extract<TransitItinerary['steps'][number], { ki
   if (stopId?.startsWith('sehirhatlari:')) return 'Şehir Hatları';
   if (stopId?.startsWith('tcdd:') || ['M11', 'T6'].includes(fareLineCode(step.lineCode))) return 'TCDD';
   if (stopId?.startsWith('metro:') || stopId?.startsWith('pilot:metro:')) return 'Metro İstanbul';
-}
-
-function marmarayStopCount(board: string, alight: string): number {
-  const first = marmarayStations.indexOf(fareStopName(board));
-  const last = marmarayStations.indexOf(fareStopName(alight));
-  return first >= 0 && last >= 0 ? Math.abs(last - first) : 0;
 }
 
 export function localFareRoute(itinerary: TransitItinerary): FareRoute {
@@ -76,17 +59,17 @@ export function localFareRoute(itinerary: TransitItinerary): FareRoute {
   };
 }
 
-export function getTransitRouteFare(itinerary: TransitItinerary): TransitRouteFare | undefined {
+export function getTransitRouteFare(itinerary: TransitItinerary, istanbulkart: IstanbulkartTariff = fallbackIstanbulkartTariff): TransitRouteFare | undefined {
   const route = localFareRoute(itinerary);
-  if (route.rides.length === 0 || itinerary.metadata.serviceDate < effectiveDate) return undefined;
+  if (route.rides.length === 0 || itinerary.metadata.serviceDate < istanbulkart.effectiveDate) return undefined;
 
   // Istanbulkart does not establish the separate cash/minibus fare or eligibility.
   const minibusFares = new Map<string, null>();
-  const full = priceFareRoute(route, 'full', minibusFares);
-  const student = priceFareRoute(route, 'student', minibusFares);
+  const full = priceFareRoute(route, 'full', minibusFares, { istanbulkart });
+  const student = priceFareRoute(route, 'student', minibusFares, { istanbulkart });
 
   return {
-    effectiveDate,
+    effectiveDate: istanbulkart.effectiveDate,
     fullKurus: full.totalKurus,
     studentKurus: student.totalKurus,
     rides: route.rides.map((ride, index) => {
@@ -152,7 +135,9 @@ export function parseGoogleFareRoutes(payload: GooglePayload): FareRoute[] {
       const vehicle = scheduledMinibus ? 'minibus' : identifyVehicle(mode, code, `${line.name ?? ''} ${operator ?? ''}`);
       if (vehicle === 'minibus') code = minibusCode.exec(code)?.[1] ?? code;
       rides.push({
-        vehicle, line: code, board, alight, stopCount: transit?.num_stops ?? 0, operator,
+        vehicle, line: code, board, alight,
+        stopCount: (vehicle === 'marmaray' ? marmarayStopCount(board, alight) : 0) || transit?.num_stops || 0,
+        operator,
         distanceMeters: step.distance?.value,
         boardingMinute: Math.floor(boardingEpochSeconds / 60) + istanbulOffsetMinutes,
       });

@@ -134,6 +134,9 @@ function isKurus(value: unknown): boolean {
 function isRouteFare(value: unknown): boolean {
   return isRecord(value) && typeof value.effectiveDate === 'string' && /^\d{4}-\d{2}-\d{2}$/u.test(value.effectiveDate)
     && isKurus(value.fullKurus) && isKurus(value.studentKurus) && Array.isArray(value.rides)
+    && (value.tariff === undefined || (isRecord(value.tariff) && Number.isFinite(parseInstant(value.tariff.checkedAt))
+      && typeof value.tariff.fallback === 'boolean' && typeof value.tariff.sourceUrl === 'string'
+      && /^https:\/\/tuhim\.ibb\.gov\.tr\/media\//u.test(value.tariff.sourceUrl)))
     && value.rides.every((ride) => isRecord(ride) && typeof ride.lineCode === 'string'
       && isKurus(ride.fullKurus) && isKurus(ride.studentKurus)
       && (ride.note === undefined || typeof ride.note === 'string'));

@@ -7,6 +7,7 @@ import { loadActiveSnapshotWithPreflight, loadSnapshotWithRoutingPilot, TransitS
 import { estimateWalk, findNearbyStops, getNearbyStopGridPaths, loadNearbyStopGrid,
   type NearbyStop } from '../../../../lib/transit/spatial.ts';
 import { requestGoogleWalkingItinerary, WalkingRouteError } from '../../../../lib/transit/walking-route.ts';
+import { fallbackIstanbulkartTariff, type IstanbulkartTariff } from '../../../../data/transit/istanbul-fares.ts';
 
 const errors = {
   INVALID_REQUEST: { status: 400, message: 'Konum veya rota seçeneği geçersiz.' },
@@ -40,6 +41,7 @@ interface RouteHandlerOptions {
   limits?: Partial<RouterLimits>;
   log?: (entry: object) => void;
   walkingRoute?: (query: ReturnType<typeof parseRouteRequest>, signal: AbortSignal) => Promise<TransitItinerary>;
+  loadFareTariff?: () => Promise<{ table: IstanbulkartTariff; fallback: boolean }>;
 }
 
 export function createTransitRouteHandler({
@@ -48,6 +50,7 @@ export function createTransitRouteHandler({
   limits = {},
   log = (entry) => { process.stdout.write(`${JSON.stringify(entry)}\n`); },
   walkingRoute = (query, signal) => requestGoogleWalkingItinerary(query, { signal }),
+  loadFareTariff,
 }: RouteHandlerOptions = {}) {
   const wallTimeMs = limits.wallTimeMs === undefined ? DEFAULT_ROUTER_LIMITS.wallTimeMs : limits.wallTimeMs;
   const maxAlternatives = limits.maxAlternatives ?? DEFAULT_ROUTER_LIMITS.maxAlternatives;
@@ -112,6 +115,7 @@ export function createTransitRouteHandler({
           diagnostics: { ...diagnostics, originCandidates: 0, destinationCandidates: 0 } });
       }
 
+      const fareRequest = loadFareTariff?.().catch(() => ({ table: fallbackIstanbulkartTariff, fallback: true }));
       const points = [query.origin, query.destination];
       const baseSnapshot = await loadActiveSnapshotWithPreflight((manifest) => [
         ...getNearbyStopGridPaths(manifest, points).values(),
@@ -156,6 +160,7 @@ export function createTransitRouteHandler({
       if (result.status === 'budget-exceeded') return fail('ROUTE_TIMEOUT', result.budget);
       if (result.status === 'no-route') return fail('NO_ROUTE');
 
+      const fareTariff = await fareRequest;
       const itineraries: TransitItinerary[] = [];
       for (const journey of result.journeys.slice(0, maxAlternatives)) {
         checkTime();
@@ -164,7 +169,11 @@ export function createTransitRouteHandler({
           itinerary.departureAt = new Date(journey[0].departureEpochMs).toISOString();
           itinerary.arrivalAt = new Date(journey[journey.length - 1].arrivalEpochMs).toISOString();
         }
-        const fare = getTransitRouteFare(itinerary);
+        const fare = getTransitRouteFare(itinerary, fareTariff?.table);
+        if (fare && fareTariff) {
+          const { checkedAt, sourceUrl } = fareTariff.table;
+          fare.tariff = { checkedAt, sourceUrl, fallback: fareTariff.fallback };
+        }
         itineraries.push(fare ? { ...itinerary, fare } : itinerary);
       }
       checkTime();

@@ -7,10 +7,38 @@ export const minibusTariff = 'https://application2.ibb.gov.tr/tulasim/ucrettarif
 export const ferryTariff = 'https://sehirhatlari.istanbul/tr/ucret-tarifeleri';
 export const minibusDistanceTariff = 'https://tuhim.ibb.gov.tr/media/27496/minibues-%C3%BCcret-tarifesi.pdf';
 export const minibusDistanceBands = [[4000, 4300], [7000, 4500], [11000, 4600], [15000, 4700], [20000, 5200]] as const;
+export const officialFareIndex = 'https://tuhim.ibb.gov.tr/ucret-tarifeler/';
 
 // Kuruş, in the same column order as the municipal tariff.
 export type CardAmounts = readonly [full: number, student: number, social: number, student30: number];
 export type FareTier = readonly [maxStops: number, amounts: CardAmounts];
+export type FerryFare = readonly [from: string, to: string, amounts: CardAmounts];
+export type FixedBusFare = readonly [code: string, amounts: CardAmounts];
+export type MinibusDistanceBand = readonly [maxMeters: number, amountKurus: number];
+
+export interface TariffSource {
+  effectiveDate: string;
+  checkedAt: string;
+  sourceUrl: string;
+}
+
+export interface IstanbulkartRates {
+  standard: CardAmounts;
+  transfers: readonly CardAmounts[];
+  ferryTransfers: readonly CardAmounts[];
+  islandFerry: CardAmounts;
+  metrobus: readonly FareTier[];
+  marmaray: readonly FareTier[];
+  airportMetro: readonly FareTier[];
+  t6: CardAmounts;
+  ferryPairs: readonly FerryFare[];
+  fixedBus: readonly FixedBusFare[];
+  zonalBus: readonly string[];
+  marmarayRefundMinutes: number;
+}
+
+export type IstanbulkartTariff = IstanbulkartRates & TariffSource;
+export type MinibusDistanceTariff = TariffSource & { bands: readonly MinibusDistanceBand[] };
 export const cardColumn: Record<FareCard, number> = { full: 0, student: 1, social: 2, student30: 3 };
 export const standard: CardAmounts = [4620, 2255, 3308, 4158];
 export const transfers: readonly CardAmounts[] = [
@@ -52,13 +80,13 @@ export const fixedBus: readonly { codes: readonly string[]; amounts: CardAmounts
   { codes: ['SG1'], amounts: [30030, 30030, 30030, 30030] },
   { codes: ['SG2'], amounts: [48510, 48510, 48510, 48510] },
 ];
-export const zonalBus = new Set([
+export const zonalBus = [
   '76D', 'E59', 'E56', '79T', '121A', '122D', '122H', '122M', '122V', '122Y',
   '129T', '131V', '133P', '133AK', '134', '145M', '145T', '251', '256', '402', '403', '500T',
   '522', '522ST', '622', 'E57', 'E58',
-]);
+];
 
-export const ferryPairs: readonly [string, string, CardAmounts][] = [
+export const ferryPairs: readonly FerryFare[] = [
   ['Üsküdar', 'Eminönü', [5852, 2844, 4179, 5266]],
   ['Ortaköy', 'Üsküdar', [5181, 2508, 3677, 4662]],
   ['Ortaköy', 'Kadıköy', [7107, 3427, 5097, 6395]],
@@ -78,6 +106,18 @@ export const ferryPairs: readonly [string, string, CardAmounts][] = [
   ['Avcılar', 'Bostancı', [19558, 9530, 13959, 17602]],
   ['Sirkeci', 'Harem', [5433, 2675, 3929, 4890]],
 ];
+
+export const fallbackIstanbulkartTariff: IstanbulkartTariff = {
+  effectiveDate, checkedAt: `${verifiedDate}T00:00:00+03:00`, sourceUrl: istanbulkartTariff,
+  standard, transfers, ferryTransfers, islandFerry, metrobus, marmaray, airportMetro,
+  t6: [3740, 1813, 2658, 3366], ferryPairs, zonalBus, marmarayRefundMinutes: 240,
+  fixedBus: fixedBus.flatMap(({ codes, amounts }) => codes.map((code) => [code, amounts] as const)),
+};
+
+export const fallbackMinibusDistanceTariff: MinibusDistanceTariff = {
+  effectiveDate, checkedAt: `${verifiedDate}T00:00:00+03:00`, sourceUrl: minibusDistanceTariff,
+  bands: minibusDistanceBands,
+};
 
 export const bidirectionalBusIntegrations: readonly [readonly string[], readonly string[]][] = [
   [['16D'], ['4']],
