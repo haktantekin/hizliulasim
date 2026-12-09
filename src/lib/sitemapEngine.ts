@@ -1,4 +1,5 @@
 import { ANKARA_BUS_PATH, ankaraBusLinePath, isEgoLineCode } from './egoBus.ts';
+import { IZMIR_BUS_PATH, isEshotLineCode, izmirBusLinePath } from './eshotBus.ts';
 import { metroLinePath } from './metroRoutes.ts';
 
 export type SitemapCategory = {
@@ -123,6 +124,7 @@ export function buildSitemapGroups({
   cmsItems,
   busCodes,
   ankaraBusCodes = [],
+  izmirBusCodes = [],
   metroLineCodes,
 }: {
   baseUrl: string;
@@ -131,6 +133,7 @@ export function buildSitemapGroups({
   cmsItems: SitemapCmsItem[];
   busCodes: string[];
   ankaraBusCodes?: string[];
+  izmirBusCodes?: string[];
   metroLineCodes?: string[];
 }): SitemapGroup[] {
   const staticUrls = new Set(
@@ -193,8 +196,12 @@ export function buildSitemapGroups({
   }
   addEntry(ANKARA_BUS_PATH, 'otobus-hatlari');
   addEntry('/otobus-hatlari/istanbul', 'otobus-hatlari');
+  addEntry(IZMIR_BUS_PATH, 'otobus-hatlari');
   for (const code of new Set(ankaraBusCodes)) {
     if (isEgoLineCode(code)) addEntry(ankaraBusLinePath(code), 'otobus-hatlari');
+  }
+  for (const code of new Set(izmirBusCodes)) {
+    if (isEshotLineCode(code)) addEntry(izmirBusLinePath(code), 'otobus-hatlari');
   }
 
   addEntry('/rayli-sistemler', 'rayli-sistemler');

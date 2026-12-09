@@ -1,5 +1,6 @@
 import { getStaticHatlar } from '@/services/iett-static';
 import { getEgoBusLines } from '@/services/ego-bus';
+import { getEshotBusLines } from '@/services/eshot-bus';
 import { getMetroLineCodes } from '@/services/metro';
 import { loadSitemapGroups } from '@/lib/sitemapData';
 import { serializeUrlSet } from '@/lib/sitemapEngine';
@@ -20,6 +21,7 @@ export async function GET(
     getBusCodes: async () => (await getStaticHatlar({})).data.map((line) => line.SHATKODU),
     ...(groupName === 'otobus-hatlari' && {
       getAnkaraBusCodes: async () => (await getEgoBusLines()).map(({ code }) => code),
+      getIzmirBusCodes: async () => (await getEshotBusLines()).map(({ code }) => code),
     }),
     ...(groupName === 'rayli-sistemler' && { getMetroLineCodes }),
   });

@@ -43,6 +43,27 @@ export const DATA_SOURCES = {
     description: 'Ankara otobüslerinin EGO tarafından bildirilen canlı konum bilgileri',
     official: true,
   },
+  eshotGtfs: {
+    name: 'İzmir Büyükşehir Belediyesi – ESHOT GTFS',
+    url: 'https://acikveri.bizizmir.com/tr/dataset/toplu-ulasim-gtfs-verileri',
+    displayUrl: 'acikveri.bizizmir.com',
+    description: 'İzmir otobüslerinin hat, durak, güzergâh ve planlı sefer verileri',
+    official: true,
+  },
+  eshotLive: {
+    name: 'ESHOT – Anlık Otobüs Konumları',
+    url: 'https://acikveri.bizizmir.com/dataset/hatta-ait-otobuslerin-anlik-konum-bilgileri',
+    displayUrl: 'acikveri.bizizmir.com',
+    description: 'ESHOT tarafından hat bazında bildirilen canlı araç konumları',
+    official: true,
+  },
+  izmirOpenDataLicense: {
+    name: 'İzmir Büyükşehir Belediyesi Açık Veri Lisansı',
+    url: 'https://acikveri.bizizmir.com/tr/license',
+    displayUrl: 'acikveri.bizizmir.com',
+    description: 'İzmir açık verilerinin CC BY 4.0 kapsamında kullanım koşulları',
+    official: true,
+  },
   ibbToilets: {
     name: 'İBB Açık Veri Portalı – Şehir Tuvaletleri',
     url: 'https://data.ibb.gov.tr/dataset/sehir-tuvaletleri-veri-seti',

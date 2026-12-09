@@ -1,16 +1,5 @@
-import { createHash } from 'node:crypto';
 import { isEgoLineCode, type EgoBusDetail, type EgoBusLine } from './egoBus.ts';
-
-const VERSION = /^ego-[0-9a-f]{32}$/;
-const SHA = /^[0-9a-f]{64}$/;
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
-}
-
-function isHash(value: unknown): value is string {
-  return typeof value === 'string' && SHA.test(value);
-}
+import { createVersionedBusSnapshotReader, isBusSnapshotRecord as isObject } from './versionedBusSnapshot.ts';
 
 function isLine(value: unknown): value is EgoBusLine {
   return isObject(value) && typeof value.code === 'string' && isEgoLineCode(value.code)
@@ -33,40 +22,20 @@ export function createEgoSnapshotReader(baseUrl: string, fetchImpl: typeof fetch
     throw new Error('EGO CMS paketi HTTPS adresi gerektirir.');
   }
 
-  async function load(path: string, expectedHash?: string): Promise<unknown> {
-    const response = await fetchImpl(new URL(path, base), { signal: AbortSignal.timeout(5_000) });
-    if (!response.ok) throw new Error(`EGO CMS HTTP ${response.status}`);
-    const bytes = Buffer.from(await response.arrayBuffer());
-    if (expectedHash && createHash('sha256').update(bytes).digest('hex') !== expectedHash) {
-      throw new Error('EGO CMS paketi sağlama toplamı eşleşmiyor.');
-    }
-    return JSON.parse(bytes.toString('utf8'));
-  }
-
-  async function readPackage<T>(select: (manifest: { path: string; directoryHash: string; lineHashes: Record<string, unknown> }) => Promise<T>) {
-    for (const slot of ['current', 'previous']) {
-      try {
-        const pointer = await load(`${slot}.json`);
-        if (!isObject(pointer) || typeof pointer.version !== 'string' || !VERSION.test(pointer.version)
-          || !isHash(pointer.manifestSha256)) throw new Error('EGO CMS işaretçisi geçersiz.');
-        const path = `versions/${pointer.version}/`;
-        const manifest = await load(`${path}manifest.json`, pointer.manifestSha256);
-        if (!isObject(manifest) || manifest.schemaVersion !== 1 || manifest.version !== pointer.version
-          || !isHash(manifest.directorySha256) || !isObject(manifest.lineSha256)
-          || !Object.keys(manifest.lineSha256).length || !Object.entries(manifest.lineSha256).every(([code, hash]) => isEgoLineCode(code) && isHash(hash))) {
-          throw new Error('EGO CMS manifesti geçersiz.');
-        }
-        return await select({ path, directoryHash: manifest.directorySha256, lineHashes: manifest.lineSha256 });
-      } catch (error) {
-        if (slot === 'previous') throw new Error('Doğrulanmış EGO CMS paketi bulunamadı.', { cause: error });
-      }
-    }
-    throw new Error('EGO CMS paketi bulunamadı.');
-  }
+  const readPackage = createVersionedBusSnapshotReader({
+    source: 'EGO',
+    versionPattern: /^ego-[0-9a-f]{32}$/,
+    isLineCode: isEgoLineCode,
+    readBytes: async (file) => {
+      const response = await fetchImpl(new URL(file, base), { signal: AbortSignal.timeout(5_000) });
+      if (!response.ok) throw new Error(`EGO CMS HTTP ${response.status}`);
+      return Buffer.from(await response.arrayBuffer());
+    },
+  });
 
   return {
-    directory: () => readPackage(async ({ path, directoryHash, lineHashes }) => {
-      const lines = await load(`${path}directory.json`, directoryHash);
+    directory: () => readPackage(async ({ load, directoryHash, lineHashes }) => {
+      const lines = await load('directory.json', directoryHash);
       if (!Array.isArray(lines) || !lines.every(isLine) || lines.length !== Object.keys(lineHashes).length
         || new Set(lines.map((line) => line.code)).size !== lines.length
         || !lines.every((line) => Object.hasOwn(lineHashes, line.code))) {
@@ -74,11 +43,9 @@ export function createEgoSnapshotReader(baseUrl: string, fetchImpl: typeof fetch
       }
       return lines;
     }),
-    line: (code: string) => readPackage(async ({ path, lineHashes }) => {
+    line: (code: string) => readPackage(async ({ load, lineHashes }) => {
       if (!isEgoLineCode(code) || !Object.hasOwn(lineHashes, code)) return null;
-      const hash = lineHashes[code];
-      if (!isHash(hash)) throw new Error('EGO CMS hat sağlama toplamı eksik.');
-      const line = await load(`${path}lines/${code}.json`, hash);
+      const line = await load(`lines/${code}.json`, lineHashes[code]);
       if (!isDetail(line, code)) throw new Error('EGO CMS hat detayı geçersiz.');
       return line;
     }),

@@ -91,6 +91,8 @@ settings.json
 !src/lib/minibusDirectory.test.ts
 !src/lib/minibusLinesFallback.test.ts
 !src/lib/egoBus.test.ts
+!src/lib/eshotLive.test.ts
+!src/lib/eshotSnapshot.test.ts
 !src/lib/isparkSnapshot.test.ts
 !src/lib/metroClient.test.ts
 !src/lib/metroSnapshot.test.ts

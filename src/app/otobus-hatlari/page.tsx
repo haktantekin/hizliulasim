@@ -5,13 +5,15 @@ import StructuredData from '@/components/seo/StructuredData';
 import Breadcrumb from '@/components/ui/Breadcrumb';
 import DataSourceNotice from '@/components/ui/DataSourceNotice';
 import { ANKARA_BUS_PATH } from '@/lib/egoBus';
+import { IZMIR_BUS_PATH } from '@/lib/eshotBus';
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://hizliulasim.com';
 const PATH = '/otobus-hatlari';
-const DESCRIPTION = 'İstanbul İETT ve Ankara EGO otobüs hatlarını, güzergâh duraklarını ve hareket saatlerini inceleyin.';
+const DESCRIPTION = 'İstanbul İETT, Ankara EGO ve İzmir ESHOT otobüs hatlarını, duraklarını ve hareket saatlerini inceleyin.';
 const CITIES = [
   { name: 'İstanbul', href: '/otobus-hatlari/istanbul', detail: 'İETT otobüs hatları' },
   { name: 'Ankara', href: ANKARA_BUS_PATH, detail: 'EGO, ÖHO ve ÖTA otobüs hatları' },
+  { name: 'İzmir', href: IZMIR_BUS_PATH, detail: 'ESHOT otobüs hatları' },
 ];
 
 export const metadata: Metadata = {
@@ -56,7 +58,7 @@ export default function OtobusHatlariPage() {
           ))}
         </div>
       </section>
-      <DataSourceNotice sources={['iett', 'ibbOpenData', 'egoTimetables']} />
+      <DataSourceNotice sources={['iett', 'ibbOpenData', 'egoTimetables', 'eshotGtfs']} />
     </main>
   );
 }

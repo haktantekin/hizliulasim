@@ -48,3 +48,11 @@ CMS, görüntülemeleri gün ve dakika bazında toplar. Dakika sayacı 30 kayıt
 3. `/wp-json/hizliulasim/v1/city-restaurants` adresinde `updatedAt` ve `restaurants` alanlarını kontrol edin. Web bu veriyi `/kent-lokantalari/istanbul` sayfasında gösterir. Sayfa artımlı olarak beş dakikada bir yenilenebilir.
 
 CMS, [İBB’nin tesis dizinini](https://tesislerimiz.ibb.istanbul/kentlokantalari) WP-Cron ile günde iki kez kontrol eder. Aktarım başarısız olursa son başarılı liste saklanır ve panelde hata görünür. CMS’ten geçerli bir liste alınamazsa web depodaki doğrulanmış ilk listeyi gösterir.
+
+## İzmir Otobüs Hatları
+
+1. Canlı CMS’te modül **Eklentiler** ekranından kurulur. WordPress ZIP paketinin `hizliulasim-eshot/` klasörüne `mu-plugins/hizliulasim-eshot.php` dosyasını ve yanındaki `hizliulasim-eshot/` alt dizinini koyup paketi yükleyin ve etkinleştirin. Alternatif olarak bu iki öğeyi `wp-content/mu-plugins/` altına yerleştirebilirsiniz. Kurulum yöntemlerinden birini kullanın. Aktarım PHP `ZipArchive` uzantısını kullanır.
+2. WordPress panelinde **İzmir Otobüs Hatları → ESHOT verisini güncelle** düğmesiyle ilk aktarımı sıraya alın. İş tamamlandığında panel hat sayısını ve hazırlanan tarife aralığını gösterir. Sonraki aktarımlar WP-Cron üzerinden günde iki kez çalışır.
+3. `/wp-content/uploads/hizliulasim-eshot/current.json` dosyasının ve işaret ettiği paketin erişilebilir olduğunu doğrulayın. Web bu paketi `/otobus-hatlari/izmir` altında okur. Yerel geliştirmede `ESHOT_STATIC_STORAGE_PATH` ile aynı paketin bir kopyası kullanılabilir.
+
+Duraklar, güzergâhlar ve kalkış saatleri [GTFS paketinden](https://acikveri.bizizmir.com/tr/dataset/toplu-ulasim-gtfs-verileri) alınır. [ESHOT’un açık hat servisi](https://acikveri.bizizmir.com/tr/dataset/eshot-otobus-hat-listesi) erişilebilir olduğunda hat adları ve uç duraklar bu servisle tamamlanır. Yeni aktarım başarısız olursa web son doğrulanmış paketi kullanmaya devam eder.

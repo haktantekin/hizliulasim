@@ -64,7 +64,7 @@ test('sitemap keeps İstanbul line URLs and namespaces Ankara lines', () => {
   assert.deepEqual(groups[0].entries.map(({ url }) => new URL(url).pathname), [
     '/otobus-hatlari', '/otobus-hatlari/12c', '/otobus-hatlari/442',
     '/otobus-hatlari/ankara', '/otobus-hatlari/ankara/104-2', '/otobus-hatlari/ankara/442',
-    '/otobus-hatlari/istanbul',
+    '/otobus-hatlari/istanbul', '/otobus-hatlari/izmir',
   ]);
 });
 
