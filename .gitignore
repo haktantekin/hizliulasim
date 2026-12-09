@@ -122,3 +122,6 @@ settings.json
 !src/app/api/toilets/*.test.ts
 /.tools/
 /.tmp/
+.agents
+skills-lock.json
+.codex-*

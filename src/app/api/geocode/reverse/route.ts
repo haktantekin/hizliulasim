@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { getVerifiedDistricts, matchVerifiedDistrict } from '@/lib/districts';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,17 +29,13 @@ export async function GET(req: NextRequest) {
 
     const data = await res.json();
     const addr = data.address || {};
-    const district =
-      addr.city_district ||
-      addr.suburb ||
-      addr.town ||
-      addr.municipality ||
-      addr.county ||
-      addr.district ||
-      addr.city ||
-      '';
-
     const city = addr.province || addr.city || addr.town || 'İstanbul';
+    const verifiedDistricts = getVerifiedDistricts(city);
+    const district = verifiedDistricts
+      ? matchVerifiedDistrict(verifiedDistricts, [
+        addr.city_district, addr.town, addr.municipality, addr.county, addr.district, addr.suburb, addr.city,
+      ]) ?? ''
+      : addr.city_district || addr.suburb || addr.town || addr.municipality || addr.county || addr.district || addr.city || '';
 
     return NextResponse.json({ city, district });
   } catch (error) {

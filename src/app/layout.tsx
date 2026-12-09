@@ -80,6 +80,7 @@ export default async function RootLayout({
     <html lang="tr">
       <head>
         <meta name="msvalidate.01" content="9D75C96845A12DF982910AEDB25C3C4B" />
+        <meta name="business-profile-verification" content="sWuWvy0QoTfmEcX1-O5ECGQRUliMccUFeQz9KO6Cfjs" />
 
         {/* Preconnect to external domains */}
         <link rel="dns-prefetch" href="https://cms.hizliulasim.com" />

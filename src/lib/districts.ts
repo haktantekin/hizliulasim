@@ -28,6 +28,17 @@ export function getVerifiedDistricts(city: string): readonly string[] | null {
   return normalize(city) === 'istanbul' ? ISTANBUL_DISTRICTS : null;
 }
 
+export function matchVerifiedDistrict(districts: readonly string[], candidates: readonly unknown[]): string | null {
+  const normalizeName = (value: string) => normalize(value).replace(/ı/gu, 'i').replace(/\s+ilcesi$/u, '');
+  for (const candidate of candidates) {
+    if (typeof candidate !== 'string') continue;
+    const name = normalizeName(candidate);
+    const match = districts.find((district) => normalizeName(district) === name);
+    if (match) return match;
+  }
+  return null;
+}
+
 export function resolveDistricts(
   city: string,
   candidates: DistrictCandidate[],
