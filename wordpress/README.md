@@ -37,9 +37,11 @@ php wordpress/tests/nobetci-eczaneler.test.php
 1. `mu-plugins/hizliulasim-anonymous-analytics.php` dosyasını CMS'te `wp-content/mu-plugins/` dizinine yükleyin veya `hizliulasim-anonymous-analytics` klasörüyle ZIP paketine alıp WordPress Eklentiler ekranından kurarak etkinleştirin. Tek bir kurulum yöntemi kullanın.
 2. Web ve CMS, mevcut ortak yeniden doğrulama anahtarından sayaca özel bir anahtar türetir. Ayrı bir anahtar kullanılacaksa web sunucusunda `ANONYMOUS_ANALYTICS_SECRET` ve CMS sunucusunda aynı ortam değişkeni veya `HIZLIULASIM_ANONYMOUS_ANALYTICS_SECRET` sabiti tanımlanır. Anahtarı repoya eklemeyin.
 3. Web uygulamasını sunucu ayarları tanımlandıktan sonra derleyin. WordPress adresi için mevcut `NEXT_PUBLIC_WP_API_URL` ayarı kullanılır.
-4. WordPress yönetim menüsünde **Analytics** sayfasını açın. Bugünün ve son 7 ve 30 günün sayfa görüntülemeleri Türkiye saatine göre gösterilir. Son 30 dakikanın toplamı ve dakika grafiği, panel açıkken yenilenir.
+4. WordPress yönetim menüsünde **Analytics** sayfasını açın. Canlı kartlar, son etkinlik grafiği ve son 30 dakikadaki sayfalar panel açıkken 5 saniyede bir yenilenir. Tarih seçerek o günün sayfa dökümüne bakabilirsiniz.
 
-CMS, görüntülemeleri gün ve dakika bazında toplar. Dakika sayacı 30 kayıtla sınırlıdır. Kişi, cihaz ve sayfa adresi bilgileri sayaçta saklanmaz. Günlük geçmiş korunur ve dakika grafiği eklenti güncellemesinden sonraki ilk geçerli bildirimle veri almaya başlar.
+Her sekmenin geçici oturum kodu tarayıcı belleğinde tutulur. Canlı listede bir oturum son sayfasına yazılır. Günlük sayfa dökümünde oturum aynı sayfaya kaç kez girerse girsin bir kez sayılır. Genel 7 ve 30 günlük sayılar, günlük veya sayfa toplamlarını toplamak yerine seçili dönemdeki farklı oturumları sayar.
+
+Canlı sayfa bilgisi zaman penceresi sonunda rapordan çıkar. WordPress'in saatlik görevi eski canlı kayıtları ve 30 günlük pencerenin dışındaki oturum kayıtlarını siler. Tekil ölçüm, CMS eklentisi ve web güncellemesi birlikte çalışmaya başladığında veri alır.
 
 ## Kent Lokantaları
 

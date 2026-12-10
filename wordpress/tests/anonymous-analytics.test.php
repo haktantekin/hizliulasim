@@ -14,7 +14,7 @@ register_shutdown_function(static function () use ($fixtureRoot, $upgradeDirecto
 });
 define('ABSPATH', $fixtureRoot . '/');
 
-$actions = $options = $menu = $route = [];
+$actions = $options = $menu = $routes = [];
 $validRealtimeNonce = false;
 $ajaxResponse = [];
 $canManageOptions = false;
@@ -60,16 +60,23 @@ class TestAnalyticsWpdb
     public string $last_error = '';
     public bool $schemaVerified = true;
     public bool $minuteSchemaVerified = true;
+    public bool $presenceSchemaVerified = true;
+    public bool $pagesSchemaVerified = true;
     public bool $failWrites = false;
-    public bool $failReads = false;
-    public bool $failMinuteReads = false;
+    public bool $failPresenceWrites = false;
+    public bool $failPresenceReads = false;
+    public bool $failUniqueWrites = false;
+    public bool $failUniqueReads = false;
+    public bool $failUniqueTotals = false;
     private bool $errorsSuppressed = false;
     public array $schemaQueries = [];
     public array $dailyCounts = [];
     public array $minuteCounts = [];
+    public array $presenceRows = [];
+    public array $uniqueRows = [];
     public int $writes = 0;
-    public array $lastReadParams = [];
-    public int $minuteReads = 0;
+    public int $presenceReads = 0;
+    public int $uniqueReads = 0;
 
     public function get_charset_collate(): string { return 'DEFAULT CHARACTER SET utf8mb4'; }
     public function esc_like(string $table): string { return addcslashes($table, '_%\\'); }
@@ -83,6 +90,12 @@ class TestAnalyticsWpdb
 
     public function get_var(array $statement): ?string
     {
+        if ($statement === ['SHOW TABLES LIKE %s', ['test\\_hizliulasim\\_analytics\\_presence']]) {
+            return $this->presenceSchemaVerified ? 'test_hizliulasim_analytics_presence' : null;
+        }
+        if ($statement === ['SHOW TABLES LIKE %s', ['test\\_hizliulasim\\_analytics\\_pages']]) {
+            return $this->pagesSchemaVerified ? 'test_hizliulasim_analytics_pages' : null;
+        }
         if ($statement === ['SHOW TABLES LIKE %s', ['test\\_hizliulasim\\_realtime\\_page\\_views']]) {
             return $this->minuteSchemaVerified ? 'test_hizliulasim_realtime_page_views' : null;
         }
@@ -94,6 +107,50 @@ class TestAnalyticsWpdb
     {
         [$sql, $params] = $statement;
         $normalized = preg_replace('/\s+/', ' ', trim($sql));
+        if (str_starts_with($normalized, 'INSERT INTO test_hizliulasim_analytics_presence ')) {
+            check($normalized === 'INSERT INTO test_hizliulasim_analytics_presence (tab_hash, seen_at, page_path, page_sequence) VALUES (%s, %d, %s, %d) ON DUPLICATE KEY UPDATE seen_at = IF(%d = 0 OR page_sequence <= %d, GREATEST(seen_at, %d), seen_at), page_path = IF(page_sequence < %d, %s, page_path), page_sequence = GREATEST(page_sequence, %d)', 'presence writes compare against the stored sequence before updating it');
+            [$tabHash, $seenAt, $path, $sequence] = $params;
+            check(preg_match('/^[a-f0-9]{64}$/D', $tabHash) === 1
+                && $params === [$tabHash, $seenAt, $path, $sequence, $sequence, $sequence, $seenAt, $sequence, $path, $sequence], 'presence receives a hash, seconds, path and matching sequence checks');
+            if ($this->failPresenceWrites) {
+                return false;
+            }
+            $current = $this->presenceRows[$tabHash] ?? ['seen_at' => $seenAt, 'page_path' => $path, 'page_sequence' => $sequence];
+            if ($sequence === 0 || $sequence >= $current['page_sequence']) {
+                $current['seen_at'] = max($current['seen_at'], $seenAt);
+            }
+            if ($sequence > $current['page_sequence']) {
+                $current['page_path'] = $path;
+                $current['page_sequence'] = $sequence;
+            }
+            $this->presenceRows[$tabHash] = $current;
+            return 1;
+        }
+        if (str_starts_with($normalized, 'INSERT INTO test_hizliulasim_analytics_pages ')) {
+            [$day, $tabHash, $sitePath] = $params;
+            $values = count($params) === 3 ? '(%s, %s, %s)' : '(%s, %s, %s), (%s, %s, %s)';
+            check($normalized === "INSERT INTO test_hizliulasim_analytics_pages (view_date, tab_hash, page_path) VALUES {$values} ON DUPLICATE KEY UPDATE view_date = test_hizliulasim_analytics_pages.view_date", 'daily writes are idempotent for the date, tab and page');
+            check($sitePath === '' && preg_match('/^[a-f0-9]{64}$/D', $tabHash) === 1
+                && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $day) === 1, 'each visit writes a hashed site-wide session marker');
+            if (count($params) !== 3) {
+                check(count($params) === 6 && $params[3] === $day && $params[4] === $tabHash && str_starts_with($params[5], '/'), 'page details share the date and session, with a nonempty public path');
+            }
+            if ($this->failUniqueWrites) {
+                return false;
+            }
+            foreach (array_chunk($params, 3) as [$date, $hash, $path]) {
+                $this->uniqueRows[$date][$hash][$path] = true;
+            }
+            return 1;
+        }
+        if ($normalized === 'DELETE FROM test_hizliulasim_analytics_presence WHERE seen_at <= %d') {
+            $this->presenceRows = array_filter($this->presenceRows, static fn(array $row): bool => $row['seen_at'] > $params[0]);
+            return 1;
+        }
+        if ($normalized === 'DELETE FROM test_hizliulasim_analytics_pages WHERE view_date < %s') {
+            $this->uniqueRows = array_filter($this->uniqueRows, static fn(string $date): bool => $date >= $params[0], ARRAY_FILTER_USE_KEY);
+            return 1;
+        }
         if (str_starts_with($normalized, 'INSERT INTO test_hizliulasim_realtime_page_views ')) {
             check($normalized === 'INSERT INTO test_hizliulasim_realtime_page_views (slot, epoch_minute, view_count) VALUES (%d, %d, 1) ON DUPLICATE KEY UPDATE view_count = CASE WHEN epoch_minute = %d THEN view_count + 1 WHEN epoch_minute < %d THEN 1 ELSE view_count END, epoch_minute = GREATEST(epoch_minute, %d)', 'the minute upsert increments a current slot and protects newer data');
             [$slot, $minute] = $params;
@@ -117,41 +174,98 @@ class TestAnalyticsWpdb
         return 1;
     }
 
+    public function get_row(array $statement): ?object
+    {
+        [$sql, $params] = $statement;
+        $normalized = preg_replace('/\s+/', ' ', trim($sql));
+        check($normalized === "SELECT COUNT(DISTINCT IF(view_date >= %s, tab_hash, NULL)) AS last_7, COUNT(DISTINCT tab_hash) AS last_30 FROM test_hizliulasim_analytics_pages WHERE page_path = '' AND view_date BETWEEN %s AND %s", 'period totals deduplicate the tab across dates and exclude page-specific rows');
+        [$from7, $from30, $through] = $params;
+        check($from7 === (new DateTimeImmutable($through))->modify('-6 days')->format('Y-m-d')
+            && $from30 === (new DateTimeImmutable($through))->modify('-29 days')->format('Y-m-d'), 'period totals include today in both windows');
+        $this->last_error = '';
+        if ($this->failUniqueTotals) {
+            $this->last_error = 'test unique totals read failure';
+            return null;
+        }
+        $last7 = $last30 = [];
+        foreach ($this->uniqueRows as $date => $tabs) {
+            if ($date < $from30 || $date > $through) {
+                continue;
+            }
+            foreach ($tabs as $hash => $paths) {
+                if (isset($paths[''])) {
+                    $last30[$hash] = true;
+                    if ($date >= $from7) {
+                        $last7[$hash] = true;
+                    }
+                }
+            }
+        }
+        return (object) ['last_7' => (string) count($last7), 'last_30' => (string) count($last30)];
+    }
+
     public function get_results(array $statement): array
     {
         [$sql, $params] = $statement;
         $normalized = preg_replace('/\s+/', ' ', trim($sql));
         $this->last_error = '';
-        if (str_contains($normalized, 'FROM test_hizliulasim_realtime_page_views ')) {
-            check($normalized === 'SELECT epoch_minute, view_count FROM test_hizliulasim_realtime_page_views WHERE epoch_minute BETWEEN %d AND %d ORDER BY epoch_minute ASC', 'realtime reads only minutes and view totals');
-            $this->minuteReads++;
-            if ($this->failMinuteReads) {
-                $this->last_error = 'test minute read failure';
+        if (str_contains($normalized, 'FROM test_hizliulasim_analytics_presence ')) {
+            check($normalized === 'SELECT seen_at, page_path, COUNT(*) AS session_count FROM test_hizliulasim_analytics_presence WHERE seen_at > %d AND seen_at <= %d GROUP BY seen_at, page_path', 'live report reads net presence only');
+            $this->presenceReads++;
+            if ($this->failPresenceReads) {
+                $this->last_error = 'test presence read failure';
                 return [];
             }
             [$from, $through] = $params;
-            check($through - $from === 29, 'realtime reads a 30-minute inclusive range');
+            check($through - $from === 1_800, 'live report uses a 30-minute window');
+            $groups = [];
+            foreach ($this->presenceRows as $record) {
+                ['seen_at' => $seenAt, 'page_path' => $path] = $record;
+                if ($seenAt > $from && $seenAt <= $through) {
+                    $groups[$seenAt][$path] = ($groups[$seenAt][$path] ?? 0) + 1;
+                }
+            }
             $results = [];
-            foreach ($this->minuteCounts as $record) {
-                if ($record['epoch_minute'] >= $from && $record['epoch_minute'] <= $through) {
-                    $results[] = (object) $record;
+            foreach ($groups as $seenAt => $paths) {
+                foreach ($paths as $path => $count) {
+                    $results[] = (object) ['seen_at' => (string) $seenAt, 'page_path' => $path, 'session_count' => (string) $count];
                 }
             }
             return $results;
         }
-        $this->lastReadParams = $params;
-        check($normalized === 'SELECT view_date, view_count FROM test_hizliulasim_daily_page_views WHERE view_date BETWEEN %s AND %s ORDER BY view_date DESC', 'admin selects only dates and daily aggregates');
-        if ($this->failReads) {
-            $this->last_error = 'test read failure';
+        $this->uniqueReads++;
+        if ($this->failUniqueReads) {
+            $this->last_error = 'test unique history read failure';
             return [];
         }
-        [$from, $through] = $this->lastReadParams;
-        $rows = $this->dailyCounts;
-        krsort($rows);
+        if (str_starts_with($normalized, 'SELECT page_path, COUNT(*)')) {
+            check($normalized === "SELECT page_path, COUNT(*) AS view_count FROM test_hizliulasim_analytics_pages WHERE view_date = %s AND page_path <> '' GROUP BY page_path ORDER BY view_count DESC, page_path ASC LIMIT 26 OFFSET %d", 'daily page report counts distinct tab rows and omits the site-wide marker');
+            [$date, $offset] = $params;
+            $counts = [];
+            foreach ($this->uniqueRows[$date] ?? [] as $paths) {
+                foreach ($paths as $path => $exists) {
+                    if ($path !== '') {
+                        $counts[$path] = ($counts[$path] ?? 0) + 1;
+                    }
+                }
+            }
+            ksort($counts, SORT_STRING);
+            arsort($counts, SORT_NUMERIC);
+            $results = [];
+            foreach (array_slice($counts, $offset, 26, true) as $path => $count) {
+                $results[] = (object) ['page_path' => $path, 'view_count' => (string) $count];
+            }
+            return $results;
+        }
+        check(preg_match("~^SELECT view_date, COUNT\\(\\*\\) AS view_count FROM test_hizliulasim_analytics_pages WHERE page_path = '' AND view_date BETWEEN %s AND %s GROUP BY view_date(?: ORDER BY view_date (?:ASC|DESC))?$~D", $normalized) === 1, 'daily history only reads deduplicated site-wide date buckets');
+        [$from, $through] = $params;
         $results = [];
-        foreach ($rows as $day => $count) {
+        foreach ($this->uniqueRows as $day => $tabs) {
             if ($day >= $from && $day <= $through) {
-                $results[] = (object) ['view_date' => $day, 'view_count' => $count];
+                $count = count(array_filter($tabs, static fn(array $paths): bool => isset($paths[''])));
+                if ($count > 0) {
+                    $results[] = (object) ['view_date' => $day, 'view_count' => (string) $count];
+                }
             }
         }
         return $results;
@@ -161,7 +275,7 @@ class TestAnalyticsWpdb
 $wpdb = new TestAnalyticsWpdb();
 
 function add_action(string $hook, callable $handler): void { $GLOBALS['actions'][$hook] = $handler; }
-function register_rest_route(string $namespace, string $path, array $args): void { $GLOBALS['route'] = [$namespace, $path, $args]; }
+function register_rest_route(string $namespace, string $path, array $args): void { $GLOBALS['routes'][$path] = [$namespace, $args]; }
 function add_menu_page(mixed ...$args): void { $GLOBALS['menu'] = $args; }
 function get_option(string $option): mixed { return $GLOBALS['options'][$option] ?? false; }
 function update_option(string $option, mixed $value, bool $autoload): void { $GLOBALS['options'][$option] = $value; }
@@ -181,9 +295,9 @@ function number_format_i18n(int $number): string { return number_format($number,
 
 require_once __DIR__ . '/../mu-plugins/hizliulasim-anonymous-analytics.php';
 
-function dispatch(WP_REST_Request $request): WP_Error|WP_REST_Response
+function dispatch(WP_REST_Request $request, string $path = '/analytics/page-view'): WP_Error|WP_REST_Response
 {
-    $definition = $GLOBALS['route'][2];
+    $definition = $GLOBALS['routes'][$path][1];
     $allowed = $definition['permission_callback']($request);
     return $allowed === true ? $definition['callback']($request) : $allowed;
 }
@@ -196,7 +310,10 @@ function render_analytics(): string
 }
 
 $actions['rest_api_init']();
-check($route[0] === 'hizliulasim/v1' && $route[1] === '/analytics/page-view' && $route[2]['methods'] === 'POST', 'registers the server-only POST endpoint');
+foreach (['/analytics/page-view', '/analytics/presence'] as $path) {
+    [$namespace, $definition] = $routes[$path];
+    check($namespace === 'hizliulasim/v1' && $definition['methods'] === 'POST', "registers the server-only POST endpoint {$path}");
+}
 putenv('ANONYMOUS_ANALYTICS_SECRET=');
 check(dispatch(new WP_REST_Request())->data['status'] === 503, 'missing server secret disables writes');
 
@@ -227,71 +344,189 @@ check($second->status === 204 && $wpdb->dailyCounts === [$todayKey => 2], 'repea
 check(count($wpdb->schemaQueries) === 3 && $options === ['hizliulasim_analytics_schema_version' => '2'], 'successful schema migration stays installed');
 check(preg_replace('/\s+/', ' ', trim($wpdb->schemaQueries[1])) === 'CREATE TABLE test_hizliulasim_daily_page_views ( view_date date NOT NULL, view_count bigint unsigned NOT NULL DEFAULT 0, PRIMARY KEY (view_date) ) DEFAULT CHARACTER SET utf8mb4;', 'schema contains no user, route, or request fields');
 check(preg_replace('/\s+/', ' ', trim($wpdb->schemaQueries[2])) === 'CREATE TABLE test_hizliulasim_realtime_page_views ( slot tinyint unsigned NOT NULL, epoch_minute bigint unsigned NOT NULL, view_count bigint unsigned NOT NULL DEFAULT 0, PRIMARY KEY (slot) ) DEFAULT CHARACTER SET utf8mb4;', 'minute schema only contains a fixed slot, a time bucket and a count');
-check(hizliulasim_analytics_realtime()['views'] === 2, 'successful page views also increment the minute total');
-
 $options['hizliulasim_analytics_schema_version'] = '1';
 $wpdb->minuteSchemaVerified = false;
-check(dispatch(new WP_REST_Request($goodHeaders))->status === 204 && $wpdb->dailyCounts === [$todayKey => 3], 'an unavailable minute migration preserves the existing daily count');
-check(is_wp_error(hizliulasim_analytics_realtime()), 'an unavailable minute migration never reports a fake zero');
-check(count($wpdb->schemaQueries) === 5 && $wpdb->schemaQueries[2] === $wpdb->schemaQueries[3] && $wpdb->schemaQueries[3] === $wpdb->schemaQueries[4], 'version-one migration only retries the minute schema');
+check(dispatch(new WP_REST_Request($goodHeaders))->status === 204 && $wpdb->dailyCounts === [$todayKey => 3], 'an unavailable legacy minute migration preserves the old daily total');
+check($options['hizliulasim_analytics_schema_version'] === '1', 'failed legacy minute migration remains retryable');
 $wpdb->minuteSchemaVerified = true;
-check(hizliulasim_analytics_realtime()['views'] === 2 && $options['hizliulasim_analytics_schema_version'] === '2', 'minute reads recover after migration while retaining previous counts');
-
 $wpdb->failWrites = true;
-check(dispatch(new WP_REST_Request($goodHeaders))->data['status'] === 503 && $wpdb->dailyCounts === [$todayKey => 3] && hizliulasim_analytics_realtime()['views'] === 2, 'failed daily write reports unavailable and does not increment minutes');
+check(dispatch(new WP_REST_Request($goodHeaders))->data['status'] === 503 && $wpdb->dailyCounts === [$todayKey => 3], 'failed legacy daily write reports unavailable');
 $wpdb->failWrites = false;
 
-$actions['admin_menu']();
-check(array_slice($menu, 0, 4) === ['Analytics', 'Analytics', 'manage_options', 'hizliulasim-analytics'], 'Analytics admin menu requires manage_options');
-check(render_analytics() === '' && $wpdb->lastReadParams === [], 'unauthorized admin callback cannot read stats');
-$canManageOptions = true;
-$yesterday = $today->modify('-1 day');
-$wpdb->dailyCounts[$yesterday->format('Y-m-d')] = 10;
-$wpdb->dailyCounts[$today->modify('-7 days')->format('Y-m-d')] = 5;
-$wpdb->dailyCounts[$today->modify('-30 days')->format('Y-m-d')] = 99;
-$html = render_analytics();
-check($wpdb->lastReadParams === [$today->modify('-29 days')->format('Y-m-d'), $todayKey], 'report is restricted to the last 30 days, inclusive');
-check(str_contains($html, '<h2>Bugün</h2>') && str_contains($html, '<strong>3</strong> sayfa görüntülemesi'), 'admin renders today’s full count');
-check(str_contains($html, '<h2>Son 30 gün</h2>') && str_contains($html, '<table') && str_contains($html, $today->format('d.m.Y')) && str_contains($html, '<td>10</td>') && !str_contains($html, '<td>99</td>'), 'history table displays in-range records only');
-check(!str_contains($html, 'test-analytics-key'), 'admin output never renders the server key');
-check(preg_match('/<h3>Son 7 gün<\/h3>\s*<p class="hu-analytics-metric-value">13<\/p>/', $html) === 1, 'seven-day total includes today and excludes the seventh prior date');
-check(preg_match('/<h3>Son 30 gün<\/h3>\s*<p class="hu-analytics-metric-value">18<\/p>/', $html) === 1, '30-day total includes only the displayed days');
-check(str_contains($html, 'Kayıt yok') && str_contains($html, 'data-views>2</p>') && !str_contains($html, 'Tekil kullanıcı'), 'dashboard labels anonymous page views and displays the realtime total');
-check(substr_count($html, 'class="hu-analytics-bar') === 60 && str_contains($html, 'data-ajax-url='), 'dashboard renders both 30-point charts and same-origin refresh settings');
+$legacyViews = $wpdb->dailyCounts;
+$legacyMinutes = $wpdb->minuteCounts;
+$legacySchema = $options['hizliulasim_analytics_schema_version'];
+$emptyLive = hizliulasim_analytics_realtime();
+check($emptyLive === ['presence' => ['now' => 0, 'last_5' => 0, 'last_30' => 0], 'minutes' => array_fill(0, 30, 0), 'pages' => []], 'old raw view data does not appear in a live unique report');
+$emptyHistory = hizliulasim_analytics_history($today);
+check($emptyHistory['last_7'] === 0 && $emptyHistory['last_30'] === 0
+    && array_sum(array_column($emptyHistory['series'], 'count')) === 0, 'old raw views do not populate unique date history');
 
-$wpdb->dailyCounts = [];
-check(str_contains(render_analytics(), '<strong>0</strong> sayfa görüntülemesi'), 'shows zero for a day with no records');
-$wpdb->failReads = true;
-check(str_contains(render_analytics(), 'Görüntüleme sayıları şu anda alınamıyor.'), 'database read failure shows an unavailable state');
+$presencePath = '/analytics/presence';
+$presenceOption = 'hizliulasim_analytics_presence_schema_version';
+$pagesOption = 'hizliulasim_analytics_pages_schema_version';
+$tabHeader = 'x-hizliulasim-analytics-tab';
+$tabA = '8796da67-955c-41ba-88cd-3398d68950a1';
+$tabB = 'db718df9-0c76-4e11-9c49-1bcd74c1c4d7';
+$tabC = 'e1835241-2801-45e1-bab1-38964389943f';
+$tabAHash = hash('sha256', $tabA);
+$tabBHash = hash('sha256', $tabB);
+$tabCHash = hash('sha256', $tabC);
+$pageA = '/otobus-hatlari/89m';
+$pageB = '/ulasim-rehberi';
+function session_request(array $auth, string $token, int $sequence, ?string $path = null): WP_REST_Request
+{
+    $headers = $auth + [
+        'x-hizliulasim-analytics-tab' => $token,
+        'x-hizliulasim-analytics-sequence' => (string) $sequence,
+    ];
+    if ($path !== null) {
+        $headers['x-hizliulasim-analytics-path'] = $path;
+    }
+    return new WP_REST_Request($headers);
+}
 
-$minuteReadCount = $wpdb->minuteReads;
+check(dispatch(session_request([], $tabA, 1, $pageA), $presencePath)->data['status'] === 403, 'presence requires the same server key as a page view');
+check(dispatch(new WP_REST_Request($goodHeaders + [$tabHeader => $tabA], '{}'), $presencePath)->data['status'] === 400, 'presence rejects a body');
+check(dispatch(new WP_REST_Request($goodHeaders), $presencePath)->data['status'] === 400, 'presence requires a tab ID');
+foreach ([strtoupper($tabA), '8796da67-955c-51ba-88cd-3398d68950a1', '8796da67-955c-41ba-78cd-3398d68950a1'] as $invalidTab) {
+    check(dispatch(session_request($goodHeaders, $invalidTab, 1, $pageA), $presencePath)->data['status'] === 400, 'presence requires a lowercase UUIDv4 and the RFC variant');
+}
+check($wpdb->presenceRows === [] && $wpdb->uniqueRows === [], 'rejected heartbeats store nothing');
+
+unset($options[$presenceOption]);
+$wpdb->presenceSchemaVerified = false;
+$firstTabRequest = session_request($goodHeaders, $tabA, 1, '/OTOBUS-HATLARI/89M/');
+check(dispatch($firstTabRequest, $presencePath)->data['status'] === 503 && !isset($options[$presenceOption]), 'presence installation fails closed and remains retryable');
+check(is_wp_error(hizliulasim_analytics_realtime()), 'missing presence schema never returns a misleading zero');
+$wpdb->presenceSchemaVerified = true;
+$firstView = dispatch($firstTabRequest);
+check($firstView->status === 204 && $firstView->data === null && $firstView->headers['Cache-Control'] === 'no-store', 'a unique page view returns an empty noncacheable 204');
+check($options[$presenceOption] === '1' && $options[$pagesOption] === '1' && $options['hizliulasim_analytics_schema_version'] === $legacySchema, 'new tables have independent versions and leave legacy metadata intact');
+$detailDdl = preg_replace('/\s+/', ' ', implode(' ', $wpdb->schemaQueries));
+check(str_contains($detailDdl, 'PRIMARY KEY (tab_hash), KEY seen_at (seen_at)')
+    && str_contains($detailDdl, 'page_sequence int unsigned NOT NULL DEFAULT 0'), 'presence schema holds a single latest sequenced page per hashed tab');
+check(str_contains($detailDdl, 'PRIMARY KEY (view_date,tab_hash,page_path)'), 'daily schema deduplicates a tab per day and page');
+check($wpdb->uniqueRows === [$todayKey => [$tabAHash => ['' => true, $pageA => true]]], 'the initial page and site-wide marker use the same hash and canonical path');
+check(array_keys($wpdb->presenceRows) === [$tabAHash] && $wpdb->presenceRows[$tabAHash]['page_path'] === $pageA, 'live storage uses the hash, never the submitted tab ID');
+
+$secondTabRequest = session_request($goodHeaders, $tabA, 2, $pageB);
+check(dispatch($secondTabRequest)->status === 204 && dispatch($secondTabRequest)->status === 204, 'repeated page views can be retried');
+check($wpdb->uniqueRows[$todayKey][$tabAHash] === ['' => true, $pageA => true, $pageB => true]
+    && count($wpdb->uniqueRows[$todayKey]) === 1, 'same tab visits two historical pages but is counted once per date and per page');
+$live = hizliulasim_analytics_realtime();
+check($live['presence'] === ['now' => 1, 'last_5' => 1, 'last_30' => 1]
+    && array_sum($live['minutes']) === 1 && $live['pages'] === [['path' => $pageB, 'sessions' => 1]], 'A to B keeps exactly one live tab on its latest page');
+
+$latest = $wpdb->presenceRows[$tabAHash];
+check(hizliulasim_analytics_track_presence($tabA, $latest['seen_at'] + 15, $pageA, 1)
+    && $wpdb->presenceRows[$tabAHash] === $latest, 'delayed A neither switches B nor refreshes B activity');
+check(hizliulasim_analytics_track_presence($tabA, $latest['seen_at'] - 15, $pageB, 2)
+    && $wpdb->presenceRows[$tabAHash] === $latest, 'same sequence with an older timestamp cannot make the tab stale');
+$historyBeforePresence = $wpdb->uniqueRows;
+$heartbeat = dispatch($secondTabRequest, $presencePath);
+check($heartbeat->status === 204 && $heartbeat->data === null && $heartbeat->headers['Cache-Control'] === 'no-store'
+    && $wpdb->uniqueRows === $historyBeforePresence, 'heartbeat never adds a historical view');
+check(dispatch(session_request($goodHeaders, $tabA, 3), $presencePath)->status === 204, 'a pathless heartbeat can move the latest sequence');
+$live = hizliulasim_analytics_realtime();
+check($live['presence']['last_30'] === 1 && $live['pages'] === [] && $wpdb->presenceRows[$tabAHash]['page_path'] === '', 'pathless transition clears the old public label without dropping the tab');
+check($wpdb->uniqueRows === $historyBeforePresence, 'a pathless heartbeat also leaves date history untouched');
+
+check(dispatch(session_request($goodHeaders, $tabB, 1, $pageB))->status === 204, 'a new tab can visit the same public page');
+check(dispatch(session_request($goodHeaders, $tabC, 1, '/profil/secret?token=fixture'))->status === 204, 'private path input can only produce a site-wide marker');
+check($wpdb->uniqueRows[$todayKey][$tabCHash] === ['' => true]
+    && $wpdb->presenceRows[$tabCHash]['page_path'] === '', 'private query or path data is never captured');
+$live = hizliulasim_analytics_realtime();
+check($live['presence']['last_30'] === 3 && $live['pages'] === [['path' => $pageB, 'sessions' => 1]], 'live page breakdown shows only current classified tab locations');
+$dailyPages = hizliulasim_analytics_pages_by_day($todayKey, 0);
+check(array_column($dailyPages, 'page_path') === [$pageB, $pageA]
+    && array_map('intval', array_column($dailyPages, 'view_count')) === [2, 1], 'page breakdown counts unique tabs per page and sorts by count');
+check(array_column(hizliulasim_analytics_pages_by_day($todayKey, 1), 'page_path') === [$pageA], 'daily page breakdown supports offsets');
+check($wpdb->dailyCounts === $legacyViews && $wpdb->minuteCounts === $legacyMinutes, 'token-bearing requests leave old aggregate totals intact');
+check(dispatch(new WP_REST_Request($goodHeaders + [$tabHeader => 'invalid']))->status === 204
+    && $wpdb->dailyCounts[$todayKey] === $legacyViews[$todayKey] + 1 && count($wpdb->uniqueRows[$todayKey]) === 3, 'malformed optional tab header preserves legacy aggregate behavior without becoming a unique tab');
+
+$wpdb->failPresenceWrites = true;
+check(dispatch($secondTabRequest, $presencePath)->data['status'] === 503, 'presence storage failure reports unavailable');
+check(dispatch($secondTabRequest)->data['status'] === 503 && count($wpdb->uniqueRows[$todayKey]) === 3, 'a partial unique view write reports unavailable and keeps deduplicated history');
+$wpdb->failPresenceWrites = false;
+$wpdb->failUniqueWrites = true;
+check(dispatch($secondTabRequest)->data['status'] === 503 && count($wpdb->uniqueRows[$todayKey]) === 3, 'daily unique storage failure is surfaced');
+$wpdb->failUniqueWrites = false;
+check(dispatch($secondTabRequest)->status === 204 && count($wpdb->uniqueRows[$todayKey]) === 3, 'retry after a partial failure remains idempotent');
+
+$yesterday = $today->modify('-1 day')->format('Y-m-d');
+$fromSeven = $today->modify('-6 days')->format('Y-m-d');
+$outsideSeven = $today->modify('-7 days')->format('Y-m-d');
+$fromThirty = $today->modify('-29 days')->format('Y-m-d');
+$outsideThirty = $today->modify('-30 days')->format('Y-m-d');
+foreach ([
+    [$tabA, $yesterday],
+    ['e7f14b33-9408-452a-8d2c-87ac03ea830c', $yesterday],
+    ['e7f14b33-9408-452a-8d2c-87ac03ea830c', $fromSeven],
+    ['e7f14b33-9408-452a-8d2c-87ac03ea830d', $outsideSeven],
+    ['e7f14b33-9408-452a-8d2c-87ac03ea830e', $fromThirty],
+    ['e7f14b33-9408-452a-8d2c-87ac03ea830f', $outsideThirty],
+] as [$token, $date]) {
+    check(hizliulasim_analytics_track_day($token, $date, $pageA), 'history date fixture is inserted through the real writer');
+}
+$history = hizliulasim_analytics_history($today);
+check(count($history['series']) === 30 && $history['series'][0]['date']->format('Y-m-d') === $fromThirty
+    && $history['series'][0]['count'] === 1 && $history['series'][28]['count'] === 2
+    && $history['series'][29]['count'] === 3, 'date chart preserves individual date totals in the inclusive 30-day window');
+check($history['last_7'] === 4 && $history['last_30'] === 6, '7 and 30 day totals count each hash once across dates and omit older records');
+
 $readRealtime = $actions['wp_ajax_hizliulasim_analytics_realtime'];
-$canManageOptions = false;
+$actions['admin_menu']();
+check(array_slice($menu, 0, 4) === ['Analytics', 'Analytics', 'manage_options', 'hizliulasim-analytics'], 'admin page requires manage_options');
+$readsBefore = [$wpdb->presenceReads, $wpdb->uniqueReads];
+check(render_analytics() === '' && [$wpdb->presenceReads, $wpdb->uniqueReads] === $readsBefore, 'unauthorized dashboard cannot read metrics');
 $validRealtimeNonce = true;
 $readRealtime();
-check($ajaxResponse === [403, ['error' => 'forbidden']] && $wpdb->minuteReads === $minuteReadCount, 'non-admin cannot call realtime reporting');
+check($ajaxResponse === [403, ['error' => 'forbidden']] && $wpdb->presenceReads === $readsBefore[0], 'non-admin cannot access live AJAX');
 $canManageOptions = true;
 $validRealtimeNonce = false;
 $readRealtime();
-check($ajaxResponse === [403, ['error' => 'forbidden']] && $wpdb->minuteReads === $minuteReadCount, 'missing nonce blocks realtime reporting');
+check($ajaxResponse === [403, ['error' => 'forbidden']] && $wpdb->presenceReads === $readsBefore[0], 'invalid nonce cannot access live AJAX');
 $validRealtimeNonce = true;
-$wpdb->failMinuteReads = true;
+
+$bucketNow = time();
+$wpdb->presenceRows = [];
+foreach ([[$bucketNow - 30, $pageA], [$bucketNow - 180, $pageA], [$bucketNow - 600, $pageB],
+    [$bucketNow - 1_800, $pageA], [$bucketNow + 90, $pageA]] as $index => [$seenAt, $path]) {
+    $wpdb->presenceRows[hash('sha256', (string) $index)] = ['seen_at' => $seenAt, 'page_path' => $path, 'page_sequence' => 1];
+}
 $readRealtime();
-check($ajaxResponse === [503, ['error' => 'analytics_unavailable']], 'minute read failure is distinct from zero');
-$wpdb->failMinuteReads = false;
-$minute = intdiv(time(), 60);
-$wpdb->minuteCounts = [
-    ($minute - 29) % 30 => ['epoch_minute' => $minute - 29, 'view_count' => 4],
-    ($minute - 2) % 30 => ['epoch_minute' => $minute - 2, 'view_count' => 6],
-    $minute % 30 => ['epoch_minute' => $minute - 30, 'view_count' => 100],
-];
-$expectedMinutes = array_fill(0, 30, 0);
-$expectedMinutes[0] = 4;
-$expectedMinutes[27] = 6;
+$live = $ajaxResponse[1];
+check($ajaxResponse[0] === 200 && $live['presence'] === ['now' => 1, 'last_5' => 2, 'last_30' => 3]
+    && count($live['minutes']) === 30 && array_sum($live['minutes']) === 3, 'live windows use the unique latest timestamps and exclude expired or future rows');
+check($live['pages'] === [['path' => $pageA, 'sessions' => 2], ['path' => $pageB, 'sessions' => 1]]
+    && !str_contains(wp_json_encode($ajaxResponse), $tabAHash), 'live AJAX returns only aggregate latest page counts');
+$wpdb->failPresenceReads = true;
 $readRealtime();
-check($ajaxResponse === [200, ['views' => 10, 'minutes' => $expectedMinutes]], 'AJAX returns the sum and a zero-filled ordered series, excluding a stale slot');
-check(dispatch(new WP_REST_Request($goodHeaders))->status === 204, 'a page view after rollover succeeds');
-$readRealtime();
-check($ajaxResponse[0] === 200 && $ajaxResponse[1]['views'] === 11 && count($wpdb->minuteCounts) === 3, 'a new minute replaces an expired slot without adding rows');
+check($ajaxResponse === [503, ['error' => 'analytics_unavailable']], 'live read failure is distinct from an empty report');
+check(hizliulasim_analytics_history($today)['last_30'] === 6, 'live failure does not alter daily totals');
+check(str_contains(render_analytics(), 'Canlı veri şu anda alınamıyor.'), 'admin renders an unavailable state for failed live reads');
+$wpdb->failPresenceReads = false;
+$wpdb->failUniqueReads = true;
+check(hizliulasim_analytics_history($today) === null && hizliulasim_analytics_pages_by_day($todayKey, 0) === null, 'unique history and page read failures never masquerade as zero');
+check(str_contains(render_analytics(), 'Günlük oturumlar şu anda alınamıyor.'), 'admin renders an unavailable state for failed history');
+$wpdb->failUniqueReads = false;
+$wpdb->failUniqueTotals = true;
+check(hizliulasim_analytics_history($today) === null, 'failed period totals do not display a fabricated zero');
+$wpdb->failUniqueTotals = false;
+
+$html = render_analytics();
+foreach (['Canlı site trafiği', 'Son 30 dakikada etkin sayfalar', 'Günlük sayfa dökümü', $pageA, $pageB] as $label) {
+    check(str_contains($html, $label), "admin renders {$label}");
+}
+foreach ([$tabAHash, $tabA, 'test-analytics-key', 'Tekil kullanıcı'] as $privateValue) {
+    check(!str_contains($html, $privateValue), 'admin exposes only aggregate data and accurately labels the unit');
+}
+
+hizliulasim_analytics_cleanup_details();
+check(!isset($wpdb->uniqueRows[$outsideThirty]) && isset($wpdb->uniqueRows[$fromThirty])
+    && !isset($wpdb->presenceRows[hash('sha256', '3')]) && isset($wpdb->presenceRows[hash('sha256', '0')]), 'cleanup removes obsolete detail rows and preserves current data');
+check($wpdb->dailyCounts[$todayKey] === $legacyViews[$todayKey] + 1, 'detail cleanup does not delete legacy aggregates');
 
 echo "PASS ({$assertions} anonymous analytics checks)\n";

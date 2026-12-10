@@ -31,11 +31,13 @@ export default function Page() {
           Google bu ölçüm sırasında ziyaret bilgileri, IP adresi ve tarayıcı bilgileri gibi teknik verileri işleyebilir.
         </p>
 
-        <h2>Toplam sayfa görüntülemeleri</h2>
+        <h2>Site kullanım istatistikleri</h2>
         <p>
-          Tarayıcınız, sayfa açıldığında Hızlı Ulaşım sunucusuna
-          bir görüntüleme bildirimi gönderir. Günlük sayaç yalnızca tarihi ve toplam görüntüleme sayısını tutar.
-          Bu sayımda çerez veya cihaz kimliği kullanılmaz. IP adresi, sayfa adresi ve çerez tercihi sayaçta saklanmaz.
+          Hızlı Ulaşım, canlı ve günlük oturum sayılarını da kendi sunucusunda hesaplar. Bu ölçüm çerez kullanmaz.
+          Açık sekmenin belleğinde rastgele bir oturum kodu oluşturulur ve sunucuda bu kodun özeti tutulur.
+          Canlı raporda oturumun son herkese açık sayfa yolu ve son etkinlik zamanı kullanılır.
+          Günlük rapor için tarih ve herkese açık sayfa yolları son 30 günle sınırlı olarak tutulur.
+          Bu sayaçta IP adresi, hesap bilgisi, çerez tercihi, URL parametreleri ve özel yolculuk bağlantıları saklanmaz.
         </p>
 
         <h2>Reklam tercihleri</h2>

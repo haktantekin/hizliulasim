@@ -1,16 +1,24 @@
 import { getAnonymousAnalyticsSecret } from '../../../../lib/anonymousAnalyticsSecret.ts';
+import { getAnalyticsPublicPath } from './path.ts';
 
-const API_PATH = '/hizliulasim/v1/analytics/page-view';
+const API_PATH = '/hizliulasim/v1/analytics';
 const DEFAULT_WORDPRESS_API = 'https://cms.hizliulasim.com/wp-json';
+const TAB_HEADER = 'X-Hizliulasim-Analytics-Tab';
+const PATH_HEADER = 'X-Hizliulasim-Analytics-Path';
+const SEQUENCE_HEADER = 'X-Hizliulasim-Analytics-Sequence';
+const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
+const PAGE_SEQUENCE = /^[1-9][0-9]{0,8}$/u;
 
-interface PageViewDependencies {
+type AnalyticsEvent = 'page-view' | 'presence';
+
+interface AnalyticsDependencies {
   secret?: string;
   wpApi?: string;
   siteUrl?: string;
   fetchImpl?: typeof fetch;
 }
 
-function getUpstreamUrl(wpApi: string): URL | null {
+function getUpstreamUrl(wpApi: string, event: AnalyticsEvent): URL | null {
   if (!URL.canParse(wpApi)) return null;
 
   const upstream = new URL(wpApi);
@@ -20,7 +28,7 @@ function getUpstreamUrl(wpApi: string): URL | null {
     return null;
   }
 
-  upstream.pathname = `${apiRoot}${API_PATH}`;
+  upstream.pathname = `${apiRoot}${API_PATH}/${event}`;
   return upstream;
 }
 
@@ -28,16 +36,16 @@ function emptyResponse(status: number) {
   return new Response(null, { status, headers: { 'Cache-Control': 'private, no-store' } });
 }
 
-export function createPageViewPost({
+export function createAnalyticsPost(event: AnalyticsEvent, {
   secret = getAnonymousAnalyticsSecret(),
   wpApi = process.env.NEXT_PUBLIC_WP_API_URL?.trim() ?? DEFAULT_WORDPRESS_API,
   siteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim() || 'https://hizliulasim.com',
   fetchImpl = fetch,
-}: PageViewDependencies = {}) {
-  const upstream = getUpstreamUrl(wpApi);
+}: AnalyticsDependencies = {}) {
+  const upstream = getUpstreamUrl(wpApi, event);
   const siteOrigin = URL.canParse(siteUrl) ? new URL(siteUrl).origin : undefined;
 
-  return async function postPageView(request: Request) {
+  return async function postAnalyticsEvent(request: Request) {
     const requestUrl = new URL(request.url);
     const origin = request.headers.get('origin');
     const fetchSite = request.headers.get('sec-fetch-site');
@@ -52,12 +60,23 @@ export function createPageViewPost({
       return emptyResponse(400);
     }
 
+    const tabId = request.headers.get(TAB_HEADER);
+    if (tabId === null ? event === 'presence' : !UUID_V4.test(tabId)) {
+      return emptyResponse(400);
+    }
+
     if (!upstream || !secret) return emptyResponse(503);
 
+    const headers: Record<string, string> = { 'X-Hizliulasim-Analytics-Key': secret };
+    if (tabId !== null) headers[TAB_HEADER] = tabId;
+    const path = getAnalyticsPublicPath(request.headers.get(PATH_HEADER));
+    if (path !== null) headers[PATH_HEADER] = path;
+    const sequence = request.headers.get(SEQUENCE_HEADER);
+    if (tabId !== null && sequence !== null && PAGE_SEQUENCE.test(sequence)) headers[SEQUENCE_HEADER] = sequence;
     try {
       const result = await fetchImpl(upstream, {
         method: 'POST',
-        headers: { 'X-Hizliulasim-Analytics-Key': secret },
+        headers,
         cache: 'no-store',
         credentials: 'omit',
         redirect: 'error',
@@ -69,4 +88,8 @@ export function createPageViewPost({
       return emptyResponse(502);
     }
   };
+}
+
+export function createPageViewPost(dependencies?: AnalyticsDependencies) {
+  return createAnalyticsPost('page-view', dependencies);
 }
