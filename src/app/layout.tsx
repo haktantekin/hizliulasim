@@ -7,14 +7,12 @@ import { DrawerProvider } from '../components/providers/DrawerProvider';
 import BottomBar from '../components/ui/BottomBar';
 import Footer from '../components/ui/Footer';
 import Header from '../components/ui/Header';
-import Script from "next/script";
 import CookieBanner from '../components/ui/CookieBanner';
 import AnonymousPageView from '../components/analytics/AnonymousPageView';
 import { getAnonymousAnalyticsSecret } from '../lib/anonymousAnalyticsSecret';
 import IettAlertBar from '../components/iett/IettAlertBar';
 import { getCachedIettAlertBarAlerts } from '../services/iett-alert-bar-cache';
-import { analyticsConsentKey, googleAnalyticsId } from '../lib/googleAnalytics';
-import { liveJourneyViewPath } from '../lib/transit/live-journey';
+import { googleAnalyticsBootstrap } from '../lib/googleAnalytics';
 
 const outfit = Outfit({ subsets: ["latin"], display: "swap" });
 
@@ -90,31 +88,7 @@ export default async function RootLayout({
         <link rel="alternate" type="application/rss+xml" title="Hızlı Ulaşım Blog RSS" href="/feed.xml" />
       </head>
       <body className={outfit.className}>
-        <Script
-          id="consent-mode-defaults"
-          strategy="beforeInteractive"
-          dangerouslySetInnerHTML={{
-            __html: `
-              if (window.location.pathname === '${liveJourneyViewPath}') window['ga-disable-${googleAnalyticsId}'] = true;
-              window.dataLayer = window.dataLayer || [];
-              window.gtag = window.gtag || function(){window.dataLayer.push(arguments);};
-              window.gtag('consent', 'default', {
-                'ad_storage': 'denied',
-                'ad_user_data': 'denied',
-                'ad_personalization': 'denied',
-                'analytics_storage': 'denied',
-                'functionality_storage': 'denied',
-                'personalization_storage': 'denied',
-                'security_storage': 'granted'
-              });
-              try {
-                if (window.localStorage.getItem('${analyticsConsentKey}') === 'accepted') {
-                  window.gtag('consent', 'update', { analytics_storage: 'granted' });
-                }
-              } catch {}
-            `,
-          }}
-        />
+        <script id="google-analytics-bootstrap" dangerouslySetInnerHTML={{ __html: googleAnalyticsBootstrap }} />
 
         <ReduxProvider>
           <QueryProvider>

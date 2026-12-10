@@ -4,8 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ShieldCheck, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import Script from 'next/script';
-import { analyticsConsentKey, googleAnalyticsId, googleAnalyticsSetup } from '@/lib/googleAnalytics';
+import { analyticsConsentKey, googleAnalyticsId } from '@/lib/googleAnalytics';
 import { getTurkishCalendarContext } from '@/lib/recommendations/calendar';
 import { liveJourneyViewPath } from '@/lib/transit/live-journey';
 
@@ -67,27 +66,10 @@ export default function CookieBanner() {
   const browsingShare = usePathname() === liveJourneyViewPath;
 
   useEffect(() => {
-    Object.assign(window, { [`ga-disable-${googleAnalyticsId}`]: browsingShare });
+    window.syncGoogleAnalyticsRoute?.();
   }, [browsingShare]);
 
-  if (browsingShare) return null;
-
-  return (
-    <>
-      {process.env.NODE_ENV === 'production' && (
-        <>
-          <Script
-            src={`https://www.googletagmanager.com/gtag/js?id=${googleAnalyticsId}`}
-            strategy="afterInteractive"
-          />
-          <Script id="ga-setup" strategy="afterInteractive">
-            {googleAnalyticsSetup}
-          </Script>
-        </>
-      )}
-      <SiteCookieBanner />
-    </>
-  );
+  return browsingShare ? null : <SiteCookieBanner />;
 }
 
 function SiteCookieBanner() {
