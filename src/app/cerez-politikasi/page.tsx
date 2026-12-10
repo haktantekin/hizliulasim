@@ -3,7 +3,7 @@ import Link from 'next/link';
 
 export const metadata: Metadata = {
   title: 'Çerez Politikası',
-  description: 'Hızlı Ulaşım’ın kullandığı çerezler, tarayıcı depolaması ve çerezsiz ölçüm hakkında bilgi.',
+  description: 'Hızlı Ulaşım’ın kullandığı çerezler, tarayıcı depolaması ve analiz tercihlerini yönetme seçenekleri.',
   alternates: { canonical: '/cerez-politikasi' },
 };
 
@@ -21,13 +21,13 @@ export default function Page() {
         <h2>Oturum ve site işlevleri</h2>
         <p>
           Üye girişi yaptığınızda oturumunuzun sürdürülmesi için çerez kullanılabilir. Tarayıcı depolaması
-          seçtiğiniz ilçeyi ve cihazda sakladığınız rota bilgilerini hatırlayabilir.
+          çerez tercihlerinizi, seçtiğiniz ilçeyi ve cihazda sakladığınız rota bilgilerini hatırlayabilir.
           Üyelik ve diğer kişisel veri işlemleri hakkında <Link href="/gizlilik-politikasi">Gizlilik Politikası</Link> geçerlidir.
         </p>
 
-        <h2>Çerezsiz Google Analytics ölçümü</h2>
+        <h2>Google Analytics çerezleri</h2>
         <p>
-          Google Analytics’e ölçüm sinyalleri çerezsiz gönderilir.
+          Google Analytics yalnızca kabul ettiğinizde etkinleşir ve analiz çerezlerini kullanabilir.
           Google bu ölçüm sırasında ziyaret bilgileri, IP adresi ve tarayıcı bilgileri gibi teknik verileri işleyebilir.
         </p>
 
@@ -54,6 +54,12 @@ export default function Page() {
           {' üzerinden Google reklam tercihleri hakkında bilgi alabilirsiniz.'}
         </p>
 
+        <h2>Çerez tercihlerini değiştirme</h2>
+        <p>
+          Menüdeki <strong>Çerez Tercihleri</strong> veya sayfanın altındaki <strong>Gizlilik seçenekleri</strong>
+          {' '}düğmesinden Google Analytics çerez izninizi değiştirebilirsiniz.
+          Reddettiğinizde Google Analytics ölçümü durur ve siteye ait Google Analytics çerezleri kaldırılır.
+        </p>
         <h2>Tarayıcı çerezlerini yönetme</h2>
         <p>
           Tarayıcı ayarlarınızdan çerezleri yönetebilirsiniz. Site verilerini silmek oturumunuzu kapatabilir ve bu cihazda kayıtlı

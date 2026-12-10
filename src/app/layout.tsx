@@ -5,6 +5,7 @@ import QueryProvider from '../components/prodivers/QueryProvider';
 import ReduxProvider from '../components/providers/ReduxProvider';
 import { DrawerProvider } from '../components/providers/DrawerProvider';
 import BottomBar from '../components/ui/BottomBar';
+import CookieBanner from '../components/ui/CookieBanner';
 import Footer from '../components/ui/Footer';
 import Header from '../components/ui/Header';
 import AnonymousPageView from '../components/analytics/AnonymousPageView';
@@ -107,6 +108,7 @@ export default async function RootLayout({
             </div>
             <BottomBar />
             <GoogleAnalyticsRouteSync />
+            <CookieBanner />
             {getAnonymousAnalyticsSecret() && <AnonymousPageView />}
             </DrawerProvider>
           </QueryProvider>
