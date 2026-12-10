@@ -1,7 +1,6 @@
 import { liveJourneyViewPath } from './transit/live-journey';
 
-export const googleAnalyticsId = 'G-XJ33LRDG0G';
-export const analyticsConsentKey = 'analytics_consent';
+const googleAnalyticsId = 'G-XJ33LRDG0G';
 
 export const googleAnalyticsBootstrap = String.raw`
   (() => {
@@ -24,7 +23,7 @@ export const googleAnalyticsBootstrap = String.raw`
       security_storage: 'granted'
     });
     window.syncGoogleAnalyticsRoute = () => {
-      const { origin, pathname } = window.location;
+      const { hostname, origin, pathname } = window.location;
       if (normalizePath(pathname) === privatePath) {
         if (!window[disableKey]) {
           window[disableKey] = true;
@@ -38,11 +37,21 @@ export const googleAnalyticsBootstrap = String.raw`
       }
       if (${process.env.NODE_ENV !== 'production'} || window[disableKey] || document.getElementById(tagId)) return;
 
+      // Expire GA cookies left by the previous opt-in setup.
       try {
-        if (window.localStorage.getItem('${analyticsConsentKey}') === 'accepted') {
-          gtag('consent', 'update', { analytics_storage: 'granted' });
+        const cookies = document.cookie.split(';');
+        for (const name of ['_ga', '_ga_' + measurementId.slice(2)]) {
+          if (!cookies.some((cookie) => cookie.trimStart().startsWith(name + '='))) continue;
+          const expired = name + '=; Max-Age=0; Path=/';
+          document.cookie = expired;
+          document.cookie = expired + '; Domain=' + hostname;
+          if (hostname.endsWith('.hizliulasim.com')) {
+            document.cookie = expired + '; Domain=hizliulasim.com';
+          }
         }
-      } catch {}
+      } catch {
+        // Analytics storage is denied even when cookie access is blocked.
+      }
 
       const plannerPath = '/yol-tarifi';
       const referrer = document.referrer ? new URL(document.referrer) : null;

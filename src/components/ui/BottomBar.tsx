@@ -4,13 +4,12 @@ import { Fragment, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
-import { Home, Bus, BusFront, Map, ParkingCircle, Menu, X, User, UserPlus, LogIn, LogOut, Mail, TrainFront, Zap, Navigation, Accessibility, Trash2, Toilet, Cross, ShieldCheck, UtensilsCrossed, Calculator } from 'lucide-react';
+import { Home, Bus, BusFront, Map, ParkingCircle, Menu, X, User, UserPlus, LogIn, LogOut, Mail, TrainFront, Zap, Navigation, Accessibility, Trash2, Toilet, Cross, UtensilsCrossed, Calculator } from 'lucide-react';
 import { useDrawer } from '../providers/DrawerProvider';
 import { useAppSelector } from '../../store/hooks';
 import { useLogout } from '../../hooks/useAuth';
 import LogoIcon from '../icons/LogoIcon';
 import AuthModal from './AuthModal';
-import { CookiePreferencesButton } from './CookieBanner';
 import DrawerSearchForm from './DrawerSearchForm';
 import { bottomBarItems } from '../../lib/bottomBarNavigation';
 import { bottomDrawerItems, getDrawerLegalLinks } from '../../lib/siteNavigation';
@@ -109,10 +108,6 @@ const BottomBar = () => {
               </Fragment>
             );
           })}
-          <CookiePreferencesButton className="flex w-full shrink-0 items-center gap-3 px-5 py-3.5 text-left text-sm text-gray-700 transition-colors hover:bg-gray-50 hover:text-brand-soft-blue focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-soft-blue">
-            <ShieldCheck size={20} strokeWidth={1.5} aria-hidden="true" />
-            <span>Çerez Tercihleri</span>
-          </CookiePreferencesButton>
           <div className="border-t border-gray-100 mx-5 my-2" />
           <div className="px-5 flex flex-wrap gap-x-4 gap-y-1">
             {getDrawerLegalLinks(isAuthenticated && Boolean(user)).map(item => (

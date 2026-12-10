@@ -1,5 +1,4 @@
 import Link from 'next/link';
-import { CookiePreferencesButton } from './CookieBanner';
 import FooterAccountDeletionLink from './FooterAccountDeletionLink';
 import FooterContact from './FooterContact';
 
@@ -28,9 +27,6 @@ export default function Footer() {
           </li>
           <li>
             <Link href="/cerez-politikasi" className="hover:text-brand-dark-blue">Çerez Politikası</Link>
-          </li>
-          <li>
-            <CookiePreferencesButton />
           </li>
           <FooterAccountDeletionLink />
           <li>

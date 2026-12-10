@@ -7,8 +7,8 @@ import { DrawerProvider } from '../components/providers/DrawerProvider';
 import BottomBar from '../components/ui/BottomBar';
 import Footer from '../components/ui/Footer';
 import Header from '../components/ui/Header';
-import CookieBanner from '../components/ui/CookieBanner';
 import AnonymousPageView from '../components/analytics/AnonymousPageView';
+import GoogleAnalyticsRouteSync from '../components/analytics/GoogleAnalyticsRouteSync';
 import { getAnonymousAnalyticsSecret } from '../lib/anonymousAnalyticsSecret';
 import IettAlertBar from '../components/iett/IettAlertBar';
 import { getCachedIettAlertBarAlerts } from '../services/iett-alert-bar-cache';
@@ -106,7 +106,7 @@ export default async function RootLayout({
               <div aria-hidden className="h-16" />
             </div>
             <BottomBar />
-            <CookieBanner />
+            <GoogleAnalyticsRouteSync />
             {getAnonymousAnalyticsSecret() && <AnonymousPageView />}
             </DrawerProvider>
           </QueryProvider>

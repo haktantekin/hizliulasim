@@ -3,7 +3,7 @@ import Link from 'next/link';
 
 export const metadata: Metadata = {
   title: 'Çerez Politikası',
-  description: 'Hızlı Ulaşım’ın kullandığı çerezler, tarayıcı depolaması ve analiz tercihlerini yönetme seçenekleri.',
+  description: 'Hızlı Ulaşım’ın kullandığı çerezler, tarayıcı depolaması ve çerezsiz ölçüm hakkında bilgi.',
   alternates: { canonical: '/cerez-politikasi' },
 };
 
@@ -21,20 +21,19 @@ export default function Page() {
         <h2>Oturum ve site işlevleri</h2>
         <p>
           Üye girişi yaptığınızda oturumunuzun sürdürülmesi için çerez kullanılabilir. Tarayıcı depolaması
-          çerez tercihlerinizi, seçtiğiniz ilçeyi ve cihazda sakladığınız rota bilgilerini hatırlayabilir.
+          seçtiğiniz ilçeyi ve cihazda sakladığınız rota bilgilerini hatırlayabilir.
           Üyelik ve diğer kişisel veri işlemleri hakkında <Link href="/gizlilik-politikasi">Gizlilik Politikası</Link> geçerlidir.
         </p>
 
-        <h2>Analiz çerezleri</h2>
+        <h2>Çerezsiz Google Analytics ölçümü</h2>
         <p>
-          Seçim yapmadığınızda veya reddettiğinizde Google Analytics’e çerezsiz ölçüm sinyalleri göndeririz.
+          Google Analytics’e ölçüm sinyalleri çerezsiz gönderilir.
           Google bu ölçüm sırasında ziyaret bilgileri, IP adresi ve tarayıcı bilgileri gibi teknik verileri işleyebilir.
-          Google Analytics çerezleri yalnızca kabul ettiğinizde kullanılır.
         </p>
 
         <h2>Toplam sayfa görüntülemeleri</h2>
         <p>
-          Analiz çerezi tercihinizden bağımsız olarak tarayıcınız, sayfa açıldığında Hızlı Ulaşım sunucusuna
+          Tarayıcınız, sayfa açıldığında Hızlı Ulaşım sunucusuna
           bir görüntüleme bildirimi gönderir. Günlük sayaç yalnızca tarihi ve toplam görüntüleme sayısını tutar.
           Bu sayımda çerez veya cihaz kimliği kullanılmaz. IP adresi, sayfa adresi ve çerez tercihi sayaçta saklanmaz.
         </p>
@@ -53,12 +52,9 @@ export default function Page() {
           {' üzerinden Google reklam tercihleri hakkında bilgi alabilirsiniz.'}
         </p>
 
-        <h2>Çerez tercihlerini değiştirme</h2>
+        <h2>Tarayıcı çerezlerini yönetme</h2>
         <p>
-          Menüdeki <strong>Çerez Tercihleri</strong> veya sayfanın altındaki <strong>Gizlilik seçenekleri</strong>
-          {' '}düğmesinden Google Analytics çerez izninizi değiştirebilirsiniz.
-          Reddettiğinizde siteye ait analiz çerezleri kaldırılır ve çerezsiz ölçüm devam eder. Tarayıcı ayarlarınızdan diğer
-          çerezleri de yönetebilirsiniz. Site verilerini silmek oturumunuzu kapatabilir ve bu cihazda kayıtlı
+          Tarayıcı ayarlarınızdan çerezleri yönetebilirsiniz. Site verilerini silmek oturumunuzu kapatabilir ve bu cihazda kayıtlı
           tercihleri veya çevrimdışı rotaları kaldırabilir.
         </p>
         <ul>
