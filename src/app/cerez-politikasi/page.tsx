@@ -39,6 +39,10 @@ export default function Page() {
           Günlük rapor için tarih ve herkese açık sayfa yolları son 30 günle sınırlı olarak tutulur.
           Bu sayaçta IP adresi, hesap bilgisi, çerez tercihi, URL parametreleri ve özel yolculuk bağlantıları saklanmaz.
         </p>
+        <p>
+          Geliş kaynağı Google, OpenAI/ChatGPT, Bing, Diğer siteler veya Doğrudan/belirlenemedi kategorilerinden biri olarak tutulur.
+          Yönlendiren sitenin adresi ve kampanya parametrelerinin değerleri saklanmaz.
+        </p>
 
         <h2>Reklam tercihleri</h2>
         <p>

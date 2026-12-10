@@ -41,6 +41,8 @@ php wordpress/tests/nobetci-eczaneler.test.php
 
 Her sekmenin geçici oturum kodu tarayıcı belleğinde tutulur. Canlı listede bir oturum son sayfasına yazılır. Günlük sayfa dökümünde oturum aynı sayfaya kaç kez girerse girsin bir kez sayılır. Genel 7 ve 30 günlük sayılar, günlük veya sayfa toplamlarını toplamak yerine seçili dönemdeki farklı oturumları sayar.
 
+Canlı ve günlük kaynak dökümleri, oturum başına bir kaynak kategorisi gösterir. Kaynak adresi saklanmaz. Kategori bildirilmeyen oturumlar **Kaynak kaydedilmedi** altında görünür.
+
 Canlı sayfa bilgisi zaman penceresi sonunda rapordan çıkar. WordPress'in saatlik görevi eski canlı kayıtları ve 30 günlük pencerenin dışındaki oturum kayıtlarını siler. Tekil ölçüm, CMS eklentisi ve web güncellemesi birlikte çalışmaya başladığında veri alır.
 
 ## Kent Lokantaları

@@ -14,7 +14,7 @@ register_shutdown_function(static function () use ($fixtureRoot, $upgradeDirecto
 });
 define('ABSPATH', $fixtureRoot . '/');
 
-$actions = $options = $menu = $routes = [];
+$actions = $options = $transients = $menu = $routes = [];
 $validRealtimeNonce = false;
 $ajaxResponse = [];
 $canManageOptions = false;
@@ -62,6 +62,8 @@ class TestAnalyticsWpdb
     public bool $minuteSchemaVerified = true;
     public bool $presenceSchemaVerified = true;
     public bool $pagesSchemaVerified = true;
+    public bool $presenceSourceColumn = true;
+    public bool $pagesSourceColumn = true;
     public bool $failWrites = false;
     public bool $failPresenceWrites = false;
     public bool $failPresenceReads = false;
@@ -74,6 +76,7 @@ class TestAnalyticsWpdb
     public array $minuteCounts = [];
     public array $presenceRows = [];
     public array $uniqueRows = [];
+    public array $dailySources = [];
     public int $writes = 0;
     public int $presenceReads = 0;
     public int $uniqueReads = 0;
@@ -90,6 +93,12 @@ class TestAnalyticsWpdb
 
     public function get_var(array $statement): ?string
     {
+        if ($statement === ['SHOW COLUMNS FROM test_hizliulasim_analytics_presence LIKE %s', ['traffic\\_source']]) {
+            return $this->presenceSourceColumn ? 'traffic_source' : null;
+        }
+        if ($statement === ['SHOW COLUMNS FROM test_hizliulasim_analytics_pages LIKE %s', ['traffic\\_source']]) {
+            return $this->pagesSourceColumn ? 'traffic_source' : null;
+        }
         if ($statement === ['SHOW TABLES LIKE %s', ['test\\_hizliulasim\\_analytics\\_presence']]) {
             return $this->presenceSchemaVerified ? 'test_hizliulasim_analytics_presence' : null;
         }
@@ -108,10 +117,23 @@ class TestAnalyticsWpdb
         [$sql, $params] = $statement;
         $normalized = preg_replace('/\s+/', ' ', trim($sql));
         if (str_starts_with($normalized, 'INSERT INTO test_hizliulasim_analytics_presence ')) {
-            check($normalized === 'INSERT INTO test_hizliulasim_analytics_presence (tab_hash, seen_at, page_path, page_sequence) VALUES (%s, %d, %s, %d) ON DUPLICATE KEY UPDATE seen_at = IF(%d = 0 OR page_sequence <= %d, GREATEST(seen_at, %d), seen_at), page_path = IF(page_sequence < %d, %s, page_path), page_sequence = GREATEST(page_sequence, %d)', 'presence writes compare against the stored sequence before updating it');
+            $hasSource = str_contains($normalized, 'traffic_source');
+            $columns = $hasSource ? ', traffic_source' : '';
+            $values = $hasSource ? ', %s' : '';
+            $update = $hasSource ? ", traffic_source = IF(traffic_source = '', %s, traffic_source)" : '';
+            check($normalized === "INSERT INTO test_hizliulasim_analytics_presence (tab_hash, seen_at, page_path, page_sequence{$columns}) VALUES (%s, %d, %s, %d{$values}) ON DUPLICATE KEY UPDATE seen_at = IF(%d = 0 OR page_sequence <= %d, GREATEST(seen_at, %d), seen_at), page_path = IF(page_sequence < %d, %s, page_path), page_sequence = GREATEST(page_sequence, %d){$update}", 'presence updates compare against the stored sequence and preserve the first source');
             [$tabHash, $seenAt, $path, $sequence] = $params;
+            $source = $hasSource ? $params[4] : '';
+            $expectedParams = [$tabHash, $seenAt, $path, $sequence];
+            if ($hasSource) {
+                $expectedParams[] = $source;
+            }
+            array_push($expectedParams, $sequence, $sequence, $seenAt, $sequence, $path, $sequence);
+            if ($hasSource) {
+                $expectedParams[] = $source;
+            }
             check(preg_match('/^[a-f0-9]{64}$/D', $tabHash) === 1
-                && $params === [$tabHash, $seenAt, $path, $sequence, $sequence, $sequence, $seenAt, $sequence, $path, $sequence], 'presence receives a hash, seconds, path and matching sequence checks');
+                && $params === $expectedParams && isset(HIZLIULASIM_ANALYTICS_SOURCES[$source]), 'presence receives only expected fields and a source category');
             if ($this->failPresenceWrites) {
                 return false;
             }
@@ -123,23 +145,46 @@ class TestAnalyticsWpdb
                 $current['page_path'] = $path;
                 $current['page_sequence'] = $sequence;
             }
+            if ($hasSource && ($current['traffic_source'] ?? '') === '') {
+                $current['traffic_source'] = $source;
+            }
             $this->presenceRows[$tabHash] = $current;
             return 1;
         }
         if (str_starts_with($normalized, 'INSERT INTO test_hizliulasim_analytics_pages ')) {
             [$day, $tabHash, $sitePath] = $params;
-            $values = count($params) === 3 ? '(%s, %s, %s)' : '(%s, %s, %s), (%s, %s, %s)';
-            check($normalized === "INSERT INTO test_hizliulasim_analytics_pages (view_date, tab_hash, page_path) VALUES {$values} ON DUPLICATE KEY UPDATE view_date = test_hizliulasim_analytics_pages.view_date", 'daily writes are idempotent for the date, tab and page');
+            $hasSource = str_contains($normalized, 'page_path, traffic_source');
+            $usesPresence = str_contains($normalized, 'SELECT traffic_source FROM test_hizliulasim_analytics_presence');
+            $overallParamCount = $hasSource ? ($usesPresence ? 5 : 4) : 3;
+            $hasPath = count($params) > $overallParamCount;
+            $columns = $hasSource ? ', traffic_source' : '';
+            $values = $hasSource ? '(%s, %s, %s, %s)' : '(%s, %s, %s)';
+            $source = $hasSource ? $params[$overallParamCount - 1] : '';
+            check(isset(HIZLIULASIM_ANALYTICS_SOURCES[$source]), 'daily writes receive a source category only');
+            if ($usesPresence) {
+                check($params[3] === $tabHash, 'daily attribution resolves the same tab hash inside its insert');
+                $values = "(%s, %s, %s, COALESCE(NULLIF((SELECT traffic_source FROM test_hizliulasim_analytics_presence WHERE tab_hash = %s), ''), %s))";
+                $source = ($this->presenceRows[$tabHash]['traffic_source'] ?? '') ?: $source;
+            }
+            if ($hasPath) {
+                $values .= $hasSource ? ", (%s, %s, %s, '')" : ', (%s, %s, %s)';
+            }
+            check($normalized === "INSERT INTO test_hizliulasim_analytics_pages (view_date, tab_hash, page_path{$columns}) VALUES {$values} ON DUPLICATE KEY UPDATE view_date = test_hizliulasim_analytics_pages.view_date", 'daily writes remain idempotent and attribution is limited to the site-wide row');
             check($sitePath === '' && preg_match('/^[a-f0-9]{64}$/D', $tabHash) === 1
                 && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $day) === 1, 'each visit writes a hashed site-wide session marker');
-            if (count($params) !== 3) {
-                check(count($params) === 6 && $params[3] === $day && $params[4] === $tabHash && str_starts_with($params[5], '/'), 'page details share the date and session, with a nonempty public path');
+            if ($hasPath) {
+                check(count($params) === $overallParamCount + 3 && $params[$overallParamCount] === $day
+                    && $params[$overallParamCount + 1] === $tabHash && str_starts_with($params[$overallParamCount + 2], '/'), 'page details share the date and session, with a nonempty public path');
             }
             if ($this->failUniqueWrites) {
                 return false;
             }
-            foreach (array_chunk($params, 3) as [$date, $hash, $path]) {
-                $this->uniqueRows[$date][$hash][$path] = true;
+            if ($hasSource && !isset($this->uniqueRows[$day][$tabHash][''])) {
+                $this->dailySources[$day][$tabHash] = $source;
+            }
+            $this->uniqueRows[$day][$tabHash][''] = true;
+            if ($hasPath) {
+                $this->uniqueRows[$day][$tabHash][$params[$overallParamCount + 2]] = true;
             }
             return 1;
         }
@@ -149,6 +194,7 @@ class TestAnalyticsWpdb
         }
         if ($normalized === 'DELETE FROM test_hizliulasim_analytics_pages WHERE view_date < %s') {
             $this->uniqueRows = array_filter($this->uniqueRows, static fn(string $date): bool => $date >= $params[0], ARRAY_FILTER_USE_KEY);
+            $this->dailySources = array_filter($this->dailySources, static fn(string $date): bool => $date >= $params[0], ARRAY_FILTER_USE_KEY);
             return 1;
         }
         if (str_starts_with($normalized, 'INSERT INTO test_hizliulasim_realtime_page_views ')) {
@@ -210,7 +256,9 @@ class TestAnalyticsWpdb
         $normalized = preg_replace('/\s+/', ' ', trim($sql));
         $this->last_error = '';
         if (str_contains($normalized, 'FROM test_hizliulasim_analytics_presence ')) {
-            check($normalized === 'SELECT seen_at, page_path, COUNT(*) AS session_count FROM test_hizliulasim_analytics_presence WHERE seen_at > %d AND seen_at <= %d GROUP BY seen_at, page_path', 'live report reads net presence only');
+            $hasSource = str_contains($normalized, 'traffic_source');
+            $column = $hasSource ? ', traffic_source' : '';
+            check($normalized === "SELECT seen_at, page_path{$column}, COUNT(*) AS session_count FROM test_hizliulasim_analytics_presence WHERE seen_at > %d AND seen_at <= %d GROUP BY seen_at, page_path{$column}", 'live report reads net presence grouped once by its source');
             $this->presenceReads++;
             if ($this->failPresenceReads) {
                 $this->last_error = 'test presence read failure';
@@ -222,13 +270,20 @@ class TestAnalyticsWpdb
             foreach ($this->presenceRows as $record) {
                 ['seen_at' => $seenAt, 'page_path' => $path] = $record;
                 if ($seenAt > $from && $seenAt <= $through) {
-                    $groups[$seenAt][$path] = ($groups[$seenAt][$path] ?? 0) + 1;
+                    $source = $hasSource ? ($record['traffic_source'] ?? '') : '';
+                    $groups[$seenAt][$path][$source] = ($groups[$seenAt][$path][$source] ?? 0) + 1;
                 }
             }
             $results = [];
             foreach ($groups as $seenAt => $paths) {
-                foreach ($paths as $path => $count) {
-                    $results[] = (object) ['seen_at' => (string) $seenAt, 'page_path' => $path, 'session_count' => (string) $count];
+                foreach ($paths as $path => $sources) {
+                    foreach ($sources as $source => $count) {
+                        $result = ['seen_at' => (string) $seenAt, 'page_path' => $path, 'session_count' => (string) $count];
+                        if ($hasSource) {
+                            $result['traffic_source'] = $source;
+                        }
+                        $results[] = (object) $result;
+                    }
                 }
             }
             return $results;
@@ -237,6 +292,25 @@ class TestAnalyticsWpdb
         if ($this->failUniqueReads) {
             $this->last_error = 'test unique history read failure';
             return [];
+        }
+        if (str_contains($normalized, 'AS session_count FROM test_hizliulasim_analytics_pages')) {
+            $hasSource = str_starts_with($normalized, 'SELECT traffic_source');
+            $column = $hasSource ? 'traffic_source' : "'' AS traffic_source";
+            $group = $hasSource ? ' GROUP BY traffic_source' : '';
+            check($normalized === "SELECT {$column}, COUNT(*) AS session_count FROM test_hizliulasim_analytics_pages WHERE view_date = %s AND page_path = ''{$group}", 'daily source attribution only counts the selected day’s site-wide rows');
+            [$date] = $params;
+            $counts = [];
+            foreach ($this->uniqueRows[$date] ?? [] as $hash => $paths) {
+                if (isset($paths[''])) {
+                    $source = $hasSource ? ($this->dailySources[$date][$hash] ?? '') : '';
+                    $counts[$source] = ($counts[$source] ?? 0) + 1;
+                }
+            }
+            $results = [];
+            foreach ($counts as $source => $count) {
+                $results[] = (object) ['traffic_source' => $source, 'session_count' => (string) $count];
+            }
+            return $results;
         }
         if (str_starts_with($normalized, 'SELECT page_path, COUNT(*)')) {
             check($normalized === "SELECT page_path, COUNT(*) AS view_count FROM test_hizliulasim_analytics_pages WHERE view_date = %s AND page_path <> '' GROUP BY page_path ORDER BY view_count DESC, page_path ASC LIMIT 26 OFFSET %d", 'daily page report counts distinct tab rows and omits the site-wide marker');
@@ -279,6 +353,8 @@ function register_rest_route(string $namespace, string $path, array $args): void
 function add_menu_page(mixed ...$args): void { $GLOBALS['menu'] = $args; }
 function get_option(string $option): mixed { return $GLOBALS['options'][$option] ?? false; }
 function update_option(string $option, mixed $value, bool $autoload): void { $GLOBALS['options'][$option] = $value; }
+function get_transient(string $name): mixed { return $GLOBALS['transients'][$name] ?? false; }
+function set_transient(string $name, mixed $value, int $expiration): void { $GLOBALS['transients'][$name] = $value; }
 function dbDelta(string $sql): void { $GLOBALS['wpdb']->schemaQueries[] = $sql; }
 function current_user_can(string $capability): bool { return $capability === 'manage_options' && $GLOBALS['canManageOptions']; }
 function esc_html(string $text): string { return htmlspecialchars($text, ENT_QUOTES, 'UTF-8'); }
@@ -357,7 +433,7 @@ $legacyViews = $wpdb->dailyCounts;
 $legacyMinutes = $wpdb->minuteCounts;
 $legacySchema = $options['hizliulasim_analytics_schema_version'];
 $emptyLive = hizliulasim_analytics_realtime();
-check($emptyLive === ['presence' => ['now' => 0, 'last_5' => 0, 'last_30' => 0], 'minutes' => array_fill(0, 30, 0), 'pages' => []], 'old raw view data does not appear in a live unique report');
+check($emptyLive === ['presence' => ['now' => 0, 'last_5' => 0, 'last_30' => 0], 'minutes' => array_fill(0, 30, 0), 'pages' => [], 'sources' => []], 'old raw view data does not appear in a live unique report');
 $emptyHistory = hizliulasim_analytics_history($today);
 check($emptyHistory['last_7'] === 0 && $emptyHistory['last_30'] === 0
     && array_sum(array_column($emptyHistory['series'], 'count')) === 0, 'old raw views do not populate unique date history');
@@ -374,7 +450,7 @@ $tabBHash = hash('sha256', $tabB);
 $tabCHash = hash('sha256', $tabC);
 $pageA = '/otobus-hatlari/89m';
 $pageB = '/ulasim-rehberi';
-function session_request(array $auth, string $token, int $sequence, ?string $path = null): WP_REST_Request
+function session_request(array $auth, string $token, int $sequence, ?string $path = null, ?string $source = null): WP_REST_Request
 {
     $headers = $auth + [
         'x-hizliulasim-analytics-tab' => $token,
@@ -382,6 +458,9 @@ function session_request(array $auth, string $token, int $sequence, ?string $pat
     ];
     if ($path !== null) {
         $headers['x-hizliulasim-analytics-path'] = $path;
+    }
+    if ($source !== null) {
+        $headers['x-hizliulasim-analytics-source'] = $source;
     }
     return new WP_REST_Request($headers);
 }
@@ -402,7 +481,7 @@ check(is_wp_error(hizliulasim_analytics_realtime()), 'missing presence schema ne
 $wpdb->presenceSchemaVerified = true;
 $firstView = dispatch($firstTabRequest);
 check($firstView->status === 204 && $firstView->data === null && $firstView->headers['Cache-Control'] === 'no-store', 'a unique page view returns an empty noncacheable 204');
-check($options[$presenceOption] === '1' && $options[$pagesOption] === '1' && $options['hizliulasim_analytics_schema_version'] === $legacySchema, 'new tables have independent versions and leave legacy metadata intact');
+check($options[$presenceOption] === '2' && $options[$pagesOption] === '2' && $options['hizliulasim_analytics_schema_version'] === $legacySchema, 'detail tables use independently verified v2 versions and leave legacy metadata intact');
 $detailDdl = preg_replace('/\s+/', ' ', implode(' ', $wpdb->schemaQueries));
 check(str_contains($detailDdl, 'PRIMARY KEY (tab_hash), KEY seen_at (seen_at)')
     && str_contains($detailDdl, 'page_sequence int unsigned NOT NULL DEFAULT 0'), 'presence schema holds a single latest sequenced page per hashed tab');
@@ -528,5 +607,64 @@ hizliulasim_analytics_cleanup_details();
 check(!isset($wpdb->uniqueRows[$outsideThirty]) && isset($wpdb->uniqueRows[$fromThirty])
     && !isset($wpdb->presenceRows[hash('sha256', '3')]) && isset($wpdb->presenceRows[hash('sha256', '0')]), 'cleanup removes obsolete detail rows and preserves current data');
 check($wpdb->dailyCounts[$todayKey] === $legacyViews[$todayKey] + 1, 'detail cleanup does not delete legacy aggregates');
+
+$wpdb->presenceRows = $wpdb->uniqueRows = $wpdb->dailySources = [];
+$options[$presenceOption] = $options[$pagesOption] = '1';
+$wpdb->presenceSourceColumn = $wpdb->pagesSourceColumn = false;
+$legacyAttribution = session_request($goodHeaders, $tabA, 1, $pageA, 'google');
+check(dispatch($legacyAttribution)->status === 204, 'failed additive migrations preserve v1 page views and heartbeat storage');
+check($options[$presenceOption] === '1' && $options[$pagesOption] === '1', 'schema versions stay at v1 until each new column is verified');
+$unrecorded = [['source' => '', 'label' => 'Kaynak kaydedilmedi', 'sessions' => 1]];
+check(hizliulasim_analytics_realtime()['sources'] === $unrecorded
+    && hizliulasim_analytics_sources_by_day($todayKey) === $unrecorded, 'v1 reports preserve totals in the unrecorded group');
+$ddlBeforeRetry = $wpdb->schemaQueries;
+check(dispatch($legacyAttribution, $presencePath)->status === 204 && $wpdb->schemaQueries === $ddlBeforeRetry, 'v1 heartbeats continue without retrying failed DDL on each request');
+check(hizliulasim_analytics_track_presence($tabC, time() - 1_800, $pageA, 1)
+    && hizliulasim_analytics_track_day($tabC, $outsideThirty, $pageA), 'v1 cleanup fixtures are written through fallback statements');
+hizliulasim_analytics_cleanup_details();
+check(!isset($wpdb->presenceRows[$tabCHash]) && !isset($wpdb->uniqueRows[$outsideThirty])
+    && isset($wpdb->presenceRows[$tabAHash], $wpdb->uniqueRows[$todayKey][$tabAHash]), 'cleanup still removes obsolete detail records on v1');
+
+$wpdb->presenceSourceColumn = true;
+unset($transients[$presenceOption . '_retry']);
+check(dispatch($legacyAttribution, $presencePath)->status === 204
+    && $options[$presenceOption] === '2' && $options[$pagesOption] === '1', 'source migration upgrades presence independently from history');
+check($wpdb->presenceRows[$tabAHash]['traffic_source'] === 'google' && $wpdb->uniqueRows[$todayKey][$tabAHash] === ['' => true, $pageA => true], 'the first valid source fills blank presence without modifying day history');
+check(dispatch(session_request($goodHeaders, $tabA, 2, $pageB, 'bing'), $presencePath)->status === 204
+    && $wpdb->presenceRows[$tabAHash]['traffic_source'] === 'google' && $wpdb->presenceRows[$tabAHash]['page_path'] === $pageB, 'later source claims cannot replace an existing label as the live route changes');
+
+$wpdb->pagesSourceColumn = true;
+unset($transients[$pagesOption . '_retry']);
+check(dispatch(session_request($goodHeaders, $tabB, 1, $pageB, 'openai'))->status === 204
+    && $options[$pagesOption] === '2', 'history begins accepting attribution after verifying its own column');
+check(dispatch(session_request($goodHeaders, $tabB, 2, $pageA, 'bing'))->status === 204
+    && dispatch(session_request($goodHeaders, $tabB, 2, $pageA, 'bing'), $presencePath)->status === 204,
+    'repeated page views and heartbeats keep one attributed session');
+check(dispatch(session_request($goodHeaders, $tabC, 1, $pageA, 'https://chatgpt.com/private-test?search=fixture'))->status === 204
+    && $wpdb->presenceRows[$tabCHash]['traffic_source'] === '' && $wpdb->dailySources[$todayKey][$tabCHash] === '', 'an accidental raw referrer is ignored instead of stored');
+$directTab = 'f89d9bd8-e799-45e7-9f52-ac80d5288d69';
+check(dispatch(session_request($goodHeaders, $directTab, 1, null, 'unattributed'))->status === 204,
+    'a genuine unattributed category is accepted even without a public page label');
+$liveSources = hizliulasim_analytics_realtime()['sources'];
+check(array_column($liveSources, 'sessions', 'source') === ['google' => 1, 'openai' => 1, 'unattributed' => 1, '' => 1],
+    'live source grouping counts each tab once even across page changes or heartbeats');
+$dailySources = hizliulasim_analytics_sources_by_day($todayKey);
+check(array_column($dailySources, 'sessions', 'source') === ['' => 2, 'openai' => 1, 'unattributed' => 1]
+    && array_column($dailySources, 'label', 'source')['openai'] === 'OpenAI / ChatGPT', 'today’s grouping reads overall rows only and distinguishes unrecorded from unattributed');
+check(hizliulasim_analytics_track_day($tabA, $yesterday, $pageB, 'bing')
+    && hizliulasim_analytics_track_day($tabA, $yesterday, $pageA, 'other'), 'other-day tests write the same tab through the normal historic writer');
+check(hizliulasim_analytics_sources_by_day($yesterday) === [['source' => 'google', 'label' => 'Google', 'sessions' => 1]],
+    'a new reporting day uses the existing tab source and does not count additional page rows');
+$readRealtime();
+check($ajaxResponse[0] === 200 && $ajaxResponse[1]['sources'] === $liveSources
+    && $ajaxResponse[1]['presence']['last_30'] === array_sum(array_column($liveSources, 'sessions')),
+    'realtime AJAX includes attribution without adding any extra visits');
+$_GET['analytics_day'] = $yesterday;
+$sourceHtml = render_analytics();
+unset($_GET['analytics_day']);
+check(preg_match('~aria-labelledby="hu-analytics-daily-sources-heading"[^>]*>(.*?)</section>~s', $sourceHtml, $sourceSection) === 1
+    && str_contains($sourceSection[1], 'Google') && !str_contains($sourceSection[1], 'OpenAI / ChatGPT'), 'daily source table follows the selected date rather than today’s data');
+check(str_contains($sourceHtml, 'data-live-sources') && str_contains($sourceHtml, 'renderRows(sources, data.sources')
+    && str_contains($sourceHtml, 'const refreshInterval = 5000'), 'the existing polling refresh also updates the live sources table');
 
 echo "PASS ({$assertions} anonymous analytics checks)\n";

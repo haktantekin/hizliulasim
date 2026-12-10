@@ -1,5 +1,6 @@
 import { getAnonymousAnalyticsSecret } from '../../../../lib/anonymousAnalyticsSecret.ts';
 import { getAnalyticsPublicPath } from './path.ts';
+import { analyticsSourceHeader, isAnalyticsSource } from './source.ts';
 
 const API_PATH = '/hizliulasim/v1/analytics';
 const DEFAULT_WORDPRESS_API = 'https://cms.hizliulasim.com/wp-json';
@@ -73,6 +74,8 @@ export function createAnalyticsPost(event: AnalyticsEvent, {
     if (path !== null) headers[PATH_HEADER] = path;
     const sequence = request.headers.get(SEQUENCE_HEADER);
     if (tabId !== null && sequence !== null && PAGE_SEQUENCE.test(sequence)) headers[SEQUENCE_HEADER] = sequence;
+    const source = request.headers.get(analyticsSourceHeader);
+    if (tabId !== null && isAnalyticsSource(source)) headers[analyticsSourceHeader] = source;
     try {
       const result = await fetchImpl(upstream, {
         method: 'POST',

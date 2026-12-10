@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Hızlı Ulaşım Analytics
  * Description: Hızlı Ulaşım için canlı ve günlük tekil oturum istatistikleri.
- * Version: 1.3.0
+ * Version: 1.4.0
  */
 
 if (!defined('ABSPATH')) {
@@ -14,6 +14,15 @@ const HIZLIULASIM_ANALYTICS_SCHEMA_VERSION = '2';
 const HIZLIULASIM_ANALYTICS_REALTIME_MINUTES = 30;
 const HIZLIULASIM_ANALYTICS_PRESENCE_SCHEMA_OPTION = 'hizliulasim_analytics_presence_schema_version';
 const HIZLIULASIM_ANALYTICS_PAGES_SCHEMA_OPTION = 'hizliulasim_analytics_pages_schema_version';
+const HIZLIULASIM_ANALYTICS_DETAIL_SCHEMA_VERSION = '2';
+const HIZLIULASIM_ANALYTICS_SOURCES = [
+    'google' => 'Google',
+    'openai' => 'OpenAI / ChatGPT',
+    'bing' => 'Bing',
+    'other' => 'Diğer siteler',
+    'unattributed' => 'Doğrudan / belirlenemedi',
+    '' => 'Kaynak kaydedilmedi',
+];
 
 function hizliulasim_analytics_secret(): string {
     $dedicated = trim((string) (defined('HIZLIULASIM_ANONYMOUS_ANALYTICS_SECRET')
@@ -57,7 +66,12 @@ function hizliulasim_analytics_pages_table(): string {
 function hizliulasim_analytics_install_detail_table(string $option, string $table, string $columns): bool {
     global $wpdb;
 
-    if (get_option($option) === '1') {
+    $version = get_option($option);
+    if ($version === HIZLIULASIM_ANALYTICS_DETAIL_SCHEMA_VERSION) {
+        return true;
+    }
+    $retry_key = $option . '_retry';
+    if ($version === '1' && get_transient($retry_key) !== false) {
         return true;
     }
 
@@ -65,15 +79,30 @@ function hizliulasim_analytics_install_detail_table(string $option, string $tabl
     $charset = $wpdb->get_charset_collate();
     $was_suppressed = $wpdb->suppress_errors();
     try {
-        dbDelta("CREATE TABLE {$table} ({$columns}) {$charset};");
-        if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($table))) !== $table) {
+        $table_ready = $version === '1';
+        $column_query = $wpdb->prepare("SHOW COLUMNS FROM {$table} LIKE %s", $wpdb->esc_like('traffic_source'));
+        if (!$table_ready || $wpdb->get_var($column_query) !== 'traffic_source') {
+            dbDelta("CREATE TABLE {$table} ({$columns}) {$charset};");
+        }
+        if (!$table_ready && $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($table))) !== $table) {
             return false;
         }
-        update_option($option, '1', false);
+
+        $has_source = $wpdb->get_var($column_query) === 'traffic_source';
+        if ($has_source) {
+            update_option($option, HIZLIULASIM_ANALYTICS_DETAIL_SCHEMA_VERSION, false);
+        } else {
+            update_option($option, '1', false);
+            set_transient($retry_key, '1', 300);
+        }
         return true;
     } finally {
         $wpdb->suppress_errors($was_suppressed);
     }
+}
+
+function hizliulasim_analytics_has_source(string $option): bool {
+    return get_option($option) === HIZLIULASIM_ANALYTICS_DETAIL_SCHEMA_VERSION;
 }
 
 function hizliulasim_analytics_install_presence(): bool {
@@ -84,6 +113,7 @@ function hizliulasim_analytics_install_presence(): bool {
             seen_at bigint unsigned NOT NULL,
             page_path varchar(240) NOT NULL DEFAULT '',
             page_sequence int unsigned NOT NULL DEFAULT 0,
+            traffic_source varchar(16) NOT NULL DEFAULT '',
             PRIMARY KEY  (tab_hash),
             KEY seen_at (seen_at)\n        "
     );
@@ -96,6 +126,7 @@ function hizliulasim_analytics_install_pages(): bool {
         "\n            view_date date NOT NULL,
             tab_hash char(64) CHARACTER SET ascii NOT NULL,
             page_path varchar(240) CHARACTER SET ascii NOT NULL,
+            traffic_source varchar(16) NOT NULL DEFAULT '',
             PRIMARY KEY  (view_date,tab_hash,page_path),
             KEY page_day (page_path,view_date)\n        "
     );
@@ -172,7 +203,12 @@ function hizliulasim_analytics_request_sequence(WP_REST_Request $request): int {
     return is_string($sequence) && preg_match('/^[1-9][0-9]{0,8}$/D', $sequence) ? (int) $sequence : 0;
 }
 
-function hizliulasim_analytics_track_presence(string $token, int $now, string $path = '', int $sequence = 0): bool {
+function hizliulasim_analytics_request_source(WP_REST_Request $request): string {
+    $source = $request->get_header('x-hizliulasim-analytics-source');
+    return is_string($source) && isset(HIZLIULASIM_ANALYTICS_SOURCES[$source]) ? $source : '';
+}
+
+function hizliulasim_analytics_track_presence(string $token, int $now, string $path = '', int $sequence = 0, string $source = ''): bool {
     global $wpdb;
 
     if (!hizliulasim_analytics_install_presence()) {
@@ -180,15 +216,27 @@ function hizliulasim_analytics_track_presence(string $token, int $now, string $p
     }
 
     $table = hizliulasim_analytics_presence_table();
+    $has_source = hizliulasim_analytics_has_source(HIZLIULASIM_ANALYTICS_PRESENCE_SCHEMA_OPTION);
+    $columns = $has_source ? ', traffic_source' : '';
+    $values = $has_source ? ', %s' : '';
+    $source_update = $has_source ? ", traffic_source = IF(traffic_source = '', %s, traffic_source)" : '';
+    $params = [hash('sha256', $token), $now, $path, $sequence];
+    if ($has_source) {
+        $params[] = $source;
+    }
+    array_push($params, $sequence, $sequence, $now, $sequence, $path, $sequence);
+    if ($has_source) {
+        $params[] = $source;
+    }
     $was_suppressed = $wpdb->suppress_errors();
     try {
         return $wpdb->query($wpdb->prepare(
-            "INSERT INTO {$table} (tab_hash, seen_at, page_path, page_sequence) VALUES (%s, %d, %s, %d)
+            "INSERT INTO {$table} (tab_hash, seen_at, page_path, page_sequence{$columns}) VALUES (%s, %d, %s, %d{$values})
             ON DUPLICATE KEY UPDATE
                 seen_at = IF(%d = 0 OR page_sequence <= %d, GREATEST(seen_at, %d), seen_at),
                 page_path = IF(page_sequence < %d, %s, page_path),
-                page_sequence = GREATEST(page_sequence, %d)",
-            hash('sha256', $token), $now, $path, $sequence, $sequence, $sequence, $now, $sequence, $path, $sequence
+                page_sequence = GREATEST(page_sequence, %d){$source_update}",
+            ...$params
         )) !== false;
     } finally {
         $wpdb->suppress_errors($was_suppressed);
@@ -202,7 +250,8 @@ function hizliulasim_analytics_record_presence(WP_REST_Request $request) {
     }
 
     if (!hizliulasim_analytics_track_presence(
-        $token, time(), hizliulasim_analytics_request_path($request) ?? '', hizliulasim_analytics_request_sequence($request)
+        $token, time(), hizliulasim_analytics_request_path($request) ?? '', hizliulasim_analytics_request_sequence($request),
+        hizliulasim_analytics_request_source($request)
     )) {
         return new WP_Error('analytics_presence_unavailable', 'Canlı sekme sayacı kullanılamıyor.', ['status' => 503]);
     }
@@ -239,7 +288,7 @@ function hizliulasim_analytics_request_path(WP_REST_Request $request): ?string {
     return null;
 }
 
-function hizliulasim_analytics_track_day(string $token, string $day, ?string $path): bool {
+function hizliulasim_analytics_track_day(string $token, string $day, ?string $path, string $source = ''): bool {
     global $wpdb;
 
     if (!hizliulasim_analytics_install_pages()) {
@@ -250,16 +299,31 @@ function hizliulasim_analytics_track_day(string $token, string $day, ?string $pa
     $hash = hash('sha256', $token);
     // The empty path represents the entire site and counts the session once per day.
     $values = '(%s, %s, %s)';
+    $page_values = $values;
+    $columns = '';
     $params = [$day, $hash, ''];
+    if (hizliulasim_analytics_has_source(HIZLIULASIM_ANALYTICS_PAGES_SCHEMA_OPTION)) {
+        $columns = ', traffic_source';
+        $page_values = "(%s, %s, %s, '')";
+        if (hizliulasim_analytics_has_source(HIZLIULASIM_ANALYTICS_PRESENCE_SCHEMA_OPTION)) {
+            // Use the first source from the existing tab even when a new day starts.
+            $presence_table = hizliulasim_analytics_presence_table();
+            $values = "(%s, %s, %s, COALESCE(NULLIF((SELECT traffic_source FROM {$presence_table} WHERE tab_hash = %s), ''), %s))";
+            $params[] = $hash;
+        } else {
+            $values = '(%s, %s, %s, %s)';
+        }
+        $params[] = $source;
+    }
     if ($path !== null) {
-        $values .= ', (%s, %s, %s)';
+        $values .= ', ' . $page_values;
         array_push($params, $day, $hash, $path);
     }
 
     $was_suppressed = $wpdb->suppress_errors();
     try {
         return $wpdb->query($wpdb->prepare(
-            "INSERT INTO {$table} (view_date, tab_hash, page_path) VALUES {$values}
+            "INSERT INTO {$table} (view_date, tab_hash, page_path{$columns}) VALUES {$values}
             ON DUPLICATE KEY UPDATE view_date = {$table}.view_date",
             ...$params
         )) !== false;
@@ -280,8 +344,9 @@ function hizliulasim_analytics_increment(WP_REST_Request $request) {
     if ($token !== null) {
         $path = hizliulasim_analytics_request_path($request);
         $sequence = hizliulasim_analytics_request_sequence($request);
-        $daily_saved = hizliulasim_analytics_track_day($token, $now->format('Y-m-d'), $path);
-        $live_saved = hizliulasim_analytics_track_presence($token, $now->getTimestamp(), $path ?? '', $sequence);
+        $source = hizliulasim_analytics_request_source($request);
+        $live_saved = hizliulasim_analytics_track_presence($token, $now->getTimestamp(), $path ?? '', $sequence, $source);
+        $daily_saved = hizliulasim_analytics_track_day($token, $now->format('Y-m-d'), $path, $source);
         if (!$daily_saved || !$live_saved) {
             return new WP_Error('analytics_unavailable', 'Oturum sayacı kullanılamıyor.', ['status' => 503]);
         }
@@ -361,11 +426,12 @@ function hizliulasim_analytics_realtime(): array|WP_Error {
 
     $now = time();
     $table = hizliulasim_analytics_presence_table();
+    $source_column = hizliulasim_analytics_has_source(HIZLIULASIM_ANALYTICS_PRESENCE_SCHEMA_OPTION) ? ', traffic_source' : '';
     $was_suppressed = $wpdb->suppress_errors();
     try {
         $rows = $wpdb->get_results($wpdb->prepare(
-            "SELECT seen_at, page_path, COUNT(*) AS session_count FROM {$table}
-            WHERE seen_at > %d AND seen_at <= %d GROUP BY seen_at, page_path",
+            "SELECT seen_at, page_path{$source_column}, COUNT(*) AS session_count FROM {$table}
+            WHERE seen_at > %d AND seen_at <= %d GROUP BY seen_at, page_path{$source_column}",
             $now - HIZLIULASIM_ANALYTICS_REALTIME_MINUTES * 60, $now
         ));
     } finally {
@@ -378,10 +444,14 @@ function hizliulasim_analytics_realtime(): array|WP_Error {
 
     $minutes = array_fill(0, HIZLIULASIM_ANALYTICS_REALTIME_MINUTES, 0);
     $pages = [];
+    $sources = [];
     foreach ($rows as $row) {
         $count = (int) $row->session_count;
         $age = intdiv($now - (int) $row->seen_at, 60);
         $minutes[HIZLIULASIM_ANALYTICS_REALTIME_MINUTES - 1 - $age] += $count;
+        $source = $row->traffic_source ?? '';
+        $source = isset(HIZLIULASIM_ANALYTICS_SOURCES[$source]) ? $source : '';
+        $sources[$source] = ($sources[$source] ?? 0) + $count;
         if ($row->page_path !== '') {
             $pages[$row->page_path] = ($pages[$row->page_path] ?? 0) + $count;
         }
@@ -402,6 +472,7 @@ function hizliulasim_analytics_realtime(): array|WP_Error {
         ],
         'minutes' => $minutes,
         'pages' => $page_list,
+        'sources' => hizliulasim_analytics_format_sources($sources),
     ];
 }
 
@@ -409,11 +480,11 @@ function hizliulasim_analytics_cleanup_details(): void {
     global $wpdb;
 
     $now = time();
-    if (get_option(HIZLIULASIM_ANALYTICS_PRESENCE_SCHEMA_OPTION) === '1') {
+    if (in_array(get_option(HIZLIULASIM_ANALYTICS_PRESENCE_SCHEMA_OPTION), ['1', HIZLIULASIM_ANALYTICS_DETAIL_SCHEMA_VERSION], true)) {
         $table = hizliulasim_analytics_presence_table();
         $wpdb->query($wpdb->prepare("DELETE FROM {$table} WHERE seen_at <= %d", $now - 1800));
     }
-    if (get_option(HIZLIULASIM_ANALYTICS_PAGES_SCHEMA_OPTION) === '1') {
+    if (in_array(get_option(HIZLIULASIM_ANALYTICS_PAGES_SCHEMA_OPTION), ['1', HIZLIULASIM_ANALYTICS_DETAIL_SCHEMA_VERSION], true)) {
         $table = hizliulasim_analytics_pages_table();
         $wpdb->query($wpdb->prepare(
             "DELETE FROM {$table} WHERE view_date < %s",
@@ -428,6 +499,50 @@ add_action('init', static function () {
     }
 });
 add_action('hizliulasim_analytics_cleanup_details', 'hizliulasim_analytics_cleanup_details');
+
+/** @return list<array{source: string, label: string, sessions: int}> */
+function hizliulasim_analytics_format_sources(array $counts): array {
+    $entries = [];
+    foreach (HIZLIULASIM_ANALYTICS_SOURCES as $source => $label) {
+        if (($counts[$source] ?? 0) > 0) {
+            $entries[] = ['source' => $source, 'label' => $label, 'sessions' => $counts[$source]];
+        }
+    }
+    usort($entries, static fn (array $left, array $right): int => $right['sessions'] <=> $left['sessions']);
+    return $entries;
+}
+
+function hizliulasim_analytics_sources_by_day(string $day): ?array {
+    global $wpdb;
+
+    if (!hizliulasim_analytics_install_pages()) {
+        return null;
+    }
+
+    $table = hizliulasim_analytics_pages_table();
+    $has_source = hizliulasim_analytics_has_source(HIZLIULASIM_ANALYTICS_PAGES_SCHEMA_OPTION);
+    $column = $has_source ? 'traffic_source' : "'' AS traffic_source";
+    $group = $has_source ? ' GROUP BY traffic_source' : '';
+    $was_suppressed = $wpdb->suppress_errors();
+    try {
+        $rows = $wpdb->get_results($wpdb->prepare(
+            "SELECT {$column}, COUNT(*) AS session_count FROM {$table} WHERE view_date = %s AND page_path = ''{$group}",
+            $day
+        ));
+    } finally {
+        $wpdb->suppress_errors($was_suppressed);
+    }
+    if (!is_array($rows) || $wpdb->last_error !== '') {
+        return null;
+    }
+
+    $counts = [];
+    foreach ($rows as $row) {
+        $source = isset(HIZLIULASIM_ANALYTICS_SOURCES[$row->traffic_source]) ? $row->traffic_source : '';
+        $counts[$source] = ($counts[$source] ?? 0) + (int) $row->session_count;
+    }
+    return hizliulasim_analytics_format_sources($counts);
+}
 
 /** @return list<object>|null */
 function hizliulasim_analytics_pages_by_day(string $day, int $offset): ?array {
@@ -496,6 +611,23 @@ function hizliulasim_analytics_history(DateTimeImmutable $today): ?array {
     return ['series' => $series, 'last_7' => (int) $totals->last_7, 'last_30' => (int) $totals->last_30];
 }
 
+function hizliulasim_analytics_sources_table(?array $sources, string $empty, bool $live = false): void {
+    ?>
+    <table class="widefat striped hu-analytics-table">
+        <thead><tr><th scope="col">Kaynak</th><th scope="col">Tekil oturum</th></tr></thead>
+        <tbody<?php echo $live ? ' data-live-sources' : ''; ?>>
+            <?php if (!empty($sources)) : ?>
+                <?php foreach ($sources as $entry) : ?>
+                    <tr><td><?php echo esc_html($entry['label']); ?></td><td><?php echo esc_html(number_format_i18n($entry['sessions'])); ?></td></tr>
+                <?php endforeach; ?>
+            <?php else : ?>
+                <tr><td colspan="2"><?php echo esc_html($empty); ?></td></tr>
+            <?php endif; ?>
+        </tbody>
+    </table>
+    <?php
+}
+
 function hizliulasim_analytics_admin_page(): void {
     if (!current_user_can('manage_options')) {
         return;
@@ -518,6 +650,7 @@ function hizliulasim_analytics_admin_page(): void {
     $page = filter_var($requested_page, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 100000]]) ?: 1;
     $page_size = 25;
     $daily_pages = hizliulasim_analytics_pages_by_day($selected_day, ($page - 1) * $page_size);
+    $daily_sources = hizliulasim_analytics_sources_by_day($selected_day);
     $history = hizliulasim_analytics_history($today);
     $realtime = hizliulasim_analytics_realtime();
     $live = is_wp_error($realtime) ? null : $realtime;
@@ -526,6 +659,7 @@ function hizliulasim_analytics_admin_page(): void {
     $daily_peak = max([1, ...array_column($history['series'] ?? [], 'count')]);
     $live_error = 'Canlı veri şu anda alınamıyor.';
     $live_empty = 'Son 30 dakikada kayıtlı sayfa yok.';
+    $live_sources_empty = 'Son 30 dakikada kayıtlı oturum yok.';
     $page_link = static fn (int $index) => admin_url('admin.php?' . http_build_query([
         'page' => 'hizliulasim-analytics', 'analytics_day' => $selected_day, 'analytics_page' => $index,
     ])) . '#hu-analytics-daily-pages';
@@ -556,6 +690,7 @@ function hizliulasim_analytics_admin_page(): void {
         .hu-analytics-table th:last-child, .hu-analytics-table td:last-child { text-align: right; width: 90px; }
         .hu-analytics-table td[colspan] { text-align: left; }
         .hu-analytics-filter, .hu-analytics-pagination { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+        .hu-analytics-sources { margin-top: 18px; }
         @media (max-width: 850px) { .hu-analytics-live-content { grid-template-columns: 1fr; } }
         @media (max-width: 480px) { .hu-analytics-card { padding: 12px; } .hu-analytics-metrics { gap: 4px; } .hu-analytics-metric { padding: 8px; } }
     </style>
@@ -568,6 +703,7 @@ function hizliulasim_analytics_admin_page(): void {
             data-ajax-url="<?php echo esc_url(admin_url('admin-ajax.php')); ?>"
             data-nonce="<?php echo esc_attr(wp_create_nonce('hizliulasim_analytics_realtime')); ?>"
             data-empty="<?php echo esc_attr($live_empty); ?>"
+            data-empty-sources="<?php echo esc_attr($live_sources_empty); ?>"
             data-error="<?php echo esc_attr($live_error); ?>">
             <div class="hu-analytics-header">
                 <h2 id="hu-analytics-live-heading">Canlı site trafiği</h2>
@@ -614,6 +750,10 @@ function hizliulasim_analytics_admin_page(): void {
                     <p class="description">Oturum, yalnızca en son açık olduğu sayfanın altında görünür.</p>
                 </div>
             </div>
+            <section class="hu-analytics-sources" aria-labelledby="hu-analytics-live-sources-heading">
+                <h3 id="hu-analytics-live-sources-heading">Son 30 dakikada trafik kaynakları</h3>
+                <?php hizliulasim_analytics_sources_table($live['sources'] ?? null, $live === null ? $live_error : $live_sources_empty, true); ?>
+            </section>
         </section>
 
         <section class="hu-analytics-card" aria-labelledby="hu-analytics-history-heading">
@@ -676,6 +816,10 @@ function hizliulasim_analytics_admin_page(): void {
                 </nav>
             <?php endif; ?>
             <p class="description">Bir oturum aynı gün her sayfada en fazla bir kez sayılır. Gün sınırı Türkiye saatine göredir.</p>
+            <section class="hu-analytics-sources" aria-labelledby="hu-analytics-daily-sources-heading">
+                <h3 id="hu-analytics-daily-sources-heading">Günlük trafik kaynakları</h3>
+                <?php hizliulasim_analytics_sources_table($daily_sources, $daily_sources === null ? 'Günlük trafik kaynakları şu anda alınamıyor.' : 'Bu tarih için kayıtlı oturum yok.'); ?>
+            </section>
         </section>
     </div>
     <script>
@@ -685,27 +829,28 @@ function hizliulasim_analytics_admin_page(): void {
             const metrics = panel.querySelectorAll('[data-metric]');
             const bars = panel.querySelector('[data-bars]');
             const pages = panel.querySelector('[data-live-pages]');
+            const sources = panel.querySelector('[data-live-sources]');
             const formatter = new Intl.NumberFormat('tr-TR');
             const refreshInterval = 5000;
             const nonnegative = (value) => Number.isSafeInteger(value) && value >= 0;
             let lastRequest = Date.now();
             let pending = false;
 
-            function renderPages(entries) {
-                const rows = entries.map(({ path, sessions }) => {
+            function renderRows(table, entries, label, empty) {
+                const rows = entries.map((entry) => {
                     const row = document.createElement('tr');
-                    row.insertCell().textContent = path;
-                    row.insertCell().textContent = formatter.format(sessions);
+                    row.insertCell().textContent = entry[label];
+                    row.insertCell().textContent = formatter.format(entry.sessions);
                     return row;
                 });
                 if (rows.length === 0) {
                     const row = document.createElement('tr');
                     const cell = row.insertCell();
                     cell.colSpan = 2;
-                    cell.textContent = panel.dataset.empty;
+                    cell.textContent = empty;
                     rows.push(row);
                 }
-                pages.replaceChildren(...rows);
+                table.replaceChildren(...rows);
             }
 
             async function refresh() {
@@ -727,7 +872,8 @@ function hizliulasim_analytics_admin_page(): void {
                     if (!response.ok || result.success !== true || !data?.presence
                         || !Array.from(metrics, (metric) => data.presence[metric.dataset.metric]).every(nonnegative)
                         || !Array.isArray(data.minutes) || data.minutes.length !== bars.children.length || !data.minutes.every(nonnegative)
-                        || !Array.isArray(data.pages) || !data.pages.every((page) => typeof page?.path === 'string' && nonnegative(page.sessions))) {
+                        || !Array.isArray(data.pages) || !data.pages.every((page) => typeof page?.path === 'string' && nonnegative(page.sessions))
+                        || !Array.isArray(data.sources) || !data.sources.every((source) => typeof source?.label === 'string' && nonnegative(source.sessions))) {
                         throw new Error('Realtime unavailable');
                     }
                     for (const metric of metrics) {
@@ -739,7 +885,8 @@ function hizliulasim_analytics_admin_page(): void {
                         bar.style.setProperty('--bar-height', (100 * count / peak) + '%');
                         bar.title = (data.minutes.length - 1 - index) + ' dk önce · ' + formatter.format(count) + ' oturum';
                     });
-                    renderPages(data.pages);
+                    renderRows(pages, data.pages, 'path', panel.dataset.empty);
+                    renderRows(sources, data.sources, 'label', panel.dataset.emptySources);
                     status.textContent = '5 saniyede bir yenilenir';
                     status.removeAttribute('data-error');
                 } catch {
