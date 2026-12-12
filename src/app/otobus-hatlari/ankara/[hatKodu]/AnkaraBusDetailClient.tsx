@@ -24,7 +24,7 @@ function AnkaraSchedule({ lineName, entries, expanded, onToggle }: {
 
   const displayEntries = (expanded ? entries : entries.slice(0, INITIAL_DEPARTURES)).map((entry) => {
     const match = /^(\d{1,2}:\d{2})(?:\s+(.+))?$/.exec(entry);
-    return { time: match?.[1] ?? entry, note: match?.[2] };
+    return { time: match?.[1] ?? entry, note: match?.[2] === '-' ? undefined : match?.[2] };
   });
   const notes = new Map<string, string[]>();
   for (const { note, time } of displayEntries) {
@@ -63,6 +63,9 @@ function AnkaraSchedule({ lineName, entries, expanded, onToggle }: {
               {[...notes].map(([note, times]) => <li key={note}><span className="font-mono">{times.join(', ')}</span> · {note}</li>)}
             </ul>
           </details>
+        )}
+        {canExpand && !expanded && (
+          <noscript><p>{entries.slice(INITIAL_DEPARTURES).join(' · ')}</p></noscript>
         )}
         {canExpand && !expanded && (
           <button type="button" onClick={onToggle} className="mt-2 text-xs text-brand-soft-blue hover:underline">
@@ -131,7 +134,9 @@ function AnkaraStops({ stops }: { stops: readonly EgoStop[] }) {
 
 export default function AnkaraBusDetailClient({ line }: { line: EgoBusDetail }) {
   const [tab, setTab] = useState<BusRouteTabId>('schedule');
-  const [day, setDay] = useState(0);
+  const firstDay = line.departures.findIndex(entries => entries.length > 0);
+  const [selectedDay, setDay] = useState<number | null>(null);
+  const day = selectedDay ?? Math.max(0, firstDay);
   const [expanded, setExpanded] = useState(false);
   const headings = buildCityBusDetailHeadings('Ankara', line.code);
   const entries = line.departures[day];
@@ -142,7 +147,7 @@ export default function AnkaraBusDetailClient({ line }: { line: EgoBusDetail }) 
       <BusRouteInfoCards items={[
         { label: 'Hat Kodu', value: line.code, icon: Bus },
         { label: 'Durak Sayısı', value: line.stops.length || '—', icon: MapPin },
-        { label: 'Seçili Gün Seferi', value: entries.length, icon: Clock },
+        { label: 'Seçili Gün Seferi', value: entries.length || '—', icon: Clock },
         { label: 'Veri Kaynağı', value: 'EGO', icon: Info, compact: true },
       ]} />
       <BusRouteTabBar tabs={tabs} activeTab={tab} stopCount={line.stops.length} onChange={setTab} />
@@ -151,9 +156,27 @@ export default function AnkaraBusDetailClient({ line }: { line: EgoBusDetail }) 
           <div className="rounded-xl border border-blue-100 bg-blue-50/50 px-4 py-3">
             <h2 id="ankara-departures-title" className="text-sm font-medium text-brand-soft-blue">{headings.schedule}</h2>
           </div>
-          <BusRouteDaySelector days={DAYS} selected={day} onChange={value => { setDay(value); setExpanded(false); }} />
-          <AnkaraSchedule lineName={line.name} entries={entries} expanded={expanded} onToggle={() => setExpanded(value => !value)} />
-          {line.scheduleNote && <p className="text-xs leading-5 text-gray-600">{line.scheduleNote}</p>}
+          {firstDay < 0 ? (
+            <p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+              {line.code} hattının kalkış saatleri mevcut tarifede yer almıyor. Durakları Güzergah sekmesinde,
+              güncel hareket bilgilerini aşağıdaki EGO bağlantısında kontrol edebilirsiniz.
+            </p>
+          ) : (
+            <>
+              <BusRouteDaySelector days={DAYS} selected={day} onChange={value => { setDay(value); setExpanded(false); }} />
+              <AnkaraSchedule lineName={DAYS[day].label + ' · ' + line.name} entries={entries}
+                expanded={expanded} onToggle={() => setExpanded(value => !value)} />
+              {line.scheduleNote && <p className="text-xs leading-5 text-gray-600">{line.scheduleNote}</p>}
+              {DAYS.filter(option => option.value !== day && line.departures[option.value].length > 0).map(option => (
+                <details key={option.value} className="rounded-xl border border-gray-200 bg-white p-4 text-sm">
+                  <summary className="cursor-pointer font-medium text-brand-dark-blue">{option.label} kalkış saatleri</summary>
+                  <p className="mt-2 leading-7 text-gray-700">
+                    {line.departures[option.value].map(entry => entry.replace(/ -$/u, '')).join(' · ')}
+                  </p>
+                </details>
+              ))}
+            </>
+          )}
         </section>
         <section hidden={tab !== 'route'} aria-labelledby="ankara-route-title" className="space-y-4">
           <h2 id="ankara-route-title" className="text-lg font-semibold text-gray-900">{headings.route}</h2>

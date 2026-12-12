@@ -45,7 +45,7 @@ export default async function IzmirBusDetailPage({ params }: Props) {
         { label: 'İzmir', href: IZMIR_BUS_PATH },
         { label: line.code },
       ]} />
-      <IzmirBusDetailClient key={line.code} line={line} today={today} />
+      <IzmirBusDetailClient key={line.code + '-' + today} line={line} today={today} />
       <DataSourceNotice
         sources={['eshotGtfs', 'eshotLive', 'izmirOpenDataLicense']}
         note="Planlanan kalkışlar ESHOT’un yayımladığı sefer takviminden, canlı konumlar İzmir Büyükşehir Belediyesi’nin araç servisinden alınır."

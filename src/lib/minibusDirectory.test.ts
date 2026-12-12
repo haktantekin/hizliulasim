@@ -13,6 +13,7 @@ import {
   parseMinibusDirectoryPayload,
   resolveMinibusDistrictLoad,
   resolveMinibusDirectoryRoute,
+  resolveMinibusLineRequest,
 } from './minibusDirectory.ts';
 
 const validPayload = {
@@ -544,4 +545,31 @@ test('reads a line detail freshly from WordPress after an admin data sync', () =
 
   assert.match(detailFetcher, /cache:\s*'no-store'/);
   assert.doesNotMatch(detailFetcher, /next:\s*{\s*revalidate:/);
+});
+
+test('prefers one fresh detail request, and requires a confirmed missing route before a 404', async () => {
+  const entry = {
+    id: 5, categoryId: 5, code: 'A08', name: 'Sefaköy', slug: 'a08-sefakoy',
+    cityId: 78, citySlug: 'istanbul', cityName: 'İstanbul', vehicleType: 'minibus' as const,
+    sourceIds: ['{FC8193A4-E0A1-4091-9146-F0C8EEE2A0A4}'], infoHtml: '', data: null,
+  };
+  let directoryCalls = 0;
+  const readers = {
+    detail: async () => entry,
+    directory: async () => { directoryCalls++; return [entry]; },
+    snapshot: () => [],
+  };
+  const found = await resolveMinibusLineRequest('istanbul', entry.slug, readers);
+  assert.equal(found?.name, entry.name);
+  assert.equal(directoryCalls, 0);
+  assert.equal(await resolveMinibusLineRequest('istanbul', 'different', readers), null);
+  assert.equal(directoryCalls, 1);
+  const failed = { ...readers, detail: async () => null, directory: async () => { throw new Error('unavailable'); } };
+  await assert.rejects(resolveMinibusLineRequest('istanbul', 'unknown', failed), /unavailable/);
+  await assert.rejects(resolveMinibusLineRequest('istanbul', 'unknown', { ...failed, directory: async () => [] }), /boş/);
+  assert.ok(found);
+  assert.equal(await resolveMinibusLineRequest('istanbul', entry.slug, { ...failed, snapshot: () => [found] }), found);
+  assert.equal(await resolveMinibusLineRequest('istanbul', entry.slug, {
+    ...failed, directory: async () => [{ ...entry, slug: 'another' }], snapshot: () => [found],
+  }), null);
 });

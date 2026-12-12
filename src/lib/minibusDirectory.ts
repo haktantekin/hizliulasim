@@ -524,3 +524,36 @@ export function resolveMinibusDirectoryRoute(
   const line = lines.find((candidate) => candidate.slug === slug);
   return line ? { kind: 'line', line } : { kind: 'not-found' };
 }
+
+// A checked-in catalogue can confirm an existing route during an outage.
+// It cannot prove that a route added after its publication does not exist.
+export async function resolveMinibusLineRequest(
+  citySlug: string,
+  slug: string,
+  readers: {
+    detail: (slug: string) => Promise<MinibusEditorialLine | null>;
+    directory: () => Promise<MinibusEditorialLine[]>;
+    snapshot: () => MinibusLine[];
+  },
+): Promise<MinibusLine | null> {
+  slug = slugify(slug);
+  if (!slug) return null;
+  const record = await readers.detail(slug).catch(() => null);
+  if (record?.citySlug === citySlug && record.slug === slug) {
+    if (!record.data || record.sourceIds.includes(record.data.sourceId)) return toMinibusLineCatalog([record])[0];
+  }
+  try {
+    const lines = (await readers.directory()).filter((line) => line.citySlug === citySlug);
+    if (!lines.length) throw new MinibusDirectoryError('Minibüs kataloğu boş.');
+    const line = lines.find((entry) => entry.slug === slug);
+    if (!line) return null;
+    if (line.data && !line.sourceIds.includes(line.data.sourceId)) {
+      return toMinibusLineCatalog([{ ...line, data: null }])[0];
+    }
+    return toMinibusLineCatalog([line])[0];
+  } catch (error) {
+    const previous = readers.snapshot().find((entry) => entry.slug === slug);
+    if (previous) return previous;
+    throw error;
+  }
+}

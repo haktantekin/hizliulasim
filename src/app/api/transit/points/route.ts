@@ -1,13 +1,13 @@
 import { getToilets } from '../../../../lib/toilets/source.ts';
 import { coordinatesInRouteSearchArea } from '../../../../lib/transit/route-search-area.ts';
 import { getCityRestaurants } from '../../../../services/city-restaurants.ts';
-import { fetchTransitGuidePoints } from '../../../../services/wordpress.ts';
+import { loadGuidePoints } from '../../../../services/guide-points-cache';
 import { createTransitPointsHandler } from './handler.ts';
 
 export const runtime = 'nodejs';
 
 export const GET = createTransitPointsHandler({
-  guides: () => fetchTransitGuidePoints(),
+  guides: loadGuidePoints,
   toilets: async () => {
     const { toilets } = await getToilets();
     if (toilets.length === 0) throw new Error('Toilet database unavailable');

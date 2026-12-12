@@ -411,7 +411,7 @@ export default function TransitNearbyDepartures(props: TransitNearbyDeparturesPr
     <>
     <section
       aria-labelledby={headingId}
-      className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)]"
+      className={nearby ? 'grid min-h-0 grid-rows-[auto_minmax(0,1fr)]' : 'grid h-[19rem] min-h-0 grid-rows-[auto_minmax(0,1fr)]'}
       onKeyDown={(event) => {
         if (onClose && event.key === 'Escape' && !event.defaultPrevented) {
           event.stopPropagation();
@@ -419,7 +419,7 @@ export default function TransitNearbyDepartures(props: TransitNearbyDeparturesPr
         }
       }}
     >
-      <header className={`flex items-start gap-1 border-b border-gray-100 pt-2 pb-1.5 ${compact ? '' : 'px-3'}`}>
+      <header className={`flex items-start gap-1 border-b border-gray-100 pt-2 pb-1.5 ${nearby ? '' : 'min-h-[55px]'} ${compact ? '' : 'px-3'}`}>
         <div className="min-w-0 flex-1 self-center">
           <Heading ref={heading} id={headingId} tabIndex={-1} className="w-fit rounded-sm text-base font-bold text-brand-dark-blue focus-visible:outline-2 focus-visible:outline-brand-soft-blue">
             {title}
@@ -437,8 +437,15 @@ export default function TransitNearbyDepartures(props: TransitNearbyDeparturesPr
           </button>
         )}
       </header>
-      <div className={`min-h-0 ${compact ? 'pt-2.5' : 'overflow-y-auto overscroll-contain p-2.5'}`}>
-        <div role="status" className={hasStops ? 'sr-only' : undefined}>
+      <div
+        className={compact ? 'min-h-0 pt-2.5' : nearby
+          ? 'min-h-0 overflow-y-auto overscroll-contain p-2.5'
+          : 'min-h-0 overflow-y-auto p-2.5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-soft-blue'}
+        tabIndex={nearby ? undefined : 0}
+        role={nearby ? undefined : 'group'}
+        aria-labelledby={nearby ? undefined : headingId}
+      >
+        <div role="status" className={hasStops ? 'sr-only' : nearby ? undefined : 'grid min-h-32 place-items-center text-center'}>
           {!current && (
             <p className="flex items-center gap-2 p-1 text-sm text-gray-700">
               <LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin" /> Seferler yükleniyor…

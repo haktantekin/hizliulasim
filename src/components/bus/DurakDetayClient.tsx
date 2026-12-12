@@ -17,7 +17,7 @@ import { getFavoriteStopId, parseSavedTransitStop } from '@/lib/transit/saved-tr
 const DurakMap = dynamic(() => import('./DurakMap'), {
   ssr: false,
   loading: () => (
-    <div className="w-full h-[300px] bg-gray-100 rounded-xl animate-pulse flex items-center justify-center">
+    <div className="w-full h-[250px] md:h-[300px] bg-gray-100 rounded-xl animate-pulse flex items-center justify-center">
       <MapPin className="w-8 h-8 text-gray-300" />
     </div>
   ),
@@ -85,7 +85,7 @@ export default function DurakDetayClient({ durakKodu, initialData }: Props) {
           <div className="bg-gray-100 rounded h-6 w-64 mb-2" />
           <div className="bg-gray-100 rounded h-4 w-40" />
         </div>
-        <div className="bg-gray-100 rounded-xl h-[300px]" />
+        <div className="bg-gray-100 rounded-xl h-[250px] md:h-[300px]" />
         <div className="space-y-3">
           {[...Array(4)].map((_, i) => (
             <div key={i} className="bg-gray-100 rounded-xl h-16" />

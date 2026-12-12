@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import type { Map as LeafletMap } from 'leaflet';
 import MapFullscreenFrame from '@/components/maps/MapFullscreenFrame';
 import { compactLeafletAttribution, OPENSTREETMAP_ATTRIBUTION, OPENSTREETMAP_TILE_URL } from '@/lib/maps/leafletAttribution';
 
@@ -12,7 +13,7 @@ interface DurakMapProps {
 
 export default function DurakMap({ lat, lng, durakAdi }: DurakMapProps) {
   const mapContainerRef = useRef<HTMLDivElement>(null);
-  const mapRef = useRef<any>(null);
+  const mapRef = useRef<LeafletMap | null>(null);
   const [isLoaded, setIsLoaded] = useState(false);
 
   useEffect(() => {
@@ -21,23 +22,15 @@ export default function DurakMap({ lat, lng, durakAdi }: DurakMapProps) {
     if (mapRef.current) return;
 
     // Clear stale leaflet id from Strict Mode re-mount
-    if ((container as any)._leaflet_id) {
-      delete (container as any)._leaflet_id;
+    const leafletContainer = container as HTMLDivElement & { _leaflet_id?: number };
+    if (leafletContainer._leaflet_id) {
+      delete leafletContainer._leaflet_id;
     }
 
     let cancelled = false;
 
-    import('leaflet').then((L) => {
+    Promise.all([import('leaflet'), import('leaflet/dist/leaflet.css')]).then(([L]) => {
       if (cancelled || mapRef.current) return;
-
-      // Load CSS once
-      if (!document.getElementById('leaflet-css')) {
-        const link = document.createElement('link');
-        link.id = 'leaflet-css';
-        link.rel = 'stylesheet';
-        link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
-        document.head.appendChild(link);
-      }
 
       const map = L.map(container, {
         scrollWheelZoom: false,
@@ -72,14 +65,12 @@ export default function DurakMap({ lat, lng, durakAdi }: DurakMapProps) {
         popupAnchor: [0, -36],
       });
 
+      const label = document.createElement('strong');
+      label.textContent = durakAdi;
+      label.style.cssText = 'display:block;font-size:13px;text-align:center;min-width:120px';
       L.marker([lat, lng], { icon: stopIcon })
         .addTo(map)
-        .bindPopup(
-          `<div style="font-size:13px;text-align:center;min-width:120px">
-            <strong>${durakAdi}</strong>
-          </div>`,
-          { closeButton: false }
-        )
+        .bindPopup(label, { closeButton: false })
         .openPopup();
 
       mapRef.current = map;

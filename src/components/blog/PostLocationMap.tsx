@@ -1,5 +1,6 @@
 'use client';
 
+import type { Map as LeafletMap } from 'leaflet';
 import { useEffect, useRef, useState } from 'react';
 import MapFullscreenFrame from '@/components/maps/MapFullscreenFrame';
 import { compactLeafletAttribution, OPENSTREETMAP_ATTRIBUTION, OPENSTREETMAP_TILE_URL } from '@/lib/maps/leafletAttribution';
@@ -12,76 +13,75 @@ interface PostLocationMapProps {
 
 export default function PostLocationMap({ latitude, longitude, title }: PostLocationMapProps) {
   const mapContainerRef = useRef<HTMLDivElement>(null);
-  const mapRef = useRef<any>(null);
-  const [isLoaded, setIsLoaded] = useState(false);
+  const mapRef = useRef<LeafletMap | null>(null);
+  const [unavailable, setUnavailable] = useState(false);
 
   useEffect(() => {
     const container = mapContainerRef.current;
-    if (!container || mapRef.current) return;
+    if (!container) return;
+    let cancelled = false;
+    let started = false;
+    let map: LeafletMap | undefined;
+    let observer: IntersectionObserver | undefined;
 
-    // Guard: clean up stale Leaflet state from Strict Mode re-mount
-    if ((container as any)._leaflet_id) {
-      (container as any)._leaflet_id = null;
-      container.innerHTML = '';
+    function startMap(element: HTMLDivElement) {
+      if (cancelled || started) return;
+      started = true;
+      observer?.disconnect();
+
+      Promise.all([import('leaflet'), import('leaflet/dist/leaflet.css')]).then(([leaflet]) => {
+        if (cancelled) return;
+        map = leaflet.map(element, {
+          scrollWheelZoom: false,
+          center: [latitude, longitude],
+          zoom: 17,
+        });
+        mapRef.current = map;
+        compactLeafletAttribution(map);
+        leaflet.tileLayer(OPENSTREETMAP_TILE_URL, {
+          maxZoom: 19,
+          attribution: OPENSTREETMAP_ATTRIBUTION,
+        }).addTo(map);
+
+        // A local pin keeps this guide independent of the global Leaflet icon settings.
+        const icon = leaflet.divIcon({
+          className: '',
+          html: '<svg xmlns="http://www.w3.org/2000/svg" width="30" height="36" viewBox="0 0 30 36" aria-hidden="true"><path fill="#304269" stroke="white" stroke-width="2" d="M15 34C13 32 2 22 2 14a13 13 0 0 1 26 0c0 8-11 18-13 20Z"/><circle cx="15" cy="14" r="5" fill="white"/></svg>',
+          iconSize: [30, 36],
+          iconAnchor: [15, 35],
+          popupAnchor: [0, -35],
+        });
+        const marker = leaflet.marker([latitude, longitude], { icon, title }).addTo(map);
+        if (title) {
+          const label = document.createElement('span');
+          label.textContent = title;
+          marker.bindPopup(label);
+          marker.getElement()?.setAttribute('aria-label', title);
+        }
+        setUnavailable(false);
+      }).catch(() => {
+        if (cancelled) return;
+        map?.remove();
+        map = undefined;
+        mapRef.current = null;
+        setUnavailable(true);
+      });
     }
 
-    let cancelled = false;
+    if (typeof IntersectionObserver === 'undefined') {
+      startMap(container);
+    } else {
+      observer = new IntersectionObserver(entries => {
+        if (entries.some(entry => entry.isIntersecting)) startMap(container);
+      }, { rootMargin: '400px 0px' });
+      observer.observe(container);
+    }
 
-    // Dynamically import Leaflet only on client side
-    import('leaflet').then((L) => {
-      if (cancelled || mapRef.current) return;
-      if ((container as any)._leaflet_id) return;
-
-      // Dynamically load CSS
-      if (typeof window !== 'undefined' && !document.getElementById('leaflet-css')) {
-        const link = document.createElement('link');
-        link.id = 'leaflet-css';
-        link.rel = 'stylesheet';
-        link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
-        document.head.appendChild(link);
-      }
-
-      // Fix for default marker icon in Leaflet
-      delete (L.Icon.Default.prototype as any)._getIconUrl;
-      L.Icon.Default.mergeOptions({
-        iconRetinaUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png',
-        iconUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png',
-        shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
-      });
-
-      // Initialize map
-      const map = L.map(container, {
-        scrollWheelZoom: false,
-        center: [latitude, longitude],
-        zoom: 17,
-      });
-      compactLeafletAttribution(map);
-
-      // Add OpenStreetMap tile layer
-      L.tileLayer(OPENSTREETMAP_TILE_URL, {
-        maxZoom: 19,
-        attribution: OPENSTREETMAP_ATTRIBUTION,
-      }).addTo(map);
-
-      // Add marker
-      const marker = L.marker([latitude, longitude]).addTo(map);
-      
-      if (title) {
-        marker.bindPopup(title);
-      }
-
-      mapRef.current = map;
-      setIsLoaded(true);
-    });
-
-    // Cleanup on unmount
     return () => {
       cancelled = true;
-      if (mapRef.current) {
-        mapRef.current.remove();
-        mapRef.current = null;
-      }
-      setIsLoaded(false);
+      observer?.disconnect();
+      map?.remove();
+      mapRef.current = null;
     };
   }, [latitude, longitude, title]);
 
@@ -90,9 +90,15 @@ export default function PostLocationMap({ latitude, longitude, title }: PostLoca
       <MapFullscreenFrame onFullscreenChange={() => mapRef.current?.invalidateSize()}>
         <div
           ref={mapContainerRef}
-          className="map-fullscreen-canvas h-[300px] w-full overflow-hidden rounded-lg border border-gray-200 shadow-md md:h-[400px]"
-          style={{ background: isLoaded ? 'transparent' : '#f0f0f0' }}
+          role="region"
+          aria-label={title ? `${title} konum haritası` : 'Konum haritası'}
+          className="map-fullscreen-canvas h-[300px] w-full overflow-hidden rounded-lg border border-gray-200 bg-gray-100 shadow-md md:h-[400px]"
         />
+        {unavailable && (
+          <p role="status" className="absolute inset-0 grid place-items-center text-sm text-gray-600">
+            Harita yüklenemedi.
+          </p>
+        )}
       </MapFullscreenFrame>
     </div>
   );

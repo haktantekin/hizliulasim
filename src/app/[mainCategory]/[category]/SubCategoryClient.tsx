@@ -173,6 +173,7 @@ export default function SubCategoryClient({
               {searchResults.map((post: BlogPost) => (
                 <PostListItem
                   key={post.id}
+                  archiveImage="regular"
                   post={post}
                   href={buildHref(post)}
                   categorySlug={category?.slug}
@@ -195,9 +196,10 @@ export default function SubCategoryClient({
       ) : (
         <>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mt-5">
-            {categoryPosts.map((post: BlogPost) => (
+            {categoryPosts.map((post: BlogPost, index) => (
               <PostListItem
                 key={post.id}
+                archiveImage={index === 0 ? 'lead' : 'regular'}
                 post={post}
                 href={buildHref(post)}
                 categorySlug={category?.slug}

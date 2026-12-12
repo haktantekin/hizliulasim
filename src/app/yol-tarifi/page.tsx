@@ -1,8 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { after } from 'next/server';
-import { unstable_cache } from 'next/cache';
-import { fetchTransitGuidePoints } from '@/services/wordpress';
+import { loadGuidePoints } from '@/services/guide-points-cache';
 import StructuredData from '@/components/seo/StructuredData';
 import plannerSchema from '@/lib/transit/planner-schema.json';
 import TransitPlanner from '@/components/transit/TransitPlanner';
@@ -21,9 +20,6 @@ type YolTarifiPageProps = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
-const loadGuidePoints = unstable_cache(
-  () => fetchTransitGuidePoints(), ['public-guide-map-v1'], { revalidate: 300 },
-);
 async function initialGuidePoints() {
   // The normal client loader remains available on a slow or unavailable CMS.
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -31,7 +27,7 @@ async function initialGuidePoints() {
     const pending = loadGuidePoints().catch(() => undefined);
     const guides = await Promise.race([
       pending,
-      new Promise<undefined>((resolve) => { timer = setTimeout(() => resolve(undefined), 1200); }),
+      new Promise<undefined>((resolve) => { timer = setTimeout(() => resolve(undefined), 500); }),
     ]);
     // Keep the in-flight cache fill alive when a cold serverless request ends.
     if (!guides) after(async () => { await pending; });

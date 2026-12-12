@@ -47,17 +47,9 @@ export default function NearestStopMap({
 
     let cancelled = false;
 
-    import('leaflet').then((L) => {
+    Promise.all([import('leaflet'), import('leaflet/dist/leaflet.css')]).then(([L]) => {
       if (cancelled || mapRef.current) return;
       if ((container as any)._leaflet_id) return;
-
-      if (typeof window !== 'undefined' && !document.getElementById('leaflet-css')) {
-        const link = document.createElement('link');
-        link.id = 'leaflet-css';
-        link.rel = 'stylesheet';
-        link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
-        document.head.appendChild(link);
-      }
 
       // Custom styles for stop labels
       if (typeof window !== 'undefined' && !document.getElementById('leaflet-stop-label-css')) {

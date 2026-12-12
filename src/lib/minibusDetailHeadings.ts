@@ -1,3 +1,10 @@
+import type { MinibusLine } from './minibusData.ts';
+
+export function minibusLineHeading(line: Pick<MinibusLine, 'code' | 'name' | 'vehicleType'>): string {
+  const name = line.vehicleType === 'minibus' ? buildMinibusDetailHeadings(line.name).schedule : line.name;
+  return line.code + ' ' + name;
+}
+
 export function buildMinibusDetailHeadings(lineName: string) {
   return {
     route: `${lineName} Minibüs Güzergahı`,

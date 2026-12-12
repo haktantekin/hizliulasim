@@ -13,8 +13,30 @@ function sourceFiles(directory: string): string[] {
   });
 }
 
+const plannerView = join(sourceRoot, 'components', 'transit', 'TransitLeafletView.tsx');
+
+test('the standalone Leaflet renderer stays inside the viewport-sized route planner', () => {
+  const files = sourceFiles(sourceRoot).map(path => ({ path, source: readFileSync(path, 'utf8') }));
+  const consumers = (module: string) => files
+    .filter(({ source }) => source.includes('/' + module + "'") || source.includes('/' + module + '"'))
+    .map(({ path }) => path);
+  const host = join(sourceRoot, 'components', 'transit', 'TransitExploreMap.tsx');
+  const planner = join(sourceRoot, 'components', 'transit', 'TransitPlanner.tsx');
+  const route = join(sourceRoot, 'app', 'yol-tarifi', 'page.tsx');
+  assert.deepEqual(consumers('TransitLeafletView'), [host]);
+  assert.deepEqual(consumers('TransitExploreMap'), [planner]);
+  const controls = readFileSync(planner, 'utf8');
+  assert.ok(controls.includes("const compact = variant !== 'full'"));
+  assert.match(controls, /if \(compact\) return [^;]+;[\s\S]*<TransitExploreMap/);
+  assert.match(readFileSync(plannerView, 'utf8'), /map-fullscreen-canvas h-full/);
+  assert.match(readFileSync(host, 'utf8'), /<section[^>]+absolute inset-0/);
+  assert.match(readFileSync(route, 'utf8'), /<main data-transit-map-screen[^>]+h-dvh w-full/);
+  assert.match(readFileSync(route, 'utf8'), /<TransitPlanner[\s\S]*?variant="full"/);
+});
+
 test('every embedded map uses the shared fullscreen frame', () => {
   const uncovered = sourceFiles(sourceRoot)
+    .filter((path) => path !== plannerView) // Full-page map covered by the viewport assertions above.
     .filter((path) => {
       const source = readFileSync(path, 'utf8');
       return /(?:\bL|\bleaflet)\.map\(|<iframe\b/.test(source) && !source.includes('MapFullscreenFrame');

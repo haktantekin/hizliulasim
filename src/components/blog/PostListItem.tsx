@@ -15,7 +15,18 @@ const ACCESSIBLE_CATEGORY_SLUGS = [
   'ulasim-rehberi',
 ];
 
+// Archive grid: container px-4, gap-6, two columns at md and three at lg.
+const archiveSizes = [
+  '(min-width: 96rem) calc(91rem / 3)',
+  '(min-width: 80rem) 25rem',
+  '(min-width: 64rem) calc(59rem / 3)',
+  '(min-width: 48rem) 22.25rem',
+  '(min-width: 40rem) 38rem',
+  'calc(100vw - 2rem)',
+].join(', ');
+
 interface Props {
+  archiveImage?: 'lead' | 'regular';
   post: BlogPost;
   href: string;
   className?: string;
@@ -25,39 +36,36 @@ interface Props {
   showAccessibility?: boolean;
 }
 
-export default function PostListItem({ post, href, className = "", categorySlug, categoryName, hideImage, showAccessibility }: Props) {
+export default function PostListItem({ post, href, className = "", categorySlug, categoryName, hideImage, showAccessibility, archiveImage }: Props) {
   const hasAccessibilityBadge = showAccessibility || (categorySlug && ACCESSIBLE_CATEGORY_SLUGS.includes(categorySlug));
-  // Resim yoksa kategori bazlı dummy resim kontrolü
-  const dummyImage = !post.featuredImage && categorySlug
-    ? getDummyImageForCategory(categorySlug, post.title)
-    : null;
+  const image = post.featuredImage ?? (categorySlug && getDummyImageForCategory(categorySlug, post.title));
+  const lead = archiveImage === 'lead';
   return (
     <Link
       href={href}
       className={`flex flex-col gap-3 relative border-b border-brand-light-blue pb-5 last:border-0 ${className}`}
     >
       {!hideImage && (
-       <div style={{ position: 'relative', width: '100%', paddingBottom: '56.25%' }} className="bg-gray-100 rounded-md overflow-hidden">
-        {post.featuredImage ? (
-          <Image
-            src={post.featuredImage.url}
-            alt={post.featuredImage.alt}
-            fill
-            className="object-cover"
-            sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 33vw"
-          />
-        ) : dummyImage ? (
-          <Image
-            src={dummyImage.url}
-            alt={dummyImage.alt}
-            fill
-            className="object-cover"
-            sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 33vw"
-          />
-        ) : (
-          <div className="h-full w-full flex items-center justify-center text-gray-400 text-sm">Görsel yok</div>
-        )}
-      </div>
+        <div
+          style={{ position: 'relative', width: '100%', paddingBottom: '56.25%' }}
+          className="bg-gray-100 rounded-md overflow-hidden"
+        >
+          {image ? (
+            <Image
+              src={image.url}
+              alt={image.alt}
+              fill
+              className="object-cover"
+              loading={lead ? 'eager' : undefined}
+              fetchPriority={lead ? 'high' : undefined}
+              sizes={archiveImage ? archiveSizes : '(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 33vw'}
+            />
+          ) : (
+            <div className={`${archiveImage ? 'absolute inset-0' : 'h-full w-full'} flex items-center justify-center text-gray-400 text-sm`}>
+              Görsel yok
+            </div>
+          )}
+        </div>
       )}
       <div className="flex flex-col mr-auto">
         {categoryName && <div className="text-xs text-brand-orange font-medium">{categoryName}</div>}

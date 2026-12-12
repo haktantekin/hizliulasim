@@ -7,6 +7,7 @@ import { BusRouteInfoCards, BusRouteStopCard, BusRouteTabBar, BusRouteTimeGrid }
 import { buildBusRouteTabs, type BusRouteTab, type BusRouteTabId } from '@/components/bus/bus-route-tabs';
 import { buildCityBusDetailHeadings } from '@/lib/cityBusDetailHeadings';
 import type { EshotBusDetail } from '@/lib/eshotBus';
+import { formatDeparture, izmirSchedule } from './izmirSchedule';
 import IzmirLiveBusPanel from './IzmirLiveBusPanel';
 
 const RouteMap = dynamic(() => import('./IzmirBusMap'), {
@@ -17,7 +18,7 @@ const RouteMap = dynamic(() => import('./IzmirBusMap'), {
 type Direction = EshotBusDetail['directions'][number];
 const EMPTY_TIMES: readonly string[] = [];
 const PREVIEW_SIZE = 24;
-const serviceDateLabel = new Intl.DateTimeFormat('tr-TR', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' });
+const serviceDateLabel = new Intl.DateTimeFormat('tr-TR', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 const selectStyle = 'w-full min-w-0 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 focus:border-brand-soft-blue focus:outline-none focus:ring-2 focus:ring-brand-soft-blue/20';
 
 function directionLabel(direction: Direction, index: number) {
@@ -29,32 +30,23 @@ function directionLabel(direction: Direction, index: number) {
   return route ? `${label} · ${route}` : label;
 }
 
-function formatDeparture(value: string) {
-  const [hours, minutes] = value.split(':');
-  const hour = Number(hours);
-  const clock = `${String(hour % 24).padStart(2, '0')}:${minutes}`;
-  const dayOffset = Math.floor(hour / 24);
-  return dayOffset ? `${clock} (+${dayOffset} gün)` : clock;
-}
-
 export default function IzmirBusDetailClient({ line, today }: { line: EshotBusDetail; today: string }) {
   const directionInput = useId();
   const dateInput = useId();
   const scheduleContent = useId();
   const [tab, setTab] = useState<BusRouteTabId>('schedule');
-  const [directionId, setDirectionId] = useState(line.directions[0]?.id ?? '');
-  const [serviceDate, setServiceDate] = useState(today);
+  const calendar = izmirSchedule(line.directions, today);
+  const [requestedDirection, setDirectionId] = useState<string | null>(null);
+  const [requestedDate, setServiceDate] = useState<string | null>(null);
+  const directionId = requestedDirection ?? calendar.directionId;
+  const serviceDate = requestedDate && calendar.options.includes(requestedDate) ? requestedDate : calendar.date;
   const [expanded, setExpanded] = useState(false);
 
   const headings = buildCityBusDetailHeadings('İzmir', line.code);
   const direction = line.directions.find(({ id }) => id === directionId) ?? line.directions[0];
   const stops = direction?.stops ?? [];
   const times = direction?.departures[serviceDate] ?? EMPTY_TIMES;
-  const upcomingDates = new Set([today]);
-  for (const { departures } of line.directions) {
-    Object.keys(departures).filter((date) => date >= today).forEach((date) => upcomingDates.add(date));
-  }
-  const dates = [...upcomingDates].sort();
+  const dateLabel = serviceDateLabel.format(new Date(serviceDate + 'T00:00:00Z'));
   const tabs: BusRouteTab[] = [
     ...buildBusRouteTabs({ lineCode: line.code, stopCount: stops.length, hasWpContent: false, hasNearestStop: false, hasLive: false }),
     { id: 'live', label: 'Canlı Araçlar' },
@@ -75,7 +67,7 @@ export default function IzmirBusDetailClient({ line, today }: { line: EshotBusDe
       <BusRouteInfoCards items={[
         { label: 'Hat Kodu', value: line.code, icon: Bus },
         { label: 'Durak Sayısı', value: stops.length || '—', icon: MapPin },
-        { label: 'Seçili Gün Seferi', value: times.length, icon: Clock },
+        { label: 'Seçili Gün Seferi', value: times.length || '—', icon: Clock },
         { label: 'Veri Kaynağı', value: 'ESHOT', icon: Info, compact: true },
       ]} />
       <BusRouteTabBar tabs={tabs} activeTab={tab} stopCount={stops.length} onChange={setTab} />
@@ -94,7 +86,7 @@ export default function IzmirBusDetailClient({ line, today }: { line: EshotBusDe
             <div className="min-w-0">
               <label htmlFor={dateInput} className="mb-1.5 block text-xs font-medium text-gray-700">Sefer tarihi</label>
               <select id={dateInput} className={selectStyle} value={serviceDate} onChange={(event) => changeDay(event.target.value)}>
-                {dates.map((date) => (
+                {calendar.options.map((date) => (
                   <option key={date} value={date}>
                     {date === today ? 'Bugün · ' : ''}{serviceDateLabel.format(new Date(`${date}T00:00:00Z`))}
                   </option>
@@ -108,12 +100,20 @@ export default function IzmirBusDetailClient({ line, today }: { line: EshotBusDe
       <div>
         <section hidden={tab !== 'schedule'} aria-labelledby="izmir-departures-title" className="rounded-xl border border-gray-200 bg-white p-4">
           <h2 id="izmir-departures-title" className="mb-3 text-lg font-semibold text-gray-900">{headings.schedule}</h2>
+          {calendar.date > today && serviceDate === calendar.date && (
+            <p className="mb-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-950">
+              Bugün için tarifede kalkış görünmüyor. İlk planlı sefer günü {dateLabel}.
+            </p>
+          )}
           {times.length > 0 ? (
             <>
-              <p className="mb-3 text-sm text-gray-600">{times.length} sefer</p>
+              <p className="mb-3 text-sm text-gray-600"><time dateTime={serviceDate}>{dateLabel}</time> · {times.length} sefer</p>
               <div id={scheduleContent}>
                 <BusRouteTimeGrid times={(expanded ? times : times.slice(0, PREVIEW_SIZE)).map(formatDeparture)} />
               </div>
+              {times.length > PREVIEW_SIZE && !expanded && (
+                <noscript><p>{times.slice(PREVIEW_SIZE).map(formatDeparture).join(' · ')}</p></noscript>
+              )}
               {times.length > PREVIEW_SIZE && (
                 <button type="button" aria-expanded={expanded} aria-controls={scheduleContent}
                   onClick={() => setExpanded((value) => !value)} className="mt-3 text-sm font-medium text-brand-soft-blue hover:underline">
@@ -121,7 +121,13 @@ export default function IzmirBusDetailClient({ line, today }: { line: EshotBusDe
                 </button>
               )}
             </>
-          ) : <p className="text-sm text-gray-600">Seçilen tarih ve yön için planlı kalkış bilgisi bulunamadı.</p>}
+          ) : <p className="text-sm text-gray-600">{dateLabel} için seçilen yönde planlı kalkış bilgisi bulunamadı.</p>}
+          {line.directions.map((other, index) => other.id !== direction?.id && other.departures[serviceDate]?.length > 0 && (
+            <details key={other.id} className="mt-4 rounded-lg bg-gray-50 p-3 text-sm">
+              <summary className="cursor-pointer font-medium text-brand-dark-blue">{directionLabel(other, index)} · {dateLabel}</summary>
+              <p className="mt-2 leading-7 text-gray-700">{other.departures[serviceDate].map(formatDeparture).join(' · ')}</p>
+            </details>
+          ))}
         </section>
 
         <section hidden={tab !== 'route'} aria-labelledby="izmir-route-title" className="space-y-4">

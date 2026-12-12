@@ -1,12 +1,15 @@
 import {
   loadMinibusLinesWithFallback,
   MinibusDataError,
+  parseMinibusLinesPayload,
   type MinibusCachedData,
   type MinibusLine,
 } from '@/lib/minibusData';
 import { loadMinibusDetailWithFallback } from '@/lib/minibusDetailFallback';
 import {
   mergeMinibusDistrictCatalogs,
+  findMinibusDistrict,
+  resolveMinibusLineRequest,
   parseMinibusCategoryInfoPayload,
   parseMinibusCachedLinePayload,
   parseMinibusEditorialLinesPayload,
@@ -122,6 +125,7 @@ export async function fetchMinibusCachedLine(
     const response = await fetchImpl(`${MINIBUS_LINE_URL}/${encodeURIComponent(slug)}`, {
       headers: { Accept: 'application/json' },
       cache: 'no-store',
+      signal: AbortSignal.timeout(5000),
     });
     if (!response.ok) {
       throw new MinibusDataError(`Minibüs hat detayı HTTP ${response.status} döndürdü.`);
@@ -133,6 +137,30 @@ export async function fetchMinibusCachedLine(
   }
 }
 
+export async function fetchMinibusRoute(citySlug: string, slug: string) {
+  // The verified district list has priority over potentially colliding line names.
+  const districts = parseMinibusDirectoryPayload(minibusDistrictSnapshot);
+  const district = findMinibusDistrict(districts, citySlug, slug);
+  if (district) {
+    const [current, lines] = await Promise.all([fetchMinibusDistricts(), fetchMinibusLines().catch(() => null)]);
+    return { route: { kind: 'district' as const, district: findMinibusDistrict(current, citySlug, slug) ?? district }, lines };
+  }
+
+  const line = await resolveMinibusLineRequest(citySlug, slug, {
+    detail: fetchMinibusCachedLine,
+    directory: async () => {
+      // A missing detail might be a transient CMS error or a recently published line.
+      const response = await fetch(MINIBUS_DIRECTORY_URL, {
+        headers: { Accept: 'application/json' }, cache: 'no-store', signal: AbortSignal.timeout(5000),
+      });
+      if (!response.ok) throw new MinibusDataError('Minibüs kataloğu alınamadı.');
+      return parseMinibusEditorialLinesPayload(await response.json());
+    },
+    snapshot: () => parseMinibusLinesPayload(minibusLinesSnapshot.payload),
+  });
+  return { route: line ? { kind: 'line' as const, line } : { kind: 'not-found' as const }, lines: null };
+}
+
 export async function fetchOfficialMinibusLineData(
   line: MinibusLine,
   fetchImpl: MinibusFetch = fetch,
@@ -140,11 +168,17 @@ export async function fetchOfficialMinibusLineData(
   const carStatus: MinibusOfficialCarStatus = line.vehicleType === 'minibus'
     ? 'MİNİBÜS'
     : 'TAKSİ DOLMUŞ';
+  // Limit the whole fallback, not ten seconds for every independent source ID.
+  // Each source still gets two independent checks before any stop is described as verified.
+  const deadline = Date.now() + 6000;
+  const sourceBudget = Math.ceil(6000 / Math.max(1, line.sourceIds.length));
+  const remaining = () => Math.max(1, Math.min(sourceBudget, deadline - Date.now()));
   return loadOfficialMinibusLineData(line, {
     details: (sourceId) => fetchOfficialMinibusDetails(
       MINIBUS_SOURCE_URL,
       sourceId,
       fetchImpl,
+      remaining(),
     ),
     route: (sourceId, turningPoint) => fetchOfficialMinibusRouteDirection(
       MINIBUS_SOURCE_URL,
@@ -152,17 +186,20 @@ export async function fetchOfficialMinibusLineData(
       turningPoint,
       carStatus,
       fetchImpl,
+      remaining(),
     ),
     schedule: (sourceId) => fetchOfficialMinibusSchedule(
       MINIBUS_SOURCE_URL,
       sourceId,
       fetchImpl,
+      remaining(),
     ),
     stops: (sourceId) => fetchVerifiedOfficialMinibusStops(
       MINIBUS_SOURCE_URL,
       sourceId,
       carStatus,
       fetchImpl,
+      remaining(),
     ),
   });
 }
@@ -170,18 +207,15 @@ export async function fetchOfficialMinibusLineData(
 export async function fetchMinibusLineDetail(
   line: MinibusLine,
   fetchImpl: MinibusFetch = fetch,
-): Promise<{ cachedLine: MinibusEditorialLine | null; data: MinibusCachedData | null }> {
-  const cachedLine = await fetchMinibusCachedLine(line.slug, fetchImpl);
-  const cmsData = cachedLine?.data ?? line.cachedData ?? null;
-  const data = await loadMinibusDetailWithFallback(
-    cmsData,
+): Promise<MinibusCachedData | null> {
+  // Route resolution already read and validated the fresh per-line CMS response.
+  return loadMinibusDetailWithFallback(
+    line.cachedData ?? null,
     () => fetchOfficialMinibusLineData(line, fetchImpl),
     (error) => {
-      console.warn(`${line.code} minibüs detayı CMS ve resmî API'den alınamadı.`, error);
+      console.warn(line.code + ' minibüs detayı CMS ve resmî API üzerinden alınamadı.', error);
     },
   );
-
-  return { cachedLine, data };
 }
 
 export async function fetchMinibusCategoryInfoHtml(

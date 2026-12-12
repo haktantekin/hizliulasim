@@ -1,4 +1,4 @@
-import Image from 'next/image';
+import ArticleCover from '@/components/blog/ArticleCover';
 import {
   fetchCategoryBySlug,
   fetchCategories,
@@ -11,7 +11,6 @@ import SubCategoryClient from './SubCategoryClient';
 import Breadcrumb from '@/components/ui/Breadcrumb';
 import PostLocationMap from '@/components/blog/PostLocationMap';
 import { Fragment } from 'react';
-import { getDummyImageForCategory } from '@/lib/getDummyImage';
 import PostComments from '@/components/blog/PostComments';
 import InjectBusWidgetAfterTable from '@/components/blog/InjectBusWidgetAfterTable';
 import PostTransitWidget from '@/components/blog/PostTransitWidget';
@@ -304,32 +303,7 @@ export default async function SubCategoryPage({ params, searchParams }: PageProp
           ]}
         />
 
-        {post.featuredImage ? (
-          <div className="relative w-full h-64 md:h-96 mb-6">
-            <Image
-              src={post.featuredImage.url}
-              alt={post.featuredImage.alt}
-              fill
-              className="object-cover rounded-lg"
-              priority
-              sizes="100vw"
-            />
-          </div>
-        ) : (() => {
-          const dummyImage = getDummyImageForCategory(postMainCategory?.slug, post.title);
-          return dummyImage ? (
-            <div className="relative w-full h-64 md:h-96 mb-6">
-              <Image
-                src={dummyImage.url}
-                alt={dummyImage.alt}
-                fill
-                className="object-cover rounded-lg"
-                priority
-                sizes="100vw"
-              />
-            </div>
-          ) : null;
-        })()}
+        <ArticleCover post={post} categorySlug={postMainCategory?.slug} />
 
         <h1 className="text-2xl font-bold mb-4 text-brand-soft-blue">{post.title}</h1>
 

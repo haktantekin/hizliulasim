@@ -61,17 +61,9 @@ export default function LiveVehicleMap({ duraklar, konumlar, showRoute = true }:
 
     let cancelled = false;
 
-    import('leaflet').then((L) => {
+    Promise.all([import('leaflet'), import('leaflet/dist/leaflet.css')]).then(([L]) => {
       if (cancelled || mapRef.current) return;
       if (leafletContainer._leaflet_id) return;
-
-      if (typeof window !== 'undefined' && !document.getElementById('leaflet-css')) {
-        const link = document.createElement('link');
-        link.id = 'leaflet-css';
-        link.rel = 'stylesheet';
-        link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
-        document.head.appendChild(link);
-      }
 
       leafletRef.current = L;
 

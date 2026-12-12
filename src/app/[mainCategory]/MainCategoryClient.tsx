@@ -229,6 +229,7 @@ export default function MainCategoryClient({ category, allCategories, subCategor
                 return (
                   <PostListItem
                     key={post.id}
+                    archiveImage="regular"
                     post={post}
                     href={buildPostHref(post, postCategory)}
                     categorySlug={postCategory?.slug}
@@ -265,11 +266,12 @@ export default function MainCategoryClient({ category, allCategories, subCategor
       ) : (
         <>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mt-5">
-            {categoryPosts.map((post: BlogPost) => {
+            {categoryPosts.map((post: BlogPost, index) => {
               const postCategory = resolvePostCategory(post);
               return (
                 <PostListItem
                   key={post.id}
+                  archiveImage={index === 0 ? 'lead' : 'regular'}
                   post={post}
                   href={buildPostHref(post, postCategory)}
                   categorySlug={postCategory?.slug}

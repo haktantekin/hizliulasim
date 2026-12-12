@@ -408,20 +408,30 @@ export async function fetchTransitGuidePoints(fetchImpl = fetch): Promise<Transi
   });
   const points = new Map<string, TransitMapPoint>();
 
-  let totalPages = 1;
-  for (let page = 1; page <= totalPages; page++) {
-    query.set('page', String(page));
-    const response = await fetchImpl(`${API_BASE_URL}/posts?${query}`, requestInit);
+  async function readPage(page: number, expectedCount?: number) {
+    const params = new URLSearchParams(query);
+    params.set('page', String(page));
+    const response = await fetchImpl(`${API_BASE_URL}/posts?${params}`, requestInit);
     if (!response.ok) throw new Error(`WordPress guide page failed: ${response.status}`);
     const posts: WPGuidePost[] = await response.json();
     const totalPagesHeader = response.headers.get('X-WP-TotalPages');
     const pageCount = Number(totalPagesHeader);
-    if (!Array.isArray(posts) || !totalPagesHeader || !Number.isInteger(pageCount) || pageCount < 0
-      || (page === 1 ? pageCount === 0 && posts.length > 0 : pageCount !== totalPages || posts.length === 0)) {
+    if (!Array.isArray(posts) || !totalPagesHeader || !Number.isSafeInteger(pageCount) || pageCount < 0
+      || (page === 1 ? pageCount === 0 && posts.length > 0 : pageCount !== expectedCount || posts.length === 0)) {
       throw new Error('WordPress guide pagination is invalid');
     }
-    totalPages = pageCount;
+    return { posts, count: pageCount };
+  }
 
+  const first = await readPage(1);
+  const pages = [first];
+  // Keep WordPress concurrency bounded and preserve ID order.
+  for (let page = 2; page <= first.count; page += 2) {
+    const batch = [readPage(page, first.count)];
+    if (page < first.count) batch.push(readPage(page + 1, first.count));
+    pages.push(...await Promise.all(batch));
+  }
+  for (const { posts } of pages) {
     for (const post of posts) {
       const location = readPostLocation(post);
       if (!location || !coordinatesInRouteSearchArea(location.latitude, location.longitude)) continue;

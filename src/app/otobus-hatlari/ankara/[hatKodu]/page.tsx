@@ -5,6 +5,7 @@ import DataSourceNotice from '@/components/ui/DataSourceNotice';
 import { buildCityBusDetailHeadings } from '@/lib/cityBusDetailHeadings';
 import { ANKARA_BUS_PATH, ankaraBusLinePath, egoTimetableUrl } from '@/lib/egoBus';
 import { getEgoBusLine } from '@/services/ego-bus';
+import { withEgoDepartures } from './ankaraSchedule';
 import AnkaraBusDetailClient from './AnkaraBusDetailClient';
 
 type Props = { params: Promise<{ hatKodu: string }> };
@@ -32,6 +33,7 @@ export default async function AnkaraBusDetailPage({ params }: Props) {
   const line = await getEgoBusLine(hatKodu);
   if (!line) notFound();
 
+  const scheduledLine = await withEgoDepartures(line);
   const headings = buildCityBusDetailHeadings('Ankara', line.code);
   return (
     <main className="container mx-auto px-4 py-6">
@@ -48,7 +50,7 @@ export default async function AnkaraBusDetailPage({ params }: Props) {
         { label: line.code },
       ]} />
 
-      <AnkaraBusDetailClient key={line.code} line={line} />
+      <AnkaraBusDetailClient key={line.code} line={scheduledLine} />
       <a href={egoTimetableUrl(line.code)} target="_blank" rel="noopener noreferrer" className="mt-5 inline-block text-sm font-medium text-brand-dark-blue underline underline-offset-2">
         EGO’da {line.code} hattını aç
       </a>

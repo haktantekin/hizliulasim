@@ -4,6 +4,7 @@ import dynamic from 'next/dynamic';
 import { BusFront, LocateFixed, LoaderCircle, Minus, Plus, Utensils } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
+import { supportsTransitWebGL } from '@/lib/maps/webgl';
 import { requestCurrentPosition } from '@/lib/browserGeolocation';
 import type { TransitItinerary } from '@/lib/transit/contracts';
 import { buildTransitMapModel } from '@/lib/transit/map-model';
@@ -24,8 +25,11 @@ function UnavailableMap({ onUnavailable }: Pick<TransitExploreMapViewProps, 'onU
   return null;
 }
 
-const MapboxView = dynamic(
-  () => import('./TransitMapboxView').catch(() => ({ default: UnavailableMap })),
+const MapboxView = dynamic<TransitExploreMapViewProps & { accessToken: string }>(
+  async () => {
+    if (!supportsTransitWebGL()) return UnavailableMap;
+    return import('./TransitMapboxView').then(({ default: View }) => View).catch(() => UnavailableMap);
+  },
   { ssr: false, loading: LoadingMap },
 );
 const LeafletView = dynamic(

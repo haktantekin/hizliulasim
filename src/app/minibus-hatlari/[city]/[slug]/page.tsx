@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { cache, Suspense } from 'react';
 import { notFound } from 'next/navigation';
 
 import StructuredData from '@/components/seo/StructuredData';
@@ -10,26 +11,20 @@ import {
   getSupportedMinibusCity,
   type MinibusLine,
 } from '@/lib/minibusData';
-import { buildMinibusDetailHeadings } from '@/lib/minibusDetailHeadings';
+import { minibusLineHeading } from '@/lib/minibusDetailHeadings';
+import { filterMinibusLinesForDistrict } from '@/lib/minibusDirectory';
 import {
-  filterMinibusLinesForDistrict,
-  findMinibusDistrict,
-  resolveMinibusDirectoryRoute,
-} from '@/lib/minibusDirectory';
-import {
-  fetchMinibusDistricts,
+  fetchMinibusRoute,
   fetchMinibusFareTariff,
   fetchMinibusLineDetail,
-  fetchMinibusLines,
   MINIBUS_DIRECTORY_VERIFIED_AT,
   MINIBUS_FARE_SOURCE_URL,
 } from '@/services/minibus';
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://hizliulasim.com';
 
-function getLineHeading(line: MinibusLine): string {
-  return line.vehicleType === 'minibus' ? buildMinibusDetailHeadings(line.name).schedule : line.name;
-}
+// Share the fresh line lookup within this request only, including metadata.
+const resolveRoute = cache(fetchMinibusRoute);
 
 function formatVerificationDate(value: string): string {
   return new Intl.DateTimeFormat('tr-TR', {
@@ -45,27 +40,6 @@ export const dynamicParams = true;
 
 type PageProps = { params: Promise<{ city: string; slug: string }> };
 
-async function resolveRoute(citySlug: string, slug: string) {
-  const [districtsResult, linesResult] = await Promise.allSettled([
-    fetchMinibusDistricts(),
-    fetchMinibusLines(),
-  ]);
-  if (districtsResult.status === 'rejected') throw districtsResult.reason;
-
-  const district = findMinibusDistrict(districtsResult.value, citySlug, slug);
-  if (district) {
-    return {
-      route: { kind: 'district' as const, district },
-      lines: linesResult.status === 'fulfilled' ? linesResult.value : null,
-    };
-  }
-  if (linesResult.status === 'rejected') throw linesResult.reason;
-  return {
-    route: resolveMinibusDirectoryRoute(districtsResult.value, linesResult.value, citySlug, slug),
-    lines: linesResult.value as MinibusLine[],
-  };
-}
-
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { city: citySlug, slug } = await params;
   const city = getSupportedMinibusCity(citySlug);
@@ -73,7 +47,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
   let resolved;
   try {
-    resolved = await resolveRoute(citySlug, slug);
+    resolved = await resolveRoute(city.slug, slug);
   } catch {
     return {
       title: `${city.name} Minibüs Hattı`,
@@ -104,7 +78,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     return { title: 'Minibüs Hattı Bulunamadı', robots: { index: false, follow: false } };
   }
 
-  const title = `${resolved.route.line.code} ${getLineHeading(resolved.route.line)}`;
+  const title = minibusLineHeading(resolved.route.line);
   const description = `${city.name} ${resolved.route.line.vehicleTypeLabel.toLocaleLowerCase('tr-TR')} hattı ${resolved.route.line.code}: ${resolved.route.line.name}.`;
   return {
     title,
@@ -128,7 +102,7 @@ export default async function MinibusLineDetailPage({ params }: PageProps) {
 
   let resolved;
   try {
-    resolved = await resolveRoute(citySlug, slug);
+    resolved = await resolveRoute(city.slug, slug);
   } catch (error) {
     console.error(`${city.name} minibüs hattı çözümleme hatası:`, error);
     return (
@@ -221,13 +195,7 @@ export default async function MinibusLineDetailPage({ params }: PageProps) {
   }
 
   const line = resolved.route.line;
-  const heading = getLineHeading(line);
-  const [lineDetail, fareTariff] = await Promise.all([
-    fetchMinibusLineDetail(line),
-    fetchMinibusFareTariff(line.code),
-  ]);
-  const cachedData = lineDetail.data;
-  const infoHtml = lineDetail.cachedLine?.infoHtml ?? line.infoHtml ?? '';
+  const heading = minibusLineHeading(line);
   const canonical = `${SITE_URL}/minibus-hatlari/${city.slug}/${line.slug}`;
 
   return (
@@ -237,7 +205,7 @@ export default async function MinibusLineDetailPage({ params }: PageProps) {
         data={{
           '@context': 'https://schema.org',
           '@type': 'WebPage',
-          name: `${line.code} ${heading}`,
+          name: heading,
           url: canonical,
           isPartOf: {
             '@type': 'CollectionPage',
@@ -248,9 +216,6 @@ export default async function MinibusLineDetailPage({ params }: PageProps) {
       />
 
       <div className="mb-3 flex flex-wrap items-center gap-3">
-        <span className="rounded-lg bg-brand-soft-blue px-3 py-1 text-lg font-bold text-white">
-          {line.code}
-        </span>
         <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-medium text-brand-soft-blue">
           {line.vehicleTypeLabel}
         </span>
@@ -266,18 +231,18 @@ export default async function MinibusLineDetailPage({ params }: PageProps) {
         ]}
       />
 
-      <MinibusDetailTabs
-        lineName={line.name}
-        details={cachedData?.details ?? null}
-        outboundRoute={cachedData?.outboundRoute ?? []}
-        returnRoute={cachedData?.returnRoute ?? []}
-        schedule={cachedData?.schedule ?? null}
-        stops={cachedData?.stops ?? []}
-        stopsVerified={cachedData?.stopsVerified ?? false}
-        fareTariff={fareTariff}
-        fareSourceUrl={MINIBUS_FARE_SOURCE_URL}
-        infoHtml={infoHtml}
-      />
+      {line.cachedData?.syncedAt && Number.isFinite(Date.parse(line.cachedData.syncedAt)) && (
+        <p className="text-xs text-gray-600">Hat verisi eşitleme tarihi {formatVerificationDate(line.cachedData.syncedAt)}</p>
+      )}
+      {line.cachedData ? <LineDetails line={line} /> : (
+        <Suspense fallback={(
+          <div role="status" className="mt-6 min-h-80 rounded-xl bg-gray-50 p-5 text-sm text-gray-700">
+            Hat bilgileri İBB kaynağından alınıyor…
+          </div>
+        )}>
+          <LineDetails line={line} />
+        </Suspense>
+      )}
 
       <DataSourceNotice
         sources={['ibbMinibus', 'ibbMinibusFare']}
@@ -287,3 +252,23 @@ export default async function MinibusLineDetailPage({ params }: PageProps) {
   );
 }
 
+async function LineDetails({ line }: { line: MinibusLine }) {
+  const [cachedData, fareTariff] = await Promise.all([
+    fetchMinibusLineDetail(line),
+    fetchMinibusFareTariff(line.code),
+  ]);
+  return (
+    <MinibusDetailTabs
+      lineName={line.name}
+      details={cachedData?.details ?? null}
+      outboundRoute={cachedData?.outboundRoute ?? []}
+      returnRoute={cachedData?.returnRoute ?? []}
+      schedule={cachedData?.schedule ?? null}
+      stops={cachedData?.stops ?? []}
+      stopsVerified={cachedData?.stopsVerified ?? false}
+      fareTariff={fareTariff}
+      fareSourceUrl={MINIBUS_FARE_SOURCE_URL}
+      infoHtml={line.infoHtml ?? ''}
+    />
+  );
+}

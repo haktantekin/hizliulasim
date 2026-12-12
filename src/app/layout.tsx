@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import type { Metadata, Viewport } from "next";
 import { Outfit } from "next/font/google";
 import '../styles/globals.css';
@@ -15,7 +16,8 @@ import IettAlertBar from '../components/iett/IettAlertBar';
 import { getCachedIettAlertBarAlerts } from '../services/iett-alert-bar-cache';
 import { googleAnalyticsBootstrap } from '../lib/googleAnalytics';
 
-const outfit = Outfit({ subsets: ["latin"], display: "swap" });
+// Avoid fetching distinct deployment-tagged and bare URLs for the same font.
+const outfit = Outfit({ subsets: ["latin"], display: "swap", preload: false });
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://hizliulasim.com'),
@@ -67,13 +69,16 @@ export const viewport: Viewport = {
   themeColor: '#272445',
 };
 
-export default async function RootLayout({
+async function CurrentAlerts() {
+  const initialAlerts = await getCachedIettAlertBarAlerts().catch(() => []);
+  return <IettAlertBar initialAlerts={initialAlerts} />;
+}
+
+export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const initialIettAlerts = await getCachedIettAlertBarAlerts();
-
   return (
     <html lang="tr">
       <head>
@@ -94,7 +99,9 @@ export default async function RootLayout({
           <QueryProvider>
             <DrawerProvider>
             <div data-site-chrome className="contents">
-              <IettAlertBar initialAlerts={initialIettAlerts} />
+              <Suspense fallback={<div aria-hidden="true" className="h-[37px] bg-brand-dark-blue" />}>
+                <CurrentAlerts />
+              </Suspense>
               <Header />
             </div>
             <div data-site-content className="min-h-screen">
