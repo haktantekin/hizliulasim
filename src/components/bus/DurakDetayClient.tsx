@@ -6,6 +6,7 @@ import type { StopPageData } from './iett-page-data';
 import type { IETTDurak } from '@/types/iett';
 import { MapPin, Star } from 'lucide-react';
 import Breadcrumb from '@/components/ui/Breadcrumb';
+import StopPlannerLink from './StopPlannerLink';
 import DurakHatlarClient from '@/components/bus/DurakHatlarClient';
 import TransitNearbyDepartures from '@/components/transit/TransitNearbyDepartures';
 import { useSavedTransit } from '@/components/transit/useSavedTransit';
@@ -26,6 +27,7 @@ const DurakMap = dynamic(() => import('./DurakMap'), {
 interface Props {
   durakKodu: string;
   initialData?: StopPageData;
+  children?: React.ReactNode;
 }
 
 type StopResult = { code: string } & (
@@ -33,7 +35,7 @@ type StopResult = { code: string } & (
   | { kind: 'not-found' | 'error' }
 );
 
-export default function DurakDetayClient({ durakKodu, initialData }: Props) {
+export default function DurakDetayClient({ durakKodu, initialData, children }: Props) {
   const [result, setResult] = useState<StopResult | null>(null);
   const [favoriteError, setFavoriteError] = useState<string | null>(null);
   const favoriteErrorId = useId();
@@ -81,7 +83,7 @@ export default function DurakDetayClient({ durakKodu, initialData }: Props) {
   if (!current) {
     return (
       <div className="space-y-4 animate-pulse">
-        <div className="py-6 border-b border-gray-200 mb-6">
+        <div className="pb-4 mb-4 border-b border-gray-200">
           <div className="bg-gray-100 rounded h-6 w-64 mb-2" />
           <div className="bg-gray-100 rounded h-4 w-40" />
         </div>
@@ -131,9 +133,11 @@ export default function DurakDetayClient({ durakKodu, initialData }: Props) {
     );
   }
 
+  const lines = children ?? <DurakHatlarClient durakKodu={durakKodu} durakAdi={name} initialData={initialData} />;
+  const showDirectionFirst = initialData?.lines.length === 1;
   return (
     <>
-      <div className="py-6 border-b border-gray-200 mb-6">
+      <div className="pb-4 mb-4 border-b border-gray-200">
         <div className="flex items-start gap-4">
           <div className="min-w-0 flex-1">
             <h1 className="mb-1 text-lg font-bold wrap-break-word text-gray-900">{name} Durağı ({durakKodu}){durak.ILCEADI && ' – ' + durak.ILCEADI}</h1>
@@ -160,6 +164,14 @@ export default function DurakDetayClient({ durakKodu, initialData }: Props) {
             </button>
           )}
         </div>
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <StopPlannerLink stop={durak} />
+          {initialData && initialData.lines.length > 1 && (
+            <a href="#durak-hatlari" className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-dark-blue underline underline-offset-4">
+              Hatlara git
+            </a>
+          )}
+        </div>
         {updateFailed && <p id={favoriteErrorId} role="alert" className="mt-2 text-sm text-red-800">Favori kaydı güncellenemedi. Tekrar deneyin.</p>}
         {favoriteStop && savedTransitError && (
           <p role="status" className="mt-2 text-sm text-red-800">
@@ -177,23 +189,17 @@ export default function DurakDetayClient({ durakKodu, initialData }: Props) {
         ]}
       />
 
-      <div className="mb-6 rounded-2xl border border-gray-200 bg-white">
-        <TransitNearbyDepartures exactStopCode={durakKodu} />
+      {showDirectionFirst && lines}
+      <div className="mb-6 grid items-start gap-4 lg:grid-cols-2">
+        <div className="min-w-0 rounded-2xl border border-gray-200 bg-white">
+          <TransitNearbyDepartures exactStopCode={durakKodu} />
+        </div>
+        {durak.YKOORDINATI && durak.XKOORDINATI && (
+          <DurakMap lat={durak.YKOORDINATI} lng={durak.XKOORDINATI} durakAdi={durak.SDURAKADI} />
+        )}
       </div>
 
-      {/* Durak Haritası */}
-      {durak.YKOORDINATI && durak.XKOORDINATI && (
-        <div className="mb-6">
-          <DurakMap
-            lat={durak.YKOORDINATI}
-            lng={durak.XKOORDINATI}
-            durakAdi={durak.SDURAKADI}
-          />
-        </div>
-      )}
-
-      {/* Geçen Hatlar */}
-      <DurakHatlarClient durakKodu={durakKodu} durakAdi={name} initialData={initialData} />
+      {!showDirectionFirst && lines}
     </>
   );
 }

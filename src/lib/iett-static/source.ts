@@ -398,16 +398,23 @@ export async function loadIettStaticDirectory(): Promise<LoadedIettStaticResourc
   return withFallback(async (snapshot) => resource(snapshot, await readDirectory(snapshot)));
 }
 
-export async function loadIettStaticLine(code: string): Promise<LoadedIettStaticResource<IettStaticLine> | null> {
+// A stop may share several lines. Resolve their shards against one validated manifest.
+export async function readIettLineFromPackage(snapshot: LoadedIettStaticPackage, code: string): Promise<IettStaticLine | null> {
   const normalized = normalizeIettStaticCode(code);
   if (normalized === null) return null;
+  const path = snapshot.manifest.indexes.lines[normalized];
+  if (path === undefined) return null;
+  const data = parseShard(await readShard(snapshot, path), parseIettStaticLine);
+  if (data.line.SHATKODU !== normalized) throw new IettStaticSourceError('INVALID_SHARD');
+  return data;
+}
+
+export async function loadIettStaticLine(code: string): Promise<LoadedIettStaticResource<IettStaticLine> | null> {
+  if (normalizeIettStaticCode(code) === null) return null;
   return withFallback(async (snapshot) => {
     await readDirectory(snapshot);
-    const path = snapshot.manifest.indexes.lines[normalized];
-    if (path === undefined) return null;
-    const data = parseShard(await readShard(snapshot, path), parseIettStaticLine);
-    if (data.line.SHATKODU !== normalized) throw new IettStaticSourceError('INVALID_SHARD');
-    return resource(snapshot, data);
+    const data = await readIettLineFromPackage(snapshot, code);
+    return data ? resource(snapshot, data) : null;
   });
 }
 

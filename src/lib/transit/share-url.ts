@@ -1,3 +1,4 @@
+import type { IETTDurak } from '../../types/iett.ts';
 import type { RoutePreference, RouteTravelMode } from './contracts.ts';
 import { parseInstant } from './iso-time.ts';
 import { canonicalizeRouteCoordinates, coordinatesInRouteSearchArea } from './route-search-area.ts';
@@ -84,6 +85,21 @@ export function buildTransitPlannerUrl(state: ShareablePlannerState): string {
   if (arrivalAt) params.set('by', arrivalAt);
   const query = params.toString();
   return query ? `/yol-tarifi?${query}` : '/yol-tarifi';
+}
+
+export function buildTransitPlannerStopOriginUrl(
+  stop: Pick<IETTDurak, 'SDPICARETNO' | 'SDURAKADI' | 'YKOORDINATI' | 'XKOORDINATI'>,
+): string | null {
+  const name = stop.SDURAKADI.trim().replace(/\s+durağ[ıiİ]$/iu, '');
+  const code = stop.SDPICARETNO;
+  if (!name || invalidLabelCharacters.test(name) || !/^\d{1,12}$/u.test(code)) return null;
+
+  // Keep the stop code visible even if a long name needs shortening.
+  const suffix = ` Durağı (${code})`;
+  const label = [...name].slice(0, maxLabelLength - suffix.length).join('').trimEnd() + suffix;
+  const params = new URLSearchParams();
+  writeLocation(params, 'o', { name: label, latitude: stop.YKOORDINATI, longitude: stop.XKOORDINATI });
+  return params.has('o') ? `/yol-tarifi?${params.toString()}` : null;
 }
 
 export function buildTransitPlannerDestinationUrl(destination: PlannerLocation): string {

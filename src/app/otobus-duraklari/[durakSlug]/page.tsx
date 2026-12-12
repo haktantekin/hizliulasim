@@ -1,3 +1,5 @@
+import StopNearby from '@/components/bus/StopNearby';
+import StopLines from '@/components/bus/StopLines';
 import type { Metadata } from 'next';
 import { permanentRedirect } from 'next/navigation';
 import DurakDetayClient from '@/components/bus/DurakDetayClient';
@@ -40,10 +42,13 @@ export default async function DurakDetayPage(props: Props) {
         { label: 'Otobüs Durakları', href: '/otobus-duraklari' },
         { label: data.stop.SDURAKADI },
       ], data.stop)} />}
-      <DurakDetayClient key={code} durakKodu={code} initialData={data} />
+      <DurakDetayClient key={code} durakKodu={code} initialData={data}>
+        {data && <StopLines data={data} />}
+      </DurakDetayClient>
+      {data && <StopNearby stop={data.stop} />}
       <DataSourceNotice
-        sources={['iett', 'ibbOpenData']}
-        note="Durak ve geçen hat bilgileri İETT ile İBB Açık Veri kaynaklarından sağlanır."
+        sources={['iett', 'ibbOpenData', 'metroIstanbul']}
+        note="Hat yönlerini ve komşu durakları İETT güzergâh sırasından belirliyoruz. Yakındaki durak, istasyon ve rehberleri konumlarına göre sıralıyoruz."
       />
     </div>
   );

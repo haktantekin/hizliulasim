@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { createPlannerState, reducePlanner } from './presentation.ts';
 import {
   buildTransitPlannerDestinationUrl,
+  buildTransitPlannerStopOriginUrl,
   buildTransitPlannerUrl,
   parseTransitPlannerUrl,
   type ShareablePlannerState,
@@ -32,6 +34,42 @@ test('shares both endpoints with Turkish labels, bounded precision and the selec
     destination: { name: 'Kadıköy İskelesi + Rıhtım', latitude: 40.99069, longitude: 29.02123 },
     preference: 'fewer-transfers', travelMode: 'metro', selectedAlternative: 2,
   });
+});
+
+const stop = {
+  SDPICARETNO: '208001', SDURAKADI: 'ÇINAR DURAĞI', YKOORDINATI: 40.911282009, XKOORDINATI: 29.164118971,
+};
+
+test('a stop link sets only the origin and keeps it when choosing a saved destination', () => {
+  const href = buildTransitPlannerStopOriginUrl(stop);
+  assert.ok(href);
+  const url = new URL(href, 'https://hizliulasim.com');
+  assert.equal(url.pathname, '/yol-tarifi');
+  assert.deepEqual(Object.fromEntries(url.searchParams), { o: '40.91128,29.16412', on: 'ÇINAR Durağı (208001)' });
+  const initial = createPlannerState(parseTransitPlannerUrl(url.searchParams));
+  assert.equal(initial.origin.lookup.kind, 'idle');
+  assert.equal(initial.origin.usesCurrentLocation, false);
+  assert.equal(initial.destination.value, null);
+  assert.equal(initial.route.kind, 'idle');
+  const chosen = reducePlanner(initial, {
+    type: 'route-to-saved', destination: state.destination, departureAt: state.departureAt,
+  });
+  assert.equal(chosen.route.kind, 'loading');
+  assert.deepEqual(chosen.route.origin, { name: 'ÇINAR Durağı (208001)', latitude: 40.91128, longitude: 29.16412 });
+  const edited = reducePlanner(initial, { type: 'edit-location', role: 'origin', query: 'Kadıköy' });
+  assert.equal(edited.origin.value, null);
+  assert.equal(edited.origin.query, 'Kadıköy');
+});
+
+test('stop links require a usable location and preserve the stop code on long labels', () => {
+  for (const patch of [{ SDPICARETNO: 'A' }, { SDURAKADI: ' ' }, { XKOORDINATI: NaN }, { YKOORDINATI: 0 }]) {
+    assert.equal(buildTransitPlannerStopOriginUrl({ ...stop, ...patch }), null);
+  }
+  const href = buildTransitPlannerStopOriginUrl({ ...stop, SDURAKADI: 'İ'.repeat(200) });
+  assert.ok(href);
+  const label = new URL(href, 'https://hizliulasim.com').searchParams.get('on');
+  assert.ok(label?.endsWith(' Durağı (208001)'));
+  assert.equal(label?.length, 120);
 });
 
 test('builds a destination-only planner URL without triggering an origin or route search', () => {
