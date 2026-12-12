@@ -220,6 +220,25 @@ test('loads the current directory, normalized line code, and stop code from one 
   assert.equal((await loadIettStaticStop('1'))?.data.stop.SDPICARETNO, '1');
 });
 
+test('parallel stop lookups share verified data but refresh on a new pointer and retry failures', async t => {
+  const root = await setupStorage(t);
+  const pointer = await stageVersion(root, 'stop_index_a');
+  await writePointer(root, 'current', pointer);
+  const file = join(root, 'versions', pointer.version, 'manifest.json');
+  const bytes = await readFile(file);
+  await writeFile(file, 'invalid');
+  await assert.rejects(loadActiveIettStaticPackage(), { code: 'DATA_UNAVAILABLE' });
+  await writeFile(file, bytes);
+  const [a, b] = await Promise.all([loadActiveIettStaticPackage(), loadActiveIettStaticPackage()]);
+  assert.equal(a.manifest, b.manifest);
+  assert.equal(a.directory, b.directory);
+  assert.ok(Object.isFrozen(a.directory.stops));
+  await writePointer(root, 'current', await stageVersion(root, 'stop_index_b'));
+  const c = await loadActiveIettStaticPackage();
+  assert.notEqual(c.directory, a.directory);
+  assert.equal(c.version, 'stop_index_b');
+});
+
 test('loads schema 3 manifest with schema 2 route payloads from GTFS-only provenance', async (t) => {
   const root = await setupStorage(t);
   await writePointer(root, 'current', await stageVersion(root, 'current_v3', { schemaThree: true }));

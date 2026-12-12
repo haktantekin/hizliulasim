@@ -243,8 +243,31 @@ function freezeDeep<T>(root: T): T {
   return root;
 }
 
+// Only coalesce immutable, validated objects. The mutable current/previous pointers
+// are still read on every package lookup, and failed reads are never retained.
+function shareLatest<T>() {
+  let entry: { key: string; pending: Promise<T> } | undefined;
+  return {
+    read(key: string, load: () => Promise<T>) {
+      if (entry?.key === key) return entry.pending;
+      const pending = load();
+      entry = { key, pending };
+      pending.catch(() => { if (entry?.pending === pending) entry = undefined; });
+      return pending;
+    },
+    clear() { entry = undefined; },
+  };
+}
+
+const verifiedManifest = shareLatest<IettStaticManifest>();
+const verifiedDirectory = shareLatest<IettStaticDirectory>();
+
 async function readManifest(storage: StaticStorage, pointer: IettStaticPointer): Promise<IettStaticManifest> {
   const cacheKey = JSON.stringify([storage.cacheScope, pointer.version, pointer.manifestSha256]);
+  return verifiedManifest.read(cacheKey, () => readVerifiedManifest(storage, pointer, cacheKey));
+}
+
+async function readVerifiedManifest(storage: StaticStorage, pointer: IettStaticPointer, cacheKey: string) {
   let bytes = manifestCache.get(cacheKey);
   if (!bytes) {
     bytes = await readAsset(storage, `versions/${pointer.version}/manifest.json`, maxManifestBytes, true);
@@ -355,7 +378,9 @@ async function readPackage(storage: StaticStorage, name: PointerName): Promise<L
 }
 
 async function readDirectory(snapshot: LoadedIettStaticPackage): Promise<IettStaticDirectory> {
-  return parseShard(await readShard(snapshot, snapshot.manifest.indexes.directory), parseIettStaticDirectory);
+  const path = snapshot.manifest.indexes.directory;
+  return verifiedDirectory.read(shardKey(snapshot, path), async () =>
+    parseShard(await readShard(snapshot, path), parseIettStaticDirectory));
 }
 
 async function attempt<T>(storage: StaticStorage, name: PointerName,
@@ -387,11 +412,8 @@ function resource<T>(snapshot: LoadedIettStaticPackage, data: T): LoadedIettStat
   });
 }
 
-export async function loadActiveIettStaticPackage(): Promise<LoadedIettStaticPackage> {
-  return withFallback(async (snapshot) => {
-    await readDirectory(snapshot);
-    return snapshot;
-  });
+export async function loadActiveIettStaticPackage(): Promise<LoadedIettStaticPackage & { directory: IettStaticDirectory }> {
+  return withFallback(async snapshot => Object.freeze({ ...snapshot, directory: await readDirectory(snapshot) }));
 }
 
 export async function loadIettStaticDirectory(): Promise<LoadedIettStaticResource<IettStaticDirectory>> {
@@ -431,6 +453,8 @@ export async function loadIettStaticStop(code: string): Promise<LoadedIettStatic
 }
 
 export function clearIettStaticCacheForTests(): void {
+  verifiedManifest.clear();
+  verifiedDirectory.clear();
   manifestCache.clear();
   compressedCache.clear();
   expandedCache.clear();

@@ -1,21 +1,30 @@
 import Link from 'next/link';
 import { after } from 'next/server';
+import { unstable_cache } from 'next/cache';
 import { Bus, ChevronRight, MapPin, TrainFront } from 'lucide-react';
-import { loadIettStaticDirectory, loadIettStaticLine } from '@/lib/iett-static/source';
+import { loadActiveIettStaticPackage, readIettLineFromPackage } from '@/lib/iett-static/source';
 import { coordinatesInRouteSearchArea } from '@/lib/transit/route-search-area';
 import { loadGuidePoints } from '@/services/guide-points-cache';
 import { getMetroSnapshot } from '@/services/metro';
 import type { StopPageData } from './iett-page-data';
 import { buildNearbyBusIndex, nearbyStopDetails } from './stop-nearby';
 
-// Share one small spatial index across requests on each server. Never serialize
-// the directory to the browser or rebuild it once per stop.
+// Share compact coordinates across cold server instances. Only the nearest
+// results are rendered, and the full index stays on the server.
+const loadRows = unstable_cache(async () => {
+  const snapshot = await loadActiveIettStaticPackage();
+  const line = await readIettLineFromPackage(snapshot, '34G').catch(() => null);
+  return {
+    codes: line?.stops.map(row => row.DURAKKODU) ?? [],
+    stops: snapshot.directory.stops.map(row =>
+      [row.SDPICARETNO, row.SDURAKADI, row.YKOORDINATI, row.XKOORDINATI] as const),
+  };
+}, ['nearby-iett-stop-rows-v1'], { revalidate: 300 });
+
 async function buildIndex() {
-  const [directory, line] = await Promise.all([
-    loadIettStaticDirectory(), loadIettStaticLine('34G').catch(() => null),
-  ]);
-  const codes = line?.version === directory.version ? line.data.stops.map(row => row.DURAKKODU) : [];
-  return buildNearbyBusIndex(directory.data.stops, new Set(codes));
+  const { codes, stops } = await loadRows();
+  return buildNearbyBusIndex(stops.map(([SDPICARETNO, SDURAKADI, YKOORDINATI, XKOORDINATI]) =>
+    ({ SDPICARETNO, SDURAKADI, YKOORDINATI, XKOORDINATI })), new Set(codes));
 }
 
 let index: { until: number; pending: ReturnType<typeof buildIndex> } | undefined;
