@@ -26,6 +26,7 @@ import { resolveRootPostRoute } from '@/lib/postRoute';
 import { rankInternalLinks } from '@/lib/internalLinking';
 import SemanticInternalLinks from '@/components/blog/SemanticInternalLinks';
 import AnswerSummary from '@/components/blog/AnswerSummary';
+import { articleLineCodes } from "@/services/bus-directory";
 import { extractAnswerSummary } from '@/lib/answerSummary';
 import { coordinatesInRouteSearchArea } from '@/lib/transit/route-search-area';
 import { loadCategoryPosts } from '@/components/blog/loadCategoryPosts';
@@ -268,9 +269,10 @@ export default async function SubCategoryPage({ params, searchParams }: PageProp
     const postMainCategory = route.category;
     const postCanonicalUrl = `${SITE_URL}${route.pathname}`;
 
-    const internalLinkCandidates = await fetchInternalLinkCandidates({
-      categoryIds: [postMainCategory.id],
-    });
+    const [internalLinkCandidates, activeLines] = await Promise.all([
+      fetchInternalLinkCandidates({ categoryIds: [postMainCategory.id] }),
+      articleLineCodes(post.content),
+    ]);
     const internalLinks = rankInternalLinks({
       currentPost: post,
       candidates: internalLinkCandidates,
@@ -278,7 +280,7 @@ export default async function SubCategoryPage({ params, searchParams }: PageProp
       preferredRootCategoryId: postMainCategory.id,
     });
 
-    const { summaryHtml, contentHtml } = extractAnswerSummary(post.content, post.excerpt);
+    const { summaryHtml, contentHtml } = extractAnswerSummary(post.content, post.excerpt, activeLines);
     const { html: renderedContent, headings } = buildArticleContent(contentHtml, post.title);
 
     return (

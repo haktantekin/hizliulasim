@@ -25,6 +25,7 @@ import { articleAuthor, articleTitle } from '@/lib/articlePublication';
 import { rankInternalLinks } from "@/lib/internalLinking";
 import SemanticInternalLinks from "@/components/blog/SemanticInternalLinks";
 import AnswerSummary from "@/components/blog/AnswerSummary";
+import { articleLineCodes } from "@/services/bus-directory";
 import { extractAnswerSummary } from "@/lib/answerSummary";
 import { coordinatesInRouteSearchArea } from "@/lib/transit/route-search-area";
 
@@ -56,9 +57,10 @@ export default async function BlogPostPage({ params }: { params: Promise<{ mainC
     notFound();
   }
   
-  const internalLinkCandidates = await fetchInternalLinkCandidates({
-    categoryIds: [cat.id, mainCat.id],
-  });
+  const [internalLinkCandidates, activeLines] = await Promise.all([
+    fetchInternalLinkCandidates({ categoryIds: [cat.id, mainCat.id] }),
+    articleLineCodes(post.content),
+  ]);
   const internalLinks = rankInternalLinks({
     currentPost: post,
     candidates: internalLinkCandidates,
@@ -66,7 +68,7 @@ export default async function BlogPostPage({ params }: { params: Promise<{ mainC
     preferredRootCategoryId: mainCat.id,
   });
 
-  const { summaryHtml, contentHtml } = extractAnswerSummary(post.content, post.excerpt);
+  const { summaryHtml, contentHtml } = extractAnswerSummary(post.content, post.excerpt, activeLines);
   const { html: renderedContent, headings } = buildArticleContent(contentHtml, post.title);
 
   return (

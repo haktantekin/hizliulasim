@@ -30,3 +30,10 @@ export const getStopGroups = cache(unstable_cache(async () => {
   if (!groups.length) throw new Error('İETT durak dizini boş.');
   return groups;
 }, ['iett-directory-stops-v1'], { revalidate: 300 }));
+
+export async function articleLineCodes(content: string): Promise<ReadonlySet<string> | undefined> {
+  if (!content.includes('/otobus-hatlari/')) return undefined;
+  const directory = await getIstanbulLines().catch(() => undefined);
+  if (!directory?.lines.length || directory.metadata.source === 'previous') return undefined;
+  return new Set(directory.lines.map(({ code }) => code.toLowerCase()));
+}

@@ -34,8 +34,8 @@ function cleanExcerpt(excerpt: string): string {
     .trim();
 }
 
-export function extractAnswerSummary(contentHtml: string, excerpt: string) {
-  contentHtml = normalizeArticleLinks(contentHtml);
+export function extractAnswerSummary(contentHtml: string, excerpt: string, activeLines?: ReadonlySet<string>) {
+  contentHtml = normalizeArticleLinks(contentHtml, activeLines);
   const paragraphs = [...contentHtml.matchAll(PARAGRAPH_PATTERN)];
   const explicit = paragraphs.find((match) =>
     /^kısa cevap\s*[:\-–—]/i.test(paragraphText(match[0])),

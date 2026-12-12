@@ -22,7 +22,7 @@ function isNonRouteNumber(before: string, after: string, code: string) {
     || /^(?:\s*\.\s*Levent|\s+(?:Temmuz|Mart|Nisan|Mayıs|Ağustos|Ekim|Kasım|Aralık)(?=\s|$))/iu.test(right);
 }
 
-export function normalizeArticleLinks(html: string): string {
+export function normalizeArticleLinks(html: string, activeLines?: ReadonlySet<string>): string {
   return html.replace(/<a\b[^>]*\shref=(["'])([^"']+)\1[^>]*>([\s\S]*?)<\/a>/gi,
     (anchor: string, quote: string, href: string, body: string, index: number) => {
       const path = href.replace(/^https?:\/\/(?:www\.)?hizliulasim\.com(?=\/)/i, '');
@@ -35,6 +35,10 @@ export function normalizeArticleLinks(html: string): string {
           && isNonRouteNumber(html.slice(Math.max(0, index - 160), index),
             html.slice(index + anchor.length, index + anchor.length + 220), code)) return body;
         canonical = code.toLowerCase();
+        if (canonical === 'sm4-2' && body.trim().toLowerCase() === 'sm4') canonical = 'sm4';
+        // A current directory can remove a stale link without erasing the route name.
+        // Never infer a missing route from a failed or empty data fetch.
+        if (activeLines?.size && /[0-9]/.test(canonical) && !activeLines.has(canonical)) return body;
       } else if (group === 'rayli-sistemler') {
         if (!/^(?:m|f|t|tf)\d+[ab]?$/i.test(code)) return anchor;
         canonical = code.toUpperCase();

@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { after } from 'next/server';
 import { unstable_cache } from 'next/cache';
 import { fetchTransitGuidePoints } from '@/services/wordpress';
 import StructuredData from '@/components/seo/StructuredData';
@@ -27,10 +28,14 @@ async function initialGuidePoints() {
   // The normal client loader remains available on a slow or unavailable CMS.
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    return await Promise.race([
-      loadGuidePoints().catch(() => undefined),
-      new Promise<undefined>((resolve) => { timer = setTimeout(() => resolve(undefined), 3500); }),
+    const pending = loadGuidePoints().catch(() => undefined);
+    const guides = await Promise.race([
+      pending,
+      new Promise<undefined>((resolve) => { timer = setTimeout(() => resolve(undefined), 1200); }),
     ]);
+    // Keep the in-flight cache fill alive when a cold serverless request ends.
+    if (!guides) after(async () => { await pending; });
+    return guides;
   } finally {
     clearTimeout(timer);
   }
