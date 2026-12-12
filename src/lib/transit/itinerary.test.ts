@@ -411,7 +411,7 @@ const integrityCases: [string, string, unknown][] = [
   ['a content link keyed by a code instead of an internal ID', contentPath, { schemaVersion: 1, links: { alias: stationLink } }],
   ['a content link with a malformed title', contentPath, { schemaVersion: 1, links: { '0': { ...stationLink, title: 0 } } }],
   ['a content link with a known-broken frontend slug', contentPath,
-    { schemaVersion: 1, links: { '0': { ...stationLink, canonicalUrl: 'https://hizliulasim.com/otobus-duraklari/beylerbeyi-219312' } } }],
+    { schemaVersion: 1, links: { '0': { ...stationLink, canonicalUrl: 'https://hizliulasim.com/otobus-duraklari/100yil-ilkokulu' } } }],
 ];
 
 for (const [name, path, payload] of integrityCases) {

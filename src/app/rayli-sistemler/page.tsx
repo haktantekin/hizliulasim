@@ -1,3 +1,5 @@
+import Link from 'next/link';
+import { getMetroLineCodes } from '@/services/metro';
 import type { Metadata } from 'next';
 import Breadcrumb from '@/components/ui/Breadcrumb';
 import DataSourceNotice from '@/components/ui/DataSourceNotice';
@@ -20,7 +22,8 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RayliSistemlerPage() {
+export default async function RayliSistemlerPage() {
+  const codes = await getMetroLineCodes().catch(() => []);
   return (
     <div className="container mx-auto px-4 py-8">
       <div className="mb-6">
@@ -40,6 +43,16 @@ export default function RayliSistemlerPage() {
         items={[{ label: 'Raylı Sistemler' }]}
       />
 
+      {codes.length > 0 && (
+        <nav aria-label="Hat koduna göre raylı sistemler" className="mb-5 flex flex-wrap gap-2">
+          {codes.map((code) => (
+            <Link key={code} href={'/rayli-sistemler/' + encodeURIComponent(code)} prefetch={false}
+              className="rounded-lg border border-slate-200 bg-white px-3 py-2 font-semibold text-brand-dark-blue hover:bg-slate-50">
+              {code}
+            </Link>
+          ))}
+        </nav>
+      )}
       <RayliSistemlerClient />
       <MetroGeneralAnnouncements />
 

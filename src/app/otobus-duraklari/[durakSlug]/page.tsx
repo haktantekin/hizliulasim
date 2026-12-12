@@ -1,49 +1,46 @@
 import type { Metadata } from 'next';
+import { permanentRedirect } from 'next/navigation';
 import DurakDetayClient from '@/components/bus/DurakDetayClient';
 import DataSourceNotice from '@/components/ui/DataSourceNotice';
-import { parseDurakSlug, parseDurakName } from '@/lib/slugify';
+import StructuredData from '@/components/seo/StructuredData';
+import { stopPage } from '@/components/bus/iett-page-cache';
+import { busPageGraph, siteUrl, stopPath } from '@/components/bus/iett-page-data';
 
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://hizliulasim.com';
+type Props = { params: Promise<{ durakSlug: string }> };
 
-export const revalidate = 3600; // 1 hour cache
-
-export async function generateMetadata({
-  params,
-}: {
-  params: Promise<{ durakSlug: string }>;
-}): Promise<Metadata> {
+async function stopDetails({ params }: Props) {
   const { durakSlug } = await params;
-  const durakKodu = parseDurakSlug(durakSlug);
-  const durakAdi = parseDurakName(durakSlug);
+  const { code, data } = await stopPage(durakSlug);
+  const stop = data?.stop;
+  const path = '/otobus-duraklari/' + durakSlug;
+  if (stop && path !== stopPath(stop)) permanentRedirect(stopPath(stop));
+  const name = data ? data.name + ' Durağı' : 'İETT Durağı';
+  const title = `${name} (${code})${stop?.ILCEADI ? ' – ' + stop.ILCEADI : ''}`;
+  return { code, data, title, canonical: siteUrl + path };
+}
 
-  const title = `${durakAdi} Durağı - Geçen Otobüs Hatları`;
-  const description = `İETT ${durakAdi} durağından geçen tüm otobüs hatları, güzergah bilgileri ve sefer saatleri.`;
-
+export async function generateMetadata(props: Props): Promise<Metadata> {
+  const { data, title, canonical } = await stopDetails(props);
+  const lines = [...new Set(data?.lines.map(line => line.hatKodu))];
+  const sample = lines.length ? ` ${lines.slice(0, 5).join(', ')}${lines.length > 5 ? ' ve diğer hatlar' : ''}.` : '';
+  const description = `${title} için İETT otobüs hatları, yönleri ve durak konumu.${sample}`;
   return {
     title,
     description,
-    alternates: { canonical: `${SITE_URL}/otobus-duraklari/${durakSlug}` },
-    openGraph: {
-      title: `${durakAdi} Durağı | Hızlı Ulaşım`,
-      description,
-      url: `${SITE_URL}/otobus-duraklari/${durakSlug}`,
-      type: 'website',
-    },
+    alternates: { canonical },
+    openGraph: { title: `${title} | Hızlı Ulaşım`, description, url: canonical, type: 'website' },
   };
 }
 
-export default async function DurakDetayPage({
-  params,
-}: {
-  params: Promise<{ durakSlug: string }>;
-}) {
-  const { durakSlug } = await params;
-  const durakKodu = parseDurakSlug(durakSlug);
-
+export default async function DurakDetayPage(props: Props) {
+  const { code, data, title, canonical } = await stopDetails(props);
   return (
     <div className="container mx-auto px-4 py-8">
-      <DurakDetayClient durakKodu={durakKodu} />
-
+      {data && <StructuredData id="schema-iett-stop" data={busPageGraph(canonical, title, [
+        { label: 'Otobüs Durakları', href: '/otobus-duraklari' },
+        { label: data.stop.SDURAKADI },
+      ], data.stop)} />}
+      <DurakDetayClient key={code} durakKodu={code} initialData={data} />
       <DataSourceNotice
         sources={['iett', 'ibbOpenData']}
         note="Durak ve geçen hat bilgileri İETT ile İBB Açık Veri kaynaklarından sağlanır."

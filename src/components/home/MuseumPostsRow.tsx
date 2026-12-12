@@ -36,7 +36,7 @@ export default async function MuseumPostsRow() {
             href={categoryHref}
             className="text-sm font-medium text-brand-orange transition-opacity hover:opacity-80"
           >
-            Tümünü Gör
+            Tüm müze rehberleri
           </Link>
         </div>
 

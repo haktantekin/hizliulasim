@@ -1,14 +1,22 @@
-import { fetchCategoryBySlug, fetchCategories, fetchPosts } from '@/services/wordpress';
+import { fetchCategoryBySlug, fetchCategories } from '@/services/wordpress';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import MainCategoryClient from './MainCategoryClient';
 import { isLegacyContentPath } from '@/lib/legacyContentPaths';
 import StructuredData from '@/components/seo/StructuredData';
 
+import { loadCategoryPosts } from '@/components/blog/loadCategoryPosts';
+import { archiveCopy, CATEGORY_POSTS_PER_PAGE, categoryPagePath, parseCategoryPage } from './[category]/categoryPagination';
+
+type PageProps = {
+  params: Promise<{ mainCategory: string }>;
+  searchParams: Promise<{ page?: string | string[] }>;
+};
+
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://hizliulasim.com';
 
 export async function generateMetadata(
-  { params }: { params: Promise<{ mainCategory: string }> },
+  { params, searchParams }: PageProps,
 ): Promise<Metadata> {
   const { mainCategory } = await params;
   if (isLegacyContentPath(`/${mainCategory}`)) notFound();
@@ -22,30 +30,34 @@ export async function generateMetadata(
     };
   }
 
-  const description = category.description || `${category.name} kategorisindeki tüm blog yazıları ve içerikler.`;
+  const page = parseCategoryPage((await searchParams).page);
+  if (page === null) notFound();
+  const { posts } = await loadCategoryPosts(category.id, page);
+  const { title, description } = archiveCopy(category, page, posts);
+  const canonical = SITE_URL + categoryPagePath(`/${category.slug}`, page);
 
   return {
-    title: category.name,
+    title,
     description,
-    alternates: { canonical: `${SITE_URL}/${category.slug}` },
+    alternates: { canonical },
     openGraph: {
-      title: `${category.name} | Hızlı Ulaşım`,
+      title: `${title} | Hızlı Ulaşım`,
       description,
-      url: `${SITE_URL}/${category.slug}`,
+      url: canonical,
       type: 'website',
       siteName: 'Hızlı Ulaşım',
       locale: 'tr_TR',
     },
     twitter: {
       card: 'summary',
-      title: `${category.name} | Hızlı Ulaşım`,
+      title: `${title} | Hızlı Ulaşım`,
       description,
     },
   };
 }
 
 export default async function MainCategoryPage(
-  { params }: { params: Promise<{ mainCategory: string }> },
+  { params, searchParams }: PageProps,
 ) {
   const { mainCategory } = await params;
   if (isLegacyContentPath(`/${mainCategory}`)) notFound();
@@ -53,11 +65,14 @@ export default async function MainCategoryPage(
   const category = await fetchCategoryBySlug(mainCategory);
   if (!category) notFound();
 
-  const [allCategories, initialPosts] = await Promise.all([
+  const page = parseCategoryPage((await searchParams).page);
+  if (page === null) notFound();
+  const [allCategories, { posts: initialPosts, totalPages }] = await Promise.all([
     fetchCategories(),
-    fetchPosts({ categoryId: category.id, per_page: 20, orderby: 'date', order: 'desc' }),
+    loadCategoryPosts(category.id, page),
   ]);
-
+  const { title, description } = archiveCopy(category, page, initialPosts);
+  const canonical = SITE_URL + categoryPagePath(`/${category.slug}`, page);
   const subCategories = allCategories.filter(c => c.parentId === category.id);
 
   return (
@@ -68,15 +83,15 @@ export default async function MainCategoryPage(
         data={{
             '@context': 'https://schema.org',
             '@type': 'CollectionPage',
-            name: category.name,
-            description: category.description || `${category.name} kategorisindeki yazılar`,
-            url: `${SITE_URL}/${category.slug}`,
+            name: title,
+            description,
+            url: canonical,
             isPartOf: { '@type': 'WebSite', name: 'Hızlı Ulaşım', url: SITE_URL },
             ...(initialPosts.length > 0 && {
               mainEntity: {
                 '@type': 'ItemList',
                 numberOfItems: initialPosts.length,
-                itemListElement: initialPosts.slice(0, 10).map((post, i) => ({
+                itemListElement: initialPosts.map((post, i) => ({
                   '@type': 'ListItem',
                   position: i + 1,
                   url: (() => {
@@ -106,11 +121,14 @@ export default async function MainCategoryPage(
             itemListElement: [
               { '@type': 'ListItem', position: 1, name: 'Ana Sayfa', item: SITE_URL },
               { '@type': 'ListItem', position: 2, name: 'Kategoriler', item: `${SITE_URL}/kategoriler` },
-              { '@type': 'ListItem', position: 3, name: category.name, item: `${SITE_URL}/${category.slug}` },
+              { '@type': 'ListItem', position: 3, name: title, item: canonical },
             ],
         }}
       />
       <MainCategoryClient
+        key={`${category.id}-${page}`}
+        page={page}
+        totalPages={totalPages ?? Math.ceil(category.postCount / CATEGORY_POSTS_PER_PAGE)}
         category={category}
         allCategories={allCategories}
         subCategories={subCategories}

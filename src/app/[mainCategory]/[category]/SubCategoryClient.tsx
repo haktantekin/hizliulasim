@@ -8,7 +8,8 @@ import PostListItem from '@/components/blog/PostListItem';
 import { Search as SearchIcon } from 'lucide-react';
 import { fetchPosts } from '@/services/wordpress';
 import Breadcrumb from '@/components/ui/Breadcrumb';
-import { CATEGORY_POSTS_PER_PAGE, categoryPagePath } from './categoryPagination';
+import CategoryPagination from '@/components/blog/CategoryPagination';
+import { CATEGORY_POSTS_PER_PAGE, archiveCopy } from './categoryPagination';
 
 interface Props {
   category: BlogCategory;
@@ -27,6 +28,7 @@ export default function SubCategoryClient({
   page,
   totalPages,
 }: Props) {
+  const { title, description } = archiveCopy(category, page, initialPosts);
   const {
     data: infiniteData,
     hasNextPage,
@@ -111,10 +113,10 @@ export default function SubCategoryClient({
       {/* Category Header */}
       <div className="mb-2">
         <h1 className="text-2xl font-bold mb-1 text-brand-soft-blue">
-          {category.name}
+          {title}
         </h1>
         <p className="text-sm text-gray-400 mb-2 font-light">
-          {category.description || `${category.name} kategorisindeki yazılar`}
+          {description}
         </p>
       </div>
 
@@ -124,6 +126,7 @@ export default function SubCategoryClient({
         items={[
           { label: 'Kategoriler', href: '/kategoriler' },
           { label: mainCategory.name, href: `/${mainCategory.slug}` },
+          { label: title },
         ]}
       />
 
@@ -203,20 +206,7 @@ export default function SubCategoryClient({
             ))}
           </div>
 
-          {totalPages > 1 && (
-            <nav aria-label="Kategori sayfaları" className="mt-6 flex justify-center gap-6">
-              {page > 1 && (
-                <Link href={categoryPagePath(categoryPath, page - 1)} className="font-medium text-brand-soft-blue hover:underline">
-                  Önceki sayfa
-                </Link>
-              )}
-              {page < totalPages && (
-                <Link href={categoryPagePath(categoryPath, page + 1)} className="font-medium text-brand-soft-blue hover:underline">
-                  Sonraki sayfa
-                </Link>
-              )}
-            </nav>
-          )}
+          <CategoryPagination path={categoryPath} page={page} totalPages={totalPages} />
 
           {/* Infinite scroll loading indicator */}
           <div ref={observerTarget} className="mt-8 flex justify-center">

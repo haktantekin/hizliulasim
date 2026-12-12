@@ -121,7 +121,7 @@ test('uses only validated stop URLs supplied on the key point', () => {
   for (const unsafeUrl of [
     'javascript:alert(1)', '//example.com/otobus-duraklari/carsi-123456',
     'https://example.com/otobus-duraklari/carsi-123456',
-    'https://hizliulasim.com/otobus-duraklari/beylerbeyi-219312',
+    'https://hizliulasim.com/otobus-duraklari/100yil-ilkokulu',
     'https://hizliulasim.com/otobus-hatlari/25g',
   ]) {
     const { markers } = buildTransitMapModel({

@@ -149,6 +149,18 @@ test('summarizes duration, walking, transfers and scheduled times for each alter
   assert.equal(getItinerarySummary({ ...itinerary, transferCount: 2 }).transfers, '2 aktarma');
 });
 
+test('keeps a real Beylerbeyi stop link on the itinerary', () => {
+  const step = itinerary.steps[1];
+  assert.equal(step.kind, 'ride');
+  const canonicalUrl = 'https://hizliulasim.com/otobus-duraklari/beylerbeyi-219312';
+  const items = buildTimelineItems({
+    ...itinerary,
+    steps: [{ ...step, board: { ...step.board, name: 'Beylerbeyi', code: '219312', contentLink: { title: 'Beylerbeyi', canonicalUrl } } }],
+  });
+  assert.equal(items[0].kind, 'board');
+  assert.deepEqual(items[0].stop, { name: 'Beylerbeyi', href: canonicalUrl });
+});
+
 test('uses plain stop names for external or invalid canonical URLs', () => {
   const step = itinerary.steps[1];
   assert.equal(step.kind, 'ride');
@@ -157,7 +169,7 @@ test('uses plain stop names for external or invalid canonical URLs', () => {
     'javascript:alert(1)', 'https://hizliulasim.com@elsewhere.example/durak',
     'https://hizliulasim.com/otobus-duraklari/carsi', '/otobus-duraklari/%2Fcarsi-123456',
     '/otobus-duraklari/carsi-123456?redirect=/yol-tarifi',
-    'https://hizliulasim.com/otobus-duraklari/beylerbeyi-219312',
+    'https://hizliulasim.com/otobus-duraklari/100yil-ilkokulu',
     'https://hizliulasim.com/otobus-hatlari/25g',
   ]) {
     const items = buildTimelineItems({

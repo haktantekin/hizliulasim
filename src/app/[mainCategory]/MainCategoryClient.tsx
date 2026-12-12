@@ -10,33 +10,41 @@ import { Search as SearchIcon } from 'lucide-react';
 import { fetchPosts } from '@/services/wordpress';
 import Breadcrumb from '@/components/ui/Breadcrumb';
 
+import CategoryPagination from '@/components/blog/CategoryPagination';
+import { archiveCopy, CATEGORY_POSTS_PER_PAGE } from './[category]/categoryPagination';
+
 interface Props {
+  page: number;
+  totalPages: number;
   category: BlogCategory;
   allCategories: BlogCategory[];
   subCategories: BlogCategory[];
   initialPosts: BlogPost[];
 }
 
-export default function MainCategoryClient({ category, allCategories, subCategories, initialPosts }: Props) {
+export default function MainCategoryClient({ category, allCategories, subCategories, initialPosts, page, totalPages }: Props) {
+  const { title, description } = archiveCopy(category, page, initialPosts);
   const {
     data: infiniteData,
     hasNextPage,
     fetchNextPage,
     isFetchingNextPage,
   } = useInfiniteQuery<BlogPost[], Error>({
-    queryKey: ['posts', 'category', 'infinite', category.id],
+    queryKey: ['posts', 'category', 'infinite', category.id, page],
     queryFn: ({ pageParam = 1 }) =>
       fetchPosts({
         categoryId: category.id,
-        per_page: 20,
+        per_page: CATEGORY_POSTS_PER_PAGE,
         page: pageParam as number,
         orderby: 'date',
         order: 'desc',
       }),
-    getNextPageParam: (lastPage, allPages) =>
-      lastPage.length === 20 ? allPages.length + 1 : undefined,
-    initialPageParam: 1,
-    initialData: { pages: [initialPosts], pageParams: [1] },
+    getNextPageParam: (lastPage, _pages, lastParam) => {
+      const loaded = lastParam as number;
+      return lastPage.length && loaded < totalPages ? loaded + 1 : undefined;
+    },
+    initialPageParam: page,
+    initialData: { pages: [initialPosts], pageParams: [page] },
     staleTime: 1000 * 60 * 2,
     gcTime: 1000 * 60 * 5,
   });
@@ -60,13 +68,13 @@ export default function MainCategoryClient({ category, allCategories, subCategor
       fetchPosts({
         categoryId: category.id,
         search: activeSearchTerm,
-        per_page: 20,
+        per_page: CATEGORY_POSTS_PER_PAGE,
         page: pageParam as number,
         orderby: 'date',
         order: 'desc',
       }),
     getNextPageParam: (lastPage, allPages) =>
-      lastPage.length === 20 ? allPages.length + 1 : undefined,
+      lastPage.length === CATEGORY_POSTS_PER_PAGE ? allPages.length + 1 : undefined,
     initialPageParam: 1,
     enabled: searching && activeSearchTerm.length >= 2,
     staleTime: 1000 * 60 * 2,
@@ -99,11 +107,7 @@ export default function MainCategoryClient({ category, allCategories, subCategor
       observer.observe(observerTarget.current);
     }
 
-    return () => {
-      if (observerTarget.current) {
-        observer.unobserve(observerTarget.current);
-      }
-    };
+    return () => observer.disconnect();
   }, [
     fetchNextPage,
     fetchNextSearchPage,
@@ -157,17 +161,17 @@ export default function MainCategoryClient({ category, allCategories, subCategor
       {/* Category Header */}
       <div className="mb-2">
         <h1 className="text-xl font-bold mb-1 text-brand-soft-blue">
-          {category.name}
+          {title}
         </h1>
         <p className="text-sm text-gray-400 mb-2 font-light">
-          {category.description || `${category.name} kategorisindeki yazılar`}
+          {description}
         </p>
       </div>
 
       {/* Breadcrumb */}
       <Breadcrumb
         className="mb-4"
-        items={[{ label: 'Kategoriler', href: '/kategoriler' }]}
+        items={[{ label: 'Kategoriler', href: '/kategoriler' }, { label: title }]}
       />
 
       {/* Search Bar scoped to this category */}
@@ -275,6 +279,8 @@ export default function MainCategoryClient({ category, allCategories, subCategor
               );
             })}
           </div>
+
+          <CategoryPagination path={`/${category.slug}`} page={page} totalPages={totalPages} />
 
           {/* Infinite scroll loading indicator */}
           <div ref={observerTarget} className="mt-8 flex justify-center">

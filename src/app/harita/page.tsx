@@ -11,6 +11,7 @@ export default function HaritaPage() {
   return (
     <>
       <div className="container mx-auto pb-4 px-4 pt-9 space-y-4">
+        <h1 className="text-2xl font-bold text-brand-dark-blue">Ulaşım Haritası</h1>
         <DirectionsForm onNavigate={setMapSrc} />
       </div>
       <MapFullscreenFrame className="overflow-hidden">

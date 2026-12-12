@@ -1,4 +1,3 @@
-import { getStaticHatlar } from '@/services/iett-static';
 import { getMetroLineCodes } from '@/services/metro';
 import { loadSitemapGroups } from '@/lib/sitemapData';
 import { serializeSitemapIndex } from '@/lib/sitemapEngine';
@@ -9,7 +8,8 @@ export const revalidate = 3600;
 
 export async function GET() {
   const groups = await loadSitemapGroups({
-    getBusCodes: async () => (await getStaticHatlar({})).data.map((line) => line.SHATKODU),
+    // The index needs group names only. Detail data belongs to the child XML routes.
+    getBusCodes: async () => [],
     getMetroLineCodes,
   });
 

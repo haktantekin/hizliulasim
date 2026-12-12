@@ -28,7 +28,7 @@ export default function TransitDirectionsWidget() {
   return (
     <section aria-labelledby="home-directions-heading" className="grid gap-3 rounded-2xl border border-blue-100 bg-blue-50/60 p-3 sm:gap-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-        <h1 id="home-directions-heading" className="text-xl leading-tight font-bold text-brand-dark-blue sm:text-2xl">Nereye gidiyorsun?</h1>
+        <h1 id="home-directions-heading" className="text-xl leading-tight font-bold text-brand-dark-blue sm:text-2xl">Yol Tarifi, Otobüs Saatleri ve Duraklar</h1>
         <Link href="/yol-tarifi" prefetch={false} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-1 text-xs font-semibold whitespace-nowrap text-brand-soft-blue hover:underline focus-visible:outline-2 focus-visible:outline-brand-soft-blue sm:px-2 sm:text-sm">
           <Map aria-hidden="true" className="size-4" /> Haritayı aç
         </Link>

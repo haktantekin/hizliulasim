@@ -68,7 +68,7 @@ export default async function LatestPostsRow() {
             href="/ulasim-rehberi"
             className="text-sm font-medium text-brand-orange hover:opacity-80 transition-opacity"
           >
-            Tumunu Gor
+            Tüm ulaşım rehberleri
           </Link>
         </div>
 

@@ -71,6 +71,7 @@ const offlineSaveMessages = {
 };
 
 export interface TransitPlannerProps {
+  initialGuides?: import('@/lib/transit/points').TransitMapPoint[];
   variant: 'full' | 'home' | 'detail';
   fixedDestination?: PlannerLocation;
   initialState?: Partial<ShareablePlannerState>;
@@ -170,7 +171,7 @@ function useMapOverlayInsets(enabled: boolean) {
   return { screenRef, searchRef, resultsRef, insets, navigationOffset };
 }
 
-function PlannerControls({ variant, fixedDestination, initialState, initialShortcut, initialPharmaciesOpen, mapboxAccessToken, pilotModes, sourceNotice }: TransitPlannerProps) {
+function PlannerControls({ variant, fixedDestination, initialState, initialShortcut, initialPharmaciesOpen, mapboxAccessToken, pilotModes, sourceNotice, initialGuides }: TransitPlannerProps) {
   const [state, dispatch] = useReducer(
     reducePlanner, { initialState, fixedDestination },
     (props) => createPlannerState({ ...props.initialState, arrivalAt: undefined }, props.fixedDestination),
@@ -179,7 +180,7 @@ function PlannerControls({ variant, fixedDestination, initialState, initialShort
   const compact = variant !== 'full';
   const startWithPharmacies = !compact && !initialShortcut && initialPharmaciesOpen === true;
   const { screenRef, searchRef, resultsRef, insets, navigationOffset } = useMapOverlayInsets(!compact);
-  const [mobilePlannerOpen, setMobilePlannerOpen] = useState(() => !initialShortcut && !startWithPharmacies && Boolean(initialState?.destination));
+  const [mobilePlannerOpen, setMobilePlannerOpen] = useState(() => !initialShortcut && !startWithPharmacies);
   const [mobileMenuSlot, setMobileMenuSlot] = useState<HTMLDivElement | null>(null);
   const [hiddenMobileItinerary, setHiddenMobileItinerary] = useState<TransitRouteItinerary | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -681,7 +682,7 @@ function PlannerControls({ variant, fixedDestination, initialState, initialShort
               <h1 className="text-lg leading-tight font-bold whitespace-nowrap text-brand-dark-blue">Yol Tarifi</h1>
               {sourceNotice && (
                 <details className="relative ml-auto">
-                  <summary aria-label="Veri kaynakları" title="Veri kaynakları" className={`${headerButton} list-none [&::-webkit-details-marker]:hidden`}>
+                  <summary aria-label="Ulaşım rehberleri ve veri kaynakları" title="Ulaşım rehberleri ve veri kaynakları" className={`${headerButton} list-none [&::-webkit-details-marker]:hidden`}>
                     <Info aria-hidden="true" className="size-5" />
                   </summary>
                   <div className="absolute top-full right-0 z-40 w-[min(18rem,76vw)]">{sourceNotice}</div>
@@ -692,7 +693,12 @@ function PlannerControls({ variant, fixedDestination, initialState, initialShort
                 <X aria-hidden="true" className="size-5" />
               </button>
             </div>
-            <div className="grid gap-2">{controls}</div>
+            <form className="grid gap-2" aria-label="Başlangıç ve varış" onSubmit={(event) => {
+              event.preventDefault();
+              if (canCalculate && route.kind !== 'loading') submitRoute('submit-route');
+            }}>
+              {controls}
+            </form>
           </section>
           {hasOfflineRoute && (
             <a href={offlineTransitRouteUrl} className="pointer-events-auto mt-2 hidden min-h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 text-sm font-semibold text-brand-dark-blue shadow-sm hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue md:inline-flex">
@@ -820,6 +826,7 @@ function PlannerControls({ variant, fixedDestination, initialState, initialShort
         </section>
       </div>
       <TransitExploreMap
+        initialGuides={initialGuides}
         accessToken={mapboxAccessToken}
         itinerary={googleWalking ? null : (journey.itinerary ?? activeItinerary)}
         selectedStep={journeyStep ? journeyStep.stepIndex : route.kind === 'success' ? route.selectedStep : null}

@@ -18,7 +18,10 @@ export default function Footer() {
       <nav aria-label="Alt menü" className="container mx-auto px-4 py-4">
         <ul className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-gray-600">
           <li>
-            <Link href="/kunye" className="hover:text-brand-dark-blue">Künye</Link>
+            <Link href="/kunye" className="hover:text-brand-dark-blue">Hakkımızda ve Künye</Link>
+          </li>
+          <li>
+            <a href="https://www.facebook.com/hizliulasim" className="hover:text-brand-dark-blue" rel="me">Hızlı Ulaşım Facebook</a>
           </li>
           <li>
             <Link href="/veri-kaynaklari" className="hover:text-brand-dark-blue">Veri Kaynakları</Link>

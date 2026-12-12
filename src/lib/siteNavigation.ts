@@ -46,6 +46,7 @@ export const headerDrawerItems = [
   { href: '/', icon: 'home', label: 'Ana Sayfa' },
   { href: '/ulasim-rehberi', icon: 'map', label: 'Ulaşım Rehberi' },
   { href: '/otobus-hatlari', icon: 'bus', label: 'Otobüs Hatları' },
+  { href: '/otobus-duraklari', icon: 'bus', label: 'Otobüs Durakları' },
   { href: '/minibus-hatlari', icon: 'minibus', label: 'Minibüs Hatları' },
   { href: '/yol-tarifi', icon: 'navigation', label: 'Yol Tarifi' },
   transitFareDrawerItem,
@@ -62,6 +63,7 @@ export const bottomDrawerItems = [
   { href: '/', icon: 'home', label: 'Ana Sayfa' },
   { href: '/ulasim-rehberi', icon: 'map', label: 'Ulaşım Rehberi' },
   { href: '/otobus-hatlari', icon: 'bus', label: 'Otobüs Hatları' },
+  { href: '/otobus-duraklari', icon: 'bus', label: 'Otobüs Durakları' },
   { href: '/minibus-hatlari', icon: 'minibus', label: 'Minibüs Hatları' },
   { href: '/yol-tarifi', icon: 'navigation', label: 'Yol Tarifi' },
   transitFareDrawerItem,
@@ -76,7 +78,7 @@ export const bottomDrawerItems = [
 ] as const satisfies readonly DrawerNavigationItem[];
 
 const publicDrawerLegalLinks = [
-  { href: '/kunye', label: 'Künye' },
+  { href: '/kunye', label: 'Hakkımızda ve Künye' },
   { href: '/gizlilik-politikasi', label: 'Gizlilik Politikası' },
   { href: '/cerez-politikasi', label: 'Çerez Politikası' },
 ] as const;

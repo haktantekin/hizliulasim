@@ -3,7 +3,7 @@ import { Mail, MapPin } from 'lucide-react';
 import ContactForm from '@/components/ui/ContactForm';
 
 export const metadata: Metadata = {
-  title: 'İletişim - Hızlı Ulaşım',
+  title: 'İletişim',
   description: 'Hızlı Ulaşım ile iletişime geçin. Soru, öneri ve geri bildirimleriniz için bize yazın.',
   alternates: { canonical: 'https://hizliulasim.com/iletisim' },
 };

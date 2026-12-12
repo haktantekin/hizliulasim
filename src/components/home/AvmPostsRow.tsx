@@ -37,7 +37,7 @@ export default async function AvmPostsRow() {
             href={categoryHref}
             className="text-sm font-medium text-brand-orange transition-opacity hover:opacity-80"
           >
-            Tümünü Gör
+            Tüm AVM rehberleri
           </Link>
         </div>
 

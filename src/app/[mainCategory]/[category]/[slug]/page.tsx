@@ -20,7 +20,8 @@ import { notFound } from "next/navigation";
 import StructuredData from "@/components/seo/StructuredData";
 import { buildArticleEntitySchema } from "@/lib/entitySchema";
 import { isLegacyContentPath } from "@/lib/legacyContentPaths";
-import { formatTrDateTime } from "@/lib/dateTime";
+import ArticleByline from '@/components/blog/ArticleByline';
+import { articleAuthor, articleTitle } from '@/lib/articlePublication';
 import { rankInternalLinks } from "@/lib/internalLinking";
 import SemanticInternalLinks from "@/components/blog/SemanticInternalLinks";
 import AnswerSummary from "@/components/blog/AnswerSummary";
@@ -66,7 +67,7 @@ export default async function BlogPostPage({ params }: { params: Promise<{ mainC
   });
 
   const { summaryHtml, contentHtml } = extractAnswerSummary(post.content, post.excerpt);
-  const { html: renderedContent, headings } = buildArticleContent(contentHtml);
+  const { html: renderedContent, headings } = buildArticleContent(contentHtml, post.title);
 
   return (
     <div className="container mx-auto px-4 py-6">
@@ -95,15 +96,13 @@ export default async function BlogPostPage({ params }: { params: Promise<{ mainC
 
       <h1 className="text-2xl font-bold mb-4 text-brand-soft-blue">{post.title}</h1>
 
+      <ArticleByline post={post} />
+
       <AnswerSummary html={summaryHtml} />
 
       {post.location && coordinatesInRouteSearchArea(post.location.latitude, post.location.longitude) && (
         <PostTransitWidget postTitle={post.title} destination={post.location} />
       )}
-
-      <div className="text-xs text-gray-500 mb-4">
-        <span>{formatTrDateTime(post.publishedAt)}</span>
-      </div>
 
       <ArticleToc headings={headings} />
 
@@ -203,7 +202,8 @@ export async function generateMetadata({ params }: { params: Promise<{ mainCateg
     notFound();
   }
 
-  const title = post.title;
+  const title = articleTitle(post.title);
+  const author = articleAuthor(post.author);
   const description = post.seoDescription;
   const canonical = `${baseUrl}/${mainCategory}/${category}/${post.slug}`;
   const images = post.featuredImage
@@ -240,8 +240,8 @@ export async function generateMetadata({ params }: { params: Promise<{ mainCateg
       siteName: 'Hızlı Ulaşım',
       locale: 'tr_TR',
       publishedTime: post.publishedAt,
-      modifiedTime: post.modifiedAt || post.publishedAt,
-      authors: post.author?.name ? [post.author.name] : undefined,
+      modifiedTime: post.modifiedAt,
+      authors: author ? [author.name] : undefined,
       images,
     },
     twitter: {
@@ -250,7 +250,6 @@ export async function generateMetadata({ params }: { params: Promise<{ mainCateg
       description,
       images: post.featuredImage ? [post.featuredImage.url] : undefined,
     },
-    keywords: post.tags && post.tags.length ? post.tags.map(String) : undefined,
-    authors: post.author?.name ? [{ name: post.author.name }] : undefined,
+    authors: author ? [author] : undefined,
   };
 }

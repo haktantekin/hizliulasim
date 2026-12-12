@@ -17,6 +17,7 @@ import IettDataFreshness from './IettDataFreshness';
 import { parseIettFreshnessHeaders, scheduleDataLabel, type IettFreshness } from '@/lib/iett-static/presentation';
 import type { IettStaticPath } from '@/lib/iett-static/contracts';
 import { selectIettRoutePath } from './route-path';
+import type { LinePageData } from './iett-page-data';
 import { loadBusRouteDetailResponses } from './bus-route-detail-data';
 import IettLineAlerts from '@/components/iett/IettLineAlerts';
 import { buildBusRouteTabs, type BusRouteTabId } from './bus-route-tabs';
@@ -37,6 +38,7 @@ const RouteMap = dynamic(() => import('./RouteMap'), {
 interface Props {
   hatKodu: string;
   wpContent?: string | null;
+  initialData?: LinePageData;
 }
 
 const DAY_TYPE_LABELS: Record<string, string> = {
@@ -69,23 +71,23 @@ function BusRouteDetailWithContext(props: Props) {
   const patternParam = searchParams.get('varyant');
   const patternId = patternParam && /^[a-f0-9]{64}$/.test(patternParam) ? patternParam : undefined;
 
-  return <BusRouteDetail key={JSON.stringify([props.hatKodu, direction, stopCode, patternId])} {...props} direction={direction} stopCode={stopCode} patternId={patternId} />;
+  return <BusRouteDetail key={JSON.stringify([props.hatKodu, props.initialData?.freshness.version, direction, stopCode, patternId])} {...props} direction={direction} stopCode={stopCode} patternId={patternId} />;
 }
 
-function BusRouteDetail({ hatKodu, wpContent, direction, stopCode, patternId }: Props & {
+function BusRouteDetail({ hatKodu, wpContent, initialData, direction, stopCode, patternId }: Props & {
   direction?: string; stopCode?: string; patternId?: string;
 }) {
   const isHospitalVariant = hatKodu === iettHospitalVariantCode;
   const supportsVariantMap = isHospitalVariant || hatKodu === iettHospitalVariantParentCode;
   const sourceCode = isHospitalVariant ? iettHospitalVariantParentCode : hatKodu;
-  // Data fetched client-side after page loads
-  const [hat, setHat] = useState<IETTHat | null>(null);
-  const [seferler, setSeferler] = useState<IETTPlanlananSefer[]>([]);
-  const [duraklar, setDuraklar] = useState<IETTDurakDetay[]>([]);
+  const [hat, setHat] = useState<IETTHat | null>(initialData?.line ?? null);
+  const [seferler, setSeferler] = useState<IETTPlanlananSefer[]>(() =>
+    initialData?.schedules.flatMap(({ first, rest }) => [first, ...rest.map(DT => ({ ...first, DT }))]) ?? []);
+  const [duraklar, setDuraklar] = useState<IETTDurakDetay[]>(initialData?.stops ?? []);
   const [paths, setPaths] = useState<IettStaticPath[]>([]);
-  const [dataLoading, setDataLoading] = useState(true);
+  const [dataLoading, setDataLoading] = useState(!initialData);
   const [dataError, setDataError] = useState(false);
-  const [freshness, setFreshness] = useState<IettFreshness | null>(null);
+  const [freshness, setFreshness] = useState<IettFreshness | null>(initialData?.freshness ?? null);
 
   const [activeTab, setActiveTab] = useState<BusRouteTabId>(direction || stopCode || patternId ? 'route' : 'schedule');
   const [selectedPatternId, setSelectedPatternId] = useState(patternId);
@@ -122,8 +124,9 @@ function BusRouteDetail({ hatKodu, wpContent, direction, stopCode, patternId }: 
   const isFavorite = isAuthenticated && favorites.routes.some((r) => r.id === displayLineCode);
   const [authModalOpen, setAuthModalOpen] = useState(false);
 
-  // Fetch all IETT data client-side after page loads
+  // Retry in the browser only if the static service was unavailable during rendering.
   useEffect(() => {
+    if (initialData) return;
     async function fetchData() {
       setDataLoading(true);
       setDataError(false);
@@ -165,7 +168,21 @@ function BusRouteDetail({ hatKodu, wpContent, direction, stopCode, patternId }: 
       }
     }
     fetchData();
-  }, [sourceCode]);
+  }, [initialData, sourceCode]);
+
+  // Keep map coordinates off the initial page. A failed map request must not erase the timetable.
+  useEffect(() => {
+    if (!initialData || activeTab !== 'route' || paths.length || isHospitalVariant) return;
+    const controller = new AbortController();
+    void fetch('/api/iett/guzergah?hatKodu=' + encodeURIComponent(sourceCode), { signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok || parseIettFreshnessHeaders(response.headers)?.version !== initialData.freshness.version) return;
+        const coordinates = await response.json();
+        if (!controller.signal.aborted && Array.isArray(coordinates)) setPaths(coordinates);
+      })
+      .catch(() => { /* RouteMap can use stop coordinates instead. */ });
+    return () => controller.abort();
+  }, [activeTab, initialData, isHospitalVariant, paths.length, sourceCode]);
 
   const relevantSchedules = useMemo(() => isHospitalVariant
     ? seferler.filter((sefer) => getIettServiceDisplayCode(sefer.SHATKODU, sefer.SGUZERAH) === iettHospitalVariantCode)
@@ -407,6 +424,9 @@ function BusRouteDetail({ hatKodu, wpContent, direction, stopCode, patternId }: 
                     </button>
                     <div className="px-4 pb-4">
                       <BusRouteTimeGrid times={displayTimes} />
+                      {!isExpanded && group.times.length > 12 && (
+                        <noscript><p>{group.times.slice(12).join(' · ')}</p></noscript>
+                      )}
                       {routeVariants.some(({ id }) => id === group.patternId) && (
                         <button type="button" onClick={() => {
                           setSelectedPatternId(group.patternId);
@@ -428,10 +448,56 @@ function BusRouteDetail({ hatKodu, wpContent, direction, stopCode, patternId }: 
                 );
               })
             )}
+            {dayTypes.filter(day => day !== effectiveDay).map(day => (
+              <details key={day} className="rounded-xl border border-gray-200 bg-white p-4 text-sm">
+                <summary className="cursor-pointer font-medium text-brand-dark-blue">
+                  {DAY_TYPE_LABELS[day] || day} kalkış saatleri
+                </summary>
+                {groupedSchedule.filter(group => group.dayType === day).map(group => (
+                  <div key={group.key} className="mt-3">
+                    <h3 className="font-medium">{getIettDirectionLabel(group.direction)} · {group.routeName}</h3>
+                    <p className="mt-1 leading-7 text-gray-700">{group.times.join(' · ')}</p>
+                  </div>
+                ))}
+              </details>
+            ))}
+            <LineStopDirectory stops={displayedStops} variants={routeVariants} />
           </div>
         )}
       </IstanbulBusTabSection>
 
+    </div>
+  );
+}
+
+// Native disclosure keeps every scheduled direction navigable without the map or JavaScript.
+function LineStopDirectory({ stops, variants }: {
+  stops: IETTDurakDetay[]; variants: ReturnType<typeof getIett19vPatterns>;
+}) {
+  const routes = variants.length ? variants : [...new Set(stops.map(stop => stop.YON))].map(direction => {
+    const ordered = stops.filter(stop => stop.YON === direction).sort((a, b) => a.SIRANO - b.SIRANO);
+    return { id: direction, direction, title: ordered[0]?.YON_ADI, stops: ordered };
+  });
+  if (!routes.length) return null;
+  return (
+    <div className="space-y-2">
+      {routes.map(route => (
+        <details key={route.id} className="rounded-xl border border-gray-200 bg-white p-4 text-sm">
+          <summary className="cursor-pointer font-medium text-brand-dark-blue">
+            {getIettDirectionLabel(route.direction)} durakları{route.title && ' · ' + route.title} ({route.stops.length})
+          </summary>
+          <ol className="mt-3 list-inside list-decimal gap-x-6 sm:columns-2">
+            {route.stops.map(stop => (
+              <li key={stop.DURAKKODU + '-' + stop.SIRANO} className="break-inside-avoid py-1">
+                <Link href={'/otobus-duraklari/' + buildDurakSlug(stop.DURAKADI, stop.DURAKKODU)}
+                  prefetch={false} className="text-brand-soft-blue underline underline-offset-2">
+                  {stop.DURAKADI} ({stop.DURAKKODU})
+                </Link>
+              </li>
+            ))}
+          </ol>
+        </details>
+      ))}
     </div>
   );
 }

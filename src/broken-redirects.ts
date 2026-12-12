@@ -307,7 +307,6 @@ export const BROKEN_DURAK_SLUGS = new Set([
   'beykoz-orman-isleri',
   'beykoz-universitesi',
   'beylerbeyi',
-  'beylerbeyi-219312',
   'beylerbeyi-sarayi',
   'beylikduzu-belediye-metrobus',
   'beylikduzu-halk-egitim-merekezi',
@@ -526,7 +525,6 @@ export const BROKEN_DURAK_SLUGS = new Set([
   'esenkent',
   'esenkent-camii',
   'esenkent-giris',
-  'esenkent-giris-103332',
   'esenkent-girisi',
   'esenkent-park',
   'esenler-bilim-parki',
@@ -571,7 +569,6 @@ export const BROKEN_DURAK_SLUGS = new Set([
   'fatih-sultan-camii',
   'fatih-sultan-mehmet',
   'fatih-sultan-mehmet-mahallesi',
-  'fatin-rustu-zorlu-caddesi-291551',
   'fazilet-parki',
   'fenertepe-yolu',
   'ferah-mahallesi-yeni-camii',
@@ -1305,7 +1302,6 @@ export const BROKEN_DURAK_SLUGS = new Set([
   'sehit-ihsan-yildiz',
   'sehit-ilhan-kartal-anadolu-lisesi',
   'sehit-kamil-balkan-camii',
-  'sehit-kamil-balkan-camii-106611',
   'sehit-kerim-savas',
   'sehitler-camii',
   'sehitlik-mevkii',
@@ -1514,7 +1510,6 @@ export const BROKEN_DURAK_SLUGS = new Set([
   'uluyol',
   'umraniye-anadolu-lisesi',
   'umraniye-belediyesi',
-  'umraniye-egitim-ve-arastirma-hastanesi-202313',
   'umraniye-evlendirme-dairesi',
   'umraniye-kaymakamligi',
   'umraniye-merkez-camii',
@@ -1534,7 +1529,6 @@ export const BROKEN_DURAK_SLUGS = new Set([
   'vaditepe-2bolge',
   'validebag',
   'validebag-sanatoryum',
-  'validecesme-118531',
   'validesuyu-konutlari',
   'vanikoy',
   'vatansever-caddesi',
@@ -1568,7 +1562,6 @@ export const BROKEN_DURAK_SLUGS = new Set([
   'yarimburgaz-camii',
   'yarimburgaz-mahallesi',
   'yasar-dogu-caddesi',
-  'yavuz-selim-camii-124552',
   'yavuz-selim-imam-hatip-ortaokulu',
   'yavuzturk-sapagi',
   'yayla-sokak',
@@ -2362,6 +2355,4 @@ export const BROKEN_DURAK_SLUGS = new Set([
 ]);
 
 // Auto-generated from error logs - broken hat slugs
-export const BROKEN_HAT_SLUGS = new Set([
-  'E-3',
-]);
+export const BROKEN_HAT_SLUGS = new Set<string>();

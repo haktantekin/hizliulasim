@@ -2,6 +2,8 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import type { StopPageData } from './iett-page-data';
 import { Bus, ArrowRight, Loader2 } from 'lucide-react';
 import IettDataFreshness from './IettDataFreshness';
 import { parseIettFreshnessHeaders, type IettFreshness } from '@/lib/iett-static/presentation';
@@ -16,16 +18,20 @@ interface GecenHat {
   patternId?: string;
 }
 
-export default function DurakHatlarClient({ durakKodu, durakAdi }: { durakKodu: string; durakAdi: string }) {
-  const [hatlar, setHatlar] = useState<GecenHat[]>([]);
-  const [loading, setLoading] = useState(true);
+export default function DurakHatlarClient({ durakKodu, durakAdi, initialData }: {
+  durakKodu: string; durakAdi: string; initialData?: StopPageData;
+}) {
+  const router = useRouter();
+  const [fetchedLines, setHatlar] = useState<GecenHat[]>([]);
+  const hatlar: GecenHat[] = initialData?.lines ?? fetchedLines;
+  const [loading, setLoading] = useState(!initialData);
   const [error, setError] = useState(false);
-  const [freshness, setFreshness] = useState<IettFreshness | null>(null);
+  const [fetchedFreshness, setFreshness] = useState<IettFreshness | null>(null);
+  const freshness = initialData?.freshness ?? fetchedFreshness;
 
   useEffect(() => {
+    if (initialData) return;
     let cancelled = false;
-    setLoading(true);
-    setError(false);
 
     fetch(`/api/iett/durak-hatlar?kod=${durakKodu}`)
       .then((res) => {
@@ -44,7 +50,7 @@ export default function DurakHatlarClient({ durakKodu, durakAdi }: { durakKodu: 
       });
 
     return () => { cancelled = true; };
-  }, [durakKodu]);
+  }, [durakKodu, initialData]);
 
   const verifiedPatterns = useIett19vPatterns(freshness?.version ?? null,
     !loading && !error && hatlar.some((line) => line.hatKodu === iettHospitalVariantParentCode));
@@ -63,11 +69,11 @@ export default function DurakHatlarClient({ durakKodu, durakAdi }: { durakKodu: 
 
   return (
     <div className="mb-6">
-      <h2 className="text-basetext-brand-soft-blue mb-4 flex flex-col items-center gap-2">
+      <h2 className="mb-2 flex flex-col items-center gap-2 text-base font-semibold text-brand-dark-blue">
         {durakAdi} Durağından Geçen Otobüs Hatları
         {!loading && <span className="text-sm font-normal text-gray-400">({new Set(visibleLines.map((line) => line.hatKodu)).size} hat)</span>}
-        {!loading && <IettDataFreshness freshness={freshness} />}
       </h2>
+      {!loading && <IettDataFreshness className="mb-4 text-center" freshness={freshness} />}
 
       {loading && (
         <div className="flex items-center gap-2 text-sm text-gray-500 py-8 justify-center">
@@ -94,8 +100,15 @@ export default function DurakHatlarClient({ durakKodu, durakAdi }: { durakKodu: 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {visibleLines.map((hat) => (
             <Link
-              key={`${hat.hatKodu}-${hat.yon}-${hat.patternId ?? ''}`}
-              href={buildIettLineContextHref(hat.hatKodu, { direction: hat.yon, stopCode: durakKodu, patternId: hat.patternId })}
+              key={`${hat.hatKodu}-${hat.yon}-${hat.sirano}-${hat.patternId ?? ''}`}
+              href={buildIettLineContextHref(hat.hatKodu)}
+              prefetch={false}
+              onNavigate={(event) => {
+                event.preventDefault();
+                router.push(buildIettLineContextHref(hat.hatKodu, {
+                  direction: hat.yon, stopCode: durakKodu, patternId: hat.patternId,
+                }));
+              }}
               className="flex items-center gap-3 bg-white border border-gray-100 rounded-lg p-4 hover:border-brand-soft-blue/30 hover:shadow-sm transition-all group"
             >
               <div className="bg-brand-orange/10 rounded-lg px-3 py-2 flex-shrink-0">

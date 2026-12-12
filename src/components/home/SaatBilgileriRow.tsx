@@ -64,7 +64,7 @@ export default async function SaatBilgileriRow() {
             href="/saat-bilgileri"
             className="text-sm font-medium text-brand-orange hover:opacity-80 transition-opacity"
           >
-            Tumunu Gor
+            Tüm sefer saatleri
           </Link>
         </div>
 

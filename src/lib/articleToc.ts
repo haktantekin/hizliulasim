@@ -1,4 +1,4 @@
-import { slugify } from './slugify';
+import { slugify } from './slugify.ts';
 
 export interface TocHeading {
   id: string;
@@ -22,11 +22,20 @@ function extractHeadingText(html: string): string {
   return decodeHtmlEntities(html.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
 }
 
-export function buildArticleContent(html: string): { html: string; headings: TocHeading[] } {
+export function buildArticleContent(html: string, title?: string): { html: string; headings: TocHeading[] } {
   const headings: TocHeading[] = [];
   const usedIds = new Map<string, number>();
 
-  const transformedHtml = html.replace(/<h([2-6])\b([^>]*)>([\s\S]*?)<\/h\1>/gi, (match, level, attrs, innerHtml) => {
+  // The template already owns the H1. Preserve distinct content as a section.
+  const body = title ? html.replace(/<h1\b([^>]*)>([\s\S]*?)<\/h1\s*>/gi, (_, attrs, content) => {
+    const duplicate = extractHeadingText(content) === title.replace(/\s+/g, ' ').trim();
+    if (duplicate && !/<(?:a|img|video|audio|svg|iframe)\b/i.test(content)) {
+      return /\bid\s*=/i.test(attrs) ? `<span${attrs}></span>` : '';
+    }
+    return `<h2${attrs}>${content}</h2>`;
+  }) : html;
+
+  const transformedHtml = body.replace(/<h([2-6])\b([^>]*)>([\s\S]*?)<\/h\1>/gi, (match, level, attrs, innerHtml) => {
     const text = extractHeadingText(innerHtml);
     if (!text) return match;
 

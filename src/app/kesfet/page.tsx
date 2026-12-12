@@ -4,9 +4,7 @@ import ExploreCategories from "@/components/explore/ExploreCategories";
 export default function KesfetPage() {
   return (
     <div className="container mx-auto pb-4 px-4 pt-6">
-      <div className='text-gray-400 text-lg mb-4'>
-        Sana <span className='text-brand-dark-blue font-bold text-xl'>en yakın</span> yerleri keşfet!
-      </div>
+      <h1 className="mb-4 text-2xl font-bold text-brand-dark-blue">Yakındaki Yerleri Keşfet</h1>
       <div className="w-full mb-4">
         <SearchBar />
       </div>

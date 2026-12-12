@@ -12,7 +12,7 @@ import {
 
 const rotationMs = 6_000;
 
-export default function IettAlertBar({ initialAlerts }: { initialAlerts: IETTDuyuru[] }) {
+export default function IettAlertBar({ initialAlerts }: { initialAlerts: (IETTDuyuru & { hasPublishedLine?: boolean })[] }) {
   const alerts = initialAlerts;
   const [activeIndex, setActiveIndex] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -28,7 +28,9 @@ export default function IettAlertBar({ initialAlerts }: { initialAlerts: IETTDuy
   if (alerts.length === 0) return null;
 
   const active = alerts[activeIndex % alerts.length];
-  const destination = buildIettAlertDestination(active);
+  const destination = buildIettAlertDestination(
+    active.hasPublishedLine === false ? { ...active, HATKODU: 'GENEL' } : active,
+  );
   const lineHref = destination?.external === false ? destination.href : null;
   const time = extractIettAlertTime(active.GUNCELLEME_SAATI);
 
@@ -56,6 +58,9 @@ export default function IettAlertBar({ initialAlerts }: { initialAlerts: IETTDuy
           </span>
         )}
 
+        {!lineHref && active.HATKODU !== 'GENEL' && (
+          <span className="shrink-0 font-bold">{active.HATKODU}</span>
+        )}
         {lineHref && (
           <Link
             href={lineHref}

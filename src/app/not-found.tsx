@@ -2,6 +2,8 @@ import Link from 'next/link';
 import { ArrowLeft, Home, MapPinOff } from 'lucide-react';
 import NotFoundReporter from '@/components/errors/NotFoundReporter';
 
+export const metadata = { title: 'Sayfa bulunamadı' };
+
 export default function NotFound() {
   return (
     <main className="relative isolate flex min-h-[70vh] items-center justify-center overflow-hidden bg-gradient-to-b from-slate-50 via-white to-blue-50 px-4 py-16">
@@ -26,6 +28,11 @@ export default function NotFound() {
             Kategorileri incele
           </Link>
         </div>
+        <nav aria-label="Ulaşım araçları" className="mt-5 flex flex-wrap justify-center gap-4 text-sm font-semibold text-brand-dark-blue underline underline-offset-4">
+          <Link href="/yol-tarifi">Yol Tarifi</Link>
+          <Link href="/otobus-hatlari">Otobüs Saatleri</Link>
+          <Link href="/otobus-duraklari">Otobüs Durakları</Link>
+        </nav>
       </section>
     </main>
   );

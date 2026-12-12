@@ -1,0 +1,28 @@
+{
+  "@context": "https://schema.org",
+  "@type": "WebPage",
+  "@id": "https://hizliulasim.com/yol-tarifi#webpage",
+  "url": "https://hizliulasim.com/yol-tarifi",
+  "name": "Yol Tarifi",
+  "inLanguage": "tr-TR",
+  "isPartOf": {
+    "@id": "https://hizliulasim.com/#website"
+  },
+  "mainEntity": {
+    "@type": "Service",
+    "@id": "https://hizliulasim.com/yol-tarifi#service",
+    "name": "İstanbul toplu taşıma rota planlama",
+    "serviceType": "Toplu taşıma yol tarifi",
+    "url": "https://hizliulasim.com/yol-tarifi",
+    "areaServed": {
+      "@type": "City",
+      "name": "İstanbul"
+    },
+    "provider": {
+      "@type": "Organization",
+      "@id": "https://hizliulasim.com/#organization",
+      "name": "Hızlı Ulaşım",
+      "url": "https://hizliulasim.com"
+    }
+  }
+}

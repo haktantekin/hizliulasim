@@ -6,7 +6,7 @@ export default function robots(): MetadataRoute.Robots {
   return {
     rules: {
       userAgent: '*',
-      allow: ['/', '/_next/static/', '/_next/image'],
+      allow: ['/', '/_next/static/', '/_next/image', '/api/transit/points?layer=guides$'],
       disallow: [
         '/api/',
         '/_next/',

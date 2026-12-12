@@ -1,3 +1,4 @@
+import { istanbulLineSlug, type StopGroup } from './busDirectory.ts';
 import { ANKARA_BUS_PATH, ankaraBusLinePath, isEgoLineCode } from './egoBus.ts';
 import { IZMIR_BUS_PATH, isEshotLineCode, izmirBusLinePath } from './eshotBus.ts';
 import { metroLinePath } from './metroRoutes.ts';
@@ -28,7 +29,9 @@ export type SitemapGroup = {
 
 export type SitemapFallbackPost = {
   slug: string;
-  modified: string;
+  date_gmt?: string;
+  modified_gmt?: string;
+  modified?: string;
   categories: number[];
 };
 
@@ -93,6 +96,12 @@ export function buildFallbackPostEntries({
   const categoryById = new Map(categories.map((category) => [category.id, category]));
 
   return posts.flatMap((post): SitemapCmsItem[] => {
+    // WP REST returns modified_gmt in UTC without the timezone designator.
+    const gmt = post.date_gmt && post.modified_gmt && post.date_gmt > post.modified_gmt
+      ? post.date_gmt : post.modified_gmt;
+    const modified = gmt && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(gmt)
+      ? toIsoDate(gmt + 'Z')
+      : toIsoDate([gmt, post.modified].find((value) => value && /(?:Z|[+-]\d\d:\d\d)$/.test(value)));
     const assignedIds = new Set(post.categories);
     const assignedChildren = categories
       .filter((category) => category.parent && assignedIds.has(category.id) && categoryById.has(category.parent))
@@ -103,7 +112,7 @@ export function buildFallbackPostEntries({
       if (!parent) return [];
       return [{
         url: `${normalizeBaseUrl(baseUrl).origin}/${parent.slug}/${child.slug}/${post.slug}`,
-        modified: post.modified,
+        modified,
       }];
     }
 
@@ -112,7 +121,7 @@ export function buildFallbackPostEntries({
       .sort((a, b) => a.id - b.id)[0];
     return root ? [{
       url: `${normalizeBaseUrl(baseUrl).origin}/${root.slug}/${post.slug}`,
-      modified: post.modified,
+      modified,
     }] : [];
   });
 }
@@ -120,6 +129,7 @@ export function buildFallbackPostEntries({
 export function buildSitemapGroups({
   baseUrl,
   staticPaths,
+  includeStopDirectory = false,
   categories,
   cmsItems,
   busCodes,
@@ -129,6 +139,7 @@ export function buildSitemapGroups({
 }: {
   baseUrl: string;
   staticPaths: string[];
+  includeStopDirectory?: boolean;
   categories: SitemapCategory[];
   cmsItems: SitemapCmsItem[];
   busCodes: string[];
@@ -143,9 +154,25 @@ export function buildSitemapGroups({
   );
   const records = new Map<string, SitemapEntry & { group: string }>();
 
+  // Only the active route catalogues own detail URLs. WP also contains retired lines.
+  const busPaths = new Set(['/otobus-hatlari', ANKARA_BUS_PATH, '/otobus-hatlari/istanbul', IZMIR_BUS_PATH]);
+  for (const code of busCodes) {
+    const slug = istanbulLineSlug(code);
+    if (slug) busPaths.add('/otobus-hatlari/' + slug);
+  }
+  for (const code of ankaraBusCodes) {
+    if (isEgoLineCode(code)) busPaths.add(ankaraBusLinePath(code));
+  }
+  for (const code of izmirBusCodes) {
+    if (isEshotLineCode(code)) busPaths.add(izmirBusLinePath(code));
+  }
+
   const addEntry = (rawUrl: string, group: string, modified?: string) => {
     const url = normalizeCanonicalUrl(rawUrl, baseUrl);
     if (!url) return;
+    const path = new URL(url).pathname;
+    if (path.startsWith('/otobus-hatlari/') && !busPaths.has(path)) return;
+    if (path.startsWith('/otobus-duraklari/')) return;
     const lastModified = toIsoDate(modified);
     const existing = records.get(url);
     records.set(url, {
@@ -164,6 +191,8 @@ export function buildSitemapGroups({
     const url = normalizeCanonicalUrl(item.url, baseUrl);
     if (!url || (item.type === 'page' && !staticUrls.has(url))) return [];
     const parsed = new URL(url);
+    if (parsed.pathname.startsWith('/otobus-hatlari/') && !busPaths.has(parsed.pathname)) return [];
+    if (parsed.pathname.startsWith('/otobus-duraklari/')) return [];
     const metroCode = parsed.pathname.match(/^\/rayli-sistemler\/([a-z0-9-]+)$/i)?.[1];
     if (metroCode) {
       const path = metroLinePath(metroCode);
@@ -190,19 +219,8 @@ export function buildSitemapGroups({
     addEntry(url, firstPathSegment(url), categoryLastModified);
   }
 
-  addEntry('/otobus-hatlari', 'otobus-hatlari');
-  for (const code of new Set(busCodes.map((value) => value.trim().toLowerCase()).filter(Boolean))) {
-    if (/^[a-z0-9-]+$/.test(code)) addEntry(`/otobus-hatlari/${code}`, 'otobus-hatlari');
-  }
-  addEntry(ANKARA_BUS_PATH, 'otobus-hatlari');
-  addEntry('/otobus-hatlari/istanbul', 'otobus-hatlari');
-  addEntry(IZMIR_BUS_PATH, 'otobus-hatlari');
-  for (const code of new Set(ankaraBusCodes)) {
-    if (isEgoLineCode(code)) addEntry(ankaraBusLinePath(code), 'otobus-hatlari');
-  }
-  for (const code of new Set(izmirBusCodes)) {
-    if (isEshotLineCode(code)) addEntry(izmirBusLinePath(code), 'otobus-hatlari');
-  }
+  for (const path of busPaths) addEntry(path, 'otobus-hatlari');
+  if (includeStopDirectory) addEntry('/otobus-duraklari', 'otobus-duraklari');
 
   addEntry('/rayli-sistemler', 'rayli-sistemler');
   for (const path of metroPaths ?? []) addEntry(path, 'rayli-sistemler');
@@ -221,6 +239,17 @@ export function buildSitemapGroups({
     })
     .filter((group) => group.entries.length > 0)
     .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export function buildStopSitemap(baseUrl: string, groups: readonly StopGroup[]): SitemapEntry[] {
+  const origin = normalizeBaseUrl(baseUrl).origin;
+  // One URL per validated directory record. Package generation is not a per-stop edit.
+  const entries = [{ url: origin + '/otobus-duraklari' }];
+  for (const { href, stops } of groups) {
+    entries.push({ url: origin + href });
+    for (const stop of stops) entries.push({ url: origin + stop.href });
+  }
+  return entries;
 }
 
 function escapeXml(value: string): string {

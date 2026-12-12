@@ -20,8 +20,8 @@ export async function generateMetadata(): Promise<Metadata> {
   const seo = await fetchPageSeoBySlug('anasayfa');
   return {
     ...canonicalMetadata('/'),
-    title: seo?.title,
-    description: seo?.description,
+    title: (seo?.title?.replace(/\s*[-–—|]\s*Hızlı Ulaşım\s*$/u, '') || 'Yol Tarifi, Otobüs Saatleri ve Duraklar') + ' | Hızlı Ulaşım',
+    description: seo?.description || 'İstanbul’da toplu taşıma rotanızı planlayın. İstanbul, Ankara ve İzmir otobüs saatlerini inceleyin, İETT duraklarından geçen hatları bulun.',
     openGraph: seo?.ogImages ? { images: seo.ogImages.map(i => ({ url: i.url, width: i.width, height: i.height, alt: i.alt })) } : undefined,
     robots: seo?.robots ? { index: seo.robots.index, follow: seo.robots.follow } : undefined,
   };

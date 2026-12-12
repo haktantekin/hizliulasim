@@ -31,6 +31,12 @@ export const homeGuideItems = [
     gradient: 'from-blue-600 to-blue-800',
   },
   {
+    href: '/otobus-duraklari',
+    icon: 'pin',
+    label: 'Otobüs Durakları',
+    gradient: 'from-teal-600 to-teal-800',
+  },
+  {
     href: '/minibus-hatlari',
     icon: 'minibus',
     label: 'Minibüs Hatları',

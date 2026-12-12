@@ -14,7 +14,7 @@ export async function generateMetaForSlug(slug: string): Promise<Metadata> {
   }
 
   return {
-    title: seo?.title,
+    title: seo?.title?.replace(/\s*[-–—|]\s*Hızlı Ulaşım\s*$/u, '') || undefined,
     description: seo?.description,
     alternates: { canonical: canonicalUrl },
     openGraph: seo?.ogImages ? { images: seo.ogImages.map(i => ({ url: i.url, width: i.width, height: i.height, alt: i.alt })) } : undefined,

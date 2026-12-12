@@ -23,8 +23,7 @@ export const metadata: Metadata = {
     default: 'Hızlı Ulaşım - Ulaşım Rehberi, Rota Planlama ve Gezi Önerileri',
     template: '%s | Hızlı Ulaşım',
   },
-  description: 'Türkiye\'nin en kapsamlı ulaşım rehberi. Toplu taşıma bilgileri, rota planlama, gezilecek yerler, blog yazıları ve şehir yaşamı hakkında güncel bilgiler.',
-  keywords: ['ulaşım', 'toplu taşıma', 'rota planlama', 'harita', 'gezi rehberi', 'İstanbul ulaşım', 'otobüs saatleri', 'metro hatları', 'gezilecek yerler'],
+  description: 'Hızlı Ulaşım ile rotanızı planlayın. Toplu taşıma bilgileri, rota planlama, gezilecek yerler, blog yazıları ve şehir yaşamı hakkında güncel bilgiler.',
   authors: [{ name: 'Hızlı Ulaşım' }],
   creator: 'Hızlı Ulaşım',
   publisher: 'Hızlı Ulaşım',
@@ -43,7 +42,7 @@ export const metadata: Metadata = {
   },
   openGraph: {
     title: 'Hızlı Ulaşım - Ulaşım Rehberi ve Rota Planlama',
-    description: 'Türkiye\'nin en kapsamlı ulaşım rehberi. Toplu taşıma, rota planlama ve gezi önerileri.',
+    description: 'Hızlı Ulaşım ile rotanızı planlayın. Toplu taşıma, rota planlama ve gezi önerileri.',
     url: 'https://hizliulasim.com',
     siteName: 'Hızlı Ulaşım',
     locale: 'tr_TR',

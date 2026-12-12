@@ -18,6 +18,7 @@ const REVALIDATE_SECONDS = 3600;
 
 const STATIC_PATHS = [
   '/',
+  '/yol-tarifi',
   '/kategoriler',
   '/harita',
   '/gezi',
@@ -57,7 +58,12 @@ async function fetchCmsItems(fetchImpl: SitemapFetch, cmsFeedUrl: string): Promi
     const response = await fetchImpl(cmsFeedUrl, { next: { revalidate: REVALIDATE_SECONDS } });
     if (!response.ok) return null;
     const feed: { items?: SitemapCmsItem[] } = await response.json();
-    return Array.isArray(feed.items) ? feed.items : null;
+    if (!Array.isArray(feed.items)) return null;
+    // Legacy production feed tagged post_modified_gmt as local time.
+    // Only correct this known producer. Updated feeds already emit Z.
+    return feed.items.map((item) => cmsFeedUrl === CMS_FEED_URL && item.modified?.endsWith('+03:00')
+      ? { ...item, modified: item.modified.slice(0, -6) + 'Z' }
+      : item);
   } catch {
     return null;
   }
@@ -73,7 +79,7 @@ async function fetchFallbackPosts(
   for (let page = 1; ; page += 1) {
     try {
       const response = await fetchImpl(
-        `${apiBaseUrl}/posts?per_page=${perPage}&page=${page}&_fields=slug,modified,categories`,
+        `${apiBaseUrl}/posts?per_page=${perPage}&page=${page}&_fields=slug,date_gmt,modified_gmt,categories`,
         { next: { revalidate: REVALIDATE_SECONDS } },
       );
       if (!response.ok) break;
@@ -111,9 +117,9 @@ export async function loadSitemapGroups({
   const [categories, cmsFeedItems, busCodes, ankaraBusCodes, izmirBusCodes, metroLineCodes] = await Promise.all([
     fetchCategories(fetchImpl, normalizedApiBaseUrl),
     fetchCmsItems(fetchImpl, cmsFeedUrl),
-    getBusCodes().catch(() => []),
-    getAnkaraBusCodes().catch(() => []),
-    getIzmirBusCodes().catch(() => []),
+    getBusCodes(),
+    getAnkaraBusCodes(),
+    getIzmirBusCodes(),
     getMetroLineCodes?.().catch(() => undefined),
   ]);
 
@@ -126,6 +132,7 @@ export async function loadSitemapGroups({
   return buildSitemapGroups({
     baseUrl,
     staticPaths: STATIC_PATHS,
+    includeStopDirectory: true,
     categories,
     cmsItems,
     busCodes,

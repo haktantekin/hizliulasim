@@ -36,7 +36,7 @@ export default async function HospitalPostsRow() {
             href={categoryHref}
             className="text-sm font-medium text-brand-orange transition-opacity hover:opacity-80"
           >
-            Tümünü Gör
+            Tüm hastane rehberleri
           </Link>
         </div>
 

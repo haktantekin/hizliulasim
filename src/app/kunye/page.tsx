@@ -6,5 +6,5 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default function Page() {
-  return <CmsPage slug="kunye" heading="Künye" />;
+  return <CmsPage slug="kunye" heading="Hakkımızda ve Künye" />;
 }

@@ -1,4 +1,9 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
+import { unstable_cache } from 'next/cache';
+import { fetchTransitGuidePoints } from '@/services/wordpress';
+import StructuredData from '@/components/seo/StructuredData';
+import plannerSchema from '@/lib/transit/planner-schema.json';
 import TransitPlanner from '@/components/transit/TransitPlanner';
 import DataSourceNotice from '@/components/ui/DataSourceNotice';
 import { parseTransitPlannerUrl } from '@/lib/transit/share-url';
@@ -15,8 +20,26 @@ type YolTarifiPageProps = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
+const loadGuidePoints = unstable_cache(
+  () => fetchTransitGuidePoints(), ['public-guide-map-v1'], { revalidate: 300 },
+);
+async function initialGuidePoints() {
+  // The normal client loader remains available on a slow or unavailable CMS.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      loadGuidePoints().catch(() => undefined),
+      new Promise<undefined>((resolve) => { timer = setTimeout(() => resolve(undefined), 3500); }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export default async function YolTarifiPage({ searchParams }: YolTarifiPageProps) {
-  const [params, pilotModes] = await Promise.all([searchParams, getAvailableTransitPilotModes(new Date())]);
+  const [params, pilotModes, guides] = await Promise.all([
+    searchParams, getAvailableTransitPilotModes(new Date()), initialGuidePoints(),
+  ]);
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
     if (typeof value === 'string') query.set(key, value);
@@ -31,7 +54,9 @@ export default async function YolTarifiPage({ searchParams }: YolTarifiPageProps
 
   return (
     <main data-transit-map-screen className="relative isolate h-dvh w-full overflow-hidden bg-gray-100">
+      <StructuredData id="schema-route-planner" data={plannerSchema} />
       <TransitPlanner
+        initialGuides={guides}
         key={JSON.stringify([initialState, initialShortcut, initialPharmaciesOpen])}
         variant="full"
         initialState={initialState}
@@ -40,6 +65,15 @@ export default async function YolTarifiPage({ searchParams }: YolTarifiPageProps
         pilotModes={pilotModes}
         mapboxAccessToken={mapboxToken?.startsWith('pk.') ? mapboxToken : undefined}
         sourceNotice={(
+          <div className="max-h-[60dvh] overflow-auto rounded-xl bg-white p-3 text-sm shadow-lg">
+            <p>İstanbul’da başlangıç ve varış noktalarını seçin. Toplu taşıma rotalarını süre, yürüyüş ve aktarma sayısına göre karşılaştırın.</p>
+            <nav aria-label="Yol tarifi rehberleri" className="mt-2 grid gap-2 text-brand-dark-blue underline">
+              <Link href="/otobus-hatlari">Otobüs saatleri</Link>
+              <Link href="/otobus-duraklari">İstanbul otobüs durakları</Link>
+              <Link href="/ulasim-rehberi">Ulaşım rehberleri</Link>
+              <Link href="/ulasim-rehberi/otogarlar/esenler-otogarina-nasil-giderim">Esenler Otogarı yol tarifi</Link>
+              <Link href="/ulasim-rehberi/hastaneler/cam-ve-sakura-devlet-hastanesi">Çam ve Sakura Şehir Hastanesi yol tarifi</Link>
+            </nav>
           <DataSourceNotice
             sources={[
               'ibbOpenData', 'openStreetMap',
@@ -49,6 +83,7 @@ export default async function YolTarifiPage({ searchParams }: YolTarifiPageProps
             note={`Toplu taşıma rotaları İETT GTFS verisi kullanılarak hesaplanır.${pilotModes.length ? ' Pilot hatların kapsamı sınırlıdır ve süreleri tahminidir.' : ''} Tuvalet noktaları İBB ve OpenStreetMap kaynaklarından gelir. AVM, cami ve benzin istasyonu pinleri mekânın konumunu gösterebilir.`}
             className="mt-2! border-gray-200 bg-white shadow-lg"
           />
+          </div>
         )}
       />
     </main>

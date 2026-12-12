@@ -34,7 +34,7 @@ export default async function TransitStructuresPostsRow() {
             href={categoryHref}
             className="text-sm font-medium text-brand-orange transition-opacity hover:opacity-80"
           >
-            Tümünü Gör
+            Tüm ulaşım yapıları
           </Link>
         </div>
 

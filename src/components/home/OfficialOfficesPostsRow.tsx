@@ -36,7 +36,7 @@ export default async function OfficialOfficesPostsRow() {
             href={categoryHref}
             className="text-sm font-medium text-brand-orange transition-opacity hover:opacity-80"
           >
-            Tümünü Gör
+            Tüm resmî daireler
           </Link>
         </div>
 

@@ -159,7 +159,7 @@ function SiteCookieBanner() {
           event.preventDefault();
           closePreferences();
         }}
-        className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-3xl bg-white bg-linear-to-b from-blue-50 via-white to-white p-5 text-slate-900 shadow-2xl ring-1 ring-slate-900/10 backdrop:bg-slate-950/60 sm:p-6"
+        className="fixed inset-x-0 top-auto bottom-3 mx-auto my-0 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl bg-white p-4 text-slate-900 shadow-2xl ring-1 ring-slate-900/10 backdrop:bg-slate-950/20 sm:p-5"
       >
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -179,29 +179,29 @@ function SiteCookieBanner() {
             <X size={20} aria-hidden="true" />
           </button>
         </div>
-        <p id="analytics-consent-description" className="mt-4 text-sm leading-relaxed text-slate-700">
+        <p id="analytics-consent-description" className="mt-1 text-sm leading-snug text-slate-700">
           Google Analytics yalnızca kabul ettiğinizde site kullanımını ölçer.
-          Reddettiğinizde ölçüm durur ve siteye ait analiz çerezleri kaldırılır.
+          Reddederseniz Google Analytics çerezleri kaldırılır. Sitenin ayrı kullanım sayacı çerez kullanmaz.
         </p>
         <Link
           href="/cerez-politikasi"
           onClick={closePreferences}
-          className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-brand-dark-blue underline underline-offset-2"
+          className="mt-1 inline-flex min-h-11 items-center text-sm font-semibold text-brand-dark-blue underline underline-offset-2"
         >
           Çerez Politikası
         </Link>
-        <div className="mt-3 grid grid-cols-[2fr_3fr] gap-3">
+        <div className="mt-1 grid grid-cols-2 gap-3">
           <button
             type="button"
             onClick={() => handleConsent('rejected')}
-            className={`${CONSENT_BUTTON_CLASS} font-medium text-brand-dark-blue underline underline-offset-4 hover:bg-blue-50`}
+            className={`${CONSENT_BUTTON_CLASS} border border-blue-700 font-semibold text-blue-800 hover:bg-blue-50`}
           >
             Reddet
           </button>
           <button
             type="button"
             onClick={() => handleConsent('accepted')}
-            className={`${CONSENT_BUTTON_CLASS} bg-blue-700 bg-linear-to-r from-blue-600 to-blue-800 font-semibold text-white shadow-sm hover:from-blue-700 hover:to-blue-900`}
+            className={`${CONSENT_BUTTON_CLASS} border border-blue-700 font-semibold text-blue-800 hover:bg-blue-50`}
           >
             Kabul Et
           </button>

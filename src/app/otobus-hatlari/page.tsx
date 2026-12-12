@@ -58,6 +58,10 @@ export default function OtobusHatlariPage() {
           ))}
         </div>
       </section>
+      <Link href="/otobus-duraklari" prefetch={false} className="mt-5 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-brand-dark-blue underline underline-offset-4">
+        İstanbul otobüs durakları
+        <ChevronRight size={16} aria-hidden="true" />
+      </Link>
       <DataSourceNotice sources={['iett', 'ibbOpenData', 'egoTimetables', 'eshotGtfs']} />
     </main>
   );

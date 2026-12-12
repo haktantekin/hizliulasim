@@ -1,4 +1,6 @@
 import type { WPCategory, WPPost, WPAuthor, WPMedia, BlogCategory, BlogPost } from '../types/WordPress';
+import { articleDates, articleAuthor } from '../lib/articlePublication.ts';
+import { normalizeGuideLocation } from '../lib/guideLocation.ts';
 import type { InternalLinkCandidate } from '../lib/internalLinking';
 import type { TransitMapPoint } from '../lib/transit/points.ts';
 import { coordinatesInRouteSearchArea } from '../lib/transit/route-search-area.ts';
@@ -24,6 +26,8 @@ const POST_LIST_FIELDS = [
 ].join(',');
 const POST_DETAIL_FIELDS = [
   'id',
+  'date_gmt',
+  'modified_gmt',
   'date',
   'modified',
   'slug',
@@ -47,6 +51,8 @@ type WPPostSummary = Pick<
 type WPPostDetail = Pick<
   WPPost,
   | 'id'
+  | 'date_gmt'
+  | 'modified_gmt'
   | 'date'
   | 'modified'
   | 'slug'
@@ -363,14 +369,14 @@ type WPInternalLinkPost = Pick<
   'id' | 'slug' | 'title' | 'excerpt' | 'categories' | 'date' | 'meta' | 'hizliulasim_meta'
 >;
 
-function readPostLocation(post: Pick<WPPost, 'meta' | 'hizliulasim_meta'>): BlogPost['location'] {
+function readPostLocation(post: Pick<WPPost, 'id' | 'meta' | 'hizliulasim_meta'>): BlogPost['location'] {
   const meta = post.hizliulasim_meta ?? post.meta;
   const readCoordinate = (value: string | string[] | undefined) => (
     Number.parseFloat(String((Array.isArray(value) ? value[0] : value) ?? ''))
   );
   const latitude = readCoordinate(meta?._hizliulasim_latitude);
   const longitude = readCoordinate(meta?._hizliulasim_longitude);
-  return Number.isFinite(latitude) && Number.isFinite(longitude) ? { latitude, longitude } : undefined;
+  return normalizeGuideLocation(post.id, latitude, longitude);
 }
 
 type WPGuidePost = Pick<WPPost, 'id' | 'slug' | 'title' | 'categories' | 'meta' | 'hizliulasim_meta'>;
@@ -508,22 +514,11 @@ export const fetchPostBySlug = async (slug: string): Promise<(BlogPost & { seoDe
     const excerptDescription = excerpt.replace(/\s*\[(?:&hellip;|…|\.\.\.)\]\s*$/, '').replace(/\s+/g, ' ').trim();
 
     const m = post.hizliulasim_meta ?? post.meta;
-    let location: { latitude: number; longitude: number } | undefined = undefined;
-    
-    if (m?._hizliulasim_latitude && m?._hizliulasim_longitude) {
-      let latStr = m._hizliulasim_latitude;
-      let lngStr = m._hizliulasim_longitude;
-      
-      if (Array.isArray(latStr)) latStr = latStr[0];
-      if (Array.isArray(lngStr)) lngStr = lngStr[0];
-      
-      const lat = parseFloat(latStr as string);
-      const lng = parseFloat(lngStr as string);
-      
-      if (!isNaN(lat) && !isNaN(lng)) {
-        location = { latitude: lat, longitude: lng };
-      }
-    }
+    const location = readPostLocation(post);
+    const account = { id: post.author, name: authorData?.name || '' };
+    const byline = authorData?.id === post.author && authorData.slug === 'haktan'
+      ? articleAuthor(account)
+      : undefined;
 
     return {
       id: post.id,
@@ -535,11 +530,10 @@ export const fetchPostBySlug = async (slug: string): Promise<(BlogPost & { seoDe
       categoryIds: post.categories,
       author: {
         id: post.author,
-        name: authorData?.name || 'Bilinmeyen Yazar',
+        name: byline?.name || (post.author === 1 ? '' : authorData?.name || ''),
         avatar: authorData?.avatar_urls?.['96'] || undefined,
       },
-      publishedAt: post.date,
-      modifiedAt: post.modified,
+      ...articleDates(post),
       featuredImage: featuredMedia ? {
         url: featuredMedia.source_url,
         alt: featuredMedia.alt_text || post.title.rendered,

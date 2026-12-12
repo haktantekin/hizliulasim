@@ -1,3 +1,5 @@
+import { normalizeArticleLinks } from './normalizeArticleLinks.ts';
+
 const PARAGRAPH_PATTERN = /<p\b[^>]*>[\s\S]*?<\/p>/gi;
 
 function paragraphText(html: string): string {
@@ -33,6 +35,7 @@ function cleanExcerpt(excerpt: string): string {
 }
 
 export function extractAnswerSummary(contentHtml: string, excerpt: string) {
+  contentHtml = normalizeArticleLinks(contentHtml);
   const paragraphs = [...contentHtml.matchAll(PARAGRAPH_PATTERN)];
   const explicit = paragraphs.find((match) =>
     /^kısa cevap\s*[:\-–—]/i.test(paragraphText(match[0])),

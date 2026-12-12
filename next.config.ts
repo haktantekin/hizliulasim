@@ -5,6 +5,7 @@ import { BROKEN_DURAK_SLUGS, BROKEN_HAT_SLUGS } from "./src/broken-redirects";
 import redirectSnapshot from "./src/data/redirects.snapshot.json";
 
 const PERMANENT_CATEGORY_ALIASES = [
+  { source: '/hakkimizda', destination: '/kunye', statusCode: 301 as const },
   {
     source: '/ulasim-rehberi/avmlar/:path*',
     destination: '/ulasim-rehberi/avmler/:path*',
@@ -72,9 +73,12 @@ const nextConfig: NextConfig = {
     const redirects = manifest
       .filter((rule) => {
         if (hasLegacyContentSegment(rule.source)) return false;
+        if (rule.source === '/hakkimizda' || rule.source.toLowerCase() === '/otobus-hatlari/e-3') return false;
 
         const stopMatch = rule.source.match(/^\/otobus-duraklari\/([^/]+)$/);
         if (stopMatch && BROKEN_DURAK_SLUGS.has(stopMatch[1])) return false;
+        // Legacy CMS catch-alls must not shadow a stop with its own data.
+        if (stopMatch && /-\d{6}$/.test(stopMatch[1]) && rule.destination === '/otobus-hatlari') return false;
 
         const routeMatch = rule.source.match(/^\/otobus-hatlari\/([^/]+)$/);
         if (routeMatch && BROKEN_HAT_SLUGS.has(routeMatch[1])) return false;

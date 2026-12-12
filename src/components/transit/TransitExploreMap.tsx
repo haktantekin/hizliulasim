@@ -46,10 +46,11 @@ function mapIsWide() {
   return window.matchMedia(TRANSIT_MAP_DESKTOP_QUERY).matches;
 }
 
-function usePointLayer(layer: TransitCmsPointLayer, enabledByDefault: boolean) {
+function usePointLayer(layer: TransitCmsPointLayer, enabledByDefault: boolean, initialPoints?: TransitExplorePoint[]) {
   const [override, setOverride] = useState<boolean>();
   const enabled = override ?? enabledByDefault;
-  const [status, setStatus] = useState<PointLayerStatus>({ kind: 'loading' });
+  const [status, setStatus] = useState<PointLayerStatus>(() => initialPoints?.length
+    ? { kind: 'ready', points: initialPoints } : { kind: 'loading' });
 
   useEffect(() => {
     if (!enabled || status.kind !== 'loading') return;
@@ -80,6 +81,7 @@ function usePointLayer(layer: TransitCmsPointLayer, enabledByDefault: boolean) {
 }
 
 interface TransitExploreMapProps {
+  initialGuides?: TransitExplorePoint[];
   accessToken?: string;
   itinerary: TransitItinerary | null;
   selectedStep: number | null;
@@ -104,12 +106,12 @@ interface TransitExploreMapProps {
 const toolButton = 'grid size-10 shrink-0 place-items-center rounded-xl bg-white text-brand-dark-blue shadow-md ring-1 ring-slate-900/10 transition-colors hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue disabled:cursor-wait disabled:text-gray-400';
 
 export default function TransitExploreMap({
-  accessToken, itinerary, selectedStep, journeyPosition, onSelectDestination, onOpenNearby, nearbyButtonRef,
+  initialGuides, accessToken, itinerary, selectedStep, journeyPosition, onSelectDestination, onOpenNearby, nearbyButtonRef,
   mapInsets = EMPTY_TRANSIT_MAP_INSETS, mobileMenu, pharmacyPoints, showPharmacyList, pharmacyFocus,
   pharmacyButtonRef, onTogglePharmacies, onClearPharmacyFocus, startWithPharmacies,
 }: TransitExploreMapProps) {
   const wide = useSyncExternalStore(subscribeToMapWidth, mapIsWide);
-  const guides = usePointLayer('guides', !startWithPharmacies);
+  const guides = usePointLayer('guides', !startWithPharmacies, initialGuides);
   const toilets = usePointLayer('toilets', wide && !startWithPharmacies);
   const restaurants = usePointLayer('restaurants', false);
   const layers = [guides, toilets, restaurants];

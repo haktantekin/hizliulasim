@@ -1,6 +1,11 @@
-import { fetchCategoryBySlug, fetchCategories, fetchPosts } from '@/services/wordpress';
+import { fetchCategoryBySlug } from '@/services/wordpress';
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
+import { connection } from 'next/server';
+import Link from 'next/link';
+import Breadcrumb from '@/components/ui/Breadcrumb';
+import { getIstanbulLines } from '@/services/bus-directory';
+import { buildIettLineContextHref } from '@/lib/iett-route-variant-codes';
+import { formatIettFreshness } from '@/lib/iett-static/presentation';
 import BusPostsClient from '../BusPostsClient';
 import StructuredData from '@/components/seo/StructuredData';
 import DataSourceNotice from '@/components/ui/DataSourceNotice';
@@ -11,7 +16,7 @@ const CATEGORY_SLUG = 'otobus-hatlari';
 const ISTANBUL_PATH = '/otobus-hatlari/istanbul';
 
 export async function generateMetadata(): Promise<Metadata> {
-  const category = await fetchCategoryBySlug(CATEGORY_SLUG);
+  const category = await fetchCategoryBySlug(CATEGORY_SLUG).catch(() => null);
 
   if (!category) {
     return {
@@ -46,50 +51,40 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function OtobusHatlariPage() {
-  const category = await fetchCategoryBySlug(CATEGORY_SLUG);
-  if (!category) notFound();
-
-  const [allCategories, initialPosts] = await Promise.all([
-    fetchCategories(),
-    fetchPosts({ categoryId: category.id, per_page: 20, orderby: 'title', order: 'asc' }),
+  await connection();
+  const [category, directory] = await Promise.all([
+    fetchCategoryBySlug(CATEGORY_SLUG).catch(() => null),
+    getIstanbulLines().catch(() => null),
   ]);
-
-  const subCategories = allCategories.filter(c => c.parentId === category.id);
+  const lines = directory?.lines ?? [];
+  const description = category?.description || 'İstanbul İETT otobüs hatlarını, sefer saatlerini ve güzergâh duraklarını inceleyin.';
+  const freshness = formatIettFreshness(directory?.metadata ?? null);
 
   return (
-    <>
+    <main className="container mx-auto px-4 py-6">
       <StructuredData
-        id={`schema-collection-${category.slug}`}
+        id="schema-collection-otobus-hatlari"
         data={{
-            '@context': 'https://schema.org',
-            '@type': 'CollectionPage',
-            name: 'İstanbul Otobüs Hatları',
-            description: category.description || `${category.name} kategorisindeki yazılar`,
-            url: `${SITE_URL}${ISTANBUL_PATH}`,
-            isPartOf: { '@type': 'WebSite', name: 'Hızlı Ulaşım', url: SITE_URL },
-            ...(initialPosts.length > 0 && {
-              mainEntity: {
-                '@type': 'ItemList',
-                numberOfItems: initialPosts.length,
-                itemListElement: initialPosts.slice(0, 10).map((post, i) => ({
-                  '@type': 'ListItem',
-                  position: i + 1,
-                  url: (() => {
-                    const catId = post.categoryIds?.[0];
-                    const cat = catId ? allCategories.find(c => c.id === catId) : null;
-                    const parent = cat?.parentId ? allCategories.find(c => c.id === cat.parentId) : null;
-                    if (parent && cat) return `${SITE_URL}/${parent.slug}/${cat.slug}/${post.slug}`;
-                    if (cat) return `${SITE_URL}/${cat.slug}/${post.slug}`;
-                    return `${SITE_URL}/${CATEGORY_SLUG}/${post.slug}`;
-                  })(),
-                  name: post.title,
-                })),
-              },
-            }),
+          '@context': 'https://schema.org',
+          '@type': 'CollectionPage',
+          name: 'İstanbul Otobüs Hatları',
+          description,
+          url: SITE_URL + ISTANBUL_PATH,
+          isPartOf: { '@type': 'WebSite', name: 'Hızlı Ulaşım', url: SITE_URL },
+          ...(lines.length > 0 && {
+            mainEntity: {
+              '@type': 'ItemList',
+              numberOfItems: lines.length,
+              itemListElement: lines.slice(0, 10).map(({ code, name }, i) => ({
+                '@type': 'ListItem', position: i + 1, name: code + ' · ' + name,
+                url: SITE_URL + buildIettLineContextHref(code),
+              })),
+            },
+          }),
         }}
       />
       <StructuredData
-        id={`schema-breadcrumb-${category.slug}`}
+        id="schema-breadcrumb-otobus-hatlari"
         data={{
             '@context': 'https://schema.org',
             '@type': 'BreadcrumbList',
@@ -100,18 +95,22 @@ export default async function OtobusHatlariPage() {
             ],
         }}
       />
-      <BusPostsClient
-        category={category}
-        allCategories={allCategories}
-        subCategories={subCategories}
-        initialPosts={initialPosts}
+      <h1 className="text-xl font-bold text-gray-900 md:text-2xl">İstanbul Otobüs Hatları</h1>
+      <p className="mt-2 text-sm text-gray-600">{description}</p>
+      <Breadcrumb className="my-4" items={[{ label: 'Otobüs Hatları', href: '/otobus-hatlari' }, { label: 'İstanbul' }]} />
+      <Link href="/otobus-duraklari" prefetch={false} className="mb-2 inline-flex min-h-11 items-center text-sm font-semibold text-brand-dark-blue underline underline-offset-4">
+        İstanbul otobüs durakları
+      </Link>
+      {freshness && <p className="mb-3 text-xs text-gray-600">{freshness}</p>}
+      {lines.length ? <BusPostsClient lines={lines} /> : (
+        <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          İETT hat listesi şu anda alınamadı. Hareket saatlerine aşağıdaki resmî kaynaktan ulaşabilirsiniz.
+        </p>
+      )}
+      <DataSourceNotice
+        sources={['iett', 'ibbOpenData']}
+        note="Otobüs hattı, durak, sefer ve güzergâh verileri İETT ile İBB Açık Veri kaynaklarından sağlanır."
       />
-      <div className="container mx-auto px-4 pb-6">
-        <DataSourceNotice
-          sources={['iett', 'ibbOpenData']}
-          note="Otobüs hattı, durak, sefer ve güzergâh verileri İETT ile İBB Açık Veri kaynaklarından sağlanır."
-        />
-      </div>
-    </>
+    </main>
   );
 }

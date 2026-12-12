@@ -1,3 +1,5 @@
+import { normalizeGuideLocation } from './guideLocation.ts';
+import { articleAuthor, guideName } from './articlePublication.ts';
 import type { BlogCategory, BlogPost } from '../types/WordPress';
 
 export type JsonLdObject = Record<string, unknown>;
@@ -68,12 +70,6 @@ function extractTableValue(content: string, label: string): string | undefined {
   return value || undefined;
 }
 
-function extractPlaceName(title: string): string {
-  return title
-    .replace(/\s*(?:['’](?:a|e|ya|ye|na|ne))?\s*(?:nasıl gidilir\??|yol tarifi)\s*$/iu, '')
-    .trim() || title;
-}
-
 function extractAddress(post: BlogPost): JsonLdObject | undefined {
   const streetAddress = extractTableValue(post.content, 'Açık adres');
   const addressLocality = extractTableValue(post.content, 'Bulunduğu ilçe');
@@ -127,6 +123,8 @@ export function buildSiteEntitySchema(siteUrl = DEFAULT_SITE_URL): JsonLdObject 
         '@id': organizationId,
         name: 'Hızlı Ulaşım',
         url: normalizedSiteUrl,
+        sameAs: ['https://www.facebook.com/hizliulasim'],
+        email: 'iletisim@hizliulasim.com',
         logo: {
           '@type': 'ImageObject',
           url: `${normalizedSiteUrl}/android-chrome-512x512.png`,
@@ -159,11 +157,21 @@ export function buildPlaceEntity(
 
   const customAddress = isJsonLdObject(customPlace?.address) ? customPlace.address : undefined;
   const generatedAddress = extractAddress(post);
+  const customFields = { ...customPlace };
+  const geo = customFields.geo;
+  if (isJsonLdObject(geo) && 'latitude' in geo && 'longitude' in geo
+    && !normalizeGuideLocation(post.id, Number(geo.latitude), Number(geo.longitude))) {
+    delete customFields.geo;
+  }
 
   return {
     '@type': mappedType || 'Place',
     '@id': `${canonicalUrl}#place`,
-    name: extractPlaceName(post.title),
+    name: extractTableValue(post.content, 'Tam adı')
+      || extractTableValue(post.content, 'Resmî adı')
+      || guideName(post.title),
+    ...(generatedAddress && { address: generatedAddress }),
+    ...customFields,
     ...(post.location && {
       geo: {
         '@type': 'GeoCoordinates',
@@ -171,8 +179,6 @@ export function buildPlaceEntity(
         longitude: post.location.longitude,
       },
     }),
-    ...(generatedAddress && { address: generatedAddress }),
-    ...customPlace,
     ...(customAddress && { address: { ...generatedAddress, ...customAddress } }),
   };
 }
@@ -195,7 +201,11 @@ export function buildArticleEntitySchema({
   const articleId = `${canonicalUrl}#article`;
   const webPageId = `${canonicalUrl}#webpage`;
   const breadcrumbId = `${canonicalUrl}#breadcrumb`;
-  const description = post.excerpt || post.title;
+  const description = post.excerpt.trim().replace(/\s*\[(?:&hellip;|…|\.\.\.)\]$/u, '') || post.title;
+  const author = articleAuthor(post.author);
+  const modifiedAt = post.modifiedAt && Date.parse(post.modifiedAt) > Date.parse(post.publishedAt)
+    ? post.modifiedAt
+    : undefined;
   const categories = [mainCategory, category].filter(
     (item, index, items): item is BlogCategory =>
       Boolean(item) && items.findIndex((candidate) => candidate?.id === item?.id) === index,
@@ -239,11 +249,9 @@ export function buildArticleEntitySchema({
         headline: post.title,
         description,
         datePublished: post.publishedAt,
-        dateModified: post.modifiedAt || post.publishedAt,
+        ...(modifiedAt && { dateModified: modifiedAt }),
         inLanguage: 'tr-TR',
-        author: post.author?.name
-          ? { '@type': 'Person', name: post.author.name }
-          : { '@id': `${normalizedSiteUrl}/#organization` },
+        ...(author && { author: { '@type': 'Person', ...author } }),
         publisher: {
           '@type': 'Organization',
           '@id': `${normalizedSiteUrl}/#organization`,
@@ -267,7 +275,7 @@ export function buildArticleEntitySchema({
         name: post.title,
         description,
         datePublished: post.publishedAt,
-        dateModified: post.modifiedAt || post.publishedAt,
+        ...(modifiedAt && { dateModified: modifiedAt }),
         inLanguage: 'tr-TR',
         isPartOf: { '@id': `${normalizedSiteUrl}/#website` },
         mainEntity: { '@id': articleId },

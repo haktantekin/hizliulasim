@@ -1,7 +1,13 @@
+'use client';
+
+import { usePathname } from 'next/navigation';
 import { Mail, MessageCircle } from 'lucide-react';
 import ContactForm from '@/components/ui/ContactForm';
 
 export default function FooterContact() {
+  const pathname = usePathname();
+  if (pathname === '/iletisim' || pathname === '/iletisim/') return null;
+
   return (
     <section
       aria-labelledby="footer-contact-title"
@@ -14,9 +20,9 @@ export default function FooterContact() {
               <span className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-light-blue/30">
                 <MessageCircle aria-hidden="true" className="h-4 w-4" />
               </span>
-              <h2 id="footer-contact-title" className="text-base font-bold text-gray-900">
+              <p id="footer-contact-title" className="text-base font-bold text-gray-900">
                 Bize yazın
-              </h2>
+              </p>
             </div>
             <p className="max-w-sm text-xs leading-5 text-gray-500">
               Görüş, öneri veya hata bildiriminizi kısaca iletin.

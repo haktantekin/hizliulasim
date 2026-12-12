@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useState } from 'react';
 import dynamic from 'next/dynamic';
+import type { StopPageData } from './iett-page-data';
 import type { IETTDurak } from '@/types/iett';
 import { MapPin, Star } from 'lucide-react';
 import Breadcrumb from '@/components/ui/Breadcrumb';
@@ -24,6 +25,7 @@ const DurakMap = dynamic(() => import('./DurakMap'), {
 
 interface Props {
   durakKodu: string;
+  initialData?: StopPageData;
 }
 
 type StopResult = { code: string } & (
@@ -31,12 +33,15 @@ type StopResult = { code: string } & (
   | { kind: 'not-found' | 'error' }
 );
 
-export default function DurakDetayClient({ durakKodu }: Props) {
+export default function DurakDetayClient({ durakKodu, initialData }: Props) {
   const [result, setResult] = useState<StopResult | null>(null);
   const [favoriteError, setFavoriteError] = useState<string | null>(null);
   const favoriteErrorId = useId();
-  const current = result?.code === durakKodu ? result : null;
+  const current: StopResult | null = initialData
+    ? { code: durakKodu, kind: 'success', durak: initialData.stop, freshness: initialData.freshness }
+    : result?.code === durakKodu ? result : null;
   const durak = current?.kind === 'success' ? current.durak : null;
+  const name = initialData?.name ?? durak?.SDURAKADI.replace(/\s+durağ[ıi]$/iu, '') ?? '';
   const favoriteStop = durak ? parseSavedTransitStop({
     id: getFavoriteStopId({ stopId: durakKodu, stopCode: durakKodu }),
     stopCode: durakKodu, name: durak.SDURAKADI, latitude: durak.YKOORDINATI, longitude: durak.XKOORDINATI,
@@ -46,6 +51,7 @@ export default function DurakDetayClient({ durakKodu }: Props) {
   const updateFailed = favoriteError !== null && favoriteError === favoriteStop?.id;
 
   useEffect(() => {
+    if (initialData) return;
     const controller = new AbortController();
     const params = new URLSearchParams({ kod: durakKodu });
     void (async () => {
@@ -70,7 +76,7 @@ export default function DurakDetayClient({ durakKodu }: Props) {
     })();
 
     return () => controller.abort();
-  }, [durakKodu]);
+  }, [durakKodu, initialData]);
 
   if (!current) {
     return (
@@ -130,7 +136,7 @@ export default function DurakDetayClient({ durakKodu }: Props) {
       <div className="py-6 border-b border-gray-200 mb-6">
         <div className="flex items-start gap-4">
           <div className="min-w-0 flex-1">
-            <h1 className="mb-1 text-lg font-bold wrap-break-word text-gray-900">{durak.SDURAKADI}{durak.ILCEADI && ` - ${durak.ILCEADI}`}</h1>
+            <h1 className="mb-1 text-lg font-bold wrap-break-word text-gray-900">{name} Durağı ({durakKodu}){durak.ILCEADI && ' – ' + durak.ILCEADI}</h1>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-gray-500">
               {durak.DURAKTIPI && <span>Tip: {durak.DURAKTIPI}</span>}
               {durak.ENGELLIKULLANIMI === 'E' && (
@@ -187,7 +193,7 @@ export default function DurakDetayClient({ durakKodu }: Props) {
       )}
 
       {/* Geçen Hatlar */}
-      <DurakHatlarClient durakKodu={durakKodu} durakAdi={durak.SDURAKADI} />
+      <DurakHatlarClient durakKodu={durakKodu} durakAdi={name} initialData={initialData} />
     </>
   );
 }

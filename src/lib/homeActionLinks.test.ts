@@ -8,6 +8,7 @@ test('ana sayfa rehber bağlantılarını üstte, günlük servis bağlantılar�
     '/ulasim-rehberi',
     '/yol-tarifi',
     '/otobus-hatlari',
+    '/otobus-duraklari',
     '/minibus-hatlari',
     '/ulasim-ucreti-hesaplama',
   ]);
