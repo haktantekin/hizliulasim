@@ -4,15 +4,18 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { ShieldCheck, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { analyticsConsentKey, type AnalyticsConsent } from '@/lib/googleAnalytics';
 import { getTurkishCalendarContext } from '@/lib/recommendations/calendar';
 import { liveJourneyViewPath } from '@/lib/transit/live-journey';
 
+type CookieConsent = 'accepted' | 'rejected';
+
+// Keep existing choices and dismissals for the directions map.
+const CONSENT_KEY = 'analytics_consent';
 const LEGACY_CONSENT_KEY = 'cookie_consent';
 const PROMPT_DISMISSED_DAY_KEY = 'analytics_prompt_dismissed_day';
 const OPEN_PREFERENCES_EVENT = 'hizliulasim:open-cookie-preferences';
-const PREFERENCES_DIALOG_ID = 'analytics-consent-dialog';
-const CookieConsentContext = createContext<AnalyticsConsent | null | undefined>(undefined);
+const PREFERENCES_DIALOG_ID = 'cookie-consent-dialog';
+const CookieConsentContext = createContext<CookieConsent | null | undefined>(undefined);
 
 export function useCookieConsent() {
   return useContext(CookieConsentContext);
@@ -23,12 +26,12 @@ export function openCookiePreferences() {
 }
 const CONSENT_BUTTON_CLASS = 'min-h-11 rounded-xl px-3 py-2 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-dark-blue';
 
-function readAnalyticsConsent(): AnalyticsConsent | null {
+function readCookieConsent(): CookieConsent | null {
   try {
-    const saved = window.localStorage.getItem(analyticsConsentKey);
+    const saved = window.localStorage.getItem(CONSENT_KEY);
     if (saved === 'accepted' || saved === 'rejected') return saved;
 
-    // Preserve earlier opt-outs. The old banner did not ask for analytics specifically.
+    // Preserve earlier opt-outs without treating legacy opt-ins as map consent.
     if (window.localStorage.getItem(LEGACY_CONSENT_KEY) === 'rejected') return 'rejected';
   } catch {}
   return null;
@@ -57,20 +60,16 @@ export default function CookieBanner({ children }: { children: ReactNode }) {
 }
 
 function SiteCookieBanner({ children }: { children: ReactNode }) {
-  const [consent, setConsent] = useState<AnalyticsConsent | null>();
+  const [consent, setConsent] = useState<CookieConsent | null>();
   const [preferencesOpen, setPreferencesOpen] = useState(false);
   const [promptDismissed, setPromptDismissed] = useState(false);
-  const currentChoice = useRef<AnalyticsConsent | null>(null);
   const dismissedDayFallback = useRef<string | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const shouldOpenDialog = preferencesOpen || (consent === null && !promptDismissed);
 
   useEffect(() => {
     function restoreConsent() {
-      const choice = readAnalyticsConsent();
-      currentChoice.current = choice;
-      window.setGoogleAnalyticsConsent?.(choice);
-      setConsent(choice);
+      setConsent(readCookieConsent());
     }
 
     function restorePromptDismissal() {
@@ -85,13 +84,8 @@ function SiteCookieBanner({ children }: { children: ReactNode }) {
     }
 
     function handleStorage(event: StorageEvent) {
-      if (event.key === analyticsConsentKey || event.key === LEGACY_CONSENT_KEY || event.key === null) {
-        const choice = readAnalyticsConsent();
-        if (currentChoice.current !== choice) {
-          currentChoice.current = choice;
-          window.setGoogleAnalyticsConsent?.(choice ?? 'rejected');
-          setConsent(choice);
-        }
+      if (event.key === CONSENT_KEY || event.key === LEGACY_CONSENT_KEY || event.key === null) {
+        restoreConsent();
       }
       if (event.key === PROMPT_DISMISSED_DAY_KEY || event.key === null) {
         restorePromptDismissal();
@@ -139,17 +133,13 @@ function SiteCookieBanner({ children }: { children: ReactNode }) {
     setPreferencesOpen(false);
   }
 
-  function handleConsent(value: AnalyticsConsent) {
+  function handleConsent(value: CookieConsent) {
     try {
-      window.localStorage.setItem(analyticsConsentKey, value);
+      window.localStorage.setItem(CONSENT_KEY, value);
       window.localStorage.removeItem(LEGACY_CONSENT_KEY);
       window.localStorage.removeItem(PROMPT_DISMISSED_DAY_KEY);
     } catch {
       // The choice still applies to this page if browser storage is unavailable.
-    }
-    if (currentChoice.current !== value) {
-      currentChoice.current = value;
-      window.setGoogleAnalyticsConsent?.(value);
     }
     setConsent(value);
     dismissedDayFallback.current = null;
@@ -163,8 +153,8 @@ function SiteCookieBanner({ children }: { children: ReactNode }) {
       <dialog
         id={PREFERENCES_DIALOG_ID}
         ref={dialogRef}
-        aria-labelledby="analytics-consent-title"
-        aria-describedby="analytics-consent-description"
+        aria-labelledby="cookie-consent-title"
+        aria-describedby="cookie-consent-description"
         onCancel={(event) => {
           event.preventDefault();
           closePreferences();
@@ -176,7 +166,7 @@ function SiteCookieBanner({ children }: { children: ReactNode }) {
             <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-blue-100 text-blue-800">
               <ShieldCheck size={22} aria-hidden="true" />
             </span>
-            <h2 id="analytics-consent-title" className="text-xl font-bold text-brand-dark-blue">
+            <h2 id="cookie-consent-title" className="text-xl font-bold text-brand-dark-blue">
               Çerez tercihleri
             </h2>
           </div>
@@ -189,10 +179,10 @@ function SiteCookieBanner({ children }: { children: ReactNode }) {
             <X size={20} aria-hidden="true" />
           </button>
         </div>
-        <p id="analytics-consent-description" className="mt-1 text-sm leading-snug text-slate-700">
-          Kabul ederseniz Google Analytics çerezleri etkinleşir ve Yol Tarifi sayfasındaki harita yüklenir.
-          Reddederseniz analiz çerezleri kaldırılır. Haritasız rota arayabilirsiniz.
-          Sitenin ayrı kullanım sayacı çerez kullanmaz.
+        <p id="cookie-consent-description" className="mt-1 text-sm leading-snug text-slate-700">
+          Çerezleri kabul ederseniz Yol Tarifi sayfasında harita açılır.
+          Reddetseniz de rota arayabilir ve yolculuk adımlarını okuyabilirsiniz.
+          Sitenin kullanım sayacı çerez kullanmaz.
         </p>
         <Link
           href="/cerez-politikasi"

@@ -3,7 +3,7 @@ import Link from 'next/link';
 
 export const metadata: Metadata = {
   title: 'Çerez Politikası',
-  description: 'Hızlı Ulaşım’ın kullandığı çerezler, tarayıcı depolaması ve analiz tercihlerini yönetme seçenekleri.',
+  description: 'Hızlı Ulaşım’ın kullandığı çerezler, tarayıcı depolaması ve Yol Tarifi haritası için çerez tercihlerinizi yönetme seçenekleri.',
   alternates: { canonical: '/cerez-politikasi' },
 };
 
@@ -25,12 +25,6 @@ export default function Page() {
           Üyelik ve diğer kişisel veri işlemleri hakkında <Link href="/gizlilik-politikasi">Gizlilik Politikası</Link> geçerlidir.
         </p>
 
-        <h2>Google Analytics çerezleri</h2>
-        <p>
-          Google Analytics yalnızca kabul ettiğinizde etkinleşir ve analiz çerezlerini kullanabilir.
-          Google bu ölçüm sırasında ziyaret bilgileri, IP adresi ve tarayıcı bilgileri gibi teknik verileri işleyebilir.
-        </p>
-
         <h2>Yol Tarifi haritası</h2>
         <p>
           <Link href="/yol-tarifi" prefetch={false}>Yol Tarifi</Link> sayfasındaki etkileşimli harita yalnızca
@@ -41,7 +35,7 @@ export default function Page() {
 
         <h2>Site kullanım istatistikleri</h2>
         <p>
-          Hızlı Ulaşım, canlı ve günlük oturum sayılarını da kendi sunucusunda hesaplar. Bu ölçüm çerez kullanmaz.
+          Hızlı Ulaşım, canlı ve günlük oturum sayılarını kendi sunucusunda hesaplar. Bu ölçüm çerez kullanmaz.
           Açık sekmenin belleğinde rastgele bir oturum kodu oluşturulur ve sunucuda bu kodun özeti tutulur.
           Canlı raporda oturumun son herkese açık sayfa yolu ve son etkinlik zamanı kullanılır.
           Günlük rapor için tarih ve herkese açık sayfa yolları son 30 günle sınırlı olarak tutulur.
@@ -69,8 +63,8 @@ export default function Page() {
         <h2>Çerez tercihlerini değiştirme</h2>
         <p>
           Menüdeki <strong>Çerez Tercihleri</strong> veya sayfanın altındaki <strong>Gizlilik seçenekleri</strong>
-          {' '}düğmesinden Google Analytics çerez izninizi değiştirebilirsiniz.
-          Reddettiğinizde Google Analytics ölçümü durur ve siteye ait Google Analytics çerezleri kaldırılır.
+          {' '}düğmesinden çerez tercihinizi değiştirebilirsiniz.
+          Reddettiğinizde Yol Tarifi haritası kapanır. Rota arama özelliğini kullanmaya devam edebilirsiniz.
         </p>
         <h2>Tarayıcı çerezlerini yönetme</h2>
         <p>

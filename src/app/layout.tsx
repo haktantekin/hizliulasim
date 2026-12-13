@@ -10,11 +10,9 @@ import CookieBanner from '../components/ui/CookieBanner';
 import Footer from '../components/ui/Footer';
 import Header from '../components/ui/Header';
 import AnonymousPageView from '../components/analytics/AnonymousPageView';
-import GoogleAnalyticsRouteSync from '../components/analytics/GoogleAnalyticsRouteSync';
 import { getAnonymousAnalyticsSecret } from '../lib/anonymousAnalyticsSecret';
 import IettAlertBar from '../components/iett/IettAlertBar';
 import { getCachedIettAlertBarAlerts } from '../services/iett-alert-bar-cache';
-import { googleAnalyticsBootstrap } from '../lib/googleAnalytics';
 
 // Avoid fetching distinct deployment-tagged and bare URLs for the same font.
 const outfit = Outfit({ subsets: ["latin"], display: "swap", preload: false });
@@ -93,8 +91,6 @@ export default function RootLayout({
         <link rel="alternate" type="application/rss+xml" title="Hızlı Ulaşım Blog RSS" href="/feed.xml" />
       </head>
       <body className={outfit.className}>
-        <script id="google-analytics-bootstrap" dangerouslySetInnerHTML={{ __html: googleAnalyticsBootstrap }} />
-
         <ReduxProvider>
           <QueryProvider>
             <DrawerProvider>
@@ -113,7 +109,6 @@ export default function RootLayout({
               <div aria-hidden className="h-16" />
             </div>
             <BottomBar />
-            <GoogleAnalyticsRouteSync />
             {getAnonymousAnalyticsSecret() && <AnonymousPageView />}
             </DrawerProvider>
           </QueryProvider>
