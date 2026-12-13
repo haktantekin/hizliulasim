@@ -757,15 +757,13 @@ function compareProducerConnections(first: TransitConnection, second: TransitCon
     || first.stopSequence - second.stopSequence;
 }
 
-async function* streamBucket(snapshot: LoadedSnapshot, bucket: Bucket, manifest: TransitManifest,
-  checkTime: () => void): AsyncGenerator<ConnectionInstance> {
+function bucketValidator(bucket: Bucket, manifest: TransitManifest, checkTime: () => void) {
   const indexes = manifest.indexes;
   const context = { calendars: indexes, serviceDays: [bucket.day], serviceDate: bucket.day.serviceDate,
     localDepartureSeconds: bucket.day.departureSeconds, departureEpochMs: bucket.startEpochMs };
   const serviceIds = new Set<string>();
   let previousRecord: TransitConnection | undefined;
-  let records = 0;
-  for await (const value of streamSnapshotConnections(snapshot, bucket.path, { checkTime })) {
+  return (value: unknown) => {
     checkTime();
     const record = value as TransitConnection;
     if (!isConnection(record) || record.serviceClass !== bucket.classId || Math.floor(record.departure / hourSeconds) !== bucket.hour
@@ -782,8 +780,17 @@ async function* streamBucket(snapshot: LoadedSnapshot, bucket: Bucket, manifest:
       throw new TransitSnapshotError('INVALID_SHARD');
     }
     previousRecord = record;
+    return instantiate(record, bucket.day);
+  };
+}
+
+async function* streamBucket(snapshot: LoadedSnapshot, bucket: Bucket, manifest: TransitManifest,
+  checkTime: () => void): AsyncGenerator<ConnectionInstance> {
+  const validate = bucketValidator(bucket, manifest, checkTime);
+  let records = 0;
+  for await (const value of streamSnapshotConnections(snapshot, bucket.path, { checkTime })) {
     records++;
-    yield instantiate(record, bucket.day);
+    yield validate(value);
   }
   if (records === 0) throw new TransitSnapshotError('INVALID_SHARD');
 }
@@ -926,7 +933,10 @@ export function routeTransitSnapshot(snapshot: LoadedSnapshot, input: RouterQuer
       : createTransferNeighborhoodReader(snapshot, limits, checkTime, diagnostics);
 
     interface BucketCursor {
-      iterator: AsyncIterator<ConnectionInstance>;
+      iterator: AsyncIterator<unknown[]>;
+      batch: unknown[];
+      index: number;
+      validate: ReturnType<typeof bucketValidator>;
       current: ConnectionInstance;
     }
 
@@ -940,11 +950,15 @@ export function routeTransitSnapshot(snapshot: LoadedSnapshot, input: RouterQuer
       previousByTrip.set(key, record);
     }
 
-    async function advanceCursor(cursor: BucketCursor) {
+    async function advanceBatch(cursor: BucketCursor) {
       const next = await cursor.iterator.next();
       checkTime();
       if (next.done) active.splice(active.indexOf(cursor), 1);
-      else cursor.current = next.value;
+      else {
+        cursor.batch = next.value;
+        cursor.index = 0;
+        cursor.current = cursor.validate(cursor.batch[0]);
+      }
     }
 
     async function drainBefore(exclusiveEnd: number, routeConnections: boolean) {
@@ -975,7 +989,8 @@ export function routeTransitSnapshot(snapshot: LoadedSnapshot, input: RouterQuer
             for (const label of expandable) scan.expandTransfers(label);
           }
         }
-        await advanceCursor(cursor);
+        if (++cursor.index < cursor.batch.length) cursor.current = cursor.validate(cursor.batch[cursor.index]);
+        else await advanceBatch(cursor);
       }
     }
 
@@ -1000,11 +1015,12 @@ export function routeTransitSnapshot(snapshot: LoadedSnapshot, input: RouterQuer
           connectionReadPaths.add(bucket.path);
           diagnostics.connectionShards = connectionReadPaths.size;
         }
-        const iterator = streamBucket(snapshot, bucket, snapshot.manifest, checkTime)[Symbol.asyncIterator]();
+        const iterator = streamSnapshotConnections(snapshot, bucket.path, { checkTime, batches: true });
+        const validate = bucketValidator(bucket, snapshot.manifest, checkTime);
         const first = await iterator.next();
         checkTime();
         if (first.done) throw new TransitSnapshotError('INVALID_SHARD');
-        active.push({ iterator, current: first.value });
+        active.push({ iterator, validate, batch: first.value, index: 0, current: validate(first.value[0]) });
       }
 
       const nextStart = buckets[index]?.startEpochMs ?? Infinity;

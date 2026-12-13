@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
-import { connectionPath, fixtureStorage } from '../test-storage.ts';
+import { setImmediate } from 'node:timers/promises';
+import { connectionPath, contentPath, decoyStopPath, destinationStopPath, fixtureStorage, originStopPath } from '../test-storage.ts';
 import { createTransitRouteHandler } from './handler.ts';
 
 const evening = '2026-11-10T18:00:00+03:00';
@@ -19,12 +20,12 @@ function search(body: Record<string, unknown>, now = evening) {
 }
 
 // The fixture runs only on 10 November. GTFS hour 24 belongs to that service day.
-function publishNightTrip(t: TestContext, hour: number) {
+function publishNightTrip(t: TestContext, hour: number, withPrevious = false) {
   const storage = fixtureStorage(t);
   const serviceClass = 'a'.repeat(64);
   const path = connectionPath(hour);
   const departure = hour * 3600 + 5 * 60;
-  storage.publish('current', 'night_test', {
+  const publish = (pointer: 'current' | 'previous', version: string) => storage.publish(pointer, version, {
     schemaVersion: 2,
     overrides: {
       [path]: { connections: [{
@@ -40,6 +41,8 @@ function publishNightTrip(t: TestContext, hour: number) {
       manifest.indexes.connectionBuckets = { [`${serviceClass}-${hour}`]: path };
     },
   });
+  publish('current', 'night_test');
+  if (withPrevious) publish('previous', 'night_previous');
   return storage;
 }
 
@@ -65,6 +68,33 @@ test('night search uses a dated trip at the 18:00 Istanbul boundary and returns 
   assert.ok(Date.parse(journey.arrivalAt) > Date.parse('2026-11-10T15:20:00Z'));
   assert.ok(Date.parse(journey.arrivalAt) < Date.parse('2026-11-10T15:21:00Z'));
   assert.equal(storage.reads.some((path) => path.includes('/transfers/') || path.includes('pilot')), false);
+});
+
+test('night preflight caps simultaneous reads and drains a failed version before starting fallback', async (t) => {
+  const storage = publishNightTrip(t, 18, true);
+  storage.files.delete(`versions/night_test/${contentPath}`);
+  let active = 0;
+  let peak = 0;
+  let activeAtFallback = -1;
+  storage.readHooks.set('previous.json', () => { activeAtFallback = active; });
+  for (const version of ['night_test', 'night_previous']) {
+    for (const path of [contentPath, originStopPath, destinationStopPath, decoyStopPath, connectionPath(18)]) {
+      if (version === 'night_test' && path === contentPath) continue;
+      storage.readHooks.set(`versions/${version}/${path}`, async () => {
+        peak = Math.max(peak, ++active);
+        await setImmediate();
+        active--;
+      });
+    }
+  }
+  const response = await search({ departureAt: evening });
+  assert.equal(response.status, 200);
+  const { metadata } = await response.json();
+  assert.equal(metadata.usedFallback, true);
+  assert.equal(metadata.dataVersion, 'night_previous');
+  assert.equal(activeAtFallback, 0);
+  assert.equal(peak, 4);
+  assert.equal(storage.reads.includes(`versions/night_test/${connectionPath(18)}`), false);
 });
 
 test('24:05 GTFS service can be boarded before or after Istanbul midnight on the original service day', async (t) => {

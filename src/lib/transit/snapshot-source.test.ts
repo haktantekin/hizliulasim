@@ -182,6 +182,45 @@ test('streams connection records split across inflate chunks without treating es
   assert.deepEqual(await collectConnections(await loadActiveSnapshot()), records);
 });
 
+test('batched forward scans preserve rows across chunk boundaries and unusual headsigns', async (t) => {
+  const root = await setupStorage(t);
+  const records = Array.from({ length: 800 }, (_, i) => ({
+    i, destination: ['Söğütlüçeşme', 'tepe, merkez', 'bina "A" {2}', '📍'][i % 4],
+    id: 'x'.repeat(150), ...(i % 33 === 0 ? { nested: [{ n: i }] } : {}),
+  }));
+  const pointer = await stageVersion(root, 'batched_v1', {
+    fileBytes: { [connectionPath]: gzipSync(JSON.stringify({ connections: records })) },
+  });
+  await writePointer(root, 'current', pointer);
+  const snapshot = await loadActiveSnapshot();
+  const actual: unknown[] = [];
+  for await (const batch of streamSnapshotConnections(snapshot, connectionPath, { batches: true })) {
+    assert.ok(batch.length > 0 && batch.length <= 128);
+    actual.push(...batch);
+  }
+  assert.deepEqual(actual, records);
+  assert.deepEqual(actual, await collectConnections(snapshot));
+});
+
+test('batched scans fail closed for malformed flat records and oversized strings', async (t) => {
+  const root = await setupStorage(t);
+  const collect = async () => {
+    for await (const batch of streamSnapshotConnections(await loadActiveSnapshot(), connectionPath, { batches: true })) {
+      void batch;
+    }
+  };
+  for (const [i, record, code] of [
+    [1, '{"id":3,,}', 'INVALID_SHARD'], [2, '{"id":"' + 'x'.repeat(65536) + '"}', 'JSON_COMPLEXITY'],
+  ] as const) {
+    const pointer = await stageVersion(root, 'broken_v' + i, {
+      fileBytes: { [connectionPath]: gzipSync('{"connections":[{"id":2},' + record + ']}') },
+    });
+    await writePointer(root, 'current', pointer);
+    clearTransitSnapshotCacheForTests();
+    await assert.rejects(collect(), { code });
+  }
+});
+
 test('connection streaming fails closed for malformed envelopes, hash mismatches, and aborted reads', async (t) => {
   const root = await setupStorage(t);
   const malformed = await stageVersion(root, 'malformed_v1', {

@@ -95,6 +95,7 @@ interface SnapshotPreflightOptions extends SnapshotReadOptions {
   onFallback?: (reason: SnapshotErrorCode) => void;
   connectionPreflight?: 'full' | 'compressed';
   scheduledRouteReads?: boolean;
+  parallelPreflight?: boolean;
 }
 
 export interface LoadedSnapshot {
@@ -562,6 +563,13 @@ function createComplexityTracker() {
   let escaped = false;
   let stringLength = 0;
   return {
+    pushFlatObject(text: string) {
+      containers++;
+      if (containers > maxJsonContainers || depth + 1 > maxJsonDepth) throw new TransitSnapshotError('JSON_COMPLEXITY');
+      // The fast path excludes commas in strings, including escaped punctuation.
+      for (let i = text.indexOf(','); i >= 0; i = text.indexOf(',', i + 1)) commas++;
+      if (commas > maxJsonCommas) throw new TransitSnapshotError('JSON_COMPLEXITY');
+    },
     pushStringRun(length: number) {
       stringLength += length;
       if (stringLength > maxJsonStringLength) throw new TransitSnapshotError('JSON_COMPLEXITY');
@@ -595,7 +603,7 @@ function createComplexityTracker() {
   };
 }
 
-async function* parseConnectionChunks(chunks: AsyncIterable<Buffer>): AsyncGenerator<unknown> {
+async function* parseConnectionChunks(chunks: AsyncIterable<Buffer>, compact = false): AsyncGenerator<unknown> {
   const streamDecoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
   const prefix = '{"connections":[';
   let prefixAt = 0;
@@ -605,6 +613,10 @@ async function* parseConnectionChunks(chunks: AsyncIterable<Buffer>): AsyncGener
   let recordInString = false;
   let recordEscaped = false;
   const complexity = createComplexityTracker();
+  // Only plain, complete objects within this chunk. The alternatives have disjoint
+  // first characters. Nested values, escapes, quoted commas and split records
+  // continue through the streaming parser with the same cumulative limits.
+  const flat = /\{(?:"[^"\\,]*"|[^"\\[\]{}])*\}/y;
   const stringBoundary = /["\\]/gu;
 
   function* accept(text: string): Generator<unknown> {
@@ -622,6 +634,19 @@ async function* parseConnectionChunks(chunks: AsyncIterable<Buffer>): AsyncGener
         if (offset === text.length) break;
       }
       const character = text[offset];
+      if (compact && phase === 'value' && recordDepth === 0 && character === '{') {
+        flat.lastIndex = offset;
+        const raw = flat.exec(text)?.[0];
+        if (raw && raw.length < maxJsonStringLength) {
+          complexity.pushFlatObject(raw);
+          const parsed: unknown = JSON.parse(raw);
+          if (!isRecord(parsed)) throw new TransitSnapshotError('INVALID_SHARD');
+          phase = 'separator';
+          offset += raw.length - 1;
+          yield parsed;
+          continue;
+        }
+      }
       complexity.push(character);
       if (phase === 'prefix') {
         if (character !== prefix[prefixAt++]) throw new TransitSnapshotError('INVALID_SHARD');
@@ -671,9 +696,24 @@ async function* parseConnectionChunks(chunks: AsyncIterable<Buffer>): AsyncGener
     }
   }
 
+  // One await per small batch instead of several promises per connection in
+  // the forward scan. Never retain the expanded timetable in memory.
+  function* decode(text: string) {
+    if (!compact) return yield* accept(text);
+    let batch: unknown[] = [];
+    for (const record of accept(text)) {
+      batch.push(record);
+      if (batch.length === 128) {
+        yield batch;
+        batch = [];
+      }
+    }
+    if (batch.length) yield batch;
+  }
+
   try {
-    for await (const chunk of chunks) yield* accept(streamDecoder.decode(chunk, { stream: true }));
-    yield* accept(streamDecoder.decode());
+    for await (const chunk of chunks) yield* decode(streamDecoder.decode(chunk, { stream: true }));
+    yield* decode(streamDecoder.decode());
   } catch (error) {
     if (error instanceof TransitSnapshotError) throw error;
     throw new TransitSnapshotError('INVALID_SHARD');
@@ -684,14 +724,18 @@ async function* parseConnectionChunks(chunks: AsyncIterable<Buffer>): AsyncGener
   if ((phase as string) !== 'done' || recordDepth !== 0) throw new TransitSnapshotError('INVALID_SHARD');
 }
 
-/** Read one validated connection at a time without retaining the expanded shard. */
+/** Stream validated records individually or in bounded blocks for the forward scan. */
+export function streamSnapshotConnections(snapshot: LoadedSnapshot, relativePath: string,
+  options: SnapshotConnectionStreamOptions & { batches: true }): AsyncGenerator<unknown[]>;
+export function streamSnapshotConnections(snapshot: LoadedSnapshot, relativePath: string,
+  options?: SnapshotConnectionStreamOptions): AsyncGenerator<unknown>;
 export async function* streamSnapshotConnections(snapshot: LoadedSnapshot, relativePath: string,
-  options: SnapshotConnectionStreamOptions = {}): AsyncGenerator<unknown> {
+  options: SnapshotConnectionStreamOptions & { batches?: boolean } = {}): AsyncGenerator<unknown> {
   const storage = snapshot[snapshotStorage];
   const metadata = shardMetadata(snapshot, relativePath, true);
   const compressed = await readCompressedShard(snapshot, relativePath, options);
   const chunks = expandGzipChunks(compressed, metadata, maxExpandedShardBytes(relativePath), options, storage);
-  yield* parseConnectionChunks(chunks);
+  yield* parseConnectionChunks(chunks, options.batches);
 }
 
 export async function loadSnapshotShard<T>(snapshot: LoadedSnapshot, relativePath: string): Promise<T> {
@@ -957,39 +1001,69 @@ function snapshotFailure(error: unknown): TransitSnapshotError {
 }
 
 async function attemptSnapshot(storage: SnapshotStorage, name: PointerName, selectShards: StartupShardSelector,
-  connectionPreflight: SnapshotPreflightOptions['connectionPreflight']) {
+  options: SnapshotPreflightOptions) {
+  if (options.parallelPreflight) options.signal?.throwIfAborted();
   const snapshot = await readSnapshot(storage, name).catch(snapshotFailure);
   if (snapshot instanceof TransitSnapshotError) return snapshot;
 
   // The selector runs outside the storage error handling, even when it throws a snapshot error.
   const paths = new Set([contentLinksPath, ...selectShards(snapshot.manifest)]);
-  try {
-    for (const path of paths) {
-      if (path.startsWith('connections/')) {
-        if (connectionPreflight === 'compressed') {
-          await readCompressedShard(snapshot, path, { checkTime: storage.checkTime });
-        } else {
-          for await (const _record of streamSnapshotConnections(snapshot, path, { checkTime: storage.checkTime })) {
-            // Full preflight validates the complete startup shard without retaining its records.
-            void _record;
-          }
-        }
-      } else await loadSnapshotShard(snapshot, path);
+  const preflight = async (path: string) => {
+    if (!path.startsWith('connections/')) {
+      await loadSnapshotShard(snapshot, path);
+    } else if (options.connectionPreflight === 'compressed') {
+      await readCompressedShard(snapshot, path, { checkTime: storage.checkTime });
+    } else {
+      for await (const _record of streamSnapshotConnections(snapshot, path, { checkTime: storage.checkTime })) {
+        // Full preflight validates the complete startup shard without retaining its records.
+        void _record;
+      }
     }
-    return snapshot;
-  } catch (error) {
-    return snapshotFailure(error);
+  };
+  if (!options.parallelPreflight) {
+    try {
+      for (const path of paths) await preflight(path);
+      return snapshot;
+    } catch (error) {
+      return snapshotFailure(error);
+    }
   }
+
+  // Stop assigning paths on the first failure. Drain in-flight reads before trying another version.
+  const pending = paths.values();
+  let failed = false;
+  const worker = async () => {
+    try {
+      while (!failed) {
+        options.checkTime?.();
+        options.signal?.throwIfAborted();
+        const next = pending.next();
+        if (next.done) break;
+        await preflight(next.value);
+      }
+    } catch (error) {
+      failed = true;
+      throw error;
+    }
+  };
+  const results = await Promise.allSettled(Array.from({ length: Math.min(4, paths.size) }, worker));
+  options.checkTime?.();
+  options.signal?.throwIfAborted();
+  let failure: TransitSnapshotError | undefined;
+  for (const result of results) {
+    if (result.status === 'rejected') failure = snapshotFailure(result.reason);
+  }
+  return failure ?? snapshot;
 }
 
 /** Pin a snapshot after validating the shard paths needed to start this request. */
 export async function loadActiveSnapshotWithPreflight(selectShards: StartupShardSelector,
   options: SnapshotPreflightOptions = {}): Promise<LoadedSnapshot> {
   const storage = await getStorage(options);
-  const current = await attemptSnapshot(storage, 'current', selectShards, options.connectionPreflight);
+  const current = await attemptSnapshot(storage, 'current', selectShards, options);
   if (!(current instanceof TransitSnapshotError)) return current;
 
-  const fallback = await attemptSnapshot(storage, 'previous', selectShards, options.connectionPreflight);
+  const fallback = await attemptSnapshot(storage, 'previous', selectShards, options);
   if (fallback instanceof TransitSnapshotError) throw new TransitSnapshotError('DATA_UNAVAILABLE');
   if (options.onFallback) options.onFallback(current.code);
   else console.warn({ event: 'transit_snapshot_fallback', version: fallback.version, reason: current.code });

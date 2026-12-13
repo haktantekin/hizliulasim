@@ -137,6 +137,7 @@ export function createTransitRouteHandler({
         ...(!night && manifest.schemaVersion === 2 ? [manifest.indexes.transferGraph] : []),
       ], { checkTime, signal: abort.signal, connectionPreflight: 'compressed',
         scheduledRouteReads: arriveBy || night,
+        parallelPreflight: night,
         onFallback: (reason) => { fallbackReason = reason; } });
       const snapshot = night || arrivalAt || query.travelMode === 'bus' ? baseSnapshot
         : await loadSnapshotWithRoutingPilot(baseSnapshot, query.departureAt);
