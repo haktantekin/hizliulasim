@@ -220,6 +220,40 @@ test('loads the current directory, normalized line code, and stop code from one 
   assert.equal((await loadIettStaticStop('1'))?.data.stop.SDPICARETNO, '1');
 });
 
+test('a cold stop starts the directory and stop reads together after manifest validation', async t => {
+  const root = await setupStorage(t);
+  await writePointer(root, 'current', await stageVersion(root, 'cold_stop'));
+  delete process.env.IETT_STATIC_STORAGE_PATH;
+  process.env.IETT_STATIC_BASE_URL = 'https://static.example.test/';
+  const reads: string[] = [];
+  let concurrent = false;
+  t.mock.method(globalThis, 'fetch', async (url: URL) => {
+    const path = url.pathname.slice(1);
+    reads.push(path);
+    if (path.endsWith('/directory.json.gz')) {
+      await new Promise<void>(resolve => setImmediate(resolve));
+      concurrent = reads.some(name => name.includes('/stops/'));
+    }
+    return new Response(new Uint8Array(await readFile(join(root, path))));
+  });
+  assert.equal((await loadIettStaticStop('1'))?.data.stop.SDPICARETNO, '1');
+  assert.deepEqual(reads.slice(0, 2), ['current.json', 'versions/cold_stop/manifest.json']);
+  assert.equal(reads.length, 4);
+  assert.equal(concurrent, true);
+});
+
+test('a broken directory cannot publish a stop or turn a missing index entry into a false 404', async t => {
+  const root = await setupStorage(t);
+  await writePointer(root, 'current', await stageVersion(root, 'broken', {
+    expandedDirectoryBytes: Buffer.from('{}'),
+  }));
+  await writePointer(root, 'previous', await stageVersion(root, 'good', { stopCode: '2' }));
+  assert.equal(await loadIettStaticStop('1'), null);
+  assert.equal((await loadIettStaticStop('2'))?.version, 'good');
+  await writePointer(root, 'current', await stageVersion(root, 'valid'));
+  assert.equal(await loadIettStaticStop('2'), null);
+});
+
 test('parallel stop lookups share verified data but refresh on a new pointer and retry failures', async t => {
   const root = await setupStorage(t);
   const pointer = await stageVersion(root, 'stop_index_a');

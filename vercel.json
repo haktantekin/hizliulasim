@@ -1,6 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "functions": {
+    "src/app/otobus-duraklari/*/page.tsx": {
+      "regions": ["fra1"]
+    },
     "src/app/api/transit/route/route.ts": {
       "regions": ["fra1"]
     },

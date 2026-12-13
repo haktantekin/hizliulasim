@@ -443,10 +443,16 @@ export async function loadIettStaticLine(code: string): Promise<LoadedIettStatic
 export async function loadIettStaticStop(code: string): Promise<LoadedIettStaticResource<IettStaticStop> | null> {
   if (!/^[0-9]{1,12}$/.test(code)) return null;
   return withFallback(async (snapshot) => {
-    await readDirectory(snapshot);
     const path = snapshot.manifest.indexes.stops[code];
-    if (path === undefined) return null;
-    const data = parseShard(await readShard(snapshot, path), parseIettStaticStop);
+    if (path === undefined) {
+      // A missing code is authoritative only for a healthy directory.
+      await readDirectory(snapshot);
+      return null;
+    }
+    // Both files are pinned by the verified manifest. Require both to succeed
+    // before exposing the stop, without waiting a second network round trip.
+    const [, bytes] = await Promise.all([readDirectory(snapshot), readShard(snapshot, path)]);
+    const data = parseShard(bytes, parseIettStaticStop);
     if (data.stop.SDPICARETNO !== code) throw new IettStaticSourceError('INVALID_SHARD');
     return resource(snapshot, data);
   });
