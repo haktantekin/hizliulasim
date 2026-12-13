@@ -1,8 +1,10 @@
 import { parseRouteRequest, type Coordinate, type TransitItinerary } from '../../../../lib/transit/contracts.ts';
 import { getTransitRouteFare } from '../../../../lib/transit/fare-route-sources.ts';
 import { buildItinerary } from '../../../../lib/transit/itinerary.ts';
+import { getServiceContext } from '../../../../lib/transit/service-calendar.ts';
+import { isNightDeparture, nightHorizonMs } from '../../../../lib/transit/night-time.ts';
 import { DEFAULT_ROUTER_LIMITS, getAllowedTransitModes, getArriveByConnectionPaths, getTopologyConnectionPaths,
-  routeTransitArriveBy, routeTransitTopology, type RouterLimits, type StopWalk } from '../../../../lib/transit/router.ts';
+  getStartupConnectionPaths, routeTransitSnapshot, routeTransitArriveBy, routeTransitTopology, type RouterLimits, type StopWalk } from '../../../../lib/transit/router.ts';
 import { loadActiveSnapshotWithPreflight, loadSnapshotWithRoutingPilot, TransitSnapshotError } from '../../../../lib/transit/snapshot-source.ts';
 import { estimateWalk, findNearbyStops, getNearbyStopGridPaths, loadNearbyStopGrid,
   type NearbyStop } from '../../../../lib/transit/spatial.ts';
@@ -36,6 +38,7 @@ function stopWalk({ stop, distanceMeters }: NearbyStop): StopWalk {
 }
 
 interface RouteHandlerOptions {
+  night?: boolean;
   now?: () => Date;
   clock?: () => number;
   limits?: Partial<RouterLimits>;
@@ -47,11 +50,15 @@ interface RouteHandlerOptions {
 export function createTransitRouteHandler({
   now = () => new Date(),
   clock = () => performance.now(),
-  limits = {},
+  night = false,
+  limits: overrides = {},
   log = (entry) => { process.stdout.write(`${JSON.stringify(entry)}\n`); },
   walkingRoute = (query, signal) => requestGoogleWalkingItinerary(query, { signal }),
   loadFareTariff,
 }: RouteHandlerOptions = {}) {
+  const limits: Partial<RouterLimits> = night
+    ? { wallTimeMs: 24000, horizonSeconds: nightHorizonMs / 1000, maxBoardings: 2, maxBuckets: 10, ...overrides }
+    : overrides;
   const wallTimeMs = limits.wallTimeMs === undefined ? DEFAULT_ROUTER_LIMITS.wallTimeMs : limits.wallTimeMs;
   const maxAlternatives = limits.maxAlternatives ?? DEFAULT_ROUTER_LIMITS.maxAlternatives;
 
@@ -104,6 +111,10 @@ export function createTransitRouteHandler({
       }
       const { arrivalAt } = query;
       arriveBy = arrivalAt !== undefined;
+      if (night) {
+        if (arrivalAt || query.travelMode !== 'transit' || query.preference !== 'fastest'
+          || query.departureAt < requestedAt || !isNightDeparture(query.departureAt.getTime())) return fail('INVALID_REQUEST');
+      }
 
       checkTime();
       if (query.travelMode === 'walking') {
@@ -121,15 +132,19 @@ export function createTransitRouteHandler({
         ...getNearbyStopGridPaths(manifest, points).values(),
         ...(arrivalAt
           ? getArriveByConnectionPaths(manifest, query.departureAt, arrivalAt, limits, checkTime)
+          : night ? getStartupConnectionPaths(manifest, query.departureAt, limits, checkTime)
           : getTopologyConnectionPaths(manifest, query.departureAt, limits, checkTime)),
-        ...(manifest.schemaVersion === 2 ? [manifest.indexes.transferGraph] : []),
+        ...(!night && manifest.schemaVersion === 2 ? [manifest.indexes.transferGraph] : []),
       ], { checkTime, signal: abort.signal, connectionPreflight: 'compressed',
-        scheduledRouteReads: arriveBy,
+        scheduledRouteReads: arriveBy || night,
         onFallback: (reason) => { fallbackReason = reason; } });
-      const snapshot = arrivalAt || query.travelMode === 'bus' ? baseSnapshot
+      const snapshot = night || arrivalAt || query.travelMode === 'bus' ? baseSnapshot
         : await loadSnapshotWithRoutingPilot(baseSnapshot, query.departureAt);
       version = snapshot.version;
       usedFallback = snapshot.usedFallback;
+      if (night && !getServiceContext(query.departureAt, snapshot.manifest).serviceDays.length) {
+        return fail('DATA_UNAVAILABLE', 'OUTSIDE_SERVICE_CALENDAR');
+      }
 
       checkTime();
       const grid = await loadNearbyStopGrid(snapshot, points, checkTime);
@@ -155,6 +170,7 @@ export function createTransitRouteHandler({
       const routingOptions = { clock, checkTime, diagnostics };
       const result = arrivalAt
         ? await routeTransitArriveBy(snapshot, { ...routingQuery, arrivalAt }, routingOptions)
+        : night ? await routeTransitSnapshot(snapshot, routingQuery, { ...routingOptions, sameStopTransfersOnly: true })
         : await routeTransitTopology(snapshot, routingQuery, routingOptions);
       checkTime();
       if (result.status === 'budget-exceeded') return fail('ROUTE_TIMEOUT', result.budget);
@@ -165,7 +181,7 @@ export function createTransitRouteHandler({
       for (const journey of result.journeys.slice(0, maxAlternatives)) {
         checkTime();
         const itinerary = await buildItinerary(journey, snapshot, { now });
-        if (arrivalAt) {
+        if (arrivalAt || night) {
           itinerary.departureAt = new Date(journey[0].departureEpochMs).toISOString();
           itinerary.arrivalAt = new Date(journey[journey.length - 1].arrivalEpochMs).toISOString();
         }
@@ -206,7 +222,7 @@ export function createTransitRouteHandler({
     } finally {
       clearTimeout(timer);
       abort.abort();
-      log({ event: 'transit_route', outcome, elapsedMs: Math.round(clock() - started), version, usedFallback,
+      log({ event: night ? 'transit_night_route' : 'transit_route', outcome, elapsedMs: Math.round(clock() - started), version, usedFallback,
         connectionShards: diagnostics.connectionShards, transferShards: diagnostics.transferShards,
         originCandidates, destinationCandidates, alternatives,
         ...(errorCode && { errorCode }), ...(remoteReadFailure && { remoteReadFailure }),

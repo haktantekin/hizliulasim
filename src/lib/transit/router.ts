@@ -810,6 +810,8 @@ export async function* streamScheduledStopDepartures(snapshot: LoadedSnapshot, s
 }
 
 export interface SnapshotRouterOptions {
+  /** Allow changing vehicles at the same stop, without cross-platform walks. */
+  sameStopTransfersOnly?: boolean;
   /** Monotonic milliseconds. Useful for deterministic deadline tests. */
   clock?: () => number;
   /** Keeps a smaller caller budget in force throughout the scan. */
@@ -920,7 +922,8 @@ export function routeTransitSnapshot(snapshot: LoadedSnapshot, input: RouterQuer
     const buckets = selectBuckets(snapshot.manifest, scan.departureEpochMs, scan.endEpochMs, checkTime);
     const previousByTrip = new Map<string, TransitConnection>();
     const connectionReadPaths = new Set<string>();
-    const readTransferNeighborhood = createTransferNeighborhoodReader(snapshot, limits, checkTime, diagnostics);
+    const readTransferNeighborhood = options.sameStopTransfersOnly ? undefined
+      : createTransferNeighborhoodReader(snapshot, limits, checkTime, diagnostics);
 
     interface BucketCursor {
       iterator: AsyncIterator<ConnectionInstance>;
@@ -963,7 +966,7 @@ export function routeTransitSnapshot(snapshot: LoadedSnapshot, input: RouterQuer
           if (expandable.length > 0 && instance.arrivalEpochMs < scan.endEpochMs
             && scan.canImprove(instance.arrivalEpochMs)) {
             const gridPath = snapshot.manifest.indexes.stops[instance.connection.toStopId];
-            const transfers = readTransferNeighborhood(gridPath);
+            const transfers = readTransferNeighborhood?.(gridPath);
             if (transfers) {
               const edges = await transfers;
               checkTime();

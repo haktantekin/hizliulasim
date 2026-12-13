@@ -7,6 +7,10 @@
     "src/app/api/transit/route/route.ts": {
       "regions": ["fra1"]
     },
+    "src/app/api/transit/night-route/route.ts": {
+      "regions": ["fra1"],
+      "maxDuration": 30
+    },
     "src/app/api/transit/nearby-departures/route.ts": {
       "regions": ["fra1"],
       "maxDuration": 30

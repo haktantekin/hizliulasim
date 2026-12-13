@@ -3,6 +3,7 @@ import type {
   TransitRouteRequest, TransitStopReference,
 } from './contracts.ts';
 import { parseInstant } from './iso-time.ts';
+import { nightHorizonMs } from './night-time.ts';
 import { canonicalizeRouteCoordinates } from './route-search-area.ts';
 
 const errorMessages = {
@@ -201,14 +202,14 @@ function getErrorCode(value: unknown): TransitRouteErrorCode {
 
 async function fetchTransitRoutes(
   body: string,
-  arrivalAt: Date | undefined,
-  signal?: AbortSignal,
+  { arrivalAt, nightDepartureMs, signal }: { arrivalAt?: Date; nightDepartureMs?: number; signal?: AbortSignal },
 ): Promise<TransitRouteResponse> {
   signal?.throwIfAborted();
+  const endpoint = nightDepartureMs === undefined ? '/api/transit/route' : '/api/transit/night-route';
   let response: Response;
   let payload: unknown;
   try {
-    response = await fetch('/api/transit/route', {
+    response = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body,
@@ -223,8 +224,11 @@ async function fetchTransitRoutes(
 
   signal?.throwIfAborted();
   if (!response.ok) throw new TransitRouteError(getErrorCode(payload), arrivalAt !== undefined);
-  if (!isRouteResponse(payload, arrivalAt?.getTime())) throw new TransitRouteError('DATA_UNAVAILABLE');
+  const deadline = nightDepartureMs === undefined ? arrivalAt?.getTime() : nightDepartureMs + nightHorizonMs;
+  if (!isRouteResponse(payload, deadline)) throw new TransitRouteError('DATA_UNAVAILABLE');
   for (const itinerary of payload.itineraries) {
+    if (nightDepartureMs !== undefined && (parseInstant(itinerary.departureAt) < nightDepartureMs
+      || !itinerary.steps.some((step) => step.kind === 'ride'))) throw new TransitRouteError('DATA_UNAVAILABLE');
     if (itinerary.fare !== undefined && !isRouteFare(itinerary.fare)) delete itinerary.fare;
     for (const step of itinerary.steps) {
       if (step.kind === 'ride' && step.alightingOptions !== undefined
@@ -234,11 +238,7 @@ async function fetchTransitRoutes(
   return payload;
 }
 
-export async function requestTransitRoutes(
-  input: TransitRouteRequest,
-  signal?: AbortSignal,
-): Promise<TransitRouteResponse> {
-  signal?.throwIfAborted();
+function routeRequestBody(input: TransitRouteRequest): string {
   const origin = canonicalizeRouteCoordinates(...input.origin);
   const destination = canonicalizeRouteCoordinates(...input.destination);
   const { arrivalAt } = input;
@@ -247,7 +247,7 @@ export async function requestTransitRoutes(
     throw new TransitRouteError('INVALID_REQUEST');
   }
 
-  const body = JSON.stringify({
+  return JSON.stringify({
     originLat: origin[0],
     originLng: origin[1],
     destinationLat: destination[0],
@@ -256,13 +256,30 @@ export async function requestTransitRoutes(
     preference: input.preference,
     travelMode: input.travelMode,
   });
+}
 
+export async function requestNightRoutes(
+  { origin, destination, departureAt }: Pick<TransitRouteRequest, 'origin' | 'destination' | 'departureAt'>,
+  signal?: AbortSignal,
+): Promise<TransitRouteResponse> {
+  signal?.throwIfAborted();
+  const body = routeRequestBody({ origin, destination, departureAt, preference: 'fastest', travelMode: 'transit' });
+  return fetchTransitRoutes(body, { nightDepartureMs: departureAt.getTime(), signal });
+}
+
+export async function requestTransitRoutes(
+  input: TransitRouteRequest,
+  signal?: AbortSignal,
+): Promise<TransitRouteResponse> {
+  signal?.throwIfAborted();
+  const body = routeRequestBody(input);
+  const { arrivalAt } = input;
   try {
-    return await fetchTransitRoutes(body, arrivalAt, signal);
+    return await fetchTransitRoutes(body, { arrivalAt, signal });
   } catch (error) {
     if (arrivalAt !== undefined || !(error instanceof TransitRouteError) || error.code !== 'DATA_UNAVAILABLE') {
       throw error;
     }
-    return fetchTransitRoutes(body, arrivalAt, signal);
+    return fetchTransitRoutes(body, { arrivalAt, signal });
   }
 }

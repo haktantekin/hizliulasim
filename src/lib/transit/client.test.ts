@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { requestTransitRoutes, TransitRouteError } from './client.ts';
+import { requestNightRoutes, requestTransitRoutes, TransitRouteError } from './client.ts';
 import type { TransitItinerary, TransitRouteRequest } from './contracts.ts';
 import { buildTransitPlannerUrl, parseTransitPlannerUrl } from './share-url.ts';
 
@@ -41,6 +41,12 @@ const payload = {
   metadata: { dataVersion: 'fixture_v1', usedFallback: false },
   diagnostics: { connectionBuckets: 1, connectionShards: 1, originCandidates: 2, destinationCandidates: 3 },
 };
+const nightInput = { ...input, departureAt: new Date('2026-11-10T23:55:00+03:00') };
+const nightTrip = {
+  ...itinerary, departureTime: '23:55', arrivalTime: '00:05',
+  departureAt: nightInput.departureAt.toISOString(), arrivalAt: '2026-11-11T00:05:00+03:00',
+  steps: [{ ...itinerary.steps[0], departureTime: '23:55', arrivalTime: '00:05' }],
+};
 
 const orderedStops = [
   { stopId: 'board', name: 'Çarşı', coordinate: [41, 29] },
@@ -76,6 +82,54 @@ test('posts the seven route contract fields without putting coordinates in the r
   });
   assert.equal(init?.cache, 'no-store');
   assert.equal(init?.signal, signal);
+});
+
+test('requests only fastest transit departures from the night endpoint and accepts midnight crossings', async (t) => {
+  const result = { ...payload, itineraries: [nightTrip] };
+  const fetchRoute = t.mock.method(globalThis, 'fetch', async () => Response.json(result));
+  const signal = new AbortController().signal;
+  const request = { ...nightInput, arrivalAt: new Date('2026-11-11T03:00:00+03:00'), travelMode: 'walking' };
+
+  assert.deepEqual(await requestNightRoutes(request, signal), result);
+  assert.equal(fetchRoute.mock.callCount(), 1);
+  const [url, init] = fetchRoute.mock.calls[0].arguments as Parameters<typeof fetch>;
+  assert.equal(url, '/api/transit/night-route');
+  assert.equal(init?.method, 'POST');
+  assert.equal(init?.signal, signal);
+  assert.equal(init?.cache, 'no-store');
+  assert.deepEqual(JSON.parse(String(init?.body)), {
+    originLat: 41.00123, originLng: 28.99988, destinationLat: 41.02123, destinationLng: 29.02123,
+    departureAt: '2026-11-10T20:55:00.000Z', preference: 'fastest', travelMode: 'transit',
+  });
+});
+
+test('requires a ride and exact times inside the 150 minutes after the requested night departure for every option', async (t) => {
+  const deadline = new Date(nightInput.departureAt.getTime() + 150 * 60_000);
+  const atLimit = { ...nightTrip, arrivalAt: deadline.toISOString() };
+  const fetchRoute = t.mock.method(globalThis, 'fetch', async () => Response.json({ ...payload, itineraries: [atLimit] }));
+  for (const invalid of [
+    itinerary,
+    { ...nightTrip, arrivalAt: undefined },
+    { ...nightTrip, departureAt: '2026-11-10T23:54:59+03:00' },
+    { ...nightTrip, arrivalAt: '2026-11-11T00:05:00' },
+    { ...nightTrip, departureAt: '2026-11-11T00:01:00+03:00', arrivalAt: new Date(deadline.getTime() + 1).toISOString() },
+    { ...nightTrip, steps: [{ ...nightTrip.steps[0], kind: 'walk', mode: 'walking' }] },
+  ]) {
+    fetchRoute.mock.mockImplementationOnce(async () => Response.json({ ...payload, itineraries: [nightTrip, invalid] }));
+    await assert.rejects(requestNightRoutes(nightInput), { code: 'DATA_UNAVAILABLE' });
+  }
+  assert.deepEqual((await requestNightRoutes(nightInput)).itineraries, [atLimit]);
+});
+
+test('night searches do not retry service errors, and reject invalid or aborted input before fetching', async (t) => {
+  const fetchRoute = t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({ error: { code: 'DATA_UNAVAILABLE' } }, { status: 503 }));
+  await assert.rejects(requestNightRoutes({ ...nightInput, departureAt: new Date(NaN) }), { code: 'INVALID_REQUEST' });
+  await assert.rejects(requestNightRoutes({ ...nightInput, destination: [0, 0] }), { code: 'INVALID_REQUEST' });
+  await assert.rejects(requestNightRoutes(nightInput, AbortSignal.abort()), { name: 'AbortError' });
+  assert.equal(fetchRoute.mock.callCount(), 0);
+  await assert.rejects(requestNightRoutes(nightInput), { code: 'DATA_UNAVAILABLE' });
+  assert.equal(fetchRoute.mock.callCount(), 1);
 });
 
 test('retries a now route once with the same request after data becomes unavailable', async (t) => {

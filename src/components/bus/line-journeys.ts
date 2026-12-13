@@ -7,6 +7,7 @@ import { iettHospitalVariantCode, iettHospitalVariantParentCode } from '@/lib/ie
 import { getIett19vPatterns, iett19vSnapshotVersion } from './bus-route-variants';
 import type { LinePageData } from './iett-page-data';
 import { createLineMatcher } from './line-alternatives';
+import { lineDirections } from './line-directions';
 import { lineConnections, nearestConnections } from './line-connections';
 
 let matcher: ReturnType<typeof createLineMatcher> | undefined;
@@ -42,11 +43,7 @@ export async function lineJourneys(code: string, data: LinePageData) {
   const version = data.freshness.version;
   // The full index stays on the server. Never compare two versions of the network.
   const match = version === catalog.version ? matcher ??= createLineMatcher(catalog) : null;
-  return (['D', 'G'] as const).flatMap(direction => {
-    const ordered = stops.filter(s => s.YON === direction).sort((a, b) => a.SIRANO - b.SIRANO);
-    const terminal = ordered.at(-1)?.YON_ADI.trim();
-    if (!terminal || ordered.length < 2 || ordered.some((s, i) => s.HATKODU !== code
-      || s.SIRANO !== i + 1 || s.YON_ADI.trim() !== terminal)) return [];
+  return lineDirections(code, stops).flatMap(({ direction, terminal, stops: ordered }) => {
     const alternatives = match?.(version, ordered) ?? [];
     const transfers = nearestConnections(nearby.transfers, direction);
     const places = nearestConnections(nearby.guides, direction);

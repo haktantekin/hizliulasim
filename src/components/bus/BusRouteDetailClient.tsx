@@ -21,13 +21,16 @@ import type { LinePageData } from './iett-page-data';
 import type { LineJourney } from './line-journeys';
 import LineJourneys from './LineJourneys';
 import LineScheduleSummary from './LineScheduleSummary';
+import NightTravel from './NightTravel';
+import { lineDirections } from './line-directions';
+import { coordinatesInRouteSearchArea } from '@/lib/transit/route-search-area';
 import { loadBusRouteDetailResponses } from './bus-route-detail-data';
 import IettLineAlerts from '@/components/iett/IettLineAlerts';
 import { buildBusRouteTabs, type BusRouteTabId } from './bus-route-tabs';
 import LiveVehiclePanel from './LiveVehiclePanel';
 import { BusRouteDaySelector, BusRouteInfoCards, BusRouteStopCard, BusRouteTabBar, BusRouteTimeGrid } from './BusRouteDetailParts';
 import { getIettDirectionLabel, getIettServiceDisplayCode, iettHospitalVariantCode, iettHospitalVariantParentCode, isIettRouteDirection } from '@/lib/iett-route-variant-codes';
-import { getIett19vPatterns, groupIettRouteSchedules, hospitalRouteName, iett19vSource } from './bus-route-variants';
+import { getIett19vPatterns, groupIettRouteSchedules, hospitalRouteName, iett19vSource, iett19vSnapshotVersion } from './bus-route-variants';
 
 const RouteMap = dynamic(() => import('./RouteMap'), {
   ssr: false,
@@ -197,6 +200,14 @@ function BusRouteDetail({ hatKodu, wpContent, initialData, journeys, direction, 
   const filteredSchedule = groupedSchedule.filter((group) => group.dayType === effectiveDay);
 
   const routeVariants = useMemo(() => getIett19vPatterns(hatKodu, seferler), [hatKodu, seferler]);
+  const nightRoutes = useMemo(() => {
+    if (supportsVariantMap && freshness?.version !== iett19vSnapshotVersion) return [];
+    const stops = supportsVariantMap
+      ? routeVariants.filter(r => r.displayCode === hatKodu && r.group !== 'ring').flatMap(r => r.stops)
+      : duraklar;
+    return lineDirections(hatKodu, stops).filter(route => route.stops.every(s =>
+      coordinatesInRouteSearchArea(s.YKOORDINATI, s.XKOORDINATI)));
+  }, [duraklar, freshness?.version, hatKodu, routeVariants, supportsVariantMap]);
   const activeVariant = selectedPatternId
     ? routeVariants.find(({ id }) => id === selectedPatternId)
     : routeVariants.find((variant) => (!direction || variant.direction === direction)
@@ -384,12 +395,13 @@ function BusRouteDetail({ hatKodu, wpContent, initialData, journeys, direction, 
               <span className="text-sm font-medium text-brand-soft-blue">{scheduleDataLabel} sefer saatleri</span>
               <IettDataFreshness freshness={freshness} />
             </div>
-            {Boolean(journeys?.length) && (
+            {(Boolean(journeys?.length) || nightRoutes.length > 0) && (
               <nav aria-label="Hat sayfasında hızlı erişim" className="flex flex-wrap gap-x-4 text-sm font-medium text-brand-dark-blue underline decoration-blue-200 underline-offset-4">
                 {relevantSchedules.some(s => s.SGUZERAH?.trim() && DAY_TYPE_LABELS[s.SGUNTIPI]
                   && getIettServiceDisplayCode(s.SHATKODU, s.SGUZERAH) === hatKodu) && (
                   <a className="py-2" href="#line-frequency">Sefer sıklığı</a>
                 )}
+                {nightRoutes.length > 0 && <a className="py-2" href="#night-travel">Son sefer ve gece ulaşımı</a>}
                 {journeys?.some(r => r.alternatives.length > 0) && (
                   <a className="py-2" href="#line-alternatives">Alternatif hatlar</a>
                 )}
@@ -481,6 +493,8 @@ function BusRouteDetail({ hatKodu, wpContent, initialData, journeys, direction, 
             ))}
             <LineStopDirectory stops={displayedStops} variants={routeVariants} />
             <LineScheduleSummary code={hatKodu} schedules={relevantSchedules} />
+            {nightRoutes.length > 0 && <NightTravel code={hatKodu} routes={nightRoutes} schedules={relevantSchedules}
+              initialDirection={initialDirection} initialStop={initialStop} />}
             {journeys?.length ? <LineJourneys code={hatKodu} routes={journeys} /> : null}
           </div>
         )}
