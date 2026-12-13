@@ -45,6 +45,14 @@ Canlı ve günlük kaynak dökümleri, oturum başına bir kaynak kategorisi gö
 
 Canlı sayfa bilgisi zaman penceresi sonunda rapordan çıkar. WordPress'in saatlik görevi eski canlı kayıtları ve 30 günlük pencerenin dışındaki oturum kayıtlarını siler. Tekil ölçüm, CMS eklentisi ve web güncellemesi birlikte çalışmaya başladığında veri alır.
 
+### Canlı hareketler
+
+`plugins/hizliulasim-activity` klasörünü kendi adıyla ZIP içine alın ve Hızlı Ulaşım Analytics ile birlikte etkinleştirin. Mevcut sayacın anahtarını ve açık sayfa listesini kullanır. WordPress’te **Analytics → Canlı Hareketler** yalnızca yönetici yetkisiyle açılır. Panel görünürken beş saniyede bir yenilenir.
+
+Hareket bildirimi için **Gizlilik seçenekleri → Kullanım hareketleri** seçilir. Önceki harita tercihi bu izni vermez. Son 30 dakikadaki en güncel 80 sekme ve sekme başına en fazla 64 olay gösterilir. Hareketsizlik eşiği 30 saniyedir. Tek başına hareketsiz bir sekme bot olarak sınıflandırılmaz. Çerez ve hareket seçimleri oturumdan bağımsız günlük toplamlar olarak 30 gün tutulur. Eski kayıtların temizliği WordPress zamanlayıcısına bağlıdır.
+
+Kontrolde, izin verilene kadar `/api/analytics/activity` adresine hareket gitmediğini doğrulayın. Bir sayfa kaydırıp bir iç bağlantıyı açın. Sekme koduna tıklayın ve geçmişi kontrol edin. Hareket iznini kapattığınızda sekmenin rapordan çıkması gerekir. Bu işlemler için Google Analytics veya harita izni gerekmez.
+
 ## Kent Lokantaları
 
 1. `mu-plugins/hizliulasim-city-restaurants.php` dosyasını CMS’te `wp-content/mu-plugins/` dizinine yükleyin veya eklenti ZIP paketini **Eklentiler** ekranından kurup etkinleştirin. Tek bir kurulum yöntemi kullanın. Aktarım PHP DOM uzantısını kullanır.

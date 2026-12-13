@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { emitTransitActivity } from '@/lib/activityEvent';
 import { accountSavedTransitQueryKey } from '@/lib/transit/saved-transit';
 import { useAppDispatch } from '../store/hooks';
 import { setUser, setFavorites, setPreferences, logout as logoutAction, setUserLoading } from '../store/slices/userSlice';
@@ -139,8 +140,9 @@ export const useUpdateFavorite = () => {
   return useMutation({
     mutationFn: ({ type, action, item }: { type: 'stops' | 'routes' | 'places'; action: 'add' | 'remove'; item: FavoriteItem }) =>
       updateFavorite(type, action, item),
-    onSuccess: (data) => {
+    onSuccess: (data, { action }) => {
       dispatch(setFavorites(data));
+      if (action === 'add') emitTransitActivity('favorite');
     },
   });
 };

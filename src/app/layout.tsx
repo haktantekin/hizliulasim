@@ -10,6 +10,7 @@ import CookieBanner from '../components/ui/CookieBanner';
 import Footer from '../components/ui/Footer';
 import Header from '../components/ui/Header';
 import AnonymousPageView from '../components/analytics/AnonymousPageView';
+import LiveActivity from '../components/analytics/LiveActivity';
 import { getAnonymousAnalyticsSecret } from '../lib/anonymousAnalyticsSecret';
 import IettAlertBar from '../components/iett/IettAlertBar';
 import { getCachedIettAlertBarAlerts } from '../services/iett-alert-bar-cache';
@@ -77,6 +78,7 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const analyticsEnabled = Boolean(getAnonymousAnalyticsSecret());
   return (
     <html lang="tr">
       <head>
@@ -101,7 +103,10 @@ export default function RootLayout({
               <Header />
             </div>
             <div data-site-content className="min-h-screen">
-              <CookieBanner>{children}</CookieBanner>
+              <CookieBanner activityEnabled={analyticsEnabled}>
+                {analyticsEnabled && <LiveActivity />}
+                {children}
+              </CookieBanner>
             </div>
             <div data-site-chrome className="contents">
               <Footer />
@@ -109,7 +114,7 @@ export default function RootLayout({
               <div aria-hidden className="h-16" />
             </div>
             <BottomBar />
-            {getAnonymousAnalyticsSecret() && <AnonymousPageView />}
+            {analyticsEnabled && <AnonymousPageView />}
             </DrawerProvider>
           </QueryProvider>
         </ReduxProvider>

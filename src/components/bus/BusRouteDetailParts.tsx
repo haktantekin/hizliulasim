@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
+import { emitTransitActivity } from '@/lib/activityEvent';
 import { scheduleDataLabel } from '@/lib/iett-static/presentation';
 import type { BusRouteTab, BusRouteTabId } from './bus-route-tabs';
 
@@ -33,7 +34,10 @@ export function BusRouteTabBar({ tabs, activeTab, stopCount, onChange }: {
           key={tab.id}
           type="button"
           aria-pressed={activeTab === tab.id}
-          onClick={() => onChange(tab.id)}
+          onClick={() => {
+            onChange(tab.id);
+            if (tab.id === 'schedule' && activeTab !== tab.id) emitTransitActivity('schedule');
+          }}
           className={`flex items-center gap-1.5 whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-medium transition-colors ${
             activeTab === tab.id ? 'border-brand-soft-blue text-brand-soft-blue' : 'border-transparent text-gray-500 hover:text-gray-700'
           }`}
@@ -56,7 +60,11 @@ export function BusRouteDaySelector<T extends number | string>({ days, selected,
   return (
     <div className="flex flex-wrap gap-2" role="group" aria-label="Sefer günü">
       {days.map(({ value, label }) => (
-        <button key={value} type="button" aria-pressed={selected === value} onClick={() => onChange(value)}
+        <button key={value} type="button" aria-pressed={selected === value}
+          onClick={() => {
+            onChange(value);
+            if (selected !== value) emitTransitActivity('schedule');
+          }}
           className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
             selected === value ? 'bg-brand-soft-blue text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
           }`}>

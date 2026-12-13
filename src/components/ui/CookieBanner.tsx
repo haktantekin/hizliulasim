@@ -11,11 +11,21 @@ type CookieConsent = 'accepted' | 'rejected';
 
 // Keep existing choices and dismissals for the directions map.
 const CONSENT_KEY = 'analytics_consent';
+const ACTIVITY_KEY = 'hu_activity_consent_v1';
 const LEGACY_CONSENT_KEY = 'cookie_consent';
 const PROMPT_DISMISSED_DAY_KEY = 'analytics_prompt_dismissed_day';
 const OPEN_PREFERENCES_EVENT = 'hizliulasim:open-cookie-preferences';
 const PREFERENCES_DIALOG_ID = 'cookie-consent-dialog';
 const CookieConsentContext = createContext<CookieConsent | null | undefined>(undefined);
+const ActivityContext = createContext<CookieConsent | null | undefined>(undefined);
+
+export function useActivityConsent() {
+  return useContext(ActivityContext);
+}
+
+export function readActivityConsent() {
+  return readConsent(ACTIVITY_KEY);
+}
 
 export function useCookieConsent() {
   return useContext(CookieConsentContext);
@@ -26,13 +36,13 @@ export function openCookiePreferences() {
 }
 const CONSENT_BUTTON_CLASS = 'min-h-11 rounded-xl px-3 py-2 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-dark-blue';
 
-function readCookieConsent(): CookieConsent | null {
+function readConsent(key: string): CookieConsent | null {
   try {
-    const saved = window.localStorage.getItem(CONSENT_KEY);
+    const saved = window.localStorage.getItem(key);
     if (saved === 'accepted' || saved === 'rejected') return saved;
 
     // Preserve earlier opt-outs without treating legacy opt-ins as map consent.
-    if (window.localStorage.getItem(LEGACY_CONSENT_KEY) === 'rejected') return 'rejected';
+    if (key === CONSENT_KEY && window.localStorage.getItem(LEGACY_CONSENT_KEY) === 'rejected') return 'rejected';
   } catch {}
   return null;
 }
@@ -54,13 +64,17 @@ export function CookiePreferencesButton({
   );
 }
 
-export default function CookieBanner({ children }: { children: ReactNode }) {
+type BannerProps = { children: ReactNode; activityEnabled?: boolean };
+
+export default function CookieBanner({ children, activityEnabled }: BannerProps) {
   const browsingShare = usePathname()?.replace(/\/+$/, '') === liveJourneyViewPath;
-  return browsingShare ? children : <SiteCookieBanner>{children}</SiteCookieBanner>;
+  return browsingShare ? children : <SiteCookieBanner activityEnabled={activityEnabled}>{children}</SiteCookieBanner>;
 }
 
-function SiteCookieBanner({ children }: { children: ReactNode }) {
+function SiteCookieBanner({ children, activityEnabled }: BannerProps) {
   const [consent, setConsent] = useState<CookieConsent | null>();
+  const [activity, setActivity] = useState<CookieConsent | null>();
+  const volatileChoice = useRef(false);
   const [preferencesOpen, setPreferencesOpen] = useState(false);
   const [promptDismissed, setPromptDismissed] = useState(false);
   const dismissedDayFallback = useRef<string | null>(null);
@@ -69,7 +83,9 @@ function SiteCookieBanner({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     function restoreConsent() {
-      setConsent(readCookieConsent());
+      if (volatileChoice.current) return;
+      setConsent(readConsent(CONSENT_KEY));
+      setActivity(readActivityConsent());
     }
 
     function restorePromptDismissal() {
@@ -84,7 +100,8 @@ function SiteCookieBanner({ children }: { children: ReactNode }) {
     }
 
     function handleStorage(event: StorageEvent) {
-      if (event.key === CONSENT_KEY || event.key === LEGACY_CONSENT_KEY || event.key === null) {
+      if (event.key === CONSENT_KEY || event.key === LEGACY_CONSENT_KEY || event.key === ACTIVITY_KEY || event.key === null) {
+        volatileChoice.current = false;
         restoreConsent();
       }
       if (event.key === PROMPT_DISMISSED_DAY_KEY || event.key === null) {
@@ -93,7 +110,10 @@ function SiteCookieBanner({ children }: { children: ReactNode }) {
     }
 
     function handleVisibilityChange() {
-      if (document.visibilityState === 'visible') restorePromptDismissal();
+      if (document.visibilityState === 'visible') {
+        restoreConsent();
+        restorePromptDismissal();
+      }
     }
 
     function openPreferences() {
@@ -103,10 +123,12 @@ function SiteCookieBanner({ children }: { children: ReactNode }) {
     restoreConsent();
     restorePromptDismissal();
     window.addEventListener('storage', handleStorage);
+    window.addEventListener('pageshow', handleVisibilityChange);
     window.addEventListener(OPEN_PREFERENCES_EVENT, openPreferences);
     document.addEventListener('visibilitychange', handleVisibilityChange);
     return () => {
       window.removeEventListener('storage', handleStorage);
+      window.removeEventListener('pageshow', handleVisibilityChange);
       window.removeEventListener(OPEN_PREFERENCES_EVENT, openPreferences);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
@@ -116,7 +138,10 @@ function SiteCookieBanner({ children }: { children: ReactNode }) {
     const dialog = dialogRef.current;
     if (!dialog) return;
 
-    if (shouldOpenDialog && !dialog.open) dialog.showModal();
+    if (shouldOpenDialog && !dialog.open) {
+      dialog.querySelector('form')?.reset();
+      dialog.showModal();
+    }
     if (!shouldOpenDialog && dialog.open) dialog.close();
   }, [shouldOpenDialog]);
 
@@ -133,15 +158,26 @@ function SiteCookieBanner({ children }: { children: ReactNode }) {
     setPreferencesOpen(false);
   }
 
-  function handleConsent(value: CookieConsent) {
+  function handleConsent(value: CookieConsent, measurement: CookieConsent) {
     try {
+      if (activityEnabled) window.localStorage.setItem(ACTIVITY_KEY, measurement);
       window.localStorage.setItem(CONSENT_KEY, value);
+      volatileChoice.current = false;
       window.localStorage.removeItem(LEGACY_CONSENT_KEY);
       window.localStorage.removeItem(PROMPT_DISMISSED_DAY_KEY);
     } catch {
-      // The choice still applies to this page if browser storage is unavailable.
+      volatileChoice.current = true;
+    }
+    if (activityEnabled && (value !== consent || activity !== measurement)) {
+      // Count explicit choices without a session identifier, path or referrer.
+      void fetch('/api/analytics/activity', {
+        method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer', keepalive: true,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'choice', choice: measurement, map: value }),
+      }).catch(() => {});
     }
     setConsent(value);
+    setActivity(measurement);
     dismissedDayFallback.current = null;
     setPromptDismissed(false);
     setPreferencesOpen(false);
@@ -149,7 +185,7 @@ function SiteCookieBanner({ children }: { children: ReactNode }) {
 
   return (
     <CookieConsentContext.Provider value={consent}>
-      {children}
+      <ActivityContext.Provider value={activityEnabled ? activity : null}>{children}</ActivityContext.Provider>
       <dialog
         id={PREFERENCES_DIALOG_ID}
         ref={dialogRef}
@@ -179,34 +215,51 @@ function SiteCookieBanner({ children }: { children: ReactNode }) {
             <X size={20} aria-hidden="true" />
           </button>
         </div>
-        <p id="cookie-consent-description" className="mt-1 text-sm leading-snug text-slate-700">
-          Çerezleri kabul ederseniz Yol Tarifi sayfasında harita açılır.
-          Reddetseniz de rota arayabilir ve yolculuk adımlarını okuyabilirsiniz.
-          Sitenin kullanım sayacı çerez kullanmaz.
-        </p>
-        <Link
-          href="/cerez-politikasi"
-          onClick={closePreferences}
-          className="mt-1 inline-flex min-h-11 items-center text-sm font-semibold text-brand-dark-blue underline underline-offset-2"
-        >
-          Çerez Politikası
-        </Link>
-        <div className="mt-1 grid grid-cols-2 gap-3">
-          <button
-            type="button"
-            onClick={() => handleConsent('rejected')}
-            className={`${CONSENT_BUTTON_CLASS} border border-blue-700 font-semibold text-blue-800 hover:bg-blue-50`}
+        <form onSubmit={(event) => {
+          event.preventDefault();
+          const choices = new FormData(event.currentTarget);
+          handleConsent(choices.has('map') ? 'accepted' : 'rejected', choices.has('activity') ? 'accepted' : 'rejected');
+        }}>
+          <p id="cookie-consent-description" className="my-2 text-sm text-slate-700">
+            Tercihlerinizi ayrı ayrı seçebilirsiniz. Rota aramak için izin gerekmez.
+          </p>
+          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-3 text-sm">
+            <input name="map" type="checkbox" defaultChecked={consent === 'accepted'} className="mt-0.5 size-5 shrink-0 accent-blue-700" />
+            <span><strong className="block">Yol Tarifi haritası</strong>Haritayı yüklemek için Mapbox veya OpenStreetMap’e bağlanılmasına izin veriyorum.</span>
+          </label>
+          {activityEnabled && (
+            <label className="mt-2 flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-3 text-sm">
+              <input name="activity" type="checkbox" defaultChecked={activity === 'accepted'} className="mt-0.5 size-5 shrink-0 accent-blue-700" />
+              <span><strong className="block">Kullanım hareketleri</strong>Son 30 dakikadaki sayfa geçişlerimin, tıklamalarımın, kaydırma düzeyimin ve bekleme sürelerimin ölçülmesine izin veriyorum. Yazdıklarım ve konumum kaydedilmez.</span>
+            </label>
+          )}
+          <Link
+            href="/cerez-politikasi"
+            onClick={closePreferences}
+            className="mt-1 inline-flex min-h-11 items-center text-sm font-semibold text-brand-dark-blue underline underline-offset-2"
           >
-            Reddet
+            Çerez Politikası
+          </Link>
+          <div className="mt-1 grid grid-cols-2 gap-3">
+            <button
+              type="button"
+              onClick={() => handleConsent('rejected', 'rejected')}
+              className={`${CONSENT_BUTTON_CLASS} border border-blue-700 font-semibold text-blue-800 hover:bg-blue-50`}
+            >
+              Tümünü reddet
+            </button>
+            <button
+              type="button"
+              onClick={() => handleConsent('accepted', 'accepted')}
+              className={`${CONSENT_BUTTON_CLASS} border border-blue-700 font-semibold text-blue-800 hover:bg-blue-50`}
+            >
+              Tümünü kabul et
+            </button>
+          </div>
+          <button type="submit" className={`${CONSENT_BUTTON_CLASS} mt-2 w-full bg-blue-700 font-semibold text-white hover:bg-blue-800`}>
+            Seçimlerimi kaydet
           </button>
-          <button
-            type="button"
-            onClick={() => handleConsent('accepted')}
-            className={`${CONSENT_BUTTON_CLASS} border border-blue-700 font-semibold text-blue-800 hover:bg-blue-50`}
-          >
-            Kabul Et
-          </button>
-        </div>
+        </form>
       </dialog>
     </CookieConsentContext.Provider>
   );

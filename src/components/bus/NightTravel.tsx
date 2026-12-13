@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { Moon, Search } from 'lucide-react';
+import { emitTransitActivity } from '@/lib/activityEvent';
 import { getIettDirectionLabel } from '@/lib/iett-route-variant-codes';
 import { requestNightRoutes, TransitRouteError, type TransitRouteResponse } from '@/lib/transit/client';
 import { afterLastDeparture, defaultNightDeparture, eveningDate, getNightInputError, oneAfterMidnight } from '@/lib/transit/night-time';
@@ -108,12 +109,16 @@ function NightForm({ route, code, schedules, initialStop, now }: Pick<Props, 'co
     request.current = controller;
     setChosen(value);
     setPending(true);
+    emitTransitActivity('route_search');
     try {
       const data = await requestNightRoutes({
         origin: [start.YKOORDINATI, start.XKOORDINATI], destination: [end.YKOORDINATI, end.XKOORDINATI],
         departureAt: new Date(departure),
       }, controller.signal);
-      if (!controller.signal.aborted) setResult(data);
+      if (!controller.signal.aborted) {
+        setResult(data);
+        emitTransitActivity('route_result');
+      }
     } catch (e) {
       if (controller.signal.aborted) return;
       const reason = e instanceof TransitRouteError ? e.code : 'DATA_UNAVAILABLE';

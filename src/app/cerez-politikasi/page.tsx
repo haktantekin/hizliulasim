@@ -28,8 +28,8 @@ export default function Page() {
         <h2>Yol Tarifi haritası</h2>
         <p>
           <Link href="/yol-tarifi" prefetch={false}>Yol Tarifi</Link> sayfasındaki etkileşimli harita yalnızca
-          çerezleri kabul ettiğinizde yüklenir. Haritayı görüntülemek için tarayıcınız Mapbox veya OpenStreetMap
-          sunucularına bağlanır. Tercih penceresini seçim yapmadan kapatır veya reddederseniz harita açılmaz.
+          “Yol Tarifi haritası” seçeneğini açtığınızda yüklenir. Haritayı görüntülemek için tarayıcınız Mapbox veya OpenStreetMap
+          sunucularına bağlanır. Haritayı kullanmak için hareket ölçümünü kabul etmeniz gerekmez.
           Başlangıç ve varış noktalarını yazarak rota arayabilir, yolculuk adımlarını okuyabilirsiniz.
         </p>
 
@@ -44,6 +44,24 @@ export default function Page() {
         <p>
           Geliş kaynağı Google, OpenAI/ChatGPT, Bing, Diğer siteler veya Doğrudan/belirlenemedi kategorilerinden biri olarak tutulur.
           Yönlendiren sitenin adresi ve kampanya parametrelerinin değerleri saklanmaz.
+        </p>
+
+        <h2>İsteğe bağlı hareket ölçümü</h2>
+        <p>
+          “Kullanım hareketleri” seçeneğini açarsanız siteyi geliştirmek için herkese açık sayfalardaki geçişleri,
+          bağlantı tıklamalarını, kaydırma derinliğini, etkin süreyi ve beklemeyi ölçeriz. Rota arama, sonuç görüntüleme,
+          harita açma, durak, hat, sefer ve favori işlemlerinin türünü kaydederiz. Sekme görünürken 30 saniye
+          etkileşim olmazsa bekleme süresi başlar. Arka plandaki süre sayılmaz.
+        </p>
+        <p>
+          Hareket raporu, ayrı bir geçici sekme kodunun özetiyle son 30 dakikayı gösterir. Süresi geçen kayıtlar
+          düzenli olarak temizlenir. İzni kapattığınızda ölçüm durur ve tarayıcınız bu sekmenin hareketlerini silme
+          isteği gönderir. Konum, rota parametreleri, yazılan metinler, hesap ve IP adresi hareket raporuna kaydedilmez.
+          Harici bağlantılarda hedef adresi saklamayız.
+        </p>
+        <p>
+          Tercihleriniz tarayıcınızda hatırlanır. Kabul ve ret bildirimleri bir sekmeye bağlanmadan günlük
+          toplamlar olarak 30 gün saklanır. Bu tercihler temel çerezsiz sayacı etkilemez.
         </p>
 
         <h2>Reklam tercihleri</h2>
@@ -64,7 +82,7 @@ export default function Page() {
         <p>
           Menüdeki <strong>Çerez Tercihleri</strong> veya sayfanın altındaki <strong>Gizlilik seçenekleri</strong>
           {' '}düğmesinden çerez tercihinizi değiştirebilirsiniz.
-          Reddettiğinizde Yol Tarifi haritası kapanır. Rota arama özelliğini kullanmaya devam edebilirsiniz.
+          Haritayı ve hareket ölçümünü birbirinden bağımsız açıp kapatabilirsiniz.
         </p>
         <h2>Tarayıcı çerezlerini yönetme</h2>
         <p>

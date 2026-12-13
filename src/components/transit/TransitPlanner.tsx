@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useId, useMemo, useReducer, useRef, useState, type CSSProperties, type Dispatch, type ReactNode } from 'react';
 import { ArrowLeft, ArrowLeftRight, ChevronUp, Download, Info, ListChecks, MapPinned, Maximize2, Navigation, Route, WifiOff, X } from 'lucide-react';
+import { emitTransitActivity } from '@/lib/activityEvent';
 import { requestCurrentPosition } from '@/lib/browserGeolocation';
 import { requestTransitRoutes, TransitRouteError } from '@/lib/transit/client';
 import type { Coordinate, TransitItinerary as TransitRouteItinerary } from '@/lib/transit/contracts';
@@ -94,6 +95,7 @@ function useRouteRequest(route: PlannerRoute, dispatch: Dispatch<PlannerAction>)
     // A deferred start lets the development effect replay cancel the first setup before it sends a request.
     queueMicrotask(async () => {
       if (signal.aborted) return;
+      emitTransitActivity('route_search');
       const departureAt = request.departureAt ? new Date(request.departureAt) : new Date();
       try {
         const { itineraries, metadata } = await requestTransitRoutes({
@@ -117,6 +119,10 @@ function useRouteRequest(route: PlannerRoute, dispatch: Dispatch<PlannerAction>)
     });
     return () => controller.abort();
   }, [dispatch, request]);
+
+  useEffect(() => {
+    if (route.kind === 'success') emitTransitActivity('route_result');
+  }, [route.kind]);
 }
 
 function useMapOverlayInsets(enabled: boolean) {
@@ -733,7 +739,7 @@ function PlannerControls({ variant, fixedDestination, initialState, initialShort
             <section aria-label="Harita tercihi" className="pointer-events-auto m-auto flex max-w-sm flex-col items-center gap-2 rounded-2xl border border-slate-200 bg-white p-4 text-center text-sm text-slate-700 shadow-sm md:gap-3 md:p-6">
               <MapPinned className="hidden size-8 text-brand-soft-blue md:block" aria-hidden="true" />
               <h2 className="font-bold text-brand-dark-blue md:text-lg">Harita kapalı</h2>
-              <p>Haritayı görmek için çerezleri kabul edin. Harita olmadan da rota arayabilirsiniz.</p>
+              <p>Haritayı görmek için tercihlerden “Yol Tarifi haritası”nı açın. Hareket ölçümü isteğe bağlıdır.</p>
               <CookiePreferencesButton className="inline-flex min-h-11 items-center rounded-xl bg-brand-dark-blue px-4 font-semibold text-white hover:bg-brand-soft-blue focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-dark-blue">
                 Çerez tercihlerini aç
               </CookiePreferencesButton>

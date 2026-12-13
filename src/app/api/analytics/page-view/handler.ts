@@ -1,6 +1,7 @@
 import { getAnonymousAnalyticsSecret } from '../../../../lib/anonymousAnalyticsSecret.ts';
 import { getAnalyticsPublicPath } from './path.ts';
 import { analyticsSourceHeader, isAnalyticsSource } from './source.ts';
+import { readActivity } from '../activity/payload.ts';
 
 const API_PATH = '/hizliulasim/v1/analytics';
 const DEFAULT_WORDPRESS_API = 'https://cms.hizliulasim.com/wp-json';
@@ -10,7 +11,7 @@ const SEQUENCE_HEADER = 'X-Hizliulasim-Analytics-Sequence';
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const PAGE_SEQUENCE = /^[1-9][0-9]{0,8}$/u;
 
-type AnalyticsEvent = 'page-view' | 'presence';
+type AnalyticsEvent = 'page-view' | 'presence' | 'activity';
 
 interface AnalyticsDependencies {
   secret?: string;
@@ -53,6 +54,28 @@ export function createAnalyticsPost(event: AnalyticsEvent, {
     if (!origin || (origin !== requestUrl.origin && origin !== siteOrigin)
       || (fetchSite && fetchSite !== 'same-origin')) {
       return emptyResponse(403);
+    }
+
+    if (event === 'activity') {
+      if (requestUrl.search || request.headers.has('content-encoding')) return emptyResponse(400);
+      if (!upstream || !secret) return emptyResponse(503);
+      const activity = await readActivity(request);
+      if (!activity) return emptyResponse(400);
+      try {
+        const result = await fetchImpl(upstream, {
+          method: 'POST',
+          headers: { 'X-Hizliulasim-Analytics-Key': secret, 'Content-Type': 'application/json' },
+          body: JSON.stringify(activity),
+          cache: 'no-store',
+          credentials: 'omit',
+          redirect: 'error',
+          referrerPolicy: 'no-referrer',
+          signal: AbortSignal.timeout(5_000),
+        });
+        return emptyResponse(result.status === 204 ? 204 : 502);
+      } catch {
+        return emptyResponse(502);
+      }
     }
 
     const bodyLength = request.headers.get('content-length');

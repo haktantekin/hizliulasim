@@ -4,6 +4,7 @@ import dynamic from 'next/dynamic';
 import { BusFront, LocateFixed, LoaderCircle, Minus, Plus, Utensils } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
+import { emitTransitActivity } from '@/lib/activityEvent';
 import { supportsTransitWebGL } from '@/lib/maps/webgl';
 import { requestCurrentPosition } from '@/lib/browserGeolocation';
 import type { TransitItinerary } from '@/lib/transit/contracts';
@@ -125,6 +126,7 @@ export default function TransitExploreMap({
   const [mapboxUnavailable, setMapboxUnavailable] = useState(false);
   const [leafletUnavailable, setLeafletUnavailable] = useState(false);
   const [controls, setControls] = useState<TransitMapControls | null>(null);
+  const mapOpened = useRef(false);
   const [focusPosition, setFocusPosition] = useState<TransitMapPosition | null>(null);
   const [locating, setLocating] = useState(false);
   const [locationMessage, setLocationMessage] = useState('');
@@ -155,6 +157,12 @@ export default function TransitExploreMap({
   } as CSSProperties;
 
   useEffect(() => () => { locationRequest.current++; }, []);
+
+  useEffect(() => {
+    if (!controls || mapOpened.current) return;
+    mapOpened.current = true;
+    emitTransitActivity('map_open');
+  }, [controls]);
 
   function locate(showNearby: boolean) {
     if (!navigator.geolocation) {

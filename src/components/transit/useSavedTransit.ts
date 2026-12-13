@@ -2,6 +2,7 @@
 
 import { useMemo, useSyncExternalStore } from 'react';
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { emitTransitActivity } from '@/lib/activityEvent';
 import {
   accountSavedTransitQueryKey, parseSavedTransit, parseSavedTransitLocation, parseSavedTransitStop, readSavedTransit,
   type AccountSavedTransitChange, type SavedTransit, type SavedTransitStop, type TransitShortcut,
@@ -155,9 +156,10 @@ export function useSavedTransit(enabled = true) {
       const valid = parseSavedTransitStop(stop);
       if (!valid) return false;
       const current = isAccount ? saved : parseSavedTransit(getSnapshot());
-      return save(current.stops.some(({ id }) => id === valid.id)
-        ? { action: 'remove-stop', id: valid.id }
-        : { action: 'save-stop', stop: valid });
+      if (current.stops.some(({ id }) => id === valid.id)) return save({ action: 'remove-stop', id: valid.id });
+      const added = await save({ action: 'save-stop', stop: valid });
+      if (added) emitTransitActivity('favorite');
+      return added;
     },
     removeStop: (id: string) => save({ action: 'remove-stop', id }),
   };

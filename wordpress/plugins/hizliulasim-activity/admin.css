@@ -1,0 +1,57 @@
+.hu-motion { max-width: 1350px; color: #1a3048; font-size: 14px; font-variant-numeric: tabular-nums; }
+.hu-motion header, .hm-controls, .hm-update, #hm-choices > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.hu-motion header { margin: 22px 0 18px; }
+.hu-motion header a { text-decoration: none; }
+.hu-motion h1 { color: #173552; font-weight: 650; font-size: 26px; }
+.hu-motion h2 { margin: 0; font-size: 17px; }
+.hu-motion header p { margin: 4px 0; color: #506479; }
+.hm-update { font-size: 13px; color: #087457; }
+.hm-update [data-error] { color: #ac341f; }
+.hm-cards { display: grid; gap: 12px; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 16px; }
+.hm-cards div, .hm-panel { background: white; padding: 18px 20px; border-radius: 12px; border: 1px solid #dce3eb; }
+.hm-cards div { display: flex; flex-direction: column; justify-content: space-between; gap: 12px; color: #53667a; }
+.hm-cards strong { color: #163c5f; font-size: 28px; line-height: 1.1; }
+.hm-cards div:nth-child(2) strong { color: #087457; }
+.hm-cards div:nth-child(3) strong { color: #9d5506; }
+.hm-panel { margin-bottom: 16px; }
+.hm-list { overflow: auto; max-height: 640px; margin: 14px -20px 0; }
+.hm-list table { border-collapse: collapse; width: 100%; min-width: 810px; text-align: left; font-size: 13px; }
+.hm-list th { position: sticky; top: 0; background: #eef3f9; color: #405368; font-size: 12px; z-index: 1; }
+.hm-list th, .hm-list td { padding: 13px 12px; border-bottom: 1px solid #e5eaf0; }
+.hm-list th:first-child, .hm-list td:first-child { padding-left: 20px; }
+.hm-list .button-link { font: 600 13px monospace; text-decoration: none; }
+.hm-list small { display: block; color: #5e7184; margin: 4px 0 0; font-size: 12px; }
+.hm-list .hm-path { max-width: 320px; width: 28%; overflow-wrap: anywhere; }
+.hm-list progress { display: block; width: 72px; height: 8px; margin-top: 3px; accent-color: #1973ba; }
+.hm-state { display: inline-block; font-weight: 600; border-radius: 6px; padding: 3px 8px; font-size: 12px; }
+.hm-active { background: #dcf6ef; color: #08684f; }
+.hm-idle { background: #fff1d6; color: #884706; }
+.hm-away { background: #edf0f4; color: #4f6174; }
+.hm-history { background: #f6faff; }
+.hm-history ol { margin: 12px 0 0; max-height: 255px; overflow: auto; }
+.hm-history li { display: grid; grid-template-columns: 72px 160px 1fr; gap: 12px; padding: 4px 6px; overflow-wrap: anywhere; }
+.hm-history time { color: #526a80; }
+.hm-note, .hm-explain { color: #526578; margin: 14px 0 0; }
+.hm-explain summary { cursor: pointer; font-weight: 600; }
+.hm-list td.hm-empty { text-align: center; padding: 34px 12px; color: #526578; }
+#hm-choices > div { padding: 12px 0; border-bottom: 1px solid #e5eaf0; font-size: 13px; }
+@media(max-width: 782px) {
+  .hm-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .hm-cards div { padding: 14px; }
+  .hm-panel { padding: 14px; }
+  .hm-list { margin-inline: -14px; }
+  .hm-list table, .hm-list tbody, .hm-list tr { display: block; min-width: 0; }
+  .hm-list thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .hm-list tr { display: grid; grid-template-columns: 1fr 1fr 1fr; padding: 12px 14px; gap: 10px; border-top: 1px solid #dde6ef; }
+  .hm-list td, .hm-list td:first-child { border: none; padding: 0; }
+  .hm-list .hm-path { max-width: none; width: 100%; grid-column: 1 / -1; }
+  .hm-list td:last-child:not(:first-child) { grid-column: 2 / -1; grid-row: 1; text-align: right; }
+  .hm-list td:first-child { grid-column: 1; }
+  .hm-list td.hm-empty, .hm-list .hm-history td { grid-column: 1 / -1; }
+  .hm-list td:nth-child(3)::before, .hm-list td:nth-child(4)::before, .hm-list td:nth-child(5)::before { color: #53667a; display: block; font-size: 12px; }
+  .hm-list td:nth-child(3)::before { content: 'Etkin süre'; }
+  .hm-list td:nth-child(4)::before { content: 'Bekleme'; }
+  .hm-list td:nth-child(5)::before { content: 'Kaydırma'; }
+  .hm-history li { grid-template-columns: 68px 1fr; gap: 5px; }
+  .hm-history li span { grid-column: 1 / -1; }
+}
