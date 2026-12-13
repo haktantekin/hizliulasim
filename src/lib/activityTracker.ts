@@ -25,6 +25,12 @@ export function createActivitySession(tab: string, source: AnalyticsSource) {
     let hidden = false;
 
     function push(kind: Kind, at: number, target?: string) {
+      // Fast swipes may cross several depth thresholds in one gesture.
+      const previous = events.at(-1);
+      if (kind === 'scroll' && previous?.kind === 'scroll' && at - previous.at < 1000) {
+        previous.at = at;
+        return;
+      }
       // Bound bursts without forwarding labels, form contents, or raw destinations.
       if (events.length >= 12) events.shift();
       events.push(target ? { kind, at, target } : { kind, at });
@@ -127,17 +133,18 @@ export function createActivitySender() {
   let busy = false;
   let revoked = false;
 
-  async function send(data: Batch | ReturnType<Session['forget']>) {
+  async function send(data: Batch | ReturnType<Session['forget']>): Promise<number> {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 6000);
+    const timer = setTimeout(() => controller.abort(), 9000);
     try {
-      await fetch('/api/analytics/activity', {
+      const response = await fetch('/api/analytics/activity', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(data), credentials: 'omit', referrerPolicy: 'no-referrer',
         keepalive: true, redirect: 'error', signal: controller.signal,
       });
+      return response.status;
     } catch {
-      // A failed sample should not interrupt navigation or be retried in a loop.
+      return 0;
     } finally {
       clearTimeout(timer);
     }
@@ -148,12 +155,16 @@ export function createActivitySender() {
     if (data.type === 'forget') {
       revoked = true;
       queue.length = 0;
-      return send(data);
+      const status = await send(data);
+      // The deletion is idempotent. Never replay tracking events or bypass a 4xx rejection.
+      if (status === 0 || status >= 500) await send(data);
+      return;
     }
     // A disappearing document cannot wait for another fetch to finish.
     if (unloading) {
       queue.length = 0;
-      return send(data);
+      await send(data);
+      return;
     }
     if (queue.length >= 4) queue.shift();
     queue.push(data);

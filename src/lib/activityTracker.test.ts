@@ -57,7 +57,7 @@ test('guide read requires an article, scroll, and active time and fires once per
   const page = tracker.page('/ulasim-rehberi/ornek', 0)!;
   assert.deepEqual(page.batch(30_000, true)?.events.map(e => e.kind), ['view', 'idle']);
   for (const percent of [25, 42, 50, 64, 74]) page.depth(percent, 36_000);
-  assert.deepEqual(page.batch(36_000, true)?.events.map(e => e.kind), ['resume', 'scroll', 'scroll']);
+  assert.deepEqual(page.batch(36_000, true)?.events.map(e => e.kind), ['resume', 'scroll']);
   page.depth(75, 37_000);
   page.depth(38, 38_000);
   assert.deepEqual(page.batch(40_000, false)?.events.map(e => e.kind), ['scroll']);
@@ -112,4 +112,31 @@ test('serializes page transitions, omits credentials and referrers, and clears t
     assert.equal(request.redirect, 'error');
   }
   assert.deepEqual(await readActivity(calls[1]), { type: 'forget', tab: id });
+});
+
+test('retries a transient withdrawal error once and never replays regular events', async t => {
+  const statuses = [502, 503, 204, 403];
+  const payloads: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    payloads.push(JSON.parse(String(init.body)).type);
+    return new Response(null, { status: statuses.shift() });
+  });
+  const send = createActivitySender();
+  const tracker = session();
+  await send(tracker.page('/', 0)!.batch(0));
+  await send(tracker.forget());
+  assert.deepEqual(payloads, ['activity', 'forget', 'forget']);
+  await createActivitySender()(tracker.forget());
+  assert.equal(payloads.length, 4);
+});
+
+test('groups rapid scroll thresholds while retaining the deepest scroll and separate gestures', () => {
+  const page = session().page('/', 0)!;
+  page.depth(25, 200);
+  page.depth(50, 230);
+  page.depth(75, 260);
+  page.depth(100, 2600);
+  const batch = page.batch(3000)!;
+  assert.equal(batch.scroll, 100);
+  assert.deepEqual(batch.events.map(event => event.kind), ['view', 'scroll', 'scroll']);
 });

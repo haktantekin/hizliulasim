@@ -70,7 +70,8 @@ export function createAnalyticsPost(event: AnalyticsEvent, {
           credentials: 'omit',
           redirect: 'error',
           referrerPolicy: 'no-referrer',
-          signal: AbortSignal.timeout(5_000),
+          // Leave a second for transport before the client deadline and the next 10s batch.
+          signal: AbortSignal.timeout(8_000),
         });
         return emptyResponse(result.status === 204 ? 204 : 502);
       } catch {
