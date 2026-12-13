@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ShieldCheck, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -12,6 +12,15 @@ const LEGACY_CONSENT_KEY = 'cookie_consent';
 const PROMPT_DISMISSED_DAY_KEY = 'analytics_prompt_dismissed_day';
 const OPEN_PREFERENCES_EVENT = 'hizliulasim:open-cookie-preferences';
 const PREFERENCES_DIALOG_ID = 'analytics-consent-dialog';
+const CookieConsentContext = createContext<AnalyticsConsent | null | undefined>(undefined);
+
+export function useCookieConsent() {
+  return useContext(CookieConsentContext);
+}
+
+export function openCookiePreferences() {
+  window.dispatchEvent(new Event(OPEN_PREFERENCES_EVENT));
+}
 const CONSENT_BUTTON_CLASS = 'min-h-11 rounded-xl px-3 py-2 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-dark-blue';
 
 function readAnalyticsConsent(): AnalyticsConsent | null {
@@ -34,7 +43,7 @@ export function CookiePreferencesButton({
       type="button"
       aria-haspopup="dialog"
       aria-controls={PREFERENCES_DIALOG_ID}
-      onClick={() => window.dispatchEvent(new Event(OPEN_PREFERENCES_EVENT))}
+      onClick={openCookiePreferences}
       className={className}
     >
       {children}
@@ -42,12 +51,12 @@ export function CookiePreferencesButton({
   );
 }
 
-export default function CookieBanner() {
+export default function CookieBanner({ children }: { children: ReactNode }) {
   const browsingShare = usePathname()?.replace(/\/+$/, '') === liveJourneyViewPath;
-  return browsingShare ? null : <SiteCookieBanner />;
+  return browsingShare ? children : <SiteCookieBanner>{children}</SiteCookieBanner>;
 }
 
-function SiteCookieBanner() {
+function SiteCookieBanner({ children }: { children: ReactNode }) {
   const [consent, setConsent] = useState<AnalyticsConsent | null>();
   const [preferencesOpen, setPreferencesOpen] = useState(false);
   const [promptDismissed, setPromptDismissed] = useState(false);
@@ -149,7 +158,8 @@ function SiteCookieBanner() {
   }
 
   return (
-    <>
+    <CookieConsentContext.Provider value={consent}>
+      {children}
       <dialog
         id={PREFERENCES_DIALOG_ID}
         ref={dialogRef}
@@ -180,8 +190,9 @@ function SiteCookieBanner() {
           </button>
         </div>
         <p id="analytics-consent-description" className="mt-1 text-sm leading-snug text-slate-700">
-          Google Analytics yalnızca kabul ettiğinizde site kullanımını ölçer.
-          Reddederseniz Google Analytics çerezleri kaldırılır. Sitenin ayrı kullanım sayacı çerez kullanmaz.
+          Kabul ederseniz Google Analytics çerezleri etkinleşir ve Yol Tarifi sayfasındaki harita yüklenir.
+          Reddederseniz analiz çerezleri kaldırılır. Haritasız rota arayabilirsiniz.
+          Sitenin ayrı kullanım sayacı çerez kullanmaz.
         </p>
         <Link
           href="/cerez-politikasi"
@@ -207,6 +218,6 @@ function SiteCookieBanner() {
           </button>
         </div>
       </dialog>
-    </>
+    </CookieConsentContext.Provider>
   );
 }

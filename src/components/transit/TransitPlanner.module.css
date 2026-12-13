@@ -14,6 +14,14 @@
   grid-row: 1;
 }
 
+.mapNotice {
+  display: flex;
+  grid-row: 2;
+  min-height: 0;
+  overflow-y: auto;
+  pointer-events: auto;
+}
+
 .results {
   grid-row: 3;
   display: grid;
@@ -38,6 +46,15 @@
 }
 
 @media (min-width: 48rem) {
+  .mapNotice {
+    position: absolute;
+    grid-row: auto;
+    inset-block: 0;
+    left: 100%;
+    width: calc(100vw - 100% - 2rem);
+    padding-inline: 1rem;
+  }
+
   .overlay {
     inset: max(1rem, env(safe-area-inset-top)) auto max(2rem, calc(env(safe-area-inset-bottom) + 1rem), calc(var(--transit-navigation-offset, 0px) + 0.5rem)) 1rem;
     width: min(23rem, 46vw);

@@ -4,7 +4,7 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useId, useMemo, useReducer, useRef, useState, type CSSProperties, type Dispatch, type ReactNode } from 'react';
-import { ArrowLeft, ArrowLeftRight, ChevronUp, Download, Info, Maximize2, Navigation, WifiOff, X } from 'lucide-react';
+import { ArrowLeft, ArrowLeftRight, ChevronUp, Download, Info, ListChecks, MapPinned, Maximize2, Navigation, Route, WifiOff, X } from 'lucide-react';
 import { requestCurrentPosition } from '@/lib/browserGeolocation';
 import { requestTransitRoutes, TransitRouteError } from '@/lib/transit/client';
 import type { Coordinate, TransitItinerary as TransitRouteItinerary } from '@/lib/transit/contracts';
@@ -29,6 +29,7 @@ import { coordinatesInRouteSearchArea } from '@/lib/transit/route-search-area';
 import { getFavoriteStopId, type SavedTransitStop, type TransitShortcut } from '@/lib/transit/saved-transit';
 import { useAppSelector } from '@/store/hooks';
 import HomeLogoLink from '../ui/HomeLogoLink';
+import { CookiePreferencesButton, openCookiePreferences, useCookieConsent } from '../ui/CookieBanner';
 import TransitAlternatives from './TransitAlternatives';
 import TransitItinerary from './TransitItinerary';
 import TransitJourneyPanel from './TransitJourneyPanel';
@@ -178,6 +179,8 @@ function PlannerControls({ variant, fixedDestination, initialState, initialShort
   );
   const { origin, destination, destinationLocked, preference, travelMode, route } = state;
   const compact = variant !== 'full';
+  const consent = useCookieConsent();
+  const mapAllowed = consent === 'accepted';
   const startWithPharmacies = !compact && !initialShortcut && initialPharmaciesOpen === true;
   const { screenRef, searchRef, resultsRef, insets, navigationOffset } = useMapOverlayInsets(!compact);
   const [mobilePlannerOpen, setMobilePlannerOpen] = useState(() => !initialShortcut && !startWithPharmacies);
@@ -435,6 +438,10 @@ function PlannerControls({ variant, fixedDestination, initialState, initialShort
 
   function showPharmacyOnMap(pharmacy: DutyPharmacy) {
     if (!hasDutyPharmacyCoordinates(pharmacy)) return;
+    if (!mapAllowed) {
+      openCookiePreferences();
+      return;
+    }
     setPharmacyFocus({ latitude: pharmacy.latitude, longitude: pharmacy.longitude, accuracy: 0 });
     setPharmacyView('map');
     setHiddenMobileItinerary(activeItinerary);
@@ -620,7 +627,7 @@ function PlannerControls({ variant, fixedDestination, initialState, initialShort
         itinerary={activeItinerary}
         compact={compact}
         selectedStep={route.selectedStep}
-        onSelectStep={googleWalking ? undefined : (index) => {
+        onSelectStep={googleWalking || (!compact && !mapAllowed) ? undefined : (index) => {
           dispatch({ type: 'select-step', index });
           collapseMobileDetails();
         }}
@@ -673,6 +680,20 @@ function PlannerControls({ variant, fixedDestination, initialState, initialShort
             {!mobilePlannerOpen && (
               <HomeLogoLink className="pointer-events-auto absolute left-1/2 -translate-x-1/2 bg-white shadow-md ring-1 ring-slate-900/10" />
             )}
+            {!mapAllowed && (
+              <div className="pointer-events-auto flex w-full items-center justify-between">
+                <button type="button" ref={mobileMenuButton} aria-label="Yol Tarifi" aria-expanded={mobilePlannerOpen}
+                  onClick={toggleMobilePlanner} className={`${headerButton} size-11 bg-white shadow-sm`}>
+                  <Route aria-hidden="true" className="size-5" />
+                </button>
+                {activeItinerary && !journeyStep && (
+                  <button type="button" aria-label="Rota sonucu" aria-expanded={showMobileRouteResult}
+                    onClick={toggleMobileRouteResult} className={`${headerButton} size-11 bg-white shadow-sm`}>
+                    <ListChecks aria-hidden="true" className="size-5" />
+                  </button>
+                )}
+              </div>
+            )}
           </div>
           <section aria-label="Rota planlayıcı" className={`pointer-events-auto relative z-0 mt-2 gap-2 rounded-2xl border border-gray-200 bg-white p-3 shadow-lg md:mt-0 md:grid ${mobilePlannerOpen ? 'grid' : 'hidden'}`}>
             <div className="flex items-center gap-1.5">
@@ -707,6 +728,18 @@ function PlannerControls({ variant, fixedDestination, initialState, initialShort
             </a>
           )}
         </div>
+        {consent !== undefined && !mapAllowed && (
+          <div className={styles.mapNotice}>
+            <section aria-label="Harita tercihi" className="pointer-events-auto m-auto flex max-w-sm flex-col items-center gap-2 rounded-2xl border border-slate-200 bg-white p-4 text-center text-sm text-slate-700 shadow-sm md:gap-3 md:p-6">
+              <MapPinned className="hidden size-8 text-brand-soft-blue md:block" aria-hidden="true" />
+              <h2 className="font-bold text-brand-dark-blue md:text-lg">Harita kapalı</h2>
+              <p>Haritayı görmek için çerezleri kabul edin. Harita olmadan da rota arayabilirsiniz.</p>
+              <CookiePreferencesButton className="inline-flex min-h-11 items-center rounded-xl bg-brand-dark-blue px-4 font-semibold text-white hover:bg-brand-soft-blue focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-dark-blue">
+                Çerez tercihlerini aç
+              </CookiePreferencesButton>
+            </section>
+          </div>
+        )}
         <section ref={resultsRef} aria-label={showRouteResult ? 'Rota sonucu' : undefined}
           data-mobile-hidden={!showMobileRouteResult && !savedPanel && !nearbyAnchor && !journeyStep && !showPharmacyList}
           className={`${styles.results} ${showRouteResult ? (hasRouteActions ? styles.withJourneyStart : '') : styles.singleResult} rounded-2xl border border-gray-200 bg-white shadow-lg`}>
@@ -825,7 +858,7 @@ function PlannerControls({ variant, fixedDestination, initialState, initialShort
           )}
         </section>
       </div>
-      <TransitExploreMap
+      {mapAllowed && <TransitExploreMap
         initialGuides={initialGuides}
         accessToken={mapboxAccessToken}
         itinerary={googleWalking ? null : (journey.itinerary ?? activeItinerary)}
@@ -854,7 +887,7 @@ function PlannerControls({ variant, fixedDestination, initialState, initialShort
           showRouteResult: showMobileRouteResult,
           onToggleRouteResult: toggleMobileRouteResult,
         }}
-      />
+      />}
     </div>
   );
 }

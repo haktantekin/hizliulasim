@@ -105,7 +105,7 @@ export default function RootLayout({
               <Header />
             </div>
             <div data-site-content className="min-h-screen">
-              {children}
+              <CookieBanner>{children}</CookieBanner>
             </div>
             <div data-site-chrome className="contents">
               <Footer />
@@ -114,7 +114,6 @@ export default function RootLayout({
             </div>
             <BottomBar />
             <GoogleAnalyticsRouteSync />
-            <CookieBanner />
             {getAnonymousAnalyticsSecret() && <AnonymousPageView />}
             </DrawerProvider>
           </QueryProvider>

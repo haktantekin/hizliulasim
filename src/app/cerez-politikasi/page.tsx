@@ -31,6 +31,14 @@ export default function Page() {
           Google bu ölçüm sırasında ziyaret bilgileri, IP adresi ve tarayıcı bilgileri gibi teknik verileri işleyebilir.
         </p>
 
+        <h2>Yol Tarifi haritası</h2>
+        <p>
+          <Link href="/yol-tarifi" prefetch={false}>Yol Tarifi</Link> sayfasındaki etkileşimli harita yalnızca
+          çerezleri kabul ettiğinizde yüklenir. Haritayı görüntülemek için tarayıcınız Mapbox veya OpenStreetMap
+          sunucularına bağlanır. Tercih penceresini seçim yapmadan kapatır veya reddederseniz harita açılmaz.
+          Başlangıç ve varış noktalarını yazarak rota arayabilir, yolculuk adımlarını okuyabilirsiniz.
+        </p>
+
         <h2>Site kullanım istatistikleri</h2>
         <p>
           Hızlı Ulaşım, canlı ve günlük oturum sayılarını da kendi sunucusunda hesaplar. Bu ölçüm çerez kullanmaz.
