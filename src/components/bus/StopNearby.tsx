@@ -2,7 +2,8 @@ import Link from 'next/link';
 import { after } from 'next/server';
 import { unstable_cache } from 'next/cache';
 import { Bus, ChevronRight, MapPin, TrainFront } from 'lucide-react';
-import { loadActiveIettStaticPackage, readIettLineFromPackage } from '@/lib/iett-static/source';
+import { readIettLineFromPackage } from '@/lib/iett-static/source';
+import { loadStopPagePackage } from './iett-page-cache';
 import { coordinatesInRouteSearchArea } from '@/lib/transit/route-search-area';
 import { loadGuidePoints } from '@/services/guide-points-cache';
 import { getMetroSnapshot } from '@/services/metro';
@@ -12,7 +13,7 @@ import { buildNearbyBusIndex, nearbyStopDetails } from './stop-nearby';
 // Share compact coordinates across cold server instances. Only the nearest
 // results are rendered, and the full index stays on the server.
 const loadRows = unstable_cache(async () => {
-  const snapshot = await loadActiveIettStaticPackage();
+  const snapshot = await loadStopPagePackage();
   const line = await readIettLineFromPackage(snapshot, '34G').catch(() => null);
   return {
     codes: line?.stops.map(row => row.DURAKKODU) ?? [],

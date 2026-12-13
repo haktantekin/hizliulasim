@@ -7,6 +7,7 @@ import { test, type TestContext } from 'node:test';
 import { gzipSync } from 'node:zlib';
 import {
   clearIettStaticCacheForTests,
+  createStopPageSource,
   loadActiveIettStaticPackage,
   loadIettStaticDirectory,
   loadIettStaticLine,
@@ -252,6 +253,48 @@ test('a broken directory cannot publish a stop or turn a missing index entry int
   assert.equal((await loadIettStaticStop('2'))?.version, 'good');
   await writePointer(root, 'current', await stageVersion(root, 'valid'));
   assert.equal(await loadIettStaticStop('2'), null);
+});
+
+test('only public stop pages share the current pointer, with a hard expiry and fresh misses', async t => {
+  const root = await setupStorage(t);
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const pages = createStopPageSource();
+  await writePointer(root, 'current', await stageVersion(root, 'first'));
+  const [first, lines] = await Promise.all([pages.loadStop('1'), pages.loadPackage()]);
+  assert.equal(first?.version, 'first');
+  assert.equal(lines.version, 'first');
+  await writePointer(root, 'current', await stageVersion(root, 'second'));
+  assert.equal((await loadIettStaticStop('1'))?.version, 'second');
+  t.mock.timers.tick(59_999);
+  assert.equal((await pages.loadStop('1'))?.version, 'first');
+  t.mock.timers.tick(1);
+  assert.equal((await pages.loadPackage()).version, 'second');
+  await writePointer(root, 'current', await stageVersion(root, 'third', { stopCode: '2' }));
+  assert.equal((await pages.loadStop('2'))?.version, 'third');
+  assert.equal(await pages.loadStop('1'), null);
+});
+
+test('concurrent page requests coalesce current reads and do not retain a broken package', async t => {
+  const root = await setupStorage(t);
+  const pages = createStopPageSource();
+  await writePointer(root, 'current', await stageVersion(root, 'first'));
+  delete process.env.IETT_STATIC_STORAGE_PATH;
+  process.env.IETT_STATIC_BASE_URL = 'https://static.example.test/';
+  let calls = 0;
+  t.mock.method(globalThis, 'fetch', async (url: URL) => {
+    if (url.pathname === '/current.json') calls++;
+    return new Response(new Uint8Array(await readFile(join(root, url.pathname.slice(1)))));
+  });
+  await Promise.all([pages.loadStop('1'), pages.loadPackage(), pages.loadPackage()]);
+  assert.equal(calls, 1);
+  const recovering = createStopPageSource();
+  await writePointer(root, 'current', await stageVersion(root, 'corrupt', {
+    expandedDirectoryBytes: Buffer.from('{}'),
+  }));
+  await writePointer(root, 'previous', await stageVersion(root, 'good'));
+  assert.equal((await recovering.loadStop('1'))?.usedFallback, true);
+  await writePointer(root, 'current', await stageVersion(root, 'fixed'));
+  assert.equal((await recovering.loadStop('1'))?.version, 'fixed');
 });
 
 test('parallel stop lookups share verified data but refresh on a new pointer and retry failures', async t => {

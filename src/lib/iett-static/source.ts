@@ -384,18 +384,20 @@ async function readDirectory(snapshot: LoadedIettStaticPackage): Promise<IettSta
 }
 
 async function attempt<T>(storage: StaticStorage, name: PointerName,
-  operation: (snapshot: LoadedIettStaticPackage) => Promise<T>): Promise<T | IettStaticSourceError> {
+  operation: (snapshot: LoadedIettStaticPackage) => Promise<T>,
+  load = readPackage): Promise<T | IettStaticSourceError> {
   try {
-    return await operation(await readPackage(storage, name));
+    return await operation(await load(storage, name));
   } catch (error) {
     if (error instanceof IettStaticSourceError) return error;
     throw error;
   }
 }
 
-async function withFallback<T>(operation: (snapshot: LoadedIettStaticPackage) => Promise<T>): Promise<T> {
+async function withFallback<T>(operation: (snapshot: LoadedIettStaticPackage) => Promise<T>,
+  loadCurrent = readPackage): Promise<T> {
   const storage = await getStorage();
-  const current = await attempt(storage, 'current', operation);
+  const current = await attempt(storage, 'current', operation, loadCurrent);
   if (!(current instanceof IettStaticSourceError)) return current;
   const previous = await attempt(storage, 'previous', operation);
   if (previous instanceof IettStaticSourceError) throw new IettStaticSourceError('DATA_UNAVAILABLE');
@@ -412,8 +414,12 @@ function resource<T>(snapshot: LoadedIettStaticPackage, data: T): LoadedIettStat
   });
 }
 
+async function withDirectory(snapshot: LoadedIettStaticPackage) {
+  return Object.freeze({ ...snapshot, directory: await readDirectory(snapshot) });
+}
+
 export async function loadActiveIettStaticPackage(): Promise<LoadedIettStaticPackage & { directory: IettStaticDirectory }> {
-  return withFallback(async snapshot => Object.freeze({ ...snapshot, directory: await readDirectory(snapshot) }));
+  return withFallback(withDirectory);
 }
 
 export async function loadIettStaticDirectory(): Promise<LoadedIettStaticResource<IettStaticDirectory>> {
@@ -440,7 +446,7 @@ export async function loadIettStaticLine(code: string): Promise<LoadedIettStatic
   });
 }
 
-export async function loadIettStaticStop(code: string): Promise<LoadedIettStaticResource<IettStaticStop> | null> {
+async function loadStop(code: string, loadCurrent = readPackage): Promise<LoadedIettStaticResource<IettStaticStop> | null> {
   if (!/^[0-9]{1,12}$/.test(code)) return null;
   return withFallback(async (snapshot) => {
     const path = snapshot.manifest.indexes.stops[code];
@@ -455,7 +461,58 @@ export async function loadIettStaticStop(code: string): Promise<LoadedIettStatic
     const data = parseShard(bytes, parseIettStaticStop);
     if (data.stop.SDPICARETNO !== code) throw new IettStaticSourceError('INVALID_SHARD');
     return resource(snapshot, data);
-  });
+  }, loadCurrent);
+}
+
+export async function loadIettStaticStop(code: string) {
+  return loadStop(code);
+}
+
+// Public stop HTML already caches individual stops for 15 minutes. For a burst of
+// different stops, share one current manifest per worker for at most one minute.
+// API, live and directory callers outside these pages still check every pointer.
+export function createStopPageSource() {
+  let active: { scope: string; until: number; pending: Promise<LoadedIettStaticPackage> } | undefined;
+
+  function current(storage: StaticStorage) {
+    if (active?.scope === storage.cacheScope && Date.now() < active.until) return active.pending;
+    const pending = readPackage(storage, 'current');
+    active = { scope: storage.cacheScope, until: Date.now() + 60_000, pending };
+    pending.catch(() => { if (active?.pending === pending) active = undefined; });
+    return pending;
+  }
+
+  async function checked<T>(load: () => Promise<T>) {
+    try {
+      return await load();
+    } catch (error) {
+      active = undefined;
+      throw error;
+    }
+  }
+
+  return {
+    loadPackage: () => checked(async () => {
+      const snapshot = await withFallback(withDirectory, current);
+      if (snapshot.usedFallback) active = undefined;
+      return snapshot;
+    }),
+    loadStop: (code: string) => checked(async () => {
+      const result = await loadStop(code, async (storage) => {
+        const previous = active;
+        const pending = current(storage);
+        const snapshot = await pending;
+        // Never derive a new 404 from a cached index. Check for newly published stops.
+        if (pending === previous?.pending && !Object.hasOwn(snapshot.manifest.indexes.stops, code)) {
+          if (active === previous) active = undefined;
+          return current(storage);
+        }
+        return snapshot;
+      });
+      if (!result || result.usedFallback) active = undefined;
+      return result;
+    }),
+  };
 }
 
 export function clearIettStaticCacheForTests(): void {

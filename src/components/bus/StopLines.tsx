@@ -1,6 +1,7 @@
 import { unstable_cache } from 'next/cache';
 import { after } from 'next/server';
-import { loadActiveIettStaticPackage, readIettLineFromPackage } from '@/lib/iett-static/source';
+import { readIettLineFromPackage } from '@/lib/iett-static/source';
+import { loadStopPagePackage } from './iett-page-cache';
 import { iettHospitalVariantParentCode } from '@/lib/iett-route-variant-codes';
 import { iett19vPatterns } from './bus-route-variants';
 import { describeStopLine, stopLineKey, summarizeLine, type StopLineInfo } from './stop-line-info';
@@ -15,9 +16,9 @@ async function getLineInfo(data: StopPageData) {
   const version = data.freshness.version;
   if (!version) return info;
   const codes = [...new Set(data.lines.map(row => row.hatKodu))].slice(0, initialLineLimit);
-  let pending: ReturnType<typeof loadActiveIettStaticPackage> | undefined;
+  let pending: ReturnType<typeof loadStopPagePackage> | undefined;
   const read = unstable_cache(async (code: string) => {
-    const snapshot = await (pending ??= loadActiveIettStaticPackage());
+    const snapshot = await (pending ??= loadStopPagePackage());
     if (snapshot.version !== version) throw new Error('Stop and line versions differ');
     const line = await readIettLineFromPackage(snapshot, code);
     if (!line) throw new Error('Line is unavailable');

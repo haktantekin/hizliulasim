@@ -1,13 +1,15 @@
 import { cache } from 'react';
 import { unstable_cache } from 'next/cache';
 import { notFound } from 'next/navigation';
-import { IettStaticSourceError } from '@/lib/iett-static/source';
+import { createStopPageSource, IettStaticSourceError } from '@/lib/iett-static/source';
 import { readLinePage, readStopPage, routeCode, stopCode } from './iett-page-data';
 
 // Cache only validated public data. Never turn a transient package failure into a cached 404.
 const lineSnapshot = unstable_cache((code: string) => readLinePage(code), ['iett-line-page-v2'], { revalidate: 300 });
 // Only the published stop and line directory is shared. Live departures and alerts have their own lifetimes.
-const stopSnapshot = unstable_cache((code: string) => readStopPage(code), ['iett-stop-page-v2'], { revalidate: 900 });
+const pageSource = createStopPageSource();
+export const loadStopPagePackage = pageSource.loadPackage;
+const stopSnapshot = unstable_cache((code: string) => readStopPage(code, pageSource), ['iett-stop-page-v2'], { revalidate: 900 });
 
 function detail<T>(parse: (slug: string) => string | null, load: (code: string) => Promise<T | null>) {
   return cache(async (slug: string) => {
