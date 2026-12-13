@@ -37,12 +37,6 @@ function busIndex() {
   return index.pending;
 }
 
-// Coalesce simultaneous cold map requests, including background refreshes.
-let guides: ReturnType<typeof loadGuidePoints> | undefined;
-function guidePoints() {
-  return guides ??= loadGuidePoints().finally(() => { guides = undefined; });
-}
-
 async function optional<T>(load: Promise<T>): Promise<T | undefined> {
   const pending = load.catch(() => undefined);
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -60,7 +54,7 @@ async function optional<T>(load: Promise<T>): Promise<T | undefined> {
 export default async function StopNearby({ stop }: { stop: StopPageData['stop'] }) {
   if (!coordinatesInRouteSearchArea(stop.YKOORDINATI, stop.XKOORDINATI)) return null;
   const [buses, metro, points] = await Promise.all([
-    optional(busIndex()), optional(getMetroSnapshot()), optional(guidePoints()),
+    optional(busIndex()), optional(getMetroSnapshot()), optional(loadGuidePoints()),
   ]);
   const nearby = nearbyStopDetails(stop, buses, metro, points);
   const sections = [

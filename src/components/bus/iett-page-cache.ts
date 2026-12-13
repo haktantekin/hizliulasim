@@ -6,7 +6,8 @@ import { readLinePage, readStopPage, routeCode, stopCode } from './iett-page-dat
 
 // Cache only validated public data. Never turn a transient package failure into a cached 404.
 const lineSnapshot = unstable_cache((code: string) => readLinePage(code), ['iett-line-page-v2'], { revalidate: 300 });
-const stopSnapshot = unstable_cache((code: string) => readStopPage(code), ['iett-stop-page-v2'], { revalidate: 300 });
+// Only the published stop and line directory is shared. Live departures and alerts have their own lifetimes.
+const stopSnapshot = unstable_cache((code: string) => readStopPage(code), ['iett-stop-page-v2'], { revalidate: 900 });
 
 function detail<T>(parse: (slug: string) => string | null, load: (code: string) => Promise<T | null>) {
   return cache(async (slug: string) => {

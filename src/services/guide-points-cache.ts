@@ -1,6 +1,11 @@
 import { unstable_cache } from 'next/cache';
-import { fetchTransitGuidePoints } from './wordpress';
+import backup from '../data/guide-points.snapshot.json';
+import { createGuideSource, parseGuideSnapshot } from './guide-snapshot';
 
-export const loadGuidePoints = unstable_cache(
-  () => fetchTransitGuidePoints(), ['public-guide-map-v2'], { revalidate: 300 },
-);
+const source = createGuideSource(parseGuideSnapshot(backup));
+const cached = unstable_cache(() => source.refresh(), ['public-guide-file-v1'], { revalidate: 300 });
+
+export async function loadGuidePoints() {
+  // Remember good hits from the shared cache even on a newly started worker.
+  return source.remember(await cached().catch(() => source.refresh())).points;
+}
