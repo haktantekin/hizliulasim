@@ -29,14 +29,30 @@ test('parallel requests share one static download without WordPress REST or per-
   const results = await Promise.all(Array.from({ length: 100 }, source.refresh));
   for (const result of results) assert.deepEqual(result, newer);
   assert.deepEqual(await source.refresh(), newer);
-  assert.deepEqual(urls, ['https://cms.hizliulasim.com/wp-content/uploads/hizliulasim-guides/points.json']);
+  assert.equal(urls.length, 1);
+  assert.match(urls[0], /^https:\/\/cms\.hizliulasim\.com\/wp-content\/uploads\/hizliulasim-guides\/points\.json\?v=\d+$/);
+});
+
+test('a cached CMS 404 cannot pin the snapshot across refresh windows', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-03-10T08:00:00Z') });
+  const windows: string[] = [];
+  const source = createGuideSource(seed, async url => {
+    const bucket = new URL(String(url)).searchParams.get('v')!;
+    windows.push(bucket);
+    return bucket === windows[0] ? new Response(null, { status: 404 }) : Response.json(newer);
+  });
+  assert.deepEqual(await source.refresh(), seed);
+  t.mock.timers.tick(300_000);
+  assert.deepEqual(await source.refresh(), newer);
+  assert.equal(windows[0], windows[1]);
+  assert.equal(Number(windows[2]), Number(windows[0]) + 1);
 });
 
 test('cold start uses previous on invalid current, then local copy if both unavailable', async () => {
   for (const backup of [true, false]) {
     const urls: string[] = [];
     const source = createGuideSource(seed, async url => {
-      urls.push(String(url).split('/').pop()!);
+      urls.push(new URL(String(url)).pathname.split('/').pop()!);
       if (urls.length === 1) return Response.json({ ...newer, count: 2 });
       return backup ? Response.json(newer) : new Response(null, { status: 503 });
     });

@@ -10,6 +10,7 @@ export type GuideSnapshot = {
 };
 
 const directory = 'https://cms.hizliulasim.com/wp-content/uploads/hizliulasim-guides/';
+export const guideRefreshSeconds = 300;
 const path = /^\/ulasim-rehberi\/(?:(?:[a-z0-9_-]|%[a-f0-9]{2})+\/)?(?:[a-z0-9_-]|%[a-f0-9]{2})+$/i;
 
 export function parseGuideSnapshot(value: unknown): GuideSnapshot {
@@ -47,8 +48,10 @@ export function createGuideSource(bundled: GuideSnapshot, fetchImpl = fetch) {
     return latest;
   }
 
-  async function read(file: string) {
-    const response = await fetchImpl(directory + file, {
+  async function read(file: string, windowId: number) {
+    // The CMS proxy caches even the 404 that precedes initial publication.
+    // Rotate its key once per refresh window, never once per stop or visitor.
+    const response = await fetchImpl(directory + file + '?v=' + windowId, {
       cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(1000),
     });
     if (!response.ok) throw new Error('Guide file unavailable');
@@ -56,12 +59,13 @@ export function createGuideSource(bundled: GuideSnapshot, fetchImpl = fetch) {
   }
 
   async function refresh() {
+    const windowId = Math.floor(Date.now() / (guideRefreshSeconds * 1000));
     try {
-      return remember(await read('points.json'));
+      return remember(await read('points.json', windowId));
     } catch {
       // A warm worker already has a validated copy. Only a cold one needs the backup.
       if (latest === bundled) {
-        const previous = await read('previous.json').catch(() => null);
+        const previous = await read('previous.json', windowId).catch(() => null);
         if (previous) remember(previous);
       }
       return latest;
