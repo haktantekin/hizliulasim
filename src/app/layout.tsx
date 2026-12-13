@@ -89,6 +89,7 @@ export default function RootLayout({
         {/* Preconnect to external domains */}
         <link rel="dns-prefetch" href="https://cms.hizliulasim.com" />
         <link rel="dns-prefetch" href="https://maps.googleapis.com" />
+        <meta name="yandex-verification" content="d82584cb5c928915" />
 
         {/* RSS Feed */}
         <link rel="alternate" type="application/rss+xml" title="Hızlı Ulaşım Blog RSS" href="/feed.xml" />
