@@ -11,6 +11,7 @@ import Footer from '../components/ui/Footer';
 import Header from '../components/ui/Header';
 import AnonymousPageView from '../components/analytics/AnonymousPageView';
 import LiveActivity from '../components/analytics/LiveActivity';
+import AggregateActivity from '../components/analytics/AggregateActivity';
 import { getAnonymousAnalyticsSecret } from '../lib/anonymousAnalyticsSecret';
 import IettAlertBar from '../components/iett/IettAlertBar';
 import { getCachedIettAlertBarAlerts } from '../services/iett-alert-bar-cache';
@@ -104,7 +105,7 @@ export default function RootLayout({
             </div>
             <div data-site-content className="min-h-screen">
               <CookieBanner activityEnabled={analyticsEnabled}>
-                {analyticsEnabled && <LiveActivity />}
+                {analyticsEnabled && <><LiveActivity /><AggregateActivity /></>}
                 {children}
               </CookieBanner>
             </div>

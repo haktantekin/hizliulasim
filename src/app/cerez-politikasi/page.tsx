@@ -46,7 +46,20 @@ export default function Page() {
           Yönlendiren sitenin adresi ve kampanya parametrelerinin değerleri saklanmaz.
         </p>
 
-        <h2>İsteğe bağlı hareket ölçümü</h2>
+        <h2>Anonim toplu etkileşimler</h2>
+        <p>
+          “Kullanım hareketleri” izni kapalıyken, tümünü reddettiğinizde veya tercih penceresini kapattığınızda
+          herkese açık sayfaların kullanımını iyileştirmek için çerezsiz bir özet oluştururuz. Sayfa değiştiğinde
+          veya ilk kez gizlendiğinde tarayıcı, sayfa türünü, bağlantı tıklama ve rota arama sayılarını, kaydırma
+          düzeyini, yaklaşık etkin ve bekleme sürelerini ve etkileşim olup olmadığını gönderir.
+        </p>
+        <p>
+          Bu özet sayfa adresi, bağlantı hedefi, rota ayrıntısı, sekme kodu veya hesap bilgisi içermez.
+          Özetler tek tek saklanmaz ve oturum sayacıyla eşleştirilmez. Yalnızca sayfa türüne göre günlük toplamlar
+          30 gün tutulur. Bir günde aynı türde en az beş özet biriktiğinde rapor gösterilir.
+        </p>
+
+        <h2>İsteğe bağlı sekme bazlı hareket ölçümü</h2>
         <p>
           “Kullanım hareketleri” seçeneğini açarsanız siteyi geliştirmek için herkese açık sayfalardaki geçişleri,
           bağlantı tıklamalarını, kaydırma derinliğini, etkin süreyi ve beklemeyi ölçeriz. Rota arama, sonuç görüntüleme,
@@ -55,7 +68,7 @@ export default function Page() {
         </p>
         <p>
           Hareket raporu, ayrı bir geçici sekme kodunun özetiyle son 30 dakikayı gösterir. Süresi geçen kayıtlar
-          düzenli olarak temizlenir. İzni kapattığınızda ölçüm durur ve tarayıcınız bu sekmenin hareketlerini silme
+          düzenli olarak temizlenir. İzni kapattığınızda sekme bazlı ölçüm durur ve tarayıcınız bu sekmenin hareketlerini silme
           isteği gönderir. Konum, rota parametreleri, yazılan metinler, hesap ve IP adresi hareket raporuna kaydedilmez.
           Harici bağlantılarda hedef adresi saklamayız.
         </p>

@@ -1,7 +1,7 @@
 import { getAnalyticsPublicPath } from '../page-view/path.ts';
 import { isAnalyticsSource } from '../page-view/source.ts';
+import { isAggregateSample } from '../../../../lib/aggregateSample.ts';
 
-const maxBytes = 6144;
 const tabPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const kinds = new Set([
   'view', 'link', 'external', 'scroll', 'idle', 'resume', 'route_search', 'route_result',
@@ -36,7 +36,8 @@ function allowed(data: unknown) {
     && Array.isArray(data.events) && data.events.length <= 12 && data.events.every(validEvent);
 }
 
-export async function readActivity(request: Request) {
+export async function readActivity(request: Request, event: 'activity' | 'aggregate' = 'activity') {
+  const maxBytes = event === 'aggregate' ? 512 : 6144;
   if (request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json'
     || Number(request.headers.get('content-length')) > maxBytes || !request.body) return null;
   const reader = request.body.getReader();
@@ -54,8 +55,13 @@ export async function readActivity(request: Request) {
       }
       text += decoder.decode(value, { stream: true });
     }
-    const data: unknown = JSON.parse(text + decoder.decode());
-    return allowed(data) ? data : null;
+    text += decoder.decode();
+    // The flat aggregate schema has seven fields and no colons in its values.
+    // Reject duplicate keys before JSON.parse can silently merge them.
+    if (event === 'aggregate' && text.split(':').length !== 8) return null;
+    const data: unknown = JSON.parse(text);
+    const valid = event === 'aggregate' ? isAggregateSample(data) : allowed(data);
+    return valid ? data : null;
   } catch {
     return null;
   } finally {

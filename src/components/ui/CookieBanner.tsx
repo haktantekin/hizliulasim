@@ -18,6 +18,11 @@ const OPEN_PREFERENCES_EVENT = 'hizliulasim:open-cookie-preferences';
 const PREFERENCES_DIALOG_ID = 'cookie-consent-dialog';
 const CookieConsentContext = createContext<CookieConsent | null | undefined>(undefined);
 const ActivityContext = createContext<CookieConsent | null | undefined>(undefined);
+const AggregateContext = createContext(false);
+
+export function useAggregateEnabled() {
+  return useContext(AggregateContext);
+}
 
 export function useActivityConsent() {
   return useContext(ActivityContext);
@@ -80,6 +85,8 @@ function SiteCookieBanner({ children, activityEnabled }: BannerProps) {
   const dismissedDayFallback = useRef<string | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const shouldOpenDialog = preferencesOpen || (consent === null && !promptDismissed);
+  const aggregateEnabled = Boolean(activityEnabled && activity !== undefined && activity !== 'accepted'
+    && consent !== undefined && (consent !== null || promptDismissed));
 
   useEffect(() => {
     function restoreConsent() {
@@ -185,7 +192,9 @@ function SiteCookieBanner({ children, activityEnabled }: BannerProps) {
 
   return (
     <CookieConsentContext.Provider value={consent}>
-      <ActivityContext.Provider value={activityEnabled ? activity : null}>{children}</ActivityContext.Provider>
+      <ActivityContext.Provider value={activityEnabled ? activity : null}>
+        <AggregateContext.Provider value={aggregateEnabled}>{children}</AggregateContext.Provider>
+      </ActivityContext.Provider>
       <dialog
         id={PREFERENCES_DIALOG_ID}
         ref={dialogRef}
@@ -230,8 +239,14 @@ function SiteCookieBanner({ children, activityEnabled }: BannerProps) {
           {activityEnabled && (
             <label className="mt-2 flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-3 text-sm">
               <input name="activity" type="checkbox" defaultChecked={activity === 'accepted'} className="mt-0.5 size-5 shrink-0 accent-blue-700" />
-              <span><strong className="block">Kullanım hareketleri</strong>Son 30 dakikadaki sayfa geçişlerimin, tıklamalarımın, kaydırma düzeyimin ve bekleme sürelerimin ölçülmesine izin veriyorum. Yazdıklarım ve konumum kaydedilmez.</span>
+              <span><strong className="block">Kullanım hareketleri</strong>Son 30 dakikadaki geçişlerimin, tıklamalarımın, kaydırma ve bekleme bilgilerimin sekme bazında gösterilmesine izin veriyorum. Yazdıklarım ve konumum kaydedilmez.</span>
             </label>
+          )}
+          {activityEnabled && (
+            <p className="mt-2 text-sm text-slate-700">
+              Bu izin kapalıyken, tümünü reddetseniz de tıklama, rota arama, kaydırma ve süreler sayfa türüne göre
+              anonim olarak toplanır. Bu özetlere sekme kodu eklenmez.
+            </p>
           )}
           <Link
             href="/cerez-politikasi"

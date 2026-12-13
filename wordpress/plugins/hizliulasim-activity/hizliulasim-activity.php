@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name: Hızlı Ulaşım – Canlı Hareketler
- * Description: Hızlı Ulaşım Analytics ile birlikte çalışır. İzin verilen sekmelerin son hareketlerini ve günlük tercih toplamlarını gösterir.
- * Version: 1.0.0
+ * Description: Hızlı Ulaşım Analytics ile birlikte çalışır. İzinli sekmelerin hareketlerini, tercih sayılarını ve ayrı bir raporda anonim günlük etkileşimleri gösterir.
+ * Version: 1.1.0
  * Requires PHP: 8.1
  */
 
@@ -289,6 +289,8 @@ function hu_activity_snapshot(): array|WP_Error {
         ],
     ];
 }
+
+require_once __DIR__ . '/aggregate.php';
 
 if (is_file(__DIR__ . '/admin.php')) {
     require_once __DIR__ . '/admin.php';

@@ -33,9 +33,23 @@
 .hm-history time { color: #526a80; }
 .hm-note, .hm-explain { color: #526578; margin: 14px 0 0; }
 .hm-explain summary { cursor: pointer; font-weight: 600; }
+.hm-pending { background: #f3f7fb; margin: 18px 0 0; border-radius: 8px; padding: 24px; text-align: center; }
+.hm-totals { max-height: 70vh; margin: 16px -20px 0; overflow: auto; }
+.hm-totals table { border-collapse: collapse; width: 100%; font-size: 13px; }
+.hm-totals th, .hm-totals td { padding: 14px; border-bottom: 1px solid #e1e9f0; text-align: right; }
+.hm-totals th { background: #eef3f9; color: #405368; position: sticky; top: 0; }
+.hm-totals :is(th, td):nth-child(-n+2) { text-align: left; white-space: nowrap; }
+.hm-totals td:nth-child(2) { font-weight: 600; color: #163c5f; }
+.hm-totals tbody tr:hover { background: #f6faff; }
 .hm-list td.hm-empty { text-align: center; padding: 34px 12px; color: #526578; }
 #hm-choices > div { padding: 12px 0; border-bottom: 1px solid #e5eaf0; font-size: 13px; }
 @media(max-width: 782px) {
+  .hm-totals { margin-inline: 0; max-height: none; }
+  .hm-totals table, .hm-totals tbody { display: block; }
+  .hm-totals thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .hm-totals tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; border-top: 1px solid #dde6ef; padding: 14px 0; }
+  .hm-totals td { text-align: left; border: none; padding: 0; }
+  .hm-totals td::before { display: block; content: attr(data-label); color: #53667a; font-size: 12px; font-weight: 400; }
   .hm-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .hm-cards div { padding: 14px; }
   .hm-panel { padding: 14px; }

@@ -53,6 +53,14 @@ Hareket bildirimi için **Gizlilik seçenekleri → Kullanım hareketleri** seç
 
 Kontrolde, izin verilene kadar `/api/analytics/activity` adresine hareket gitmediğini doğrulayın. Bir sayfa kaydırıp bir iç bağlantıyı açın. Sekme koduna tıklayın ve geçmişi kontrol edin. Hareket iznini kapattığınızda sekmenin rapordan çıkması gerekir. Bu işlemler için Google Analytics veya harita izni gerekmez.
 
+### Toplu etkileşimler
+
+1.1.0 sürümüyle **Analytics → Toplu Etkileşimler** günlük sayfa türü toplamlarını gösterir. Önce WordPress eklentisini aynı klasör adıyla güncelleyin, ardından Next.js sürümünü yayımlayın. Ayrı tablo ilk kullanımda açılır. Birincil anahtar gün ve sayfa türüdür. Her özet doğrudan tek bir satıra eklenir. Günlük en az beş özet alan gruplar görünür. Özet sayısı tekil kişi sayısını vermez. Son 30 Türkiye takvim günü gösterilir. Daha eski satırları mevcut `hu_activity_cleanup` zamanlaması temizler.
+
+İlk tercih penceresi kapandıktan sonra sekme bazlı izni olmayan tarayıcı, herkese açık sayfa değiştiğinde veya ilk defa gizlendiğinde bir kez `/api/analytics/aggregate` adresine gönderim yapar. Yalnızca grup, iki sayaç, kaydırma basamağı, iki yuvarlanmış süre ve etkileşim işareti kabul edilir. İstekleri günlüğe yazmayın ve oturumlarla eşleştirmeyin. Tercih bildirimi ve mevcut oturum sayacı ayrı çalışır. Güncel izin değiştiğinde gönderilmemiş özet atılır.
+
+Kontrolde ret sonrasında sekme geçmişine kayıt düşmediğini, özetin 204 aldığını ve aynı türdeki beşinci özetten önce satır görünmediğini doğrulayın. İzin verildiğinde yalnızca sekme bazlı ölçüm çalışır. PHP kontrolleri için `php -n wordpress/tests/activity.test.php` ile `php -n wordpress/tests/aggregate.test.php` çalıştırılır.
+
 ## Kent Lokantaları
 
 1. `mu-plugins/hizliulasim-city-restaurants.php` dosyasını CMS’te `wp-content/mu-plugins/` dizinine yükleyin veya eklenti ZIP paketini **Eklentiler** ekranından kurup etkinleştirin. Tek bir kurulum yöntemi kullanın. Aktarım PHP DOM uzantısını kullanır.
