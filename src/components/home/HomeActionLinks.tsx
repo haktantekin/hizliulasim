@@ -42,6 +42,7 @@ export default function HomeActionLinks({ group }: { group: keyof typeof groups 
             <Link
               key={item.href}
               href={item.href}
+              prefetch={item.href === '/yol-tarifi' ? false : undefined}
               className={`flex items-center gap-2 rounded-xl bg-gradient-to-r ${item.gradient} px-3 py-4 text-white transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue sm:gap-3 sm:px-4`}
             >
               <Icon aria-hidden className="h-7 w-7 flex-none" />

@@ -84,7 +84,7 @@ export default function SavedTransitFavorites() {
         ) : <p className="text-sm text-gray-600">Kayıtlı durak yok.</p>}
       </section>
 
-      <Link href="/yol-tarifi" className="inline-flex min-h-10 w-fit items-center gap-2 rounded-lg text-sm font-semibold text-brand-soft-blue underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue">
+      <Link href="/yol-tarifi" prefetch={false} className="inline-flex min-h-10 w-fit items-center gap-2 rounded-lg text-sm font-semibold text-brand-soft-blue underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue">
         <Navigation aria-hidden="true" className="size-4" /> Yol Tarifi’ni aç
       </Link>
     </div>

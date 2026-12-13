@@ -29,7 +29,7 @@ export default function NotFound() {
           </Link>
         </div>
         <nav aria-label="Ulaşım araçları" className="mt-5 flex flex-wrap justify-center gap-4 text-sm font-semibold text-brand-dark-blue underline underline-offset-4">
-          <Link href="/yol-tarifi">Yol Tarifi</Link>
+          <Link href="/yol-tarifi" prefetch={false}>Yol Tarifi</Link>
           <Link href="/otobus-hatlari">Otobüs Saatleri</Link>
           <Link href="/otobus-duraklari">Otobüs Durakları</Link>
         </nav>

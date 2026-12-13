@@ -148,7 +148,7 @@ export default function HomeTransitShortcuts({
             ) : (
               <div className="text-sm text-gray-600">
                 <p>Yakındaki Seferler’de yıldızı kullanarak durak kaydedebilirsin.</p>
-                <Link href="/yol-tarifi" className={actionClass}>Yol Tarifi’ni aç</Link>
+                <Link href="/yol-tarifi" prefetch={false} className={actionClass}>Yol Tarifi’ni aç</Link>
               </div>
             )}
 

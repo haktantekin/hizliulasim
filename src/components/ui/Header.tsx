@@ -120,6 +120,7 @@ const Header = () => {
                 {item.href === '/' && <DrawerSearchForm />}
                 <Link
                   href={item.href}
+                  prefetch={item.href === '/yol-tarifi' ? false : undefined}
                   onClick={close}
                   className={`flex items-center gap-3 px-5 py-3.5 text-sm transition-colors ${
                     isActive
