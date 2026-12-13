@@ -9,6 +9,7 @@ import StructuredData from '@/components/seo/StructuredData';
 import { iettHospitalVariantCode } from '@/lib/iett-route-variant-codes';
 import { hospitalRouteName } from '@/components/bus/bus-route-variants';
 import { linePage } from '@/components/bus/iett-page-cache';
+import { lineJourneys } from '@/components/bus/line-journeys';
 import { busPageGraph, siteUrl } from '@/components/bus/iett-page-data';
 
 const DEFAULT_IMAGE = 'https://cms.hizliulasim.com/wp-content/uploads/2026/02/otobus-hatlari.jpeg';
@@ -54,7 +55,10 @@ export default async function BusRouteDetailPage(props: Props) {
   // useSearchParams in the interactive tabs needs request-time rendering, including on direct visits.
   await connection();
   const { code, data, routeName, isHospitalVariant, canonical, title } = await lineDetails(props);
-  const wpPost = await fetchPostBySlug(code.toLocaleLowerCase('tr-TR')).catch(() => null);
+  const [wpPost, journeys] = await Promise.all([
+    fetchPostBySlug(code.toLocaleLowerCase('tr-TR')).catch(() => null),
+    data ? lineJourneys(code, data) : [],
+  ]);
   const items = [
     { label: 'Otobüs Hatları', href: '/otobus-hatlari' },
     { label: 'İstanbul', href: '/otobus-hatlari/istanbul' },
@@ -72,7 +76,7 @@ export default async function BusRouteDetailPage(props: Props) {
         <p className="text-sm text-gray-600">{routeName || 'İETT güzergâh bilgileri ve planlanan sefer saatleri'}</p>
       </div>
       <Breadcrumb className="mb-4" items={items} />
-      <BusRouteDetailClient hatKodu={code} initialData={data} wpContent={wpPost?.content || null} />
+      <BusRouteDetailClient hatKodu={code} initialData={data} journeys={journeys} wpContent={wpPost?.content || null} />
       <DataSourceNotice
         sources={isHospitalVariant ? ['iett', 'ibbOpenData', 'ibbOpenDataLicense'] : ['iett', 'ibbOpenData', 'iettLive', 'ibbOpenDataLicense']}
         note={isHospitalVariant ? 'Hat, durak ve planlanan sefer verileri İBB Açık Veri Lisansı kapsamında ilgili resmî kaynaklardan sağlanır.'

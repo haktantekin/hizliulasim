@@ -18,6 +18,9 @@ import { parseIettFreshnessHeaders, scheduleDataLabel, type IettFreshness } from
 import type { IettStaticPath } from '@/lib/iett-static/contracts';
 import { selectIettRoutePath } from './route-path';
 import type { LinePageData } from './iett-page-data';
+import type { LineJourney } from './line-journeys';
+import LineJourneys from './LineJourneys';
+import LineScheduleSummary from './LineScheduleSummary';
 import { loadBusRouteDetailResponses } from './bus-route-detail-data';
 import IettLineAlerts from '@/components/iett/IettLineAlerts';
 import { buildBusRouteTabs, type BusRouteTabId } from './bus-route-tabs';
@@ -39,6 +42,7 @@ interface Props {
   hatKodu: string;
   wpContent?: string | null;
   initialData?: LinePageData;
+  journeys?: LineJourney[];
 }
 
 const DAY_TYPE_LABELS: Record<string, string> = {
@@ -74,7 +78,7 @@ function BusRouteDetailWithContext(props: Props) {
   return <BusRouteDetail key={JSON.stringify([props.hatKodu, props.initialData?.freshness.version, direction, stopCode, patternId])} {...props} direction={direction} stopCode={stopCode} patternId={patternId} />;
 }
 
-function BusRouteDetail({ hatKodu, wpContent, initialData, direction, stopCode, patternId }: Props & {
+function BusRouteDetail({ hatKodu, wpContent, initialData, journeys, direction, stopCode, patternId }: Props & {
   direction?: string; stopCode?: string; patternId?: string;
 }) {
   const isHospitalVariant = hatKodu === iettHospitalVariantCode;
@@ -380,6 +384,20 @@ function BusRouteDetail({ hatKodu, wpContent, initialData, direction, stopCode, 
               <span className="text-sm font-medium text-brand-soft-blue">{scheduleDataLabel} sefer saatleri</span>
               <IettDataFreshness freshness={freshness} />
             </div>
+            {Boolean(journeys?.length) && (
+              <nav aria-label="Hat sayfasında hızlı erişim" className="flex flex-wrap gap-x-4 text-sm font-medium text-brand-dark-blue underline decoration-blue-200 underline-offset-4">
+                {relevantSchedules.some(s => s.SGUZERAH?.trim() && DAY_TYPE_LABELS[s.SGUNTIPI]
+                  && getIettServiceDisplayCode(s.SHATKODU, s.SGUZERAH) === hatKodu) && (
+                  <a className="py-2" href="#line-frequency">Sefer sıklığı</a>
+                )}
+                {journeys?.some(r => r.alternatives.length > 0) && (
+                  <a className="py-2" href="#line-alternatives">Alternatif hatlar</a>
+                )}
+                {journeys?.some(r => r.transfers.length || r.places.length) && (
+                  <a className="py-2" href="#line-nearby">Aktarma ve çevre</a>
+                )}
+              </nav>
+            )}
             {/* Day Type Selector */}
             {dayTypes.length > 0 && (
               <BusRouteDaySelector days={dayTypes.map(value => ({ value, label: DAY_TYPE_LABELS[value] || value }))}
@@ -462,6 +480,8 @@ function BusRouteDetail({ hatKodu, wpContent, initialData, direction, stopCode, 
               </details>
             ))}
             <LineStopDirectory stops={displayedStops} variants={routeVariants} />
+            <LineScheduleSummary code={hatKodu} schedules={relevantSchedules} />
+            {journeys?.length ? <LineJourneys code={hatKodu} routes={journeys} /> : null}
           </div>
         )}
       </IstanbulBusTabSection>
