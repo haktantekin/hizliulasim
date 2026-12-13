@@ -45,7 +45,7 @@ export default async function YolTarifiPage({ searchParams }: YolTarifiPageProps
   for (const [key, value] of Object.entries(params)) {
     if (typeof value === 'string') query.set(key, value);
   }
-  const initialState = parseTransitPlannerUrl(query);
+  const { locateOrigin, ...initialState } = parseTransitPlannerUrl(query);
   const shortcut = query.get('shortcut');
   const initialShortcut = shortcut === 'home' || shortcut === 'work' ? shortcut : undefined;
   const initialPharmaciesOpen = query.get('katman') === 'eczaneler';
@@ -58,9 +58,10 @@ export default async function YolTarifiPage({ searchParams }: YolTarifiPageProps
       <StructuredData id="schema-route-planner" data={plannerSchema} />
       <TransitPlanner
         initialGuides={guides}
-        key={JSON.stringify([initialState, initialShortcut, initialPharmaciesOpen])}
+        key={JSON.stringify([initialState, initialShortcut, initialPharmaciesOpen, locateOrigin])}
         variant="full"
         initialState={initialState}
+        initialLocateOrigin={locateOrigin && !initialShortcut && !initialPharmaciesOpen}
         initialShortcut={initialShortcut}
         initialPharmaciesOpen={initialPharmaciesOpen}
         pilotModes={pilotModes}

@@ -93,6 +93,35 @@ test('keeps the minibus choice in shared routes', () => {
   assert.equal(parseTransitPlannerUrl(url.searchParams).travelMode, 'minibus');
 });
 
+test('a guide link fills the destination and requests a device origin without putting it in the URL', () => {
+  const destination = { name: 'Esenler Otogarı', latitude: 41.0399143, longitude: 28.8911107 };
+  const href = buildTransitPlannerDestinationUrl(destination, { locateOrigin: true });
+  const { pathname, searchParams } = new URL(href, 'https://hizliulasim.com');
+  assert.equal(pathname, '/yol-tarifi');
+  assert.deepEqual(Object.fromEntries(searchParams), { d: '41.03991,28.89111', dn: 'Esenler Otogarı', from: 'location' });
+  const { locateOrigin, ...endpoints } = parseTransitPlannerUrl(searchParams);
+  assert.equal(locateOrigin, true);
+  const initial = createPlannerState(endpoints);
+  assert.equal(initial.origin.value, null);
+  assert.equal(initial.destination.query, 'Esenler Otogarı');
+  assert.equal(initial.route.kind, 'idle');
+
+  const locating = reducePlanner(initial, { type: 'locate', role: 'origin' });
+  assert.equal(locating.origin.lookup.kind, 'geolocation');
+  const resolved = reducePlanner(locating, {
+    type: 'resolve-location', role: 'origin', id: locating.serial,
+    value: { name: 'Konumum', latitude: 41.06, longitude: 28.98 },
+  });
+  assert.equal(resolved.origin.query, 'Konumum');
+  assert.equal(resolved.origin.usesCurrentLocation, true);
+  assert.equal(resolved.destination.value, initial.destination.value);
+
+  assert.equal(parseTransitPlannerUrl(new URLSearchParams('d=41,29&from=location&from=location')).locateOrigin, undefined);
+  assert.equal(parseTransitPlannerUrl(new URLSearchParams('d=41,29&o=41.1,29&from=location')).locateOrigin, undefined);
+  assert.equal(parseTransitPlannerUrl(new URLSearchParams('d=0,0&from=location')).locateOrigin, undefined);
+  assert.equal(buildTransitPlannerDestinationUrl({ ...destination, latitude: 0 }, { locateOrigin: true }), '/yol-tarifi');
+});
+
 test('falls back to the empty planner when a recommendation destination is outside the route area', () => {
   assert.equal(buildTransitPlannerDestinationUrl({ name: 'Ankara', latitude: 39.9334, longitude: 32.8597 }), '/yol-tarifi');
 });

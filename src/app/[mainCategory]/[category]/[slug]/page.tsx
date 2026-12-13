@@ -91,7 +91,7 @@ export default async function BlogPostPage({ params }: { params: Promise<{ mainC
       <AnswerSummary html={summaryHtml} />
 
       {post.location && coordinatesInRouteSearchArea(post.location.latitude, post.location.longitude) && (
-        <PostTransitWidget postTitle={post.title} destination={post.location} />
+        <PostTransitWidget postTitle={post.title} destination={post.location} useDirectionsLink={mainCat.slug === 'ulasim-rehberi'} />
       )}
 
       <ArticleToc headings={headings} />

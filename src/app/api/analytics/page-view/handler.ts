@@ -1,7 +1,7 @@
 import { getAnonymousAnalyticsSecret } from '../../../../lib/anonymousAnalyticsSecret.ts';
 import { getAnalyticsPublicPath } from './path.ts';
 import { analyticsSourceHeader, isAnalyticsSource } from './source.ts';
-import { readActivity } from '../activity/payload.ts';
+import { readActivity, type AnalyticsBodyEvent } from '../activity/payload.ts';
 
 const API_PATH = '/hizliulasim/v1/analytics';
 const DEFAULT_WORDPRESS_API = 'https://cms.hizliulasim.com/wp-json';
@@ -11,7 +11,7 @@ const SEQUENCE_HEADER = 'X-Hizliulasim-Analytics-Sequence';
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const PAGE_SEQUENCE = /^[1-9][0-9]{0,8}$/u;
 
-type AnalyticsEvent = 'page-view' | 'presence' | 'activity' | 'aggregate';
+type AnalyticsEvent = 'page-view' | 'presence' | AnalyticsBodyEvent;
 
 interface AnalyticsDependencies {
   secret?: string;
@@ -56,7 +56,7 @@ export function createAnalyticsPost(event: AnalyticsEvent, {
       return emptyResponse(403);
     }
 
-    if (event === 'activity' || event === 'aggregate') {
+    if (event !== 'page-view' && event !== 'presence') {
       if (requestUrl.search || request.headers.has('content-encoding')) return emptyResponse(400);
       if (!upstream || !secret) return emptyResponse(503);
       const activity = await readActivity(request, event);

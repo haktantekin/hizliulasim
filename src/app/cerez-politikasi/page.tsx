@@ -59,6 +59,12 @@ export default function Page() {
           30 gün tutulur. Bir günde aynı türde en az beş özet biriktiğinde rapor gösterilir.
         </p>
 
+        <p>
+          Ulaşım rehberlerindeki Google Maps ve Yandex Maps bağlantılarının tıklamaları, çerez tercihinden
+          bağımsız olarak yalnızca gün ve harita sağlayıcısına göre sayılır. Bu sayaç bağlantı adresi,
+          koordinat veya sekme kodu almaz. Toplamlar 30 gün tutulur.
+        </p>
+
         <h2>İsteğe bağlı sekme bazlı hareket ölçümü</h2>
         <p>
           “Kullanım hareketleri” seçeneğini açarsanız siteyi geliştirmek için herkese açık sayfalardaki geçişleri,

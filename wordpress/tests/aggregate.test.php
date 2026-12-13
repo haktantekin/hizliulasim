@@ -70,6 +70,14 @@ class AggregateDatabase {
             $this->totals = array_filter($this->totals, fn ($day) => $day >= $args[0], ARRAY_FILTER_USE_KEY);
             return 1;
         }
+        if (str_contains($sql, 'ON DUPLICATE KEY UPDATE clicks = clicks + 1')) {
+            check(str_starts_with($sql, 'INSERT INTO') && count($args) === 2, 'atomic provider click increment');
+            [$day, $group] = $args;
+            $row = $this->totals[$day][$group] ?? ['day' => $day, 'group' => $group, 'samples' => 0, 'clicks' => 0];
+            $row['clicks']++;
+            $this->totals[$day][$group] = $row;
+            return 1;
+        }
         check(str_starts_with($sql, 'INSERT INTO') && str_contains($sql, 'ON DUPLICATE KEY UPDATE samples = samples + 1'),
             'atomic upsert');
         check(count($args) === 14 && array_slice($args, 2, 6) === array_slice($args, 8), 'same increments on update');
@@ -85,6 +93,19 @@ class AggregateDatabase {
 
     public function get_results(array $query, string $format): array {
         [$sql, [$start, $end]] = $query;
+        if (str_contains($sql, 'GROUP BY day_key')) {
+            check($format === ARRAY_A && str_contains($sql, "page_group IN ('guide_google', 'guide_yandex')")
+                && str_contains($sql, 'day_key BETWEEN %s AND %s'), 'daily provider totals only');
+            $rows = [];
+            krsort($this->totals);
+            foreach ($this->totals as $day => $groups) {
+                if ($start <= $day && $day <= $end && (isset($groups['guide_google']) || isset($groups['guide_yandex']))) {
+                    $rows[] = ['day' => $day, 'google' => $groups['guide_google']['clicks'] ?? 0,
+                        'yandex' => $groups['guide_yandex']['clicks'] ?? 0];
+                }
+            }
+            return $rows;
+        }
         check($format === ARRAY_A && str_contains($sql, 'day_key BETWEEN %s AND %s AND samples >= 5')
             && str_contains($sql, 'ORDER BY day_key DESC'), 'SQL threshold and date window');
         $rows = [];
@@ -154,6 +175,18 @@ $expired = hu_activity_day(time() - 30 * DAY_IN_SECONDS);
 $expected = ['day' => $today, 'group' => 'home', 'samples' => 5, 'clicks' => 8, 'routes' => 4,
     'depth' => 300, 'active' => 100, 'idle' => 40, 'engaged' => 4];
 check(hu_aggregate_report() === [$expected], 'one completed sample per submission and integer sums only');
+$mapClick = $routes['hizliulasim/v1/analytics/guide-map-click'];
+check($mapClick['methods'] === 'POST' && $mapClick['permission_callback'] === 'hu_activity_authorize', 'provider count protected');
+foreach (['{"provider":"x"}', '{"provider":"google","d":1}', '{"provider":"google","provider":"yandex"}', '["google"]'] as $invalid) {
+    check($mapClick['callback'](new WP_REST_Request($invalid))->data['status'] === 400, 'invalid provider click');
+}
+check(hu_aggregate_guide_map_report() === [], 'unrelated page clicks do not count as map clicks');
+foreach (['google', 'yandex', 'google'] as $provider) {
+    $response = $mapClick['callback'](new WP_REST_Request(json_encode(['provider' => $provider])));
+    check($response->status === 204 && $response->headers['Cache-Control'] === 'no-store', 'map click counted');
+}
+check(hu_aggregate_guide_map_report() === [['day' => $today, 'google' => 2, 'yandex' => 1]], 'provider counts separated');
+check(hu_aggregate_report() === [$expected], 'provider count does not change page sample counts');
 function esc_html(string $value): string { return htmlspecialchars($value); }
 function esc_attr(string $value): string { return htmlspecialchars($value); }
 function admin_url(string $url): string { return '/admin/' . $url; }
@@ -173,6 +206,7 @@ foreach (['Ana sayfa', '>5<', '>8<', '>4<', '>%60,0<', '>20,0 sn<', '>8,0 sn<', 
     check(str_contains($html, $label), 'report metric ' . $label);
 }
 check(!str_contains($html, 'Hatlar'), 'small groups absent from HTML');
+check(str_contains($html, 'data-label="Google Maps">2<') && str_contains($html, 'data-label="Yandex Maps">1<'), 'provider counts rendered');
 foreach ([$oldest, $expired] as $day) {
     $wpdb->totals[$day]['home'] = ['day' => $day] + $expected;
 }

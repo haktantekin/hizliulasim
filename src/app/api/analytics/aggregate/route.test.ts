@@ -61,3 +61,23 @@ test('never replays a failed or ambiguous write', async t => {
   assert.equal((await post(request())).status, 502);
   assert.equal(fetchImpl.mock.callCount(), 2);
 });
+
+test('counts map providers without sending the location, referrer or a tab identifier', async t => {
+  const fetchImpl = t.mock.fn<typeof fetch>(async () => new Response(null, { status: 204 }));
+  const post = createAnalyticsPost('guide-map-click', { ...config, fetchImpl });
+  const click = (body: string, headers: Record<string, string> = {}) =>
+    request(body, headers, siteUrl + '/api/analytics/guide-map-click');
+  for (const provider of ['google', 'yandex']) {
+    const response = await post(click(JSON.stringify({ provider }), { Referer: siteUrl + '/rehber?private', Cookie: 'user=secret' }));
+    assert.equal(response.status, 204);
+    const [url, init] = fetchImpl.mock.calls.at(-1)!.arguments;
+    assert.equal(String(url), 'https://cms.example.com/wp-json/hizliulasim/v1/analytics/guide-map-click');
+    assert.deepEqual(JSON.parse(String(init?.body)), { provider });
+    assert.deepEqual([...new Headers(init?.headers).keys()], ['content-type', 'x-hizliulasim-analytics-key']);
+  }
+  for (const body of ['{"provider":"other"}', '{"provider":"google","x":1}', '{"provider":"google","provider":"yandex"}', ' '.repeat(32) + '{"provider":"google"}']) {
+    assert.equal((await post(click(body))).status, 400);
+  }
+  assert.equal((await post(click('{"provider":"google"}', { Origin: 'https://other.example' }))).status, 403);
+  assert.equal(fetchImpl.mock.callCount(), 2);
+});

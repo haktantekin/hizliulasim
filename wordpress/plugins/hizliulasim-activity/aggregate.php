@@ -93,13 +93,64 @@ function hu_aggregate_record(WP_REST_Request $request): WP_REST_Response|WP_Erro
     return $response;
 }
 
+function hu_aggregate_guide_map_click(WP_REST_Request $request): WP_REST_Response|WP_Error {
+    global $wpdb;
+    $raw = $request->get_body();
+    $body = $request->is_json_content_type() && strlen($raw) <= 32 && substr_count($raw, ':') === 1
+        ? json_decode($raw, true) : null;
+    $provider = is_array($body) ? ($body['provider'] ?? null) : null;
+    if (!in_array($provider, ['google', 'yandex'], true)) {
+        return new WP_Error('hu_guide_map_invalid', 'Geçersiz harita sağlayıcısı.', ['status' => 400]);
+    }
+    if (!hu_aggregate_install()) {
+        return hu_activity_unavailable();
+    }
+
+    // Provider counters use their own keys, leaving the page sample count at zero.
+    // The same cleanup hook applies without adding a table or retaining events.
+    $result = $wpdb->query($wpdb->prepare(
+        "INSERT INTO {$wpdb->prefix}hu_activity_aggregate (day_key, page_group, clicks)
+         VALUES (%s, %s, 1) ON DUPLICATE KEY UPDATE clicks = clicks + 1",
+        hu_activity_day(time()), 'guide_' . $provider
+    ));
+    if ($result === false) {
+        return hu_activity_unavailable();
+    }
+    $response = new WP_REST_Response(null, 204);
+    $response->header('Cache-Control', 'no-store');
+    return $response;
+}
+
 add_action('rest_api_init', static function () {
     register_rest_route('hizliulasim/v1', '/analytics/aggregate', [
         'methods' => WP_REST_Server::CREATABLE,
         'callback' => 'hu_aggregate_record',
         'permission_callback' => 'hu_activity_authorize',
     ]);
+    register_rest_route('hizliulasim/v1', '/analytics/guide-map-click', [
+        'methods' => WP_REST_Server::CREATABLE,
+        'callback' => 'hu_aggregate_guide_map_click',
+        'permission_callback' => 'hu_activity_authorize',
+    ]);
 });
+
+function hu_aggregate_guide_map_report(): array|WP_Error {
+    global $wpdb;
+    if (!hu_aggregate_install()) {
+        return hu_activity_unavailable();
+    }
+    $now = time();
+    $rows = $wpdb->get_results($wpdb->prepare(
+        "SELECT day_key AS `day`,
+                SUM(CASE WHEN page_group = 'guide_google' THEN clicks ELSE 0 END) AS google,
+                SUM(CASE WHEN page_group = 'guide_yandex' THEN clicks ELSE 0 END) AS yandex
+         FROM {$wpdb->prefix}hu_activity_aggregate
+         WHERE day_key BETWEEN %s AND %s AND page_group IN ('guide_google', 'guide_yandex')
+         GROUP BY day_key ORDER BY day_key DESC",
+        hu_activity_day($now - 29 * DAY_IN_SECONDS), hu_activity_day($now)
+    ), ARRAY_A);
+    return !is_array($rows) || $wpdb->last_error !== '' ? hu_activity_unavailable() : $rows;
+}
 
 /** Up to 30 Istanbul calendar days. All metrics, including depth, are sums of completed page samples. */
 function hu_aggregate_report(): array|WP_Error {

@@ -36,8 +36,11 @@ function allowed(data: unknown) {
     && Array.isArray(data.events) && data.events.length <= 12 && data.events.every(validEvent);
 }
 
-export async function readActivity(request: Request, event: 'activity' | 'aggregate' = 'activity') {
-  const maxBytes = event === 'aggregate' ? 512 : 6144;
+export type AnalyticsBodyEvent = 'activity' | 'aggregate' | 'guide-map-click';
+const bodyLimits: Record<AnalyticsBodyEvent, number> = { activity: 6144, aggregate: 512, 'guide-map-click': 32 };
+
+export async function readActivity(request: Request, event: AnalyticsBodyEvent = 'activity') {
+  const maxBytes = bodyLimits[event];
   if (request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json'
     || Number(request.headers.get('content-length')) > maxBytes || !request.body) return null;
   const reader = request.body.getReader();
@@ -60,6 +63,10 @@ export async function readActivity(request: Request, event: 'activity' | 'aggreg
     // Reject duplicate keys before JSON.parse can silently merge them.
     if (event === 'aggregate' && text.split(':').length !== 8) return null;
     const data: unknown = JSON.parse(text);
+    if (event === 'guide-map-click') {
+      if (text.split(':').length !== 2 || !record(data) || (data.provider !== 'google' && data.provider !== 'yandex')) return null;
+      return { provider: data.provider };
+    }
     const valid = event === 'aggregate' ? isAggregateSample(data) : allowed(data);
     return valid ? data : null;
   } catch {

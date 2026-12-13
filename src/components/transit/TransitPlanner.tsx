@@ -35,6 +35,7 @@ import TransitAlternatives from './TransitAlternatives';
 import TransitItinerary from './TransitItinerary';
 import TransitJourneyPanel from './TransitJourneyPanel';
 import TransitLocationField from './TransitLocationField';
+import TransitOriginLocationDialog from './TransitOriginLocationDialog';
 import TransitNearbyDepartures from './TransitNearbyDepartures';
 import TransitPharmacyPanel from './TransitPharmacyPanel';
 import TransitPlannerOptions from './TransitPlannerOptions';
@@ -77,6 +78,7 @@ export interface TransitPlannerProps {
   variant: 'full' | 'home' | 'detail';
   fixedDestination?: PlannerLocation;
   initialState?: Partial<ShareablePlannerState>;
+  initialLocateOrigin?: boolean;
   initialShortcut?: TransitShortcut;
   initialPharmaciesOpen?: boolean;
   mapboxAccessToken?: string;
@@ -178,7 +180,7 @@ function useMapOverlayInsets(enabled: boolean) {
   return { screenRef, searchRef, resultsRef, insets, navigationOffset };
 }
 
-function PlannerControls({ variant, fixedDestination, initialState, initialShortcut, initialPharmaciesOpen, mapboxAccessToken, pilotModes, sourceNotice, initialGuides }: TransitPlannerProps) {
+function PlannerControls({ variant, fixedDestination, initialState, initialLocateOrigin, initialShortcut, initialPharmaciesOpen, mapboxAccessToken, pilotModes, sourceNotice, initialGuides }: TransitPlannerProps) {
   const [state, dispatch] = useReducer(
     reducePlanner, { initialState, fixedDestination },
     (props) => createPlannerState({ ...props.initialState, arrivalAt: undefined }, props.fixedDestination),
@@ -680,6 +682,12 @@ function PlannerControls({ variant, fixedDestination, initialState, initialShort
 
   return (
     <div ref={screenRef} className="relative h-full w-full" style={{ '--transit-navigation-offset': `${navigationOffset}px` } as CSSProperties}>
+      {initialLocateOrigin && (
+        <TransitOriginLocationDialog
+          canLocate={!origin.query && origin.lookup.kind === 'idle'}
+          dispatch={dispatch}
+        />
+      )}
       <div className={styles.overlay}>
         <div ref={searchRef} className={styles.search}>
           <div ref={setMobileMenuSlot} className="relative z-10 flex min-h-11 justify-end md:hidden">

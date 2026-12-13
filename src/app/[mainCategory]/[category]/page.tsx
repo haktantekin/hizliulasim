@@ -312,7 +312,7 @@ export default async function SubCategoryPage({ params, searchParams }: PageProp
         <AnswerSummary html={summaryHtml} />
 
         {post.location && coordinatesInRouteSearchArea(post.location.latitude, post.location.longitude) && (
-          <PostTransitWidget postTitle={post.title} destination={post.location} />
+          <PostTransitWidget postTitle={post.title} destination={post.location} useDirectionsLink={postMainCategory.slug === 'ulasim-rehberi'} />
         )}
 
         <ArticleToc headings={headings} />

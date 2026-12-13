@@ -110,6 +110,40 @@ function hu_activity_admin_page(): void {
     <?php
 }
 
+function hu_aggregate_guide_map_section(): void {
+    $report = hu_aggregate_guide_map_report();
+    ?>
+    <section class="hm-panel">
+        <h2>Rehberlerden harita tıklamaları</h2>
+        <p class="hm-note">Çerez tercihinden bağımsız günlük tıklama toplamları. Her tıklama yalnızca gün ve harita sağlayıcısına göre sayılır.</p>
+        <?php if (is_wp_error($report)) : ?>
+            <p>Harita tıklamaları alınamadı.</p>
+        <?php elseif (!$report) : ?>
+            <p class="hm-pending">Henüz harita tıklaması kaydedilmedi.</p>
+        <?php else : ?>
+            <div class="hm-totals">
+                <table>
+                    <thead><tr>
+                        <th scope="col">Gün</th>
+                        <th scope="col">Google Maps</th>
+                        <th scope="col">Yandex Maps</th>
+                    </tr></thead>
+                    <tbody>
+                    <?php foreach ($report as $row) : ?>
+                        <tr>
+                            <td data-label="Gün"><?php echo esc_html(implode('.', array_reverse(explode('-', $row['day'])))); ?></td>
+                            <td data-label="Google Maps"><?php echo esc_html(number_format_i18n((int) $row['google'])); ?></td>
+                            <td data-label="Yandex Maps"><?php echo esc_html(number_format_i18n((int) $row['yandex'])); ?></td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        <?php endif; ?>
+    </section>
+    <?php
+}
+
 function hu_aggregate_admin_page(): void {
     if (!current_user_can('manage_options')) {
         return;
@@ -131,7 +165,7 @@ function hu_aggregate_admin_page(): void {
                 <a href="<?php echo esc_url(admin_url('admin.php?page=hizliulasim-analytics')); ?>">← Analytics</a>
                 · <a href="<?php echo esc_url(admin_url('admin.php?page=hizliulasim-activity')); ?>">Canlı hareketler</a>
                 <h1>Toplu etkileşimler</h1>
-                <p>Son 30 gün · Türkiye saati · Sekme bazlı hareket izni kapalı olan ziyaretler</p>
+                <p>Son 30 gün · Türkiye saati</p>
             </div>
             <a class="button" href="<?php echo esc_url(admin_url('admin.php?page=hizliulasim-aggregate')); ?>">Yenile</a>
         </header>
@@ -140,7 +174,7 @@ function hu_aggregate_admin_page(): void {
         <?php else : ?>
             <section class="hm-panel">
                 <h2>Günlük toplamlar</h2>
-                <p class="hm-note">Her satır aynı gün ve sayfa türünde en az 5 özet birikince görünür. Bir ziyaretçi birden fazla sayfaya katkıda bulunabilir.</p>
+                <p class="hm-note">Sekme bazlı hareket izni kapalı olan ziyaretler. Her satır aynı gün ve sayfa türünde en az 5 özet birikince görünür. Bir ziyaretçi birden fazla sayfaya katkıda bulunabilir.</p>
                 <?php if (!$report) : ?>
                     <p class="hm-pending">Henüz gösterim eşiğine ulaşan bir sayfa türü yok.</p>
                 <?php else : ?>
@@ -173,6 +207,7 @@ function hu_aggregate_admin_page(): void {
                 <?php endif; ?>
             </section>
         <?php endif; ?>
+        <?php hu_aggregate_guide_map_section(); ?>
         <details class="hm-explain">
             <summary>Bu sayılar nasıl hesaplanıyor?</summary>
             <p>Bir özet, herkese açık bir sayfanın ilk görünür dönemini kapsar. Sayfa değiştiğinde veya ilk kez gizlendiğinde gönderilir. Günü, özetin alındığı saat belirler. Aynı sekmedeki özetler birbirine bağlanmaz. Teslim edilemeyen özetler tekrar gönderilmez.</p>

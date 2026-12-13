@@ -102,15 +102,16 @@ export function buildTransitPlannerStopOriginUrl(
   return params.has('o') ? `/yol-tarifi?${params.toString()}` : null;
 }
 
-export function buildTransitPlannerDestinationUrl(destination: PlannerLocation): string {
+export function buildTransitPlannerDestinationUrl(destination: PlannerLocation, { locateOrigin = false } = {}): string {
   const params = new URLSearchParams();
   writeLocation(params, 'd', destination);
-  const query = params.toString();
-  return query ? `/yol-tarifi?${query}` : '/yol-tarifi';
+  if (!params.has('d')) return '/yol-tarifi';
+  if (locateOrigin) params.set('from', 'location');
+  return `/yol-tarifi?${params}`;
 }
 
-export function parseTransitPlannerUrl(params: URLSearchParams): Partial<ShareablePlannerState> {
-  const state: Partial<ShareablePlannerState> = {};
+export function parseTransitPlannerUrl(params: URLSearchParams): Partial<ShareablePlannerState> & { locateOrigin?: true } {
+  const state: ReturnType<typeof parseTransitPlannerUrl> = {};
   const origin = readLocation(params, 'o', 'Başlangıç');
   const destination = readLocation(params, 'd', 'Hedef');
   const preference = getSingleParam(params, 'p');
@@ -119,6 +120,7 @@ export function parseTransitPlannerUrl(params: URLSearchParams): Partial<Shareab
   const arrivalAt = readArrivalAt(getSingleParam(params, 'by'));
   if (origin) state.origin = origin;
   if (destination) state.destination = destination;
+  if (!origin && destination && getSingleParam(params, 'from') === 'location') state.locateOrigin = true;
   if (isPreference(preference)) state.preference = preference;
   if (isTravelMode(travelMode)) state.travelMode = travelMode;
   if (arrivalAt) state.arrivalAt = arrivalAt;
