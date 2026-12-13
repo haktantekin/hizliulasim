@@ -17,15 +17,16 @@ const modeIcons = {
 interface TransitItineraryProps {
   itinerary: Itinerary;
   compact: boolean;
+  showStopDetails?: boolean;
   selectedStep: number | null;
   onSelectStep?: (index: number) => void;
   providerCoverage?: readonly TransitProviderCoverage[];
 }
 
 export default function TransitItinerary({
-  itinerary, compact, selectedStep, onSelectStep, providerCoverage,
+  itinerary, compact, selectedStep, onSelectStep, providerCoverage, showStopDetails,
 }: TransitItineraryProps) {
-  const items = buildTimelineItems(itinerary);
+  const items = buildTimelineItems(itinerary, showStopDetails);
   const coverageNotice = getTransitCoverageNotice(itinerary, providerCoverage);
 
   return (

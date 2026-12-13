@@ -1,4 +1,5 @@
 import { BROKEN_DURAK_SLUGS } from '../../broken-redirects.ts';
+import { buildDurakSlug } from '../slugify.ts';
 import type {
   RoutePreference, RouteTravelMode, TransitBoardingPoint, TransitItinerary, TransitMode, TransitProviderCoverage,
 } from './contracts.ts';
@@ -111,28 +112,36 @@ export function getCanonicalStopHref(href: string | undefined): string | undefin
   return match && !BROKEN_DURAK_SLUGS.has(match[1]) ? href : undefined;
 }
 
-function getStopLabel(point: TransitBoardingPoint): TimelineStop {
+function getStopLabel(point: TransitBoardingPoint, includeBusCode: boolean): TimelineStop {
+  if (includeBusCode && point.code && /^\d{1,12}$/u.test(point.code)) {
+    const name = point.name.trim() + ' (' + point.code + ')';
+    const href = getCanonicalStopHref('/otobus-duraklari/' + buildDurakSlug(point.name, point.code));
+    return href ? { name, href } : { name };
+  }
   const href = getCanonicalStopHref(point.contentLink?.canonicalUrl);
   return href ? { name: point.name, href } : { name: point.name };
 }
 
-export function buildTimelineItems(itinerary: TransitItinerary): TimelineItem[] {
+export function buildTimelineItems(itinerary: TransitItinerary, showStopDetails = false): TimelineItem[] {
   return itinerary.steps.flatMap<TimelineItem>((step, stepIndex) => {
     if (step.kind === 'walk') {
       return {
         kind: 'walk', mode: step.mode, stepIndex, durationMinutes: step.durationMinutes,
-        time: step.departureTime, instruction: `${step.durationMinutes} dk yürü`,
+        time: step.departureTime, instruction: showStopDetails
+          ? `Yaklaşık ${Math.round(step.distanceMeters)} m · ${step.durationMinutes} dk yürü`
+          : `${step.durationMinutes} dk yürü`,
       };
     }
 
     return [
       {
-        kind: 'board', mode: step.mode, stepIndex, lineCode: step.lineCode, stop: getStopLabel(step.board),
+        kind: 'board', mode: step.mode, stepIndex, lineCode: step.lineCode,
+        stop: getStopLabel(step.board, showStopDetails && step.mode === 'bus'),
         vehicle: boardingVehicles[step.mode], action: 'durağında bin', time: step.departureTime,
         stopCountLabel: `${step.stopCount} durak`,
       },
       {
-        kind: 'alight', mode: step.mode, stepIndex, stop: getStopLabel(step.alight),
+        kind: 'alight', mode: step.mode, stepIndex, stop: getStopLabel(step.alight, showStopDetails && step.mode === 'bus'),
         action: 'durağında in', time: step.arrivalTime,
       },
     ];

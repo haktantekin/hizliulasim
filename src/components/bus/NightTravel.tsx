@@ -52,7 +52,8 @@ function Results({ data, code }: { data: TransitRouteResponse; code: string }) {
                 <span className="block" key={j}>{ride.lineCode} · {ride.headsign} yönü</span>
               ))}
             </p>
-            <TransitItinerary itinerary={{ ...item, steps, walkingMinutes: walking }} compact selectedStep={null} providerCoverage={data.metadata.providerCoverage} />
+            <TransitItinerary itinerary={{ ...item, steps, walkingMinutes: walking }} compact showStopDetails
+              selectedStep={null} providerCoverage={data.metadata.providerCoverage} />
             {rides.length > 1 && <p className="mt-2 text-xs text-amber-900">Gecikme olursa aktarmayı kaçırabilirsiniz. İkinci aracın kalkışını kontrol edin.</p>}
           </article>
         );

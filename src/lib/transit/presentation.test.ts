@@ -80,6 +80,23 @@ const itinerary: TransitItinerary = {
   ],
 };
 
+test('night journeys distinguish nearby bus platforms by code and walking distance', () => {
+  const route = structuredClone(itinerary);
+  const ride = route.steps[1];
+  assert.ok(ride.kind === 'ride');
+  ride.board = { name: 'UĞUR MUMCU', code: '403231', role: 'board', coordinate: [41, 29] };
+  ride.alight = { name: 'KARTAL ', code: '402191', role: 'alight', coordinate: [41, 29.1] };
+  route.steps[0].distanceMeters = 52.02;
+  route.steps[0].durationMinutes = 1;
+  const [walk, board, alight] = buildTimelineItems(route, true);
+  assert.ok(walk.kind === 'walk' && board.kind === 'board' && alight.kind === 'alight');
+  assert.equal(walk.instruction, 'Yaklaşık 52 m · 1 dk yürü');
+  assert.deepEqual(board.stop, { name: 'UĞUR MUMCU (403231)', href: '/otobus-duraklari/ugur-mumcu-403231' });
+  assert.deepEqual(alight.stop, { name: 'KARTAL (402191)', href: '/otobus-duraklari/kartal-402191' });
+  ride.board.code = 'invalid';
+  assert.deepEqual(buildTimelineItems(route, true)[1], buildTimelineItems(route)[1]);
+});
+
 test('produces one walk item per walk and only boarding and alighting items for a ride', () => {
   assert.deepEqual(buildTimelineItems(itinerary), [
     { kind: 'walk', mode: 'walking', stepIndex: 0, durationMinutes: 7, instruction: '7 dk yürü', time: '10:00' },
