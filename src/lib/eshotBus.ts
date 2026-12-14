@@ -21,6 +21,7 @@ export interface EshotDirection {
   destination: string;
   stops: EshotStop[];
   shape: [longitude: number, latitude: number][];
+  sharedShape?: boolean;
   departures: Record<string, string[]>;
 }
 

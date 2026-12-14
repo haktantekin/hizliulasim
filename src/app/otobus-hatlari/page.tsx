@@ -7,15 +7,20 @@ import DataSourceNotice from '@/components/ui/DataSourceNotice';
 import { ANKARA_BUS_PATH } from '@/lib/egoBus';
 import { ESKISEHIR_BUS_PATH } from '@/lib/eskisehirBus';
 import { IZMIR_BUS_PATH } from '@/lib/eshotBus';
+import { KONYA_BUS_PATH } from '@/lib/konyaBus';
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://hizliulasim.com';
 const PATH = '/otobus-hatlari';
-const DESCRIPTION = 'İstanbul, Ankara, İzmir ve Eskişehir otobüs hatlarını, güzergâhlarını ve hareket saatlerini inceleyin.';
+const DESCRIPTION = 'İstanbul, Ankara, İzmir, Eskişehir ve Konya otobüs hatlarını, güzergâhlarını ve hareket saatlerini inceleyin.';
+const OTHER_CITIES = [
+  { name: 'Eskişehir', href: ESKISEHIR_BUS_PATH, detail: 'Eskişehir Büyükşehir Belediyesi otobüs hatları' },
+  { name: 'Konya', href: KONYA_BUS_PATH, detail: 'Konya Büyükşehir Belediyesi otobüs hatları' },
+];
 const CITIES = [
   { name: 'İstanbul', href: '/otobus-hatlari/istanbul', detail: 'İETT otobüs hatları' },
   { name: 'Ankara', href: ANKARA_BUS_PATH, detail: 'EGO, ÖHO ve ÖTA otobüs hatları' },
   { name: 'İzmir', href: IZMIR_BUS_PATH, detail: 'ESHOT otobüs hatları' },
-  { name: 'Eskişehir', href: ESKISEHIR_BUS_PATH, detail: 'Eskişehir Büyükşehir Belediyesi otobüs hatları' },
+  ...OTHER_CITIES.toSorted((a, b) => a.name.localeCompare(b.name, 'tr')),
 ];
 
 export const metadata: Metadata = {
@@ -64,7 +69,7 @@ export default function OtobusHatlariPage() {
         İstanbul otobüs durakları
         <ChevronRight size={16} aria-hidden="true" />
       </Link>
-      <DataSourceNotice sources={['iett', 'ibbOpenData', 'egoTimetables', 'eshotGtfs', 'eskisehirBusTimetables']} />
+      <DataSourceNotice sources={['iett', 'ibbOpenData', 'egoTimetables', 'eshotGtfs', 'eskisehirBusTimetables', 'konyaGtfs']} />
     </main>
   );
 }

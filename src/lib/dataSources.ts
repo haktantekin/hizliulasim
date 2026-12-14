@@ -71,6 +71,20 @@ export const DATA_SOURCES = {
     description: 'Eskişehir otobüs hatları, gidiş ve dönüş güzergâhları ile planlanan kalkış saatleri',
     official: true,
   },
+  konyaGtfs: {
+    name: 'Konya Büyükşehir Belediyesi – Toplu Taşıma GTFS',
+    url: 'https://acikveri.konya.bel.tr/tr/dataset/toplu-tasima-gtfs-verileri',
+    displayUrl: 'acikveri.konya.bel.tr',
+    description: 'CC BY 4.0 lisanslı Konya otobüs hatları, planlı seferleri, durakları ve güzergâh çizgileri',
+    official: true,
+  },
+  konyaGtfsLicense: {
+    name: 'Konya GTFS – CC BY 4.0 Lisansı',
+    url: 'https://creativecommons.org/licenses/by/4.0/',
+    displayUrl: 'creativecommons.org',
+    description: 'Konya Büyükşehir Belediyesi GTFS veri setinin atıf koşulları',
+    official: true,
+  },
   ibbToilets: {
     name: 'İBB Açık Veri Portalı – Şehir Tuvaletleri',
     url: 'https://data.ibb.gov.tr/dataset/sehir-tuvaletleri-veri-seti',

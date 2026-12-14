@@ -86,3 +86,11 @@ Duraklar, güzergâhlar ve kalkış saatleri [GTFS paketinden](https://acikveri.
 3. `/wp-content/uploads/hizliulasim-eskisehir/current.json` ve işaret ettiği paketin erişilebilir olduğunu doğrulayın. Web `/otobus-hatlari/eskisehir` altında bu paketi okur. Yerelde `ESKISEHIR_STATIC_STORAGE_PATH` ile doğrulanmış bir paket kullanılabilir.
 
 Hat renkleri, yönlere göre planlı kalkışlar, güzergâhlar ve sefer notları [Eskişehir Büyükşehir Belediyesi’nin yayımladığı tablolardan](https://www.eskisehir.bel.tr/otobus-saatleri) alınır. Siyah 11 ve Kırmızı 11, sırasıyla `11-siyah` ve `11-kirmizi` adreslerinde açılır. Aktarım başarısız olursa son doğrulanmış paket kullanılır.
+
+## Konya Otobüs Hatları
+
+1. WordPress’e `hizliulasim-konya/` kökünden başlayan ZIP paketi kurun ve etkinleştirin. ZIP köküne `mu-plugins/hizliulasim-konya.php` dosyasını koyun. `mu-plugins/hizliulasim-eshot/import.php` dosyasını ZIP içinde `hizliulasim-konya/import.php` alt yoluna kopyalayın. MU kurulumu için aynı iki yolu `wp-content/mu-plugins/` altında kullanın. Aktarım PHP `ZipArchive` uzantısını kullanır.
+2. **Konya Otobüs Hatları → Konya verisini güncelle** seçeneğiyle ilk aktarımı başlatın. Eklenti Konya’yı her pazar Türkiye saatiyle 00.00’da başlayan mevcut haftalık otobüs görevine kaydeder. Panel, aktarım zamanı ile belediyenin paket tarihini ayrı gösterir.
+3. `/wp-content/uploads/hizliulasim-konya/current.json` ve işaret ettiği paketin erişilebilir olduğunu doğrulayın. Web `/otobus-hatlari/konya` altında bu paketi okur. Yerel geliştirmede `KONYA_STATIC_STORAGE_PATH` ile aynı paket denenebilir.
+
+[Konya Açık Veri kataloğundaki GTFS paketinden](https://acikveri.konya.bel.tr/tr/dataset/toplu-tasima-gtfs-verileri) 14 günlük planlı tarife, duraklar ve güzergâh hazırlanır. Aktarım hatasında son doğrulanmış paket kullanılır. Daha yeni hat değişiklikleri [ATUS](https://atus.konya.bel.tr/atus/line-and-route) üzerinden görülebilir.

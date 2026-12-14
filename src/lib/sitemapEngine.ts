@@ -2,6 +2,7 @@ import { istanbulLineSlug, type StopGroup } from './busDirectory.ts';
 import { ANKARA_BUS_PATH, ankaraBusLinePath, isEgoLineCode } from './egoBus.ts';
 import { IZMIR_BUS_PATH, isEshotLineCode, izmirBusLinePath } from './eshotBus.ts';
 import { ESKISEHIR_BUS_PATH, eskisehirBusLinePath, isEskisehirLineSlug } from './eskisehirBus.ts';
+import { KONYA_BUS_PATH, isKonyaBusCode, konyaBusLinePath } from './konyaBus.ts';
 import { metroLinePath } from './metroRoutes.ts';
 
 export type SitemapCategory = {
@@ -137,6 +138,7 @@ export function buildSitemapGroups({
   ankaraBusCodes = [],
   izmirBusCodes = [],
   eskisehirBusSlugs = [],
+  konyaBusCodes = [],
   metroLineCodes,
 }: {
   baseUrl: string;
@@ -148,6 +150,7 @@ export function buildSitemapGroups({
   ankaraBusCodes?: string[];
   izmirBusCodes?: string[];
   eskisehirBusSlugs?: string[];
+  konyaBusCodes?: string[];
   metroLineCodes?: string[];
 }): SitemapGroup[] {
   const staticUrls = new Set(
@@ -173,6 +176,12 @@ export function buildSitemapGroups({
     if (isEskisehirLineSlug(slug)) {
       busPaths.add(ESKISEHIR_BUS_PATH);
       busPaths.add(eskisehirBusLinePath(slug));
+    }
+  }
+  for (const code of konyaBusCodes) {
+    if (isKonyaBusCode(code)) {
+      busPaths.add(KONYA_BUS_PATH);
+      busPaths.add(konyaBusLinePath(code));
     }
   }
 

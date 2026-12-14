@@ -10,7 +10,9 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-require_once __DIR__ . '/hizliulasim-eshot/import.php';
+if (!function_exists('HizliUlasim\\DatedBusGtfs\\buildSnapshot')) {
+    require_once __DIR__ . '/hizliulasim-eshot/import.php';
+}
 
 const HU_ESHOT_FEED = 'https://www.eshot.gov.tr/gtfs/bus-eshot-gtfs.zip';
 const HU_ESHOT_LINES = 'https://acikveriwapi.izmir.bel.tr/AcikVeriEshot/Hatlar/HatlariGetir';
@@ -18,6 +20,38 @@ const HU_ESHOT_SLUG = 'hizliulasim-eshot';
 const HU_ESHOT_AUTO = 'hu_eshot_daily_sync';
 const HU_ESHOT_MANUAL = 'hu_eshot_manual_sync';
 const HU_ESHOT_STATUS = 'hu_eshot_sync_status';
+
+function hu_eshot_line_code(string $code): bool
+{
+    return preg_match('/\A[0-9]{1,4}\z/', $code) === 1;
+}
+
+function hu_eshot_make_directory(string $path): void
+{
+    HizliUlasim\DatedBusGtfs\makeDirectory($path, 'ESHOT');
+}
+
+function hu_eshot_write_json(string $path, array $value): string
+{
+    return HizliUlasim\DatedBusGtfs\writeJson($path, $value, 'ESHOT');
+}
+
+function hu_eshot_build_snapshot(string $zipPath, string $targetDirectory, array $lineRecords = [], ?DateTimeImmutable $now = null): array
+{
+    $metadata = [];
+    foreach ($lineRecords as $record) {
+        if (is_array($record) && is_string($record['HatNo'] ?? null) && hu_eshot_line_code($record['HatNo'])) {
+            $metadata[$record['HatNo']] = [
+                'name' => $record['HatAdi'] ?? '',
+                'origin' => $record['HatBaslangic'] ?? '',
+                'destination' => $record['HatBitis'] ?? '',
+            ];
+        }
+    }
+    $bundle = HizliUlasim\DatedBusGtfs\buildSnapshot($zipPath, $targetDirectory, 'ESHOT', 'hu_eshot_line_code', $metadata, $now);
+    unset($bundle['linesWithDirections']);
+    return $bundle;
+}
 
 function hu_eshot_upload_directory(): string
 {
