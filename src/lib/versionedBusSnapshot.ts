@@ -7,6 +7,7 @@ export function isBusSnapshotRecord(value: unknown): value is Record<string, unk
 }
 
 interface BusSnapshotFiles {
+  slot: 'current' | 'previous';
   directoryHash: string;
   lineHashes: Readonly<Record<string, string>>;
   manifest: Readonly<Record<string, unknown>>;
@@ -34,7 +35,7 @@ export function createVersionedBusSnapshotReader({
 
   return async function readSnapshot<T>(select: (files: BusSnapshotFiles) => Promise<T>): Promise<T> {
     const errors: unknown[] = [];
-    for (const slot of ['current', 'previous']) {
+    for (const slot of ['current', 'previous'] as const) {
       try {
         const pointer = await load(`${slot}.json`);
         if (!isBusSnapshotRecord(pointer) || typeof pointer.version !== 'string' || !versionPattern.test(pointer.version)
@@ -50,6 +51,7 @@ export function createVersionedBusSnapshotReader({
           throw new Error(`${source} CMS manifesti geçersiz.`);
         }
         return await select({
+          slot,
           directoryHash: manifest.directorySha256,
           lineHashes: manifest.lineSha256 as Record<string, string>,
           manifest,

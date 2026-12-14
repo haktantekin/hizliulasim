@@ -1,15 +1,16 @@
 import { getIstanbulLines, getStopGroups } from '@/services/bus-directory';
 import { getEgoBusLines } from '@/services/ego-bus';
 import { getEshotBusLines } from '@/services/eshot-bus';
+import { getEskisehirBusLines } from '@/services/eskisehir-bus';
 import { getMetroLineCodes } from '@/services/metro';
 import { loadSitemapGroups } from '@/lib/sitemapData';
 import { buildStopSitemap, serializeUrlSet, type SitemapEntry } from '@/lib/sitemapEngine';
 
 export const revalidate = 3600;
 
-function requireCodes(lines: readonly { code: string }[]) {
-  if (!lines.length) throw new Error('Bus directory unavailable');
-  return lines.map(({ code }) => code);
+function requireCodes(codes: string[]) {
+  if (!codes.length) throw new Error('Bus directory unavailable');
+  return codes;
 }
 
 export async function GET(
@@ -29,10 +30,11 @@ export async function GET(
     } else {
       const groups = await loadSitemapGroups({
         getBusCodes: async () => groupName === 'otobus-hatlari'
-          ? requireCodes((await getIstanbulLines()).lines) : [],
+          ? requireCodes((await getIstanbulLines()).lines.map(({ code }) => code)) : [],
         ...(groupName === 'otobus-hatlari' && {
-          getAnkaraBusCodes: async () => requireCodes(await getEgoBusLines()),
-          getIzmirBusCodes: async () => requireCodes(await getEshotBusLines()),
+          getAnkaraBusCodes: async () => requireCodes((await getEgoBusLines()).map(({ code }) => code)),
+          getIzmirBusCodes: async () => requireCodes((await getEshotBusLines()).map(({ code }) => code)),
+          getEskisehirBusSlugs: async () => requireCodes((await getEskisehirBusLines()).map(({ slug }) => slug)),
         }),
         ...(groupName === 'rayli-sistemler' && { getMetroLineCodes }),
       });

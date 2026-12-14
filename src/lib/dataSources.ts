@@ -64,6 +64,13 @@ export const DATA_SOURCES = {
     description: 'İzmir açık verilerinin CC BY 4.0 kapsamında kullanım koşulları',
     official: true,
   },
+  eskisehirBusTimetables: {
+    name: 'Eskişehir Büyükşehir Belediyesi – Otobüs Saatleri',
+    url: 'https://www.eskisehir.bel.tr/otobus-saatleri',
+    displayUrl: 'eskisehir.bel.tr',
+    description: 'Eskişehir otobüs hatları, gidiş ve dönüş güzergâhları ile planlanan kalkış saatleri',
+    official: true,
+  },
   ibbToilets: {
     name: 'İBB Açık Veri Portalı – Şehir Tuvaletleri',
     url: 'https://data.ibb.gov.tr/dataset/sehir-tuvaletleri-veri-seti',

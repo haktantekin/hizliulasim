@@ -1,6 +1,7 @@
 import { istanbulLineSlug, type StopGroup } from './busDirectory.ts';
 import { ANKARA_BUS_PATH, ankaraBusLinePath, isEgoLineCode } from './egoBus.ts';
 import { IZMIR_BUS_PATH, isEshotLineCode, izmirBusLinePath } from './eshotBus.ts';
+import { ESKISEHIR_BUS_PATH, eskisehirBusLinePath, isEskisehirLineSlug } from './eskisehirBus.ts';
 import { metroLinePath } from './metroRoutes.ts';
 
 export type SitemapCategory = {
@@ -135,6 +136,7 @@ export function buildSitemapGroups({
   busCodes,
   ankaraBusCodes = [],
   izmirBusCodes = [],
+  eskisehirBusSlugs = [],
   metroLineCodes,
 }: {
   baseUrl: string;
@@ -145,6 +147,7 @@ export function buildSitemapGroups({
   busCodes: string[];
   ankaraBusCodes?: string[];
   izmirBusCodes?: string[];
+  eskisehirBusSlugs?: string[];
   metroLineCodes?: string[];
 }): SitemapGroup[] {
   const staticUrls = new Set(
@@ -165,6 +168,12 @@ export function buildSitemapGroups({
   }
   for (const code of izmirBusCodes) {
     if (isEshotLineCode(code)) busPaths.add(izmirBusLinePath(code));
+  }
+  for (const slug of eskisehirBusSlugs) {
+    if (isEskisehirLineSlug(slug)) {
+      busPaths.add(ESKISEHIR_BUS_PATH);
+      busPaths.add(eskisehirBusLinePath(slug));
+    }
   }
 
   const addEntry = (rawUrl: string, group: string, modified?: string) => {

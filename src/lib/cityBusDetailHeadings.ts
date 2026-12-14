@@ -1,4 +1,4 @@
-export function buildCityBusDetailHeadings(city: 'Ankara' | 'İstanbul' | 'İzmir', lineCode: string) {
+export function buildCityBusDetailHeadings(city: 'Ankara' | 'Eskişehir' | 'İstanbul' | 'İzmir', lineCode: string) {
   const bus = `${city} ${lineCode} Otobüs`;
   const line = `${bus} Hattı`;
 
