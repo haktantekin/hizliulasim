@@ -8,6 +8,7 @@ const DEFAULT_WORDPRESS_API = 'https://cms.hizliulasim.com/wp-json';
 const TAB_HEADER = 'X-Hizliulasim-Analytics-Tab';
 const PATH_HEADER = 'X-Hizliulasim-Analytics-Path';
 const SEQUENCE_HEADER = 'X-Hizliulasim-Analytics-Sequence';
+const COUNTRY_HEADER = 'X-Hizliulasim-Analytics-Country';
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const PAGE_SEQUENCE = /^[1-9][0-9]{0,8}$/u;
 
@@ -17,6 +18,7 @@ interface AnalyticsDependencies {
   secret?: string;
   wpApi?: string;
   siteUrl?: string;
+  vercelRuntime?: boolean;
   fetchImpl?: typeof fetch;
 }
 
@@ -42,6 +44,7 @@ export function createAnalyticsPost(event: AnalyticsEvent, {
   secret = getAnonymousAnalyticsSecret(),
   wpApi = process.env.NEXT_PUBLIC_WP_API_URL?.trim() ?? DEFAULT_WORDPRESS_API,
   siteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim() || 'https://hizliulasim.com',
+  vercelRuntime = process.env.VERCEL === '1',
   fetchImpl = fetch,
 }: AnalyticsDependencies = {}) {
   const upstream = getUpstreamUrl(wpApi, event);
@@ -100,6 +103,10 @@ export function createAnalyticsPost(event: AnalyticsEvent, {
     if (tabId !== null && sequence !== null && PAGE_SEQUENCE.test(sequence)) headers[SEQUENCE_HEADER] = sequence;
     const source = request.headers.get(analyticsSourceHeader);
     if (tabId !== null && isAnalyticsSource(source)) headers[analyticsSourceHeader] = source;
+    if (event === 'page-view' && tabId !== null && vercelRuntime) {
+      const country = request.headers.get('x-vercel-ip-country');
+      if (country !== null && /^[A-Z]{2}$/u.test(country)) headers[COUNTRY_HEADER] = country;
+    }
     try {
       const result = await fetchImpl(upstream, {
         method: 'POST',

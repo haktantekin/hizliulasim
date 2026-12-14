@@ -43,6 +43,8 @@ Her sekmenin geçici oturum kodu tarayıcı belleğinde tutulur. Canlı listede 
 
 Canlı ve günlük kaynak dökümleri, oturum başına bir kaynak kategorisi gösterir. Kaynak adresi saklanmaz. Kategori bildirilmeyen oturumlar **Kaynak kaydedilmedi** altında görünür.
 
+Günlük ülke tablosu, Vercel'in ülke kodunu gün içinde oturum başına bir kez sayar. IP adresi WordPress'e gönderilmez. Eski veriler veya ülke kodu eksik oturumlar **Ülke bilinmiyor** altında yer alır. Günlük ve aylık Excel raporundaki **Günlük Ülkeler** çalışma sayfası aynı günlük dağılımı gösterir. Arşive ülke başına yalnızca günlük toplam yazılır.
+
 Canlı sayfa bilgisi zaman penceresi sonunda rapordan çıkar. WordPress'in saatlik görevi eski canlı kayıtları ve 30 günlük pencerenin dışındaki oturum kayıtlarını siler. Tekil ölçüm, CMS eklentisi ve web güncellemesi birlikte çalışmaya başladığında veri alır.
 
 ### Canlı hareketler

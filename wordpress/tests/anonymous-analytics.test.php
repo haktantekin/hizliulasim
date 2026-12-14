@@ -64,6 +64,8 @@ class TestAnalyticsWpdb
     public bool $pagesSchemaVerified = true;
     public bool $presenceSourceColumn = true;
     public bool $pagesSourceColumn = true;
+    public bool $countryColumn = false;
+    public bool $failCountryMigration = false;
     public bool $failWrites = false;
     public bool $failPresenceWrites = false;
     public bool $failPresenceReads = false;
@@ -77,6 +79,9 @@ class TestAnalyticsWpdb
     public array $presenceRows = [];
     public array $uniqueRows = [];
     public array $dailySources = [];
+    public array $dailyCountries = [];
+    public array $archivedDailyTotals = [];
+    public array $archivedCountries = [];
     public int $writes = 0;
     public int $presenceReads = 0;
     public int $uniqueReads = 0;
@@ -93,6 +98,15 @@ class TestAnalyticsWpdb
 
     public function get_var(array $statement): ?string
     {
+        if ($statement === ['SHOW COLUMNS FROM test_hizliulasim_analytics_pages LIKE %s', ['country\\_code']]) {
+            return $this->countryColumn ? 'country_code' : null;
+        }
+        foreach (['totals', 'page_totals', 'country_totals'] as $suffix) {
+            $name = 'test_hizliulasim_analytics_' . $suffix;
+            if ($statement === ['SHOW TABLES LIKE %s', [$this->esc_like($name)]]) {
+                return $name;
+            }
+        }
         if ($statement === ['SHOW COLUMNS FROM test_hizliulasim_analytics_presence LIKE %s', ['traffic\\_source']]) {
             return $this->presenceSourceColumn ? 'traffic_source' : null;
         }
@@ -112,8 +126,13 @@ class TestAnalyticsWpdb
         return $this->schemaVerified ? 'test_hizliulasim_daily_page_views' : null;
     }
 
-    public function query(array $statement): int|false
+    public function query(array|string $statement): int|false
     {
+        if (is_string($statement)) {
+            check(str_contains($statement, "ADD country_code char(2) CHARACTER SET ascii NOT NULL DEFAULT ''"), 'country migration is additive');
+            $this->countryColumn = !$this->failCountryMigration;
+            return $this->countryColumn ? 1 : false;
+        }
         [$sql, $params] = $statement;
         $normalized = preg_replace('/\s+/', ' ', trim($sql));
         if (str_starts_with($normalized, 'INSERT INTO test_hizliulasim_analytics_presence ')) {
@@ -155,21 +174,32 @@ class TestAnalyticsWpdb
             [$day, $tabHash, $sitePath] = $params;
             $hasSource = str_contains($normalized, 'page_path, traffic_source');
             $usesPresence = str_contains($normalized, 'SELECT traffic_source FROM test_hizliulasim_analytics_presence');
-            $overallParamCount = $hasSource ? ($usesPresence ? 5 : 4) : 3;
+            $hasCountry = str_contains($normalized, ', country_code)');
+            $sourceParamCount = $hasSource ? ($usesPresence ? 5 : 4) : 3;
+            $overallParamCount = $sourceParamCount + (int) $hasCountry;
             $hasPath = count($params) > $overallParamCount;
             $columns = $hasSource ? ', traffic_source' : '';
             $values = $hasSource ? '(%s, %s, %s, %s)' : '(%s, %s, %s)';
-            $source = $hasSource ? $params[$overallParamCount - 1] : '';
+            $source = $hasSource ? $params[$sourceParamCount - 1] : '';
             check(isset(HIZLIULASIM_ANALYTICS_SOURCES[$source]), 'daily writes receive a source category only');
             if ($usesPresence) {
                 check($params[3] === $tabHash, 'daily attribution resolves the same tab hash inside its insert');
                 $values = "(%s, %s, %s, COALESCE(NULLIF((SELECT traffic_source FROM test_hizliulasim_analytics_presence WHERE tab_hash = %s), ''), %s))";
                 $source = ($this->presenceRows[$tabHash]['traffic_source'] ?? '') ?: $source;
             }
-            if ($hasPath) {
-                $values .= $hasSource ? ", (%s, %s, %s, '')" : ', (%s, %s, %s)';
+            $pathValues = $hasSource ? "(%s, %s, %s, '')" : '(%s, %s, %s)';
+            $update = 'view_date = test_hizliulasim_analytics_pages.view_date';
+            if ($hasCountry) {
+                $columns .= ', country_code';
+                $values = substr($values, 0, -1) . ', %s)';
+                $pathValues = substr($pathValues, 0, -1) . ", '')";
+                $update = "country_code = COALESCE(NULLIF(test_hizliulasim_analytics_pages.country_code, ''), VALUES(country_code))";
+                check(isset(HIZLIULASIM_ANALYTICS_COUNTRY_LABELS[$params[$sourceParamCount]]), 'only a valid country code reaches the site-wide row');
             }
-            check($normalized === "INSERT INTO test_hizliulasim_analytics_pages (view_date, tab_hash, page_path{$columns}) VALUES {$values} ON DUPLICATE KEY UPDATE view_date = test_hizliulasim_analytics_pages.view_date", 'daily writes remain idempotent and attribution is limited to the site-wide row');
+            if ($hasPath) {
+                $values .= ', ' . $pathValues;
+            }
+            check($normalized === "INSERT INTO test_hizliulasim_analytics_pages (view_date, tab_hash, page_path{$columns}) VALUES {$values} ON DUPLICATE KEY UPDATE {$update}", 'daily writes remain idempotent and attribution is limited to the site-wide row');
             check($sitePath === '' && preg_match('/^[a-f0-9]{64}$/D', $tabHash) === 1
                 && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $day) === 1, 'each visit writes a hashed site-wide session marker');
             if ($hasPath) {
@@ -181,6 +211,9 @@ class TestAnalyticsWpdb
             }
             if ($hasSource && !isset($this->uniqueRows[$day][$tabHash][''])) {
                 $this->dailySources[$day][$tabHash] = $source;
+            }
+            if ($hasCountry && !isset($this->dailyCountries[$day][$tabHash])) {
+                $this->dailyCountries[$day][$tabHash] = $params[$sourceParamCount];
             }
             $this->uniqueRows[$day][$tabHash][''] = true;
             if ($hasPath) {
@@ -195,6 +228,31 @@ class TestAnalyticsWpdb
         if ($normalized === 'DELETE FROM test_hizliulasim_analytics_pages WHERE view_date < %s') {
             $this->uniqueRows = array_filter($this->uniqueRows, static fn(string $date): bool => $date >= $params[0], ARRAY_FILTER_USE_KEY);
             $this->dailySources = array_filter($this->dailySources, static fn(string $date): bool => $date >= $params[0], ARRAY_FILTER_USE_KEY);
+            $this->dailyCountries = array_filter($this->dailyCountries, static fn(string $date): bool => $date >= $params[0], ARRAY_FILTER_USE_KEY);
+            return 1;
+        }
+        if (str_starts_with($normalized, 'INSERT INTO test_hizliulasim_analytics_country_totals ')) {
+            check(str_contains($normalized, "country_code <> '' GROUP BY view_date, country_code")
+                && str_contains($normalized, 'ON DUPLICATE KEY UPDATE session_count = GREATEST('), 'country archive stores only idempotent daily aggregates');
+            foreach ($this->dailyCountries as $day => $countryByTab) {
+                if ($day >= $params[0]) continue;
+                foreach (array_count_values($countryByTab) as $code => $count) {
+                    $this->archivedCountries[$day][$code] = max($this->archivedCountries[$day][$code] ?? 0, $count);
+                }
+            }
+            return 1;
+        }
+        if (str_starts_with($normalized, 'INSERT INTO test_hizliulasim_analytics_totals ')) {
+            if ($params[0] === 'day') {
+                foreach ($this->uniqueRows as $day => $tabs) {
+                    if ($day >= $params[1]) continue;
+                    $count = count(array_filter($tabs, static fn (array $paths) => isset($paths[''])));
+                    $this->archivedDailyTotals[$day] = max($this->archivedDailyTotals[$day] ?? 0, $count);
+                }
+            }
+            return 1;
+        }
+        if (str_starts_with($normalized, 'INSERT INTO test_hizliulasim_analytics_page_totals ')) {
             return 1;
         }
         if (str_starts_with($normalized, 'INSERT INTO test_hizliulasim_realtime_page_views ')) {
@@ -292,6 +350,40 @@ class TestAnalyticsWpdb
         if ($this->failUniqueReads) {
             $this->last_error = 'test unique history read failure';
             return [];
+        }
+        if (str_starts_with($normalized, 'SELECT period_start, MAX(session_count) AS session_count')) {
+            return [];
+        }
+        if (str_starts_with($normalized, 'SELECT view_date, country_code, MAX(session_count) AS session_count')) {
+            [$first, $last] = $params;
+            check(str_contains($normalized, "AND page_path = ''") && str_contains($normalized, 'GROUP BY view_date, country_code')
+                && array_chunk($params, 2) === array_fill(0, intdiv(count($params), 2), [$first, $last]), 'countries are grouped by date and counted from site rows only');
+            $days = [];
+            foreach ($this->archivedDailyTotals as $day => $total) {
+                $days[$day][''] = $total;
+            }
+            foreach ($this->uniqueRows as $day => $tabs) {
+                $total = count(array_filter($tabs, static fn (array $paths) => isset($paths[''])));
+                $days[$day][''] = max($days[$day][''] ?? 0, $total);
+            }
+            foreach ([$this->archivedCountries, array_map('array_count_values', $this->dailyCountries)] as $stored) {
+                foreach ($stored as $day => $countries) {
+                    foreach ($countries as $code => $count) {
+                        $days[$day][$code] = max($days[$day][$code] ?? 0, $count);
+                    }
+                }
+            }
+            ksort($days);
+            $results = [];
+            foreach ($days as $day => $counts) {
+                if ($day < $first || $day > $last) continue;
+                ksort($counts);
+                arsort($counts);
+                foreach ($counts as $code => $count) {
+                    $results[] = (object) ['view_date' => $day, 'country_code' => $code, 'session_count' => $count];
+                }
+            }
+            return $results;
         }
         if (str_contains($normalized, 'AS session_count FROM test_hizliulasim_analytics_pages')) {
             $hasSource = str_starts_with($normalized, 'SELECT traffic_source');
@@ -539,6 +631,7 @@ $fromSeven = $today->modify('-6 days')->format('Y-m-d');
 $outsideSeven = $today->modify('-7 days')->format('Y-m-d');
 $fromThirty = $today->modify('-29 days')->format('Y-m-d');
 $outsideThirty = $today->modify('-30 days')->format('Y-m-d');
+$expiredMonth = $today->modify('-29 days')->modify('first day of this month')->modify('-1 day')->format('Y-m-d');
 foreach ([
     [$tabA, $yesterday],
     ['e7f14b33-9408-452a-8d2c-87ac03ea830c', $yesterday],
@@ -546,6 +639,7 @@ foreach ([
     ['e7f14b33-9408-452a-8d2c-87ac03ea830d', $outsideSeven],
     ['e7f14b33-9408-452a-8d2c-87ac03ea830e', $fromThirty],
     ['e7f14b33-9408-452a-8d2c-87ac03ea830f', $outsideThirty],
+    ['e7f14b33-9408-452a-8d2c-87ac03ea8310', $expiredMonth],
 ] as [$token, $date]) {
     check(hizliulasim_analytics_track_day($token, $date, $pageA), 'history date fixture is inserted through the real writer');
 }
@@ -604,7 +698,7 @@ foreach ([$tabAHash, $tabA, 'test-analytics-key', 'Tekil kullanıcı'] as $priva
 }
 
 hizliulasim_analytics_cleanup_details();
-check(!isset($wpdb->uniqueRows[$outsideThirty]) && isset($wpdb->uniqueRows[$fromThirty])
+check(!isset($wpdb->uniqueRows[$expiredMonth]) && isset($wpdb->uniqueRows[$fromThirty])
     && !isset($wpdb->presenceRows[hash('sha256', '3')]) && isset($wpdb->presenceRows[hash('sha256', '0')]), 'cleanup removes obsolete detail rows and preserves current data');
 check($wpdb->dailyCounts[$todayKey] === $legacyViews[$todayKey] + 1, 'detail cleanup does not delete legacy aggregates');
 
@@ -620,9 +714,9 @@ check(hizliulasim_analytics_realtime()['sources'] === $unrecorded
 $ddlBeforeRetry = $wpdb->schemaQueries;
 check(dispatch($legacyAttribution, $presencePath)->status === 204 && $wpdb->schemaQueries === $ddlBeforeRetry, 'v1 heartbeats continue without retrying failed DDL on each request');
 check(hizliulasim_analytics_track_presence($tabC, time() - 1_800, $pageA, 1)
-    && hizliulasim_analytics_track_day($tabC, $outsideThirty, $pageA), 'v1 cleanup fixtures are written through fallback statements');
+    && hizliulasim_analytics_track_day($tabC, $expiredMonth, $pageA), 'v1 cleanup fixtures are written through fallback statements');
 hizliulasim_analytics_cleanup_details();
-check(!isset($wpdb->presenceRows[$tabCHash]) && !isset($wpdb->uniqueRows[$outsideThirty])
+check(!isset($wpdb->presenceRows[$tabCHash]) && !isset($wpdb->uniqueRows[$expiredMonth])
     && isset($wpdb->presenceRows[$tabAHash], $wpdb->uniqueRows[$todayKey][$tabAHash]), 'cleanup still removes obsolete detail records on v1');
 
 $wpdb->presenceSourceColumn = true;
@@ -667,4 +761,59 @@ check(preg_match('~aria-labelledby="hu-analytics-daily-sources-heading"[^>]*>(.*
 check(str_contains($sourceHtml, 'data-live-sources') && str_contains($sourceHtml, 'renderRows(sources, data.sources')
     && str_contains($sourceHtml, 'const refreshInterval = 5000'), 'the existing polling refresh also updates the live sources table');
 
+$countryHeader = 'x-hizliulasim-analytics-country';
+$countryHit = static fn (string $tab, string $code, string $path) => new WP_REST_Request($goodHeaders + [
+    $tabHeader => $tab, $countryHeader => $code, 'x-hizliulasim-analytics-path' => $path,
+]);
+$wpdb->failCountryMigration = true;
+check(dispatch($countryHit($tabA, 'TR', $pageA))->status === 204 && !hizliulasim_analytics_has_country(),
+    'a missing optional country column preserves the existing session counter');
+$wpdb->failCountryMigration = false;
+unset($transients[HIZLIULASIM_ANALYTICS_COUNTRY_COLUMN_OPTION . '_retry']);
+check(dispatch($countryHit($tabA, 'TR', $pageA))->status === 204
+    && dispatch($countryHit($tabA, 'DE', $pageB))->status === 204
+    && dispatch($countryHit($tabB, 'DE', $pageB))->status === 204
+    && dispatch($countryHit($tabC, 'TR, US', $pageB))->status === 204,
+    'first valid country is recorded without expanding the daily session count');
+check(hizliulasim_analytics_has_country() && $wpdb->dailyCountries[$todayKey] === [$tabAHash => 'TR', $tabBHash => 'DE'],
+    'unknown headers and subsequent country changes leave the existing country intact');
+$countryRows = hizliulasim_analytics_countries_between($todayKey, $todayKey);
+check(array_column($countryRows, 'sessions', 'code') === ['DE' => 1, 'TR' => 1, '' => 2],
+    'the report counts one country per daily session and reconciles missing countries');
+check(array_column($countryRows, 'label', 'code')['TR'] === 'Türkiye', 'reports use Turkish country names');
+$countryHtml = render_analytics();
+check(preg_match('~aria-labelledby="hu-analytics-daily-countries-heading"[^>]*>(.*?)</section>~s', $countryHtml, $countrySection) === 1
+    && str_contains($countrySection[1], 'Türkiye') && str_contains($countrySection[1], 'Ülke bilinmiyor')
+    && !str_contains($countrySection[1], $tabAHash), 'the admin table shows aggregated countries without a tab identifier');
+check(hizliulasim_analytics_track_day($tabA, $expiredMonth, $pageA, '', 'DE'), 'archivable country fixture recorded');
+hizliulasim_analytics_cleanup_details($today);
+check(!isset($wpdb->dailyCountries[$expiredMonth])
+    && array_column(hizliulasim_analytics_countries_between($expiredMonth, $expiredMonth), 'sessions', 'code')['DE'] === 1,
+    'the archive preserves a country count after purging tab-level rows');
+
+if (class_exists(ZipArchive::class)) {
+    require_once __DIR__ . '/../mu-plugins/hizliulasim-anonymous-analytics/workbook.php';
+    foreach (['Tarih' => $todayKey, 'Ay' => substr($todayKey, 0, 7)] as $period => $date) {
+        $fixture = tempnam(sys_get_temp_dir(), 'hu-country-xlsx-');
+        try {
+            check(hizliulasim_analytics_build_xlsx($fixture, $period, $date, 4,
+                [(object) ['page_path' => '/yol-tarifi', 'session_count' => 2]], $countryRows), 'country Excel opens as an XLSX file');
+            $archive = new ZipArchive();
+            check($archive->open($fixture) === true, 'XLSX has a valid ZIP directory');
+            $workbook = simplexml_load_string($archive->getFromName('xl/workbook.xml'));
+            $workbook->registerXPathNamespace('s', 'http://schemas.openxmlformats.org/spreadsheetml/2006/main');
+            check(array_map(static fn ($sheet) => (string) $sheet['name'], $workbook->xpath('//s:sheet'))
+                === ['Özet', 'Sayfalar', 'Günlük Ülkeler'], 'daily and monthly XLSX keep existing sheets and add the country tab');
+            $sheet = simplexml_load_string($archive->getFromName('xl/worksheets/sheet3.xml'));
+            $sheet->registerXPathNamespace('s', 'http://schemas.openxmlformats.org/spreadsheetml/2006/main');
+            check((string) $sheet->xpath('//s:c[@r="A2"]/s:is/s:t')[0] === $todayKey
+                && (string) $sheet->xpath('//s:c[@r="C2"]/s:is/s:t')[0] === 'Almanya'
+                && (string) $sheet->xpath('//s:c[@r="D2"]/s:v')[0] === '1'
+                && (string) $sheet->xpath('//s:autoFilter')[0]['ref'] === 'A1:D4', 'workbook mirrors the first country row and numeric total');
+            $archive->close();
+        } finally {
+            unlink($fixture);
+        }
+    }
+}
 echo "PASS ({$assertions} anonymous analytics checks)\n";

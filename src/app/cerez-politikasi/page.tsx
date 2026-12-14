@@ -45,6 +45,10 @@ export default function Page() {
           Geliş kaynağı Google, OpenAI/ChatGPT, Bing, Diğer siteler veya Doğrudan/belirlenemedi kategorilerinden biri olarak tutulur.
           Yönlendiren sitenin adresi ve kampanya parametrelerinin değerleri saklanmaz.
         </p>
+        <p>
+          Günlük ziyaret istatistikleri için bağlantıya göre tahmin edilen ülkenin iki harfli kodu kullanılır.
+          Bu ölçümde IP adresi saklanmaz. Ülke bilgisi panelde ve indirilen raporda günlük oturum toplamı olarak gösterilir.
+        </p>
 
         <h2>Anonim toplu etkileşimler</h2>
         <p>
