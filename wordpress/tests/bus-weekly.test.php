@@ -130,4 +130,14 @@ check(count($weeklyTestEvents) === 1 && get_option(hu_bus_weekly_city_key('izmir
 check(count($weeklyTestEvents) === 1, 'A later dispatch cannot requeue a completed weekly cycle.');
 check($weeklyTestStarts === ['istanbul' => 1, 'ankara' => 1, 'eskisehir' => 1, 'izmir' => 2, 'bursa' => 1], 'A duplicate worker cannot restart a completed city.');
 
+$manualCycle = $cycle + MINUTE_IN_SECONDS;
+hu_bus_weekly_dispatch($manualCycle);
+hu_bus_weekly_dispatch($manualCycle);
+check(count($weeklyTestEvents) === count($cities) + 1, 'The manual cycle queues each city once.');
+check(wp_next_scheduled(HU_BUS_WEEKLY_RUN) === $scheduled['at'], 'The manual cycle preserves the Sunday event.');
+foreach ($cities as $city) {
+    take_city_event($city, $manualCycle, 1);
+}
+check(count($weeklyTestEvents) === 1, 'Successful manual updates leave only the recurring event.');
+
 echo "Weekly bus cron tests passed.\n";

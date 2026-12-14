@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Hızlı Ulaşım – Haftalık Otobüs Verisi
  * Description: Otobüs hatlarını, tarifeleri ve güzergâhları her pazar Türkiye saatiyle 00.00'da eşitleme sırasına alır.
- * Version: 1.0.0
+ * Version: 1.0.1
  */
 
 declare(strict_types=1);
@@ -14,6 +14,7 @@ if (!defined('ABSPATH')) {
 const HU_BUS_WEEKLY_RUN = 'hu_bus_weekly_run';
 const HU_BUS_WEEKLY_CITY = 'hu_bus_weekly_city';
 const HU_BUS_WEEKLY_ADMIN = 'hizliulasim-bus-weekly';
+const HU_BUS_WEEKLY_MANUAL = 'hu_bus_weekly_manual';
 
 require_once __DIR__ . '/hizliulasim-bus-weekly/iett.php';
 
@@ -68,10 +69,10 @@ function hu_bus_weekly_enqueue(string $city, int $cycle, int $attempt, int $at):
         || wp_next_scheduled(HU_BUS_WEEKLY_CITY, $args);
 }
 
-function hu_bus_weekly_dispatch(): void
+function hu_bus_weekly_dispatch(?int $cycle = null): void
 {
     $now = time();
-    $cycle = hu_bus_weekly_next_sunday($now) - WEEK_IN_SECONDS;
+    $cycle ??= hu_bus_weekly_next_sunday($now) - WEEK_IN_SECONDS;
     foreach (array_keys(hu_bus_weekly_sources()) as $city) {
         if (!is_string($city) || !preg_match('/\A[a-z0-9-]{1,48}\z/', $city)) {
             continue;
@@ -120,6 +121,20 @@ function hu_bus_weekly_admin_menu(): void
         'manage_options', HU_BUS_WEEKLY_ADMIN, 'hu_bus_weekly_admin_page');
 }
 
+function hu_bus_weekly_run_now(): void
+{
+    if (!current_user_can('manage_options')) {
+        wp_die('Bu aktarımı başlatma yetkiniz yok.', '', ['response' => 403]);
+    }
+    check_admin_referer(HU_BUS_WEEKLY_MANUAL);
+
+    // Replaying the same form in the same minute must not enqueue a second copy.
+    hu_bus_weekly_dispatch(intdiv(time(), MINUTE_IN_SECONDS) * MINUTE_IN_SECONDS);
+    spawn_cron();
+    wp_safe_redirect(add_query_arg('page', HU_BUS_WEEKLY_ADMIN, admin_url('tools.php')));
+    exit;
+}
+
 function hu_bus_weekly_admin_page(): void
 {
     if (!current_user_can('manage_options')) {
@@ -136,8 +151,13 @@ function hu_bus_weekly_admin_page(): void
         <h1>Haftalık Otobüs Verisi</h1>
         <p>Her pazar 00.00 · Türkiye saati. Etkin belediye kaynaklarından hat listeleri, planlanan saatler ve güzergâhlar eşitlenir.</p>
         <p>Sonraki haftalık görev <strong><?php echo esc_html($format((int) wp_next_scheduled(HU_BUS_WEEKLY_RUN))); ?></strong></p>
+        <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
+            <input type="hidden" name="action" value="<?php echo esc_attr(HU_BUS_WEEKLY_MANUAL); ?>">
+            <?php wp_nonce_field(HU_BUS_WEEKLY_MANUAL); ?>
+            <?php submit_button('Tüm illeri şimdi güncelle'); ?>
+        </form>
         <table class="widefat striped">
-            <thead><tr><th>İl</th><th>Son haftalık görev</th><th>Görev durumu</th><th>Aktarıcının son durumu</th></tr></thead>
+            <thead><tr><th>İl</th><th>Son toplu görev</th><th>Görev durumu</th><th>Aktarıcının son durumu</th></tr></thead>
             <tbody>
                 <?php foreach (hu_bus_weekly_sources() as $city => $source):
                     $entry = get_option(hu_bus_weekly_city_key($city), []);
@@ -171,6 +191,7 @@ function hu_bus_weekly_deactivate(): void
 
 add_action('init', 'hu_bus_weekly_schedule');
 add_action('admin_menu', 'hu_bus_weekly_admin_menu');
+add_action('admin_post_' . HU_BUS_WEEKLY_MANUAL, 'hu_bus_weekly_run_now');
 add_action(HU_BUS_WEEKLY_RUN, 'hu_bus_weekly_dispatch');
 add_action(HU_BUS_WEEKLY_CITY, 'hu_bus_weekly_run_city', 10, 3);
 register_deactivation_hook(__FILE__, 'hu_bus_weekly_deactivate');

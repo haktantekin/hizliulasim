@@ -18,6 +18,8 @@ The package serves these public features without an İETT request on each visit:
 
 **Tools → Haftalık Otobüs Verisi** lists the next Sunday 00:00 event in `Europe/Istanbul`, the most recent weekly dispatch for each city, and each importer's current state. Vercel wakes the existing WordPress cron endpoint every minute from midnight through 08:59 on Sunday. This window starts at 21:00 UTC on Saturday and also advances the queued import steps. The daily and twice-daily city jobs and manual controls remain available.
 
+Use **Tüm illeri şimdi güncelle** to run the same import queue on demand. This leaves the Sunday event scheduled. Outside the Sunday window, a separate host wake-up for `wp-cron.php` can advance subsequent jobs as needed.
+
 The Istanbul job refreshes the official transit source and completes the existing verified bus publication. Starting only the static bus generation would reuse the previous source. Failed imports retain the last verified data. The automatic Istanbul job uses the same staging-space requirement as the full transit importer.
 
 When adding a city, register its importer through the `hu_bus_weekly_sources` WordPress filter. Add an entry keyed by the city slug with `name`, a callable `start` that fetches the city catalogue as well as its details, and an optional callable `status`. Long imports should queue resumable steps like the Ankara and Eskişehir importers. The city then joins the existing weekly schedule.
