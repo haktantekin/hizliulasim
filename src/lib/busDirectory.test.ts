@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { groupIstanbulStops, istanbulLineSlug } from './busDirectory.ts';
+import { groupIstanbulStops, istanbulLineSlug, legacyStopDestination, legacyStopName } from './busDirectory.ts';
 import { buildFallbackPostEntries, buildSitemapGroups, buildStopSitemap, serializeSitemapIndex, serializeUrlSet } from './sitemapEngine.ts';
 import { loadSitemapGroups } from './sitemapData.ts';
 
@@ -45,6 +45,29 @@ test('stop links use the detail slug, group accented initials, and deduplicate b
   assert.equal(entries.some(({ url }) => url.endsWith('/otobus-duraklari/kirazlitepe-220051')), true);
   assert.equal(entries.some(({ url }) => url.endsWith('/otobus-duraklari/harf/s')), true);
   assert.doesNotMatch(serializeUrlSet(entries), /lastmod|duplicate/);
+});
+
+test('old stop names resolve by exact match and show all directions for an ambiguous name', () => {
+  const groups = groupIstanbulStops([
+    { SDURAKADI: 'BÜYÜKYALI CADDESİ', SDPICARETNO: '175791' },
+    { SDURAKADI: 'İSTİNYE ANADOLU LİSESİ', SDPICARETNO: '116511' },
+    { SDURAKADI: 'İSTİNYE ANADOLU LİSESİ', SDPICARETNO: '116512' },
+    { SDURAKADI: 'İSTİNYE ANADOLU LİSESİ GİRİŞ', SDPICARETNO: '116513' },
+  ]);
+  assert.equal(legacyStopDestination(legacyStopName('BüyükYalı-Caddesi')!, null, groups), '/otobus-duraklari/buyukyali-caddesi-175791');
+  assert.equal(legacyStopDestination('istinye-anadolu-lisesi', null, groups), '/otobus-duraklari?q=istinye-anadolu-lisesi');
+  assert.equal(legacyStopDestination('istinye-anadolu', null, groups), null);
+});
+
+test('old names ending in a number produce an alias only if the number is not a current stop code', () => {
+  const groups = groupIstanbulStops([{ SDURAKADI: 'TEM YOLU 2', SDPICARETNO: '185541' }]);
+  const name = legacyStopName('tem-yolu-2')!;
+  assert.equal(legacyStopDestination(name, '2', groups), '/otobus-duraklari/tem-yolu-2-185541');
+  const shortCodeGroup = groupIstanbulStops([{ SDURAKADI: 'SU YOLU', SDPICARETNO: '2' }]);
+  assert.equal(legacyStopDestination(name, '2', [...groups, ...shortCodeGroup]), null);
+  for (const slug of ['185541', 'tem-yolu-2-185541', '../tem-yolu-2', 'tem-yolu-2?redirect=https://other.test', '%2Ftem-yolu-2']) {
+    assert.equal(legacyStopName(slug), null);
+  }
 });
 
 test('WP fallback reads UTC fields, never guesses a local time', () => {

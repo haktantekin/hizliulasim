@@ -1,17 +1,32 @@
 import StopNearby from '@/components/bus/StopNearby';
 import StopLines from '@/components/bus/StopLines';
 import type { Metadata } from 'next';
-import { permanentRedirect } from 'next/navigation';
+import { permanentRedirect, redirect } from 'next/navigation';
 import DurakDetayClient from '@/components/bus/DurakDetayClient';
 import DataSourceNotice from '@/components/ui/DataSourceNotice';
 import StructuredData from '@/components/seo/StructuredData';
 import { stopPage } from '@/components/bus/iett-page-cache';
-import { busPageGraph, siteUrl, stopPath } from '@/components/bus/iett-page-data';
+import { busPageGraph, siteUrl, stopCode, stopPath } from '@/components/bus/iett-page-data';
+import { BROKEN_DURAK_SLUGS } from '@/broken-redirects';
+import { legacyStopName, legacyStopSearchPath } from '@/lib/busDirectory';
+import { IettStaticSourceError } from '@/lib/iett-static/source';
+import { getLegacyStopDestination } from '@/services/bus-directory';
 
 type Props = { params: Promise<{ durakSlug: string }> };
 
 async function stopDetails({ params }: Props) {
   const { durakSlug } = await params;
+  const numericCode = stopCode(durakSlug);
+  const legacyName = legacyStopName(durakSlug);
+  if (legacyName) {
+    const destination = await getLegacyStopDestination(legacyName, numericCode).catch((error: unknown) => {
+      if (!(error instanceof IettStaticSourceError)) throw error;
+      redirect(legacyStopSearchPath(legacyName));
+    });
+    // The same name can gain another platform after a new catalogue is published.
+    if (destination) redirect(destination);
+  }
+  if (!numericCode && BROKEN_DURAK_SLUGS.has(durakSlug)) permanentRedirect('/otobus-hatlari');
   const { code, data } = await stopPage(durakSlug);
   const stop = data?.stop;
   const path = '/otobus-duraklari/' + durakSlug;
@@ -25,7 +40,9 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   const { data, title, canonical } = await stopDetails(props);
   const lines = [...new Set(data?.lines.map(line => line.hatKodu))];
   const sample = lines.length ? ` ${lines.slice(0, 5).join(', ')}${lines.length > 5 ? ' ve diğer hatlar' : ''}.` : '';
-  const description = `${title} için İETT otobüs hatları, yönleri ve durak konumu.${sample}`;
+  const description = lines.length
+    ? `${title} için İETT otobüs hatları, yönleri ve durak konumu.${sample}`
+    : `${title} için İETT durak kodu ve konum bilgisi.`;
   return {
     title,
     description,

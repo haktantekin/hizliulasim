@@ -21,6 +21,25 @@ export type StopGroup = {
   stops: { name: string; code: string; href: string }[];
 };
 
+export function legacyStopName(slug: string): string | null {
+  const value = slug.normalize('NFC');
+  if (!/^(?=.{2,160}$)[a-zçğıöşü\d]+(?:-[a-zçğıöşü\d]+)*$/iu.test(value)
+    || /^\d+$|-[0-9]{6,12}$/.test(value)) return null;
+  return slugify(value);
+}
+
+export function legacyStopSearchPath(name: string): string {
+  return stopRoot + '?' + new URLSearchParams({ q: name });
+}
+
+export function legacyStopDestination(name: string, code: string | null, groups: readonly StopGroup[]): string | null {
+  // A short trailing number may be part of an old name, or an actual stop code.
+  if (code && groups.some(({ stops }) => stops.some((stop) => stop.code === code))) return null;
+  const matches = groups.flatMap(({ stops }) => stops.filter((stop) => slugify(stop.name.normalize('NFC')) === name));
+  if (matches.length === 1) return matches[0].href;
+  return matches.length > 1 ? legacyStopSearchPath(name) : null;
+}
+
 export function groupIstanbulStops(stops: readonly { SDPICARETNO: string; SDURAKADI: string }[]): StopGroup[] {
   const groups = new Map<string, StopGroup>();
   const seen = new Set<string>();

@@ -54,6 +54,7 @@ export interface IettStaticDirectory {
   generatedAt: string;
   lines: IETTHat[];
   stops: IETTDurak[];
+  stopsWithoutPlannedLines?: string[];
 }
 
 export interface IettStaticLine {
@@ -278,15 +279,26 @@ function parseEnvelope(value: unknown, keys: readonly string[]): asserts value i
 }
 
 export function parseIettStaticDirectory(value: unknown): IettStaticDirectory {
-  parseEnvelope(value, ['schemaVersion', 'generatedAt', 'lines', 'stops']);
+  const keys = ['schemaVersion', 'generatedAt', 'lines', 'stops'];
+  if (isRecord(value) && Object.hasOwn(value, 'stopsWithoutPlannedLines')) {
+    keys.push('stopsWithoutPlannedLines');
+  }
+  parseEnvelope(value, keys);
   if (!Array.isArray(value.lines) || value.lines.length === 0 || !value.lines.every(isLine)
     || !Array.isArray(value.stops) || value.stops.length === 0 || !value.stops.every(isStop)) {
     throw new TypeError('Invalid İETT static directory lines');
   }
   const codes = value.lines.map((entry) => entry.SHATKODU);
-  const stopCodes = value.stops.map((entry) => entry.SDPICARETNO);
-  if (new Set(codes).size !== codes.length || new Set(stopCodes).size !== stopCodes.length) {
+  const stopCodes = new Set(value.stops.map((entry) => entry.SDPICARETNO));
+  if (new Set(codes).size !== codes.length || stopCodes.size !== value.stops.length) {
     throw new TypeError('Duplicate İETT static directory record');
+  }
+  if (Object.hasOwn(value, 'stopsWithoutPlannedLines')) {
+    const stopsWithoutPlannedLines = value.stopsWithoutPlannedLines;
+    if (!Array.isArray(stopsWithoutPlannedLines) || new Set(stopsWithoutPlannedLines).size !== stopsWithoutPlannedLines.length
+      || !stopsWithoutPlannedLines.every((code) => typeof code === 'string' && stopCodes.has(code))) {
+      throw new TypeError('Invalid İETT static directory stops without planned lines');
+    }
   }
   return value as unknown as IettStaticDirectory;
 }

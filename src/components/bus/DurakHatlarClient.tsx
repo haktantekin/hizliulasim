@@ -63,7 +63,7 @@ export default function DurakHatlarClient({ durakKodu, durakAdi, initialData, in
     <div id="durak-hatlari" className="mb-6 scroll-mt-32">
       <h2 className="mb-2 flex flex-wrap items-center gap-2 text-base font-semibold text-brand-dark-blue">
         {durakAdi} Durağı · Otobüs hatları
-        {!loading && <span className="text-sm font-normal text-gray-600">({new Set(visibleLines.map((line) => line.hatKodu)).size} hat)</span>}
+        {!loading && uniqueLines.length > 0 && <span className="text-sm font-normal text-gray-600">({new Set(visibleLines.map((line) => line.hatKodu)).size} hat)</span>}
       </h2>
       {!loading && !initialData && <IettDataFreshness className="mb-4" freshness={freshness} />}
 
@@ -84,7 +84,7 @@ export default function DurakHatlarClient({ durakKodu, durakAdi, initialData, in
       {!loading && !error && hatlar.length === 0 && (
         <div className="text-center py-8 text-gray-500">
           <Bus className="w-10 h-10 mx-auto mb-2 text-gray-300" />
-          <p>Bu duraktan geçen hat bilgisi bulunamadı.</p>
+          <p>Bu durak için planlı otobüs hattı bilgisi bulunamadı.</p>
         </div>
       )}
 

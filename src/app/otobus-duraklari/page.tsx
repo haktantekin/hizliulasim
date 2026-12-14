@@ -22,12 +22,13 @@ export default async function StopDirectoryPage({ searchParams }: Props) {
   await connection();
   const { q } = await searchParams;
   const query = typeof q === 'string' ? q.trim().slice(0, 80) : '';
-  const term = slugify(query);
+  const term = slugify(query.normalize('NFC'));
   const groups = await getStopGroups().catch(() => null);
   const matches = groups && term.length >= 2
-    ? groups.flatMap(({ stops }) => stops.filter(({ code, name }) => code.startsWith(term) || slugify(name).includes(term)))
+    ? groups.flatMap(({ stops }) => stops.filter(({ code, name }) => code.startsWith(term) || slugify(name.normalize('NFC')).includes(term)))
     : [];
-  matches.sort((a, b) => Number(b.code === term) - Number(a.code === term));
+  matches.sort((a, b) => Number(b.code === term) - Number(a.code === term)
+    || Number(slugify(b.name.normalize('NFC')) === term) - Number(slugify(a.name.normalize('NFC')) === term));
   return (
     <main className="container mx-auto px-4 py-6">
       <h1 className="text-xl font-bold text-gray-900 md:text-2xl">İstanbul Otobüs Durakları</h1>

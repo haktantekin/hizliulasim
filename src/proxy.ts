@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
-import { BROKEN_DURAK_SLUGS, BROKEN_HAT_SLUGS } from './broken-redirects';
+import { BROKEN_HAT_SLUGS } from './broken-redirects';
 import {
   hasLegacyContentSegment,
   resolveLegacyPostDestination,
@@ -108,12 +108,6 @@ export async function proxy(request: NextRequest) {
       status: 301,
       headers: { Location: url.toString() },
     });
-  }
-
-  // Redirect broken stop detail pages to the bus routes index.
-  const durakMatch = pathname.match(/^\/otobus-duraklari\/([^/]+)$/);
-  if (durakMatch && BROKEN_DURAK_SLUGS.has(durakMatch[1])) {
-    return NextResponse.redirect(new URL('/otobus-hatlari', request.url), 301);
   }
 
   // Only legacy paths keep runtime lookup semantics; all other CMS redirects are build-time rules.

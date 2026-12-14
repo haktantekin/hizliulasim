@@ -29,10 +29,10 @@ Schema 3 manifests use transit-only provenance. Their schema 2 line shards conta
 
 Every pointer identifies a manifest SHA-256. The manifest inventories every gzip shard with its exact byte count and SHA-256. It also records:
 
-- the verified transit-package pointer used for every derived field;
+- the verified transit-package pointer used for planned transport data;
 - total line, stop, schedule, line-stop, and path counts.
 
-Schema 3 rejects legacy SOAP provenance fields.
+Schema 3 retains the transit pointer in the public manifest. The CMS reads the İBB physical stop catalogue once per sync and includes official stops absent from the selected GTFS routes. These stops carry empty planned line lists. Schema 2 directories may list their codes in `stopsWithoutPlannedLines`, which keeps them searchable while excluding them from nearest-stop suggestions for bus departures.
 
 The frontend validates the pointer, manifest, provenance, gzip member, and payload contract. A broken current package causes the complete request to retry against `previous.json`; current and previous shards are never mixed. If neither package is valid, public static routes return `503 {"error":"DATA_UNAVAILABLE"}` and do not contact İETT.
 
@@ -59,14 +59,18 @@ Run **Toplu Ulaşım Veri Eşitleme** once a week and after a known İETT timeta
 
 The bus stages are:
 
-1. derive the public bus catalogue from the active verified GTFS snapshot;
+1. derive the bus catalogue from the active verified GTFS snapshot and validate the official physical stop catalogue;
 2. write schema 2 payload shards under a schema 3 manifest;
 3. validate the complete immutable package;
 4. publish the pointer atomically.
 
-After a successful main sync, these stages run automatically. To rebuild only the bus companion package from the already active transit version, use **Otobüs paketini oluştur**. That action does not download or rebuild GTFS and makes zero İETT SOAP requests. **Sürdür** resumes from the saved phase.
+After a successful main sync, these stages run automatically. To rebuild only the bus companion package from the already active transit version, use **Otobüs paketini oluştur**. It downloads the İBB stop catalogue and reuses the active GTFS snapshot. The stop catalogue determines a suffix on the immutable bus version so the same GTFS snapshot can be reused safely. If the catalogue fails validation, the last published bus package stays active. **Sürdür** resumes from the saved phase.
 
 Cancellation is safe before publication: the worker receives a cancellation marker, the unpublished work tree is cleaned, and `current.json` remains unchanged. Cancellation is disabled during bus publication. Never delete an active work directory or hand-edit a checkpoint.
+
+## First publication with the physical stop catalogue
+
+Deploy the frontend reader that understands `stopsWithoutPlannedLines` before running the updated CMS bus sync. Verify that a catalogue-only stop such as 290701 opens with its name, code and location, has no planned line entries, and is skipped by the nearest stop search for bus departures.
 
 ## First schema-3 production run
 

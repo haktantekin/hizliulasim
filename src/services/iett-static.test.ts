@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { IETTDurak, IETTDurakDetay, IETTHat } from '../types/iett.ts';
 import { IettStaticSourceError, type LoadedIettStaticResource } from '../lib/iett-static/source.ts';
+import { parseIettStaticDirectory } from '../lib/iett-static/contracts.ts';
 import { createIettStaticService } from './iett-static.ts';
 
 const line: IETTHat = {
@@ -87,6 +88,30 @@ test('finds the nearest stop from the directory without loading every stop shard
   const nearest = await service.getNearestStop(40.993, 29.024);
   assert.equal(nearest.data?.durakKodu, '100');
   assert.ok((nearest.data?.distanceMeters ?? 999) < 50);
+});
+
+test('a catalogue-only stop remains searchable and has its own page data but is not picked as a nearby bus stop', async () => {
+  const catalogueStop = {
+    ...stop, SDPICARETNO: '290701', SDURAKADI: 'TOKİ MALTEPE ANADOLU LİSESİ',
+    SPICARETNO: '290701', XKOORDINATI: 29.023, YKOORDINATI: 40.993,
+  };
+  const generatedAt = '2026-11-13T09:00:00Z';
+  const directory = parseIettStaticDirectory({
+    schemaVersion: 2, generatedAt, lines: [line], stops: [stop, catalogueStop], stopsWithoutPlannedLines: ['290701'],
+  });
+  const service = createIettStaticService(dependencies({
+    loadDirectory: async () => resource(directory),
+    loadStop: async (code: string) => code === '290701'
+      ? resource({ schemaVersion: 2 as const, generatedAt, stop: catalogueStop, lines: [] }) : null,
+  }));
+
+  assert.equal((await service.searchStops('290701')).data[0]?.stopCode, '290701');
+  assert.equal((await service.getStop('290701')).data?.SDURAKADI, catalogueStop.SDURAKADI);
+  assert.deepEqual((await service.getLinesByStop('290701')).data, []);
+  assert.equal((await service.getNearestStop(40.993, 29.023)).data?.durakKodu, '100');
+  for (const invalid of [['999999'], ['290701', '290701'], [290701], undefined]) {
+    assert.throws(() => parseIettStaticDirectory({ ...directory, stopsWithoutPlannedLines: invalid }), TypeError);
+  }
 });
 
 test('stop search folds Turkish letters, prefers exact matches and returns public coordinates', async () => {

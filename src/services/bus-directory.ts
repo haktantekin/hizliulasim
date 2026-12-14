@@ -1,9 +1,9 @@
 import { cache } from 'react';
 import { unstable_cache } from 'next/cache';
 import { getIett19vPatterns, hospitalRouteName } from '@/components/bus/bus-route-variants';
-import { groupIstanbulStops, istanbulLineSlug } from '@/lib/busDirectory';
+import { groupIstanbulStops, istanbulLineSlug, legacyStopDestination } from '@/lib/busDirectory';
 import { iettHospitalVariantCode, iettHospitalVariantParentCode } from '@/lib/iett-route-variant-codes';
-import { loadIettStaticDirectory } from '@/lib/iett-static/source';
+import { IettStaticSourceError, loadIettStaticDirectory } from '@/lib/iett-static/source';
 import { getStaticHatlar, getStaticSchedules } from './iett-static';
 
 export const getIstanbulLines = cache(unstable_cache(async () => {
@@ -24,12 +24,20 @@ export const getIstanbulLines = cache(unstable_cache(async () => {
   return { lines, metadata };
 }, ['iett-directory-lines-v1'], { revalidate: 300 }));
 
-export const getStopGroups = cache(unstable_cache(async () => {
+const getStopDirectory = cache(unstable_cache(async () => {
   const directory = await loadIettStaticDirectory();
   const groups = groupIstanbulStops(directory.data.stops);
-  if (!groups.length) throw new Error('İETT durak dizini boş.');
-  return groups;
-}, ['iett-directory-stops-v1'], { revalidate: 300 }));
+  if (!groups.length) throw new IettStaticSourceError('DATA_UNAVAILABLE');
+  return { groups, usedFallback: directory.usedFallback };
+}, ['iett-directory-stops-v2'], { revalidate: 300 }));
+
+export const getStopGroups = cache(async () => (await getStopDirectory()).groups);
+
+export const getLegacyStopDestination = cache(async (name: string, code: string | null) => {
+  const { groups, usedFallback } = await getStopDirectory();
+  if (usedFallback) throw new IettStaticSourceError('DATA_UNAVAILABLE');
+  return legacyStopDestination(name, code, groups);
+});
 
 export async function articleLineCodes(content: string): Promise<ReadonlySet<string> | undefined> {
   if (!content.includes('/otobus-hatlari/')) return undefined;

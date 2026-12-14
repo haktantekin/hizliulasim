@@ -9,7 +9,14 @@ const lineSnapshot = unstable_cache((code: string) => readLinePage(code), ['iett
 // Only the published stop and line directory is shared. Live departures and alerts have their own lifetimes.
 const pageSource = createStopPageSource();
 export const loadStopPagePackage = pageSource.loadPackage;
-const stopSnapshot = unstable_cache((code: string) => readStopPage(code, pageSource), ['iett-stop-page-v2'], { revalidate: 900 });
+class StopMissingFromSnapshot extends Error {}
+
+const stopSnapshot = unstable_cache(async (code: string) => {
+  const data = await readStopPage(code, pageSource);
+  // A new package can restore this stop before the positive cache TTL expires.
+  if (data === null) throw new StopMissingFromSnapshot();
+  return data;
+}, ['iett-stop-page-v3'], { revalidate: 900 });
 
 function detail<T>(parse: (slug: string) => string | null, load: (code: string) => Promise<T | null>) {
   return cache(async (slug: string) => {
@@ -25,4 +32,7 @@ function detail<T>(parse: (slug: string) => string | null, load: (code: string) 
 }
 
 export const linePage = detail(routeCode, lineSnapshot);
-export const stopPage = detail(stopCode, stopSnapshot);
+export const stopPage = detail(stopCode, (code) => stopSnapshot(code).catch((error: unknown) => {
+  if (error instanceof StopMissingFromSnapshot) return null;
+  throw error;
+}));

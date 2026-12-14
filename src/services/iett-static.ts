@@ -230,8 +230,10 @@ export function createIettStaticService(dependencies: Partial<Dependencies> = {}
 
     async getNearestStop(lat: number, lng: number): Promise<IettStaticResult<IettNearestStop | null>> {
       const directory = await deps.loadDirectory();
+      const stopsWithoutPlannedLines = new Set(directory.data.stopsWithoutPlannedLines);
       let nearest: IettNearestStop | null = null;
       for (const rawStop of directory.data.stops) {
+        if (stopsWithoutPlannedLines.has(rawStop.SDPICARETNO)) continue;
         const stop = normalizeStopText(rawStop);
         const distanceMeters = haversineDistance(lat, lng, stop.YKOORDINATI, stop.XKOORDINATI);
         if (nearest === null || distanceMeters < nearest.distanceMeters) {
