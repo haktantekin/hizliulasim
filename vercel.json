@@ -1,5 +1,12 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "crons": [
+    { "path": "/api/cron/cms", "schedule": "* 21-23 * * 6" },
+    { "path": "/api/cron/cms", "schedule": "* 0-5 * * 0" }
+  ],
+  "rewrites": [
+    { "source": "/api/cron/cms", "destination": "https://cms.hizliulasim.com/wp-cron.php" }
+  ],
   "functions": {
     "src/app/otobus-duraklari/*/page.tsx": {
       "regions": ["fra1"]
