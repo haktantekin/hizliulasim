@@ -104,6 +104,7 @@ export async function loadSitemapGroups({
   getIzmirBusCodes = async () => [],
   getEskisehirBusSlugs = async () => [],
   getKonyaBusCodes = async () => [],
+  getAdanaBusCodes = async () => [],
   getMetroLineCodes,
 }: {
   baseUrl?: string;
@@ -115,10 +116,11 @@ export async function loadSitemapGroups({
   getIzmirBusCodes?: () => Promise<string[]>;
   getEskisehirBusSlugs?: () => Promise<string[]>;
   getKonyaBusCodes?: () => Promise<string[]>;
+  getAdanaBusCodes?: () => Promise<string[]>;
   getMetroLineCodes?: () => Promise<string[]>;
 }): Promise<SitemapGroup[]> {
   const normalizedApiBaseUrl = apiBaseUrl.replace(/\/+$/, '');
-  const [categories, cmsFeedItems, busCodes, ankaraBusCodes, izmirBusCodes, eskisehirBusSlugs, konyaBusCodes, metroLineCodes] = await Promise.all([
+  const [categories, cmsFeedItems, busCodes, ankaraBusCodes, izmirBusCodes, eskisehirBusSlugs, konyaBusCodes, adanaBusCodes, metroLineCodes] = await Promise.all([
     fetchCategories(fetchImpl, normalizedApiBaseUrl),
     fetchCmsItems(fetchImpl, cmsFeedUrl),
     getBusCodes(),
@@ -126,6 +128,7 @@ export async function loadSitemapGroups({
     getIzmirBusCodes(),
     getEskisehirBusSlugs(),
     getKonyaBusCodes(),
+    getAdanaBusCodes(),
     getMetroLineCodes?.().catch(() => undefined),
   ]);
 
@@ -146,6 +149,7 @@ export async function loadSitemapGroups({
     izmirBusCodes,
     eskisehirBusSlugs,
     konyaBusCodes,
+    adanaBusCodes,
     metroLineCodes,
   });
 }

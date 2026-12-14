@@ -94,6 +94,7 @@ settings.json
 !src/lib/eshotLive.test.ts
 !src/lib/eshotSnapshot.test.ts
 !src/lib/konyaSnapshot.test.ts
+!src/lib/adanaSnapshot.test.ts
 !src/lib/eskisehirSnapshot.test.ts
 !src/lib/isparkSnapshot.test.ts
 !src/lib/metroClient.test.ts

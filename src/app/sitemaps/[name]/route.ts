@@ -3,6 +3,7 @@ import { getEgoBusLines } from '@/services/ego-bus';
 import { getEshotBusLines } from '@/services/eshot-bus';
 import { getEskisehirBusLines } from '@/services/eskisehir-bus';
 import { getKonyaBusSitemapCodes } from '@/services/konya-bus';
+import { getAdanaBusSitemapCodes } from '@/services/adana-bus';
 import { getMetroLineCodes } from '@/services/metro';
 import { loadSitemapGroups } from '@/lib/sitemapData';
 import { buildStopSitemap, serializeUrlSet, type SitemapEntry } from '@/lib/sitemapEngine';
@@ -37,6 +38,7 @@ export async function GET(
           getIzmirBusCodes: async () => requireCodes((await getEshotBusLines()).map(({ code }) => code)),
           getEskisehirBusSlugs: async () => requireCodes((await getEskisehirBusLines()).map(({ slug }) => slug)),
           getKonyaBusCodes: getKonyaBusSitemapCodes,
+          getAdanaBusCodes: getAdanaBusSitemapCodes,
         }),
         ...(groupName === 'rayli-sistemler' && { getMetroLineCodes }),
       });

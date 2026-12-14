@@ -64,6 +64,13 @@ export const DATA_SOURCES = {
     description: 'İzmir açık verilerinin CC BY 4.0 kapsamında kullanım koşulları',
     official: true,
   },
+  adanaBusTimetables: {
+    name: 'Adana Büyükşehir Belediyesi – Adana Ulaşım',
+    url: 'https://ulasimbilgi.adana.bel.tr/Otobusler',
+    displayUrl: 'ulasimbilgi.adana.bel.tr',
+    description: 'Adana belediye otobüs hatları, planlanan kalkış saatleri, durakları ve güzergâhları',
+    official: true,
+  },
   eskisehirBusTimetables: {
     name: 'Eskişehir Büyükşehir Belediyesi – Otobüs Saatleri',
     url: 'https://www.eskisehir.bel.tr/otobus-saatleri',

@@ -94,3 +94,11 @@ Hat renkleri, yönlere göre planlı kalkışlar, güzergâhlar ve sefer notlar�
 3. `/wp-content/uploads/hizliulasim-konya/current.json` ve işaret ettiği paketin erişilebilir olduğunu doğrulayın. Web `/otobus-hatlari/konya` altında bu paketi okur. Yerel geliştirmede `KONYA_STATIC_STORAGE_PATH` ile aynı paket denenebilir.
 
 [Konya Açık Veri kataloğundaki GTFS paketinden](https://acikveri.konya.bel.tr/tr/dataset/toplu-tasima-gtfs-verileri) 14 günlük planlı tarife, duraklar ve güzergâh hazırlanır. Aktarım hatasında son doğrulanmış paket kullanılır. Daha yeni hat değişiklikleri [ATUS](https://atus.konya.bel.tr/atus/line-and-route) üzerinden görülebilir.
+
+## Adana Otobüs Hatları
+
+1. `mu-plugins/hizliulasim-adana.php` dosyasını ve yanındaki `mu-plugins/hizliulasim-adana/` dizinini CMS’te `wp-content/mu-plugins/` içine birlikte yerleştirin. WordPress Eklentiler ekranından kurmak için aynı dosyayı ve dizini `hizliulasim-adana/` köklü tek bir ZIP’e alın ve etkinleştirin.
+2. **Adana Otobüs Hatları → Adana verisini güncelle** düğmesi ilk aktarımı başlatır. Aktarım yönleri sırayla işler ve ilerleme panelde görünür. Sonraki aktarımlar mevcut **Haftalık Otobüs Verisi** göreviyle her pazar Türkiye saatiyle 00.00’da sıraya alınır.
+3. `/wp-content/uploads/hizliulasim-adana/current.json` ve işaret ettiği paketin HTTPS üzerinden erişilebilir olduğunu doğrulayın. Web `/otobus-hatlari/adana` altında bu paketi okur. Yerel geliştirmede `ADANA_STATIC_STORAGE_PATH` ile paketin yerel kopyası kullanılabilir.
+
+Hat yönleri, hafta içi ve hafta sonu kalkışları, koordinatlı duraklar, belediyenin çizdiği güzergâhlar ve yayınlanan sefer notları [Adana Büyükşehir Belediyesi Ulaşım Bilgi Sistemi](https://ulasimbilgi.adana.bel.tr/Otobusler) üzerinden alınır. Panelde görünen tarih son başarılı aktarım zamanıdır. API paket genelinde yürürlük tarihi vermediği için tarifeler belediyenin hafta günü gruplarıyla sunulur. Hatalı bir aktarım mevcut doğrulanmış paketi değiştirmez.

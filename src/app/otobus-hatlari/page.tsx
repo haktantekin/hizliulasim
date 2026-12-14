@@ -4,6 +4,7 @@ import { ChevronRight, MapPinned } from 'lucide-react';
 import StructuredData from '@/components/seo/StructuredData';
 import Breadcrumb from '@/components/ui/Breadcrumb';
 import DataSourceNotice from '@/components/ui/DataSourceNotice';
+import { ADANA_BUS_PATH } from '@/lib/adanaBus';
 import { ANKARA_BUS_PATH } from '@/lib/egoBus';
 import { ESKISEHIR_BUS_PATH } from '@/lib/eskisehirBus';
 import { IZMIR_BUS_PATH } from '@/lib/eshotBus';
@@ -11,8 +12,8 @@ import { KONYA_BUS_PATH } from '@/lib/konyaBus';
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://hizliulasim.com';
 const PATH = '/otobus-hatlari';
-const DESCRIPTION = 'İstanbul, Ankara, İzmir, Eskişehir ve Konya otobüs hatlarını, güzergâhlarını ve hareket saatlerini inceleyin.';
 const OTHER_CITIES = [
+  { name: 'Adana', href: ADANA_BUS_PATH, detail: 'Adana Büyükşehir Belediyesi otobüs hatları' },
   { name: 'Eskişehir', href: ESKISEHIR_BUS_PATH, detail: 'Eskişehir Büyükşehir Belediyesi otobüs hatları' },
   { name: 'Konya', href: KONYA_BUS_PATH, detail: 'Konya Büyükşehir Belediyesi otobüs hatları' },
 ];
@@ -22,6 +23,8 @@ const CITIES = [
   { name: 'İzmir', href: IZMIR_BUS_PATH, detail: 'ESHOT otobüs hatları' },
   ...OTHER_CITIES.toSorted((a, b) => a.name.localeCompare(b.name, 'tr')),
 ];
+const CITY_NAMES = new Intl.ListFormat('tr').format(CITIES.map(({ name }) => name));
+const DESCRIPTION = `${CITY_NAMES} otobüs hatlarını, güzergâhlarını ve hareket saatlerini inceleyin.`;
 
 export const metadata: Metadata = {
   title: 'Otobüs Hatları',
@@ -69,7 +72,7 @@ export default function OtobusHatlariPage() {
         İstanbul otobüs durakları
         <ChevronRight size={16} aria-hidden="true" />
       </Link>
-      <DataSourceNotice sources={['iett', 'ibbOpenData', 'egoTimetables', 'eshotGtfs', 'eskisehirBusTimetables', 'konyaGtfs']} />
+      <DataSourceNotice sources={['iett', 'ibbOpenData', 'egoTimetables', 'eshotGtfs', 'adanaBusTimetables', 'eskisehirBusTimetables', 'konyaGtfs']} />
     </main>
   );
 }
