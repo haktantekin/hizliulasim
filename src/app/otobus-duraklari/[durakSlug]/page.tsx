@@ -2,6 +2,7 @@ import StopNearby from '@/components/bus/StopNearby';
 import StopLines from '@/components/bus/StopLines';
 import type { Metadata } from 'next';
 import { permanentRedirect, redirect } from 'next/navigation';
+import { connection } from 'next/server';
 import DurakDetayClient from '@/components/bus/DurakDetayClient';
 import DataSourceNotice from '@/components/ui/DataSourceNotice';
 import StructuredData from '@/components/seo/StructuredData';
@@ -19,6 +20,7 @@ async function stopDetails({ params }: Props) {
   const numericCode = stopCode(durakSlug);
   const legacyName = legacyStopName(durakSlug);
   if (legacyName) {
+    await connection();
     const destination = await getLegacyStopDestination(legacyName, numericCode).catch((error: unknown) => {
       if (!(error instanceof IettStaticSourceError)) throw error;
       redirect(legacyStopSearchPath(legacyName));

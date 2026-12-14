@@ -24,19 +24,26 @@ export const getIstanbulLines = cache(unstable_cache(async () => {
   return { lines, metadata };
 }, ['iett-directory-lines-v1'], { revalidate: 300 }));
 
-const getStopDirectory = cache(unstable_cache(async () => {
+async function readStopDirectory() {
   const directory = await loadIettStaticDirectory();
   const groups = groupIstanbulStops(directory.data.stops);
   if (!groups.length) throw new IettStaticSourceError('DATA_UNAVAILABLE');
   return { groups, usedFallback: directory.usedFallback };
-}, ['iett-directory-stops-v2'], { revalidate: 300 }));
+}
+
+const getStopDirectory = cache(unstable_cache(readStopDirectory, ['iett-directory-stops-v2'], { revalidate: 300 }));
 
 export const getStopGroups = cache(async () => (await getStopDirectory()).groups);
 
 export const getLegacyStopDestination = cache(async (name: string, code: string | null) => {
   const { groups, usedFallback } = await getStopDirectory();
-  if (usedFallback) throw new IettStaticSourceError('DATA_UNAVAILABLE');
-  return legacyStopDestination(name, code, groups);
+  const destination = usedFallback ? null : legacyStopDestination(name, code, groups);
+  if (destination) return destination;
+
+  // A new publication can add a name while the directory search still has its older index.
+  const current = await readStopDirectory();
+  if (current.usedFallback) throw new IettStaticSourceError('DATA_UNAVAILABLE');
+  return legacyStopDestination(name, code, current.groups);
 });
 
 export async function articleLineCodes(content: string): Promise<ReadonlySet<string> | undefined> {
