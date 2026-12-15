@@ -46,6 +46,109 @@ body {
   margin: 1rem 0;
 }
 
+.post-detail .walking-route-timeline {
+  --walking-timeline-track: #89a6be;
+  --walking-timeline-finish: #0f766e;
+  margin-block: 1.5rem;
+  padding: clamp(1rem, 4vw, 1.75rem);
+  border: 1px solid #d9e8f5;
+  border-radius: 1rem;
+  background: #f5f8fc;
+  color: #475569;
+}
+
+.post-detail .walking-route-timeline__title {
+  margin: 0 0 1rem;
+  color: var(--dark-blue);
+}
+
+.post-detail .walking-route-timeline__stops {
+  margin: 0;
+  padding: 0;
+  list-style: decimal;
+}
+
+.post-detail .walking-route-timeline__stops > li {
+  --walking-marker-offset: 0.625rem;
+  --walking-track-offset: 0.625rem;
+  --walking-marker-size: 0.875rem;
+  position: relative;
+  margin: 0;
+  padding-block-end: 1.125rem;
+  padding-inline-start: 2rem;
+  list-style: decimal;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+/* Keep the ordered list for assistive technology while replacing the visible markers. */
+.post-detail .walking-route-timeline__stops > li::marker {
+  color: transparent;
+  font-size: 0;
+}
+
+.post-detail .walking-route-timeline__stops > li:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  inset-block-start: var(--walking-marker-offset);
+  inset-block-end: calc(-1 * var(--walking-marker-offset));
+  inset-inline-start: var(--walking-track-offset);
+  margin-inline-start: -1px;
+  border-inline-start: 2px solid var(--walking-timeline-track);
+}
+
+.post-detail .walking-route-timeline__stops > li::after {
+  content: "";
+  position: absolute;
+  inset-block-start: var(--walking-marker-offset);
+  inset-inline-start: var(--walking-track-offset);
+  inline-size: var(--walking-marker-size);
+  block-size: var(--walking-marker-size);
+  margin-block-start: calc(var(--walking-marker-size) / -2);
+  margin-inline-start: calc(var(--walking-marker-size) / -2);
+  border: 2px solid var(--dark-blue);
+  border-radius: 50%;
+  background: white;
+}
+
+.post-detail .walking-route-timeline__stops > li:first-child,
+.post-detail .walking-route-timeline__stops > li:last-child {
+  --walking-marker-size: 1.125rem;
+}
+
+.post-detail .walking-route-timeline__stops > li:first-child::after {
+  border-width: 4px;
+}
+
+.post-detail .walking-route-timeline__stops > li:last-child {
+  padding-block-end: 0;
+}
+
+.post-detail .walking-route-timeline__stops > li:last-child::after {
+  border-color: var(--walking-timeline-finish);
+  border-radius: 0.25rem;
+  background: var(--walking-timeline-finish);
+}
+
+.post-detail .walking-route-timeline__stops strong {
+  color: var(--dark-blue);
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.post-detail .walking-route-timeline__stops em {
+  color: var(--walking-timeline-finish);
+  font-size: 0.8125rem;
+  font-style: normal;
+  font-weight: 700;
+}
+
+.post-detail .walking-route-timeline a:focus-visible {
+  outline: 2px solid var(--dark-blue);
+  outline-offset: 2px;
+}
+
 /* Table styling for post content */
 figure.wp-block-table{
   overflow-x: auto !important;
