@@ -36,7 +36,8 @@ export default function Page() {
         <h2>Site kullanım istatistikleri</h2>
         <p>
           Hızlı Ulaşım, canlı ve günlük oturum sayılarını kendi sunucusunda hesaplar. Bu ölçüm çerez kullanmaz.
-          Açık sekmenin belleğinde rastgele bir oturum kodu oluşturulur ve sunucuda bu kodun özeti tutulur.
+          Desteklenen tarayıcılarda bu sitenin açık sekmeleri bellekteki aynı geçici rastgele oturum kodunu paylaşır.
+          Sekmeler arasında paylaşım kullanılamadığında her sekmenin kendi geçici kodu olur. Sunucuda kodun özeti tutulur.
           Canlı raporda oturumun son herkese açık sayfa yolu ve son etkinlik zamanı kullanılır.
           Günlük rapor için tarih ve herkese açık sayfa yolları son 30 günle sınırlı olarak tutulur.
           Bu sayaçta IP adresi, hesap bilgisi, çerez tercihi, URL parametreleri ve özel yolculuk bağlantıları saklanmaz.

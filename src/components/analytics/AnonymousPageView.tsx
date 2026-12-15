@@ -5,16 +5,9 @@ import { useEffect, useRef } from 'react';
 import { getAnalyticsPublicPath } from '@/app/api/analytics/page-view/path';
 import { analyticsSourceHeader, classifyAnalyticsSource, type AnalyticsSource } from '@/app/api/analytics/page-view/source';
 import { liveJourneyViewPath } from '@/lib/transit/live-journey';
+import { nextAnalyticsPageIdentity } from './browserVisitorSession';
 
 const presenceInterval = 60_000;
-
-function createTabId(): string | null {
-  try {
-    return globalThis.crypto?.randomUUID?.().toLowerCase() ?? null;
-  } catch {
-    return null;
-  }
-}
 
 function readArrivalSource(): AnalyticsSource {
   try {
@@ -29,13 +22,14 @@ function readArrivalSource(): AnalyticsSource {
   }
 }
 
-function report(event: 'page-view' | 'presence', tabId: string | null, page: {
+function report(event: 'page-view' | 'presence', visitorId: string | null, page: {
   path: string | null;
   sequence: number | null;
   source: AnalyticsSource | null;
 }) {
   const headers: Record<string, string> = {};
-  if (tabId) headers['X-Hizliulasim-Analytics-Tab'] = tabId;
+  // Keep the existing WordPress header while sharing its opaque ID across tabs.
+  if (visitorId) headers['X-Hizliulasim-Analytics-Tab'] = visitorId;
   if (page.path) headers['X-Hizliulasim-Analytics-Path'] = page.path;
   if (page.sequence) headers['X-Hizliulasim-Analytics-Sequence'] = String(page.sequence);
   if (page.source) headers[analyticsSourceHeader] = page.source;
@@ -51,10 +45,7 @@ function report(event: 'page-view' | 'presence', tabId: string | null, page: {
 export default function AnonymousPageView() {
   const pathname = usePathname();
   const currentView = useRef<{ pathname: string; sent: boolean } | null>(null);
-  const tabId = useRef<string | null | undefined>(undefined);
   const arrivalSource = useRef<AnalyticsSource | null>(null);
-  const pageSequence = useRef(0);
-  const lastPresence = useRef(0);
 
   useEffect(() => {
     if (!pathname) return;
@@ -69,43 +60,60 @@ export default function AnonymousPageView() {
     }
     const view = currentView.current;
     const publicPath = getAnalyticsPublicPath(pathname);
-    let timer: number | undefined;
+    let heartbeat: number | undefined;
+    let retry: number | undefined;
+    let activation = 0;
+    let disposed = false;
 
-    function reportVisibleActivity() {
-      window.clearTimeout(timer);
-      if (document.visibilityState !== 'visible'
-        || window.location.pathname.replace(/\/+$/, '') !== routePath) return;
-
-      if (tabId.current === undefined) {
-        tabId.current = createTabId();
-        if (tabId.current) arrivalSource.current = readArrivalSource();
-      }
-      const id = tabId.current;
-      const now = performance.now();
-      if (!view.sent) {
-        view.sent = true;
-        lastPresence.current = now;
-        report('page-view', id, {
-          path: publicPath,
-          sequence: id ? ++pageSequence.current : null,
-          source: arrivalSource.current,
-        });
-      } else if (id && now - lastPresence.current >= presenceInterval) {
-        lastPresence.current = now;
-        report('presence', id, { path: publicPath, sequence: pageSequence.current, source: arrivalSource.current });
-      }
-
-      if (id) {
-        const remaining = presenceInterval - (now - lastPresence.current);
-        timer = window.setTimeout(reportVisibleActivity, Math.ceil(remaining));
-      }
+    function isVisiblePage() {
+      return !disposed && document.visibilityState === 'visible'
+        && window.location.pathname.replace(/\/+$/, '') === routePath;
     }
 
-    reportVisibleActivity();
-    document.addEventListener('visibilitychange', reportVisibleActivity);
+    function stopReporting() {
+      activation++;
+      window.clearInterval(heartbeat);
+      window.clearTimeout(retry);
+    }
+
+    async function reportVisiblePage() {
+      stopReporting();
+      if (!isVisiblePage()) return;
+      const request = activation;
+      const identity = await nextAnalyticsPageIdentity();
+      if (request !== activation || !isVisiblePage()) return;
+      if (!identity) {
+        retry = window.setTimeout(reportVisiblePage, presenceInterval);
+        return;
+      }
+
+      const { id, sequence } = identity;
+      if (id) arrivalSource.current ??= readArrivalSource();
+      const page = { path: publicPath, sequence, source: arrivalSource.current };
+      if (!view.sent || id) report(view.sent ? 'presence' : 'page-view', id, page);
+      view.sent = true;
+      if (id) heartbeat = window.setInterval(() => {
+        if (isVisiblePage()) report('presence', id, page);
+      }, presenceInterval);
+    }
+
+    function onVisibilityChange() {
+      if (document.visibilityState === 'visible') void reportVisiblePage();
+      else stopReporting();
+    }
+
+    function onFocus() {
+      void reportVisiblePage();
+    }
+
+    void reportVisiblePage();
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('focus', onFocus);
     return () => {
-      window.clearTimeout(timer);
-      document.removeEventListener('visibilitychange', reportVisibleActivity);
+      disposed = true;
+      stopReporting();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('focus', onFocus);
     };
   }, [pathname]);
 
