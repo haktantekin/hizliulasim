@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { TransitBoardingPoint, TransitItinerary, TransitLeg } from './contracts.ts';
-import { buildTransitMapModel } from './map-model.ts';
+import { buildTransitMapModel, buildWalkingEndpointMapModel } from './map-model.ts';
 
 const canonicalUrl = 'https://hizliulasim.com/otobus-duraklari/carsi-123456';
 const origin = { role: 'origin', name: 'Başlangıç', coordinate: [41, 29] } satisfies TransitBoardingPoint;
@@ -67,6 +67,18 @@ test('fits bounds to geometry and markers and leaves an empty map without bounds
   assert.deepEqual(buildTransitMapModel(itinerary).bounds, [[40.99, 29], [41.04, 29.05]]);
   assert.deepEqual(buildTransitMapModel({ ...itinerary, steps: [], keyPoints: [origin] }).bounds, [[41, 29], [41, 29]]);
   assert.equal(buildTransitMapModel({ ...itinerary, steps: [], keyPoints: [] }).bounds, null);
+});
+
+test('fits a walking link around its endpoints without inventing a walking path', () => {
+  const model = buildWalkingEndpointMapModel(
+    { name: 'Feshane', latitude: 41.04546, longitude: 28.93798 },
+    { name: 'Fener', latitude: 41.02866, longitude: 28.95447 },
+  );
+  assert.deepEqual(model.bounds, [[41.02866, 28.93798], [41.04546, 28.95447]]);
+  assert.deepEqual(model.markers.map(({ points }) => [points[0].role, points[0].name]), [
+    ['origin', 'Feshane'], ['destination', 'Fener'],
+  ]);
+  assert.deepEqual(model.segments, []);
 });
 
 test('keeps exactly the API key points in order with their actions, scheduled times and modes', () => {

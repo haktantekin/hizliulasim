@@ -1,5 +1,6 @@
 import type { Coordinate, TransitBoardingPoint, TransitItinerary, TransitLeg, TransitMode } from './contracts.ts';
 import { getCanonicalStopHref, getModePresentation } from './presentation.ts';
+import type { PlannerLocation } from './share-url.ts';
 
 type MarkerRole = TransitBoardingPoint['role'];
 
@@ -137,6 +138,20 @@ function getBounds(segments: TransitMapSegment[], points: Coordinate[]): Transit
   for (const segment of segments) segment.coordinates.forEach(extend);
   points.forEach(extend);
   return bounds;
+}
+
+export function buildWalkingEndpointMapModel(origin: PlannerLocation, destination: PlannerLocation): TransitMapModel {
+  const endpoints = [['origin', origin], ['destination', destination]] as const;
+  const markers = endpoints.map(([role, { name, latitude, longitude }]): TransitMapMarker => ({
+    coordinate: [latitude, longitude],
+    points: [{ role, name, action: markerActions[role], mode: 'walking' }],
+    highlighted: false,
+  }));
+  return {
+    segments: [], markers,
+    bounds: getBounds([], markers.map(({ coordinate }) => coordinate)),
+    hasApproximateGeometry: false,
+  };
 }
 
 export function buildTransitMapModel(itinerary: TransitItinerary, selectedStep: number | null = null): TransitMapModel {

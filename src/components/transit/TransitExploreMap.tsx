@@ -8,7 +8,8 @@ import { emitTransitActivity } from '@/lib/activityEvent';
 import { supportsTransitWebGL } from '@/lib/maps/webgl';
 import { requestCurrentPosition } from '@/lib/browserGeolocation';
 import type { TransitItinerary } from '@/lib/transit/contracts';
-import { buildTransitMapModel } from '@/lib/transit/map-model';
+import { buildTransitMapModel, buildWalkingEndpointMapModel } from '@/lib/transit/map-model';
+import type { PlannerLocation } from '@/lib/transit/share-url';
 import type { TransitCmsPointLayer } from '@/lib/transit/points';
 import TransitMobileMapMenu, { type TransitMobileMapMenuProps } from './TransitMobileMapMenu';
 import {
@@ -103,6 +104,8 @@ interface TransitExploreMapProps {
   pharmacyPoints: TransitExplorePoint[];
   showPharmacyList: boolean;
   startWithPharmacies: boolean;
+  startWithToilets: boolean;
+  sharedWalkingEndpoints?: { origin: PlannerLocation; destination: PlannerLocation };
   pharmacyFocus: TransitMapPosition | null;
   onTogglePharmacies: () => void;
   onClearPharmacyFocus: () => void;
@@ -114,15 +117,21 @@ export default function TransitExploreMap({
   initialGuides, accessToken, itinerary, selectedStep, journeyPosition, onSelectDestination, onOpenNearby, nearbyButtonRef,
   mapInsets = EMPTY_TRANSIT_MAP_INSETS, mobileMenu, pharmacyPoints, showPharmacyList, pharmacyFocus,
   pharmacyButtonRef, onTogglePharmacies, onClearPharmacyFocus, startWithPharmacies,
+  startWithToilets, sharedWalkingEndpoints,
 }: TransitExploreMapProps) {
   const wide = useSyncExternalStore(subscribeToMapWidth, mapIsWide);
   const guides = usePointLayer('guides', !startWithPharmacies, initialGuides);
-  const toilets = usePointLayer('toilets', wide && !startWithPharmacies);
+  const toilets = usePointLayer('toilets', startWithToilets || (wide && !startWithPharmacies));
   const restaurants = usePointLayer('restaurants', false);
   const layers = [guides, toilets, restaurants];
   const points = useMemo(() => ({ guides: guides.points, toilets: toilets.points, restaurants: restaurants.points, pharmacies: pharmacyPoints }),
     [guides.points, toilets.points, restaurants.points, pharmacyPoints]);
-  const model = useMemo(() => itinerary ? buildTransitMapModel(itinerary, selectedStep) : null, [itinerary, selectedStep]);
+  const { origin, destination } = sharedWalkingEndpoints ?? {};
+  const model = useMemo(() => {
+    if (itinerary) return buildTransitMapModel(itinerary, selectedStep);
+    // Keep shared walking endpoints visible without drawing Google route geometry on this map.
+    return origin && destination ? buildWalkingEndpointMapModel(origin, destination) : null;
+  }, [itinerary, selectedStep, origin, destination]);
   const [mapboxUnavailable, setMapboxUnavailable] = useState(false);
   const [leafletUnavailable, setLeafletUnavailable] = useState(false);
   const [controls, setControls] = useState<TransitMapControls | null>(null);

@@ -81,6 +81,7 @@ export interface TransitPlannerProps {
   initialLocateOrigin?: boolean;
   initialShortcut?: TransitShortcut;
   initialPharmaciesOpen?: boolean;
+  initialToiletsOpen?: boolean;
   mapboxAccessToken?: string;
   pilotModes?: readonly TransitPilotMode[];
   sourceNotice?: ReactNode;
@@ -180,13 +181,27 @@ function useMapOverlayInsets(enabled: boolean) {
   return { screenRef, searchRef, resultsRef, insets, navigationOffset };
 }
 
-function PlannerControls({ variant, fixedDestination, initialState, initialLocateOrigin, initialShortcut, initialPharmaciesOpen, mapboxAccessToken, pilotModes, sourceNotice, initialGuides }: TransitPlannerProps) {
+function PlannerControls({
+  variant, fixedDestination, initialState, initialLocateOrigin, initialShortcut, initialPharmaciesOpen,
+  initialToiletsOpen, mapboxAccessToken, pilotModes, sourceNotice, initialGuides,
+}: TransitPlannerProps) {
+  const compact = variant !== 'full';
+  const startWithToilets = !compact && !initialShortcut && initialToiletsOpen === true;
+  const sharedWalkingDepartureAt = startWithToilets && initialState?.travelMode === 'walking'
+    ? initialState.departureAt : undefined;
   const [state, dispatch] = useReducer(
-    reducePlanner, { initialState, fixedDestination },
-    (props) => createPlannerState({ ...props.initialState, arrivalAt: undefined }, props.fixedDestination),
+    reducePlanner, { initialState, fixedDestination, sharedWalkingDepartureAt },
+    ({ initialState, fixedDestination, sharedWalkingDepartureAt }) => {
+      const planner = createPlannerState({ ...initialState, arrivalAt: undefined }, fixedDestination);
+      return sharedWalkingDepartureAt
+        ? reducePlanner(planner, { type: 'submit-route', departureAt: sharedWalkingDepartureAt })
+        : planner;
+    },
   );
   const { origin, destination, destinationLocked, preference, travelMode, route } = state;
-  const compact = variant !== 'full';
+  const sharedWalkingEndpoints = sharedWalkingDepartureAt && travelMode === 'walking'
+    && origin.value && destination.value && origin.value === initialState?.origin && destination.value === initialState.destination
+    ? { origin: origin.value, destination: destination.value } : undefined;
   const consent = useCookieConsent();
   const mapAllowed = consent === 'accepted';
   const startWithPharmacies = !compact && !initialShortcut && initialPharmaciesOpen === true;
@@ -881,6 +896,8 @@ function PlannerControls({ variant, fixedDestination, initialState, initialLocat
         pharmacyPoints={pharmacyPoints}
         showPharmacyList={showPharmacyList}
         startWithPharmacies={startWithPharmacies}
+        startWithToilets={startWithToilets}
+        sharedWalkingEndpoints={sharedWalkingEndpoints}
         pharmacyButtonRef={pharmacyButton}
         pharmacyFocus={pharmacyFocus}
         onTogglePharmacies={togglePharmacies}

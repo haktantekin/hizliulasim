@@ -48,7 +48,11 @@ export default async function YolTarifiPage({ searchParams }: YolTarifiPageProps
   const { locateOrigin, ...initialState } = parseTransitPlannerUrl(query);
   const shortcut = query.get('shortcut');
   const initialShortcut = shortcut === 'home' || shortcut === 'work' ? shortcut : undefined;
-  const initialPharmaciesOpen = query.get('katman') === 'eczaneler';
+  const layer = query.get('katman');
+  const initialPharmaciesOpen = layer === 'eczaneler';
+  const initialToiletsOpen = layer === 'tuvaletler';
+  const autoStartWalking = initialToiletsOpen && !initialShortcut && initialState.travelMode === 'walking'
+    && initialState.origin && initialState.destination;
   if ((initialState.travelMode === 'metro' || initialState.travelMode === 'minibus')
     && !pilotModes.includes(initialState.travelMode)) initialState.travelMode = 'transit';
   const mapboxToken = process.env.MAPBOX_PUBLIC_ACCESS_TOKEN?.trim();
@@ -58,12 +62,13 @@ export default async function YolTarifiPage({ searchParams }: YolTarifiPageProps
       <StructuredData id="schema-route-planner" data={plannerSchema} />
       <TransitPlanner
         initialGuides={guides}
-        key={JSON.stringify([initialState, initialShortcut, initialPharmaciesOpen, locateOrigin])}
+        key={JSON.stringify([initialState, initialShortcut, layer, locateOrigin])}
         variant="full"
-        initialState={initialState}
-        initialLocateOrigin={locateOrigin && !initialShortcut && !initialPharmaciesOpen}
+        initialState={autoStartWalking ? { ...initialState, departureAt: new Date().toISOString() } : initialState}
+        initialLocateOrigin={locateOrigin && !initialShortcut && !initialPharmaciesOpen && !initialToiletsOpen}
         initialShortcut={initialShortcut}
         initialPharmaciesOpen={initialPharmaciesOpen}
+        initialToiletsOpen={initialToiletsOpen}
         pilotModes={pilotModes}
         mapboxAccessToken={mapboxToken?.startsWith('pk.') ? mapboxToken : undefined}
         sourceNotice={(
