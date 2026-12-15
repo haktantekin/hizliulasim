@@ -10,6 +10,7 @@ import { fetchAllWordPressCategories } from './wordpressCategories.ts';
 import { dutyPharmacyFinderUrl } from './transit/duty-pharmacies.ts';
 import { cityRestaurantsPath, istanbulCityRestaurantsPath } from './city-restaurants.ts';
 import { transitFarePath } from './transit/fare-contract.ts';
+import { walkingRoutesPath } from './walkingRoutes.ts';
 
 const SITE_URL = 'https://hizliulasim.com';
 const API_BASE_URL = 'https://cms.hizliulasim.com/wp-json/wp/v2';
@@ -22,6 +23,7 @@ const STATIC_PATHS = [
   '/kategoriler',
   '/harita',
   '/gezi',
+  walkingRoutesPath,
   '/kesfet',
   '/tuvaletler',
   transitFarePath,

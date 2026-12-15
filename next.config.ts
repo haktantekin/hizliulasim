@@ -3,6 +3,7 @@ import { loadRedirectManifestWithFallback } from "./src/lib/redirectManifest";
 import { hasLegacyContentSegment } from "./src/lib/legacyContentPaths";
 import { BROKEN_DURAK_SLUGS, BROKEN_HAT_SLUGS } from "./src/broken-redirects";
 import redirectSnapshot from "./src/data/redirects.snapshot.json";
+import { walkingRouteCities, walkingRouteCityPath } from "./src/lib/walkingRoutes";
 
 const PERMANENT_CATEGORY_ALIASES = [
   { source: '/hakkimizda', destination: '/kunye', statusCode: 301 as const },
@@ -11,6 +12,11 @@ const PERMANENT_CATEGORY_ALIASES = [
     destination: '/ulasim-rehberi/avmler/:path*',
     statusCode: 301 as const,
   },
+  ...walkingRouteCities.map(({ slug, cmsSlug }) => ({
+    source: `${walkingRouteCityPath(cmsSlug)}/:path*`,
+    destination: `${walkingRouteCityPath(slug)}/:path*`,
+    statusCode: 301 as const,
+  })),
 ];
 
 const nextConfig: NextConfig = {

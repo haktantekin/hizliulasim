@@ -22,6 +22,7 @@ export async function generateMetadata(
   if (isLegacyContentPath(`/${mainCategory}`)) notFound();
 
   const category = await fetchCategoryBySlug(mainCategory);
+  if (category && category.slug !== mainCategory) notFound();
 
   if (!category) {
     return {
@@ -63,7 +64,7 @@ export default async function MainCategoryPage(
   if (isLegacyContentPath(`/${mainCategory}`)) notFound();
 
   const category = await fetchCategoryBySlug(mainCategory);
-  if (!category) notFound();
+  if (!category || category.slug !== mainCategory) notFound();
 
   const page = parseCategoryPage((await searchParams).page);
   if (page === null) notFound();

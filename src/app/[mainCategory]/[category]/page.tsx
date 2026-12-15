@@ -4,6 +4,7 @@ import {
   fetchCategories,
   fetchInternalLinkCandidates,
   fetchPostBySlug,
+  fetchWalkingRouteCategories,
 } from '@/services/wordpress';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
@@ -30,6 +31,7 @@ import { extractAnswerSummary } from '@/lib/answerSummary';
 import { coordinatesInRouteSearchArea } from '@/lib/transit/route-search-area';
 import { loadCategoryPosts } from '@/components/blog/loadCategoryPosts';
 import { archiveCopy, CATEGORY_POSTS_PER_PAGE, categoryPagePath, parseCategoryPage } from './categoryPagination';
+import { walkingRoutesSlug } from '@/lib/walkingRoutes';
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://hizliulasim.com';
 
@@ -46,12 +48,15 @@ export async function generateMetadata({ params, searchParams }: PageProps): Pro
 
   // Resolve the taxonomy first so category pages do not probe posts by slug.
   const allCategories = await fetchCategories();
-  const cat = allCategories.find((category) => category.slug === categorySlug)
+  const walking = mainCategory === walkingRoutesSlug ? await fetchWalkingRouteCategories(allCategories, categorySlug) : null;
+  if (mainCategory === walkingRoutesSlug && !walking) notFound();
+  const mainCat = walking?.parent ?? allCategories.find((category) => category.slug === mainCategory);
+  const cat = walking?.category
+    ?? allCategories.find((category) => category.slug === categorySlug && category.parentId === mainCat?.id)
     ?? await fetchCategoryBySlug(categorySlug);
 
   // 1) Sub-category page metadata
   if (cat) {
-    const mainCat = allCategories.find((category) => category.slug === mainCategory);
     if (!mainCat || cat.parentId !== mainCat.id) {
       notFound();
     }
@@ -65,6 +70,7 @@ export async function generateMetadata({ params, searchParams }: PageProps): Pro
       title,
       description,
       alternates: { canonical },
+      ...(walking && posts.length === 0 && { robots: { index: false, follow: true } }),
       openGraph: {
         title: `${title} | Hızlı Ulaşım`,
         description,
@@ -149,10 +155,12 @@ export default async function SubCategoryPage({ params, searchParams }: PageProp
 
   // Resolve the taxonomy first so category pages do not probe posts by slug.
   const allCategories = await fetchCategories();
-  const category = allCategories.find((item) => item.slug === categorySlug)
+  const walking = mainCategorySlug === walkingRoutesSlug ? await fetchWalkingRouteCategories(allCategories, categorySlug) : null;
+  if (mainCategorySlug === walkingRoutesSlug && !walking) notFound();
+  const mainCategory = walking?.parent ?? allCategories.find((c) => c.slug === mainCategorySlug) ?? null;
+  const category = walking?.category
+    ?? allCategories.find((item) => item.slug === categorySlug && item.parentId === mainCategory?.id)
     ?? await fetchCategoryBySlug(categorySlug);
-
-  const mainCategory = allCategories.find((c) => c.slug === mainCategorySlug) || null;
 
   if (category && (!mainCategory || category.parentId !== mainCategory.id)) {
     notFound();

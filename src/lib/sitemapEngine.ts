@@ -5,6 +5,7 @@ import { IZMIR_BUS_PATH, isEshotLineCode, izmirBusLinePath } from './eshotBus.ts
 import { ESKISEHIR_BUS_PATH, eskisehirBusLinePath, isEskisehirLineSlug } from './eskisehirBus.ts';
 import { KONYA_BUS_PATH, isKonyaBusCode, konyaBusLinePath } from './konyaBus.ts';
 import { metroLinePath } from './metroRoutes.ts';
+import { walkingRouteCities, walkingRouteCityPath, walkingRoutesPath, walkingRoutesSlug } from './walkingRoutes.ts';
 
 export type SitemapCategory = {
   id: number;
@@ -60,7 +61,13 @@ function normalizeCanonicalUrl(rawUrl: string, baseUrl: string): string | null {
     const segments = parsed.pathname.split('/').filter(Boolean);
     if (segments[0] && LEGACY_ROOTS.has(segments[0].toLocaleLowerCase('tr-TR'))) return null;
 
-    const pathname = parsed.pathname.replace(/\/{2,}/g, '/').replace(/\/+$/, '') || '/';
+    let pathname = parsed.pathname.replace(/\/{2,}/g, '/').replace(/\/+$/, '') || '/';
+    if (segments[0] === walkingRoutesSlug && pathname !== walkingRoutesPath) {
+      const city = walkingRouteCities.find(({ slug, cmsSlug }) => segments[1] === slug || segments[1] === cmsSlug);
+      if (!city || segments.length > 3) return null;
+      const cityPath = walkingRouteCityPath(city.slug);
+      pathname = segments[2] ? `${cityPath}/${segments[2]}` : cityPath;
+    }
     return pathname === '/' ? base.origin : `${base.origin}${pathname}`;
   } catch {
     return null;

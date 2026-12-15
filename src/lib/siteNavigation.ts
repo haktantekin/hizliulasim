@@ -1,6 +1,7 @@
 import { dutyPharmacyFinderUrl } from './transit/duty-pharmacies.ts';
 import { cityRestaurantsPath } from './city-restaurants.ts';
 import { transitFarePath, transitFareTitle } from './transit/fare-contract.ts';
+import { walkingRoutesPath, walkingRoutesTitle } from './walkingRoutes.ts';
 
 export type DrawerIconKey =
   | 'home'
@@ -16,6 +17,7 @@ export type DrawerIconKey =
   | 'toilets'
   | 'pharmacy'
   | 'restaurants'
+  | 'walking'
   | 'mail';
 
 type DrawerNavigationItem = {
@@ -42,9 +44,16 @@ const transitFareDrawerItem = {
   label: transitFareTitle,
 } as const satisfies DrawerNavigationItem;
 
+const walkingRoutesDrawerItem = {
+  href: walkingRoutesPath,
+  icon: 'walking',
+  label: walkingRoutesTitle,
+} as const satisfies DrawerNavigationItem;
+
 export const headerDrawerItems = [
   { href: '/', icon: 'home', label: 'Ana Sayfa' },
   { href: '/ulasim-rehberi', icon: 'map', label: 'Ulaşım Rehberi' },
+  walkingRoutesDrawerItem,
   { href: '/otobus-hatlari', icon: 'bus', label: 'Otobüs Hatları' },
   { href: '/otobus-duraklari', icon: 'bus', label: 'Otobüs Durakları' },
   { href: '/minibus-hatlari', icon: 'minibus', label: 'Minibüs Hatları' },
@@ -62,6 +71,7 @@ export const headerDrawerItems = [
 export const bottomDrawerItems = [
   { href: '/', icon: 'home', label: 'Ana Sayfa' },
   { href: '/ulasim-rehberi', icon: 'map', label: 'Ulaşım Rehberi' },
+  walkingRoutesDrawerItem,
   { href: '/otobus-hatlari', icon: 'bus', label: 'Otobüs Hatları' },
   { href: '/otobus-duraklari', icon: 'bus', label: 'Otobüs Durakları' },
   { href: '/minibus-hatlari', icon: 'minibus', label: 'Minibüs Hatları' },

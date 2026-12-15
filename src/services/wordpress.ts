@@ -7,7 +7,9 @@ import { coordinatesInRouteSearchArea } from '../lib/transit/route-search-area.t
 import {
   fetchAllWordPressCategories,
   fetchWordPressJsonWithFreshRetry,
+  type WordPressCategoryRecord,
 } from '../lib/wordpressCategories.ts';
+import { walkingRouteCities, walkingRouteCityTitle, walkingRoutesSlug } from '../lib/walkingRoutes.ts';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_WP_API_URL || 'https://cms.hizliulasim.com/wp-json/wp/v2';
 const WORDPRESS_REVALIDATE_SECONDS = 3600;
@@ -229,6 +231,23 @@ const parseSchema = (raw: unknown): Record<string, unknown> | undefined => {
   return undefined;
 };
 
+function toBlogCategory(category: WordPressCategoryRecord): BlogCategory {
+  const city = category.parent ? walkingRouteCities.find(({ cmsSlug }) => cmsSlug === category.slug) : undefined;
+  const name = city ? walkingRouteCityTitle(city.name) : category.name;
+  const fallbackDescription = city
+    ? `${city.name} yürüyüş rotalarını, toplu taşıma bağlantılarını, mola yerlerini ve erişim bilgilerini inceleyin.`
+    : `${name} kategorisindeki yazılar`;
+
+  return {
+    id: category.id,
+    name,
+    slug: city?.slug ?? category.slug,
+    description: stripHtml(category.description) || fallbackDescription,
+    postCount: category.count,
+    parentId: category.parent || undefined,
+  };
+}
+
 // Fetch categories from WordPress
 export const fetchCategories = async (): Promise<BlogCategory[]> => {
   try {
@@ -245,14 +264,7 @@ export const fetchCategories = async (): Promise<BlogCategory[]> => {
     
     return categories
       .filter(category => category.slug !== 'uncategorized') // Remove default category
-      .map((category): BlogCategory => ({
-        id: category.id,
-        name: category.name,
-        slug: category.slug,
-        description: stripHtml(category.description) || `${category.name} kategorisindeki yazılar`,
-        postCount: category.count,
-        parentId: category.parent || undefined,
-      }));
+      .map(toBlogCategory);
   } catch (error) {
     console.error('Error fetching categories:', error);
     return [];
@@ -581,18 +593,23 @@ export const fetchCategoryBySlug = async (slug: string): Promise<BlogCategory | 
       return null;
     }
 
-    const category = categories[0];
-    
-    return {
-      id: category.id,
-      name: category.name,
-      slug: category.slug,
-      description: stripHtml(category.description) || `${category.name} kategorisindeki yazılar`,
-      postCount: category.count,
-      parentId: category.parent || undefined,
-    };
+    return toBlogCategory(categories[0]);
   } catch (error) {
     console.error('Error fetching category by slug:', error);
     return null;
   }
 };
+
+export async function fetchWalkingRouteCategories(categories: BlogCategory[], citySlug: string) {
+  const city = walkingRouteCities.find(({ slug }) => slug === citySlug);
+  if (!city) return null;
+
+  // The general category catalogue hides terms with no published posts.
+  const parent = categories.find(({ slug, parentId }) => slug === walkingRoutesSlug && !parentId)
+    ?? await fetchCategoryBySlug(walkingRoutesSlug);
+  if (!parent || parent.parentId) return null;
+
+  const category = categories.find(({ slug, parentId }) => slug === citySlug && parentId === parent.id)
+    ?? await fetchCategoryBySlug(city.cmsSlug);
+  return category?.parentId === parent.id ? { parent, category } : null;
+}

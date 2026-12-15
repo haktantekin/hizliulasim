@@ -4,6 +4,7 @@ import {
   fetchCategories,
   fetchCategoryBySlug,
   fetchInternalLinkCandidates,
+  fetchWalkingRouteCategories,
 } from "@/services/wordpress";
 import type { Metadata } from "next";
 import Breadcrumb from "@/components/ui/Breadcrumb";
@@ -27,6 +28,24 @@ import AnswerSummary from "@/components/blog/AnswerSummary";
 import { articleLineCodes } from "@/services/bus-directory";
 import { extractAnswerSummary } from "@/lib/answerSummary";
 import { coordinatesInRouteSearchArea } from "@/lib/transit/route-search-area";
+import { walkingRoutesSlug } from '@/lib/walkingRoutes';
+
+async function loadArticleCategories(mainCategory: string, category: string) {
+  const categories = await fetchCategories();
+  if (mainCategory === walkingRoutesSlug) {
+    const walking = await fetchWalkingRouteCategories(categories, category);
+    if (!walking) notFound();
+    return { categories, mainCat: walking.parent, cat: walking.category };
+  }
+
+  const mainCat = categories.find((item) => item.slug === mainCategory && !item.parentId)
+    ?? await fetchCategoryBySlug(mainCategory);
+  if (!mainCat) notFound();
+  const cat = categories.find((item) => item.slug === category && item.parentId === mainCat.id)
+    ?? await fetchCategoryBySlug(category);
+  if (!cat || cat.parentId !== mainCat.id) notFound();
+  return { categories, mainCat, cat };
+}
 
 export default async function BlogPostPage({ params }: { params: Promise<{ mainCategory: string; category: string; slug: string }> }) {
   const { slug, category, mainCategory } = await params;
@@ -34,19 +53,7 @@ export default async function BlogPostPage({ params }: { params: Promise<{ mainC
 
   const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://hizliulasim.com';
   const canonicalUrl = `${baseUrl}/${mainCategory}/${category}/${slug}`;
-  const categories = await fetchCategories();
-  const mainCat = categories.find((item) => item.slug === mainCategory)
-    ?? await fetchCategoryBySlug(mainCategory);
-  if (!mainCat) {
-    notFound();
-  }
-
-  const cat = categories.find((item) => item.slug === category)
-    ?? await fetchCategoryBySlug(category);
-
-  if (!cat || cat.parentId !== mainCat.id) {
-    notFound();
-  }
+  const { categories, mainCat, cat } = await loadArticleCategories(mainCategory, category);
   const resolvedCategories = Array.from(
     new Map([...categories, mainCat, cat].map((item) => [item.id, item])).values(),
   );
@@ -172,20 +179,8 @@ export async function generateMetadata({ params }: { params: Promise<{ mainCateg
   const { slug, category, mainCategory } = await params;
   if (isLegacyContentPath(`/${mainCategory}`)) notFound();
 
-  const categories = await fetchCategories();
   const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://hizliulasim.com';
-
-  const mainCat = categories.find((item) => item.slug === mainCategory)
-    ?? await fetchCategoryBySlug(mainCategory);
-  if (!mainCat) {
-    notFound();
-  }
-
-  const cat = categories.find((item) => item.slug === category)
-    ?? await fetchCategoryBySlug(category);
-  if (!cat || cat.parentId !== mainCat.id) {
-    notFound();
-  }
+  const { cat } = await loadArticleCategories(mainCategory, category);
 
   const post = await fetchPostBySlug(slug);
   if (!post || !post.categoryIds.includes(cat.id)) {
