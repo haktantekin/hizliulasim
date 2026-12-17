@@ -1,4 +1,4 @@
-import { readBundledAsset } from '../transit/bundled-asset.ts';
+import { readStopAsset } from '../transit/bundled-asset.ts';
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
 import { lstat, open, realpath } from 'node:fs/promises';
@@ -271,8 +271,8 @@ async function readManifest(storage: StaticStorage, pointer: IettStaticPointer):
 async function readVerifiedManifest(storage: StaticStorage, pointer: IettStaticPointer, cacheKey: string) {
   let bytes = manifestCache.get(cacheKey);
   if (!bytes) {
-    bytes = await readBundledAsset(pointer.manifestSha256, maxManifestBytes)
-      ?? await readAsset(storage, `versions/${pointer.version}/manifest.json`, maxManifestBytes, true);
+    bytes = await readStopAsset(pointer.manifestSha256, maxManifestBytes,
+      () => readAsset(storage, `versions/${pointer.version}/manifest.json`, maxManifestBytes, true));
     if (sha256(bytes) !== pointer.manifestSha256) throw new IettStaticSourceError('MANIFEST_HASH');
     manifestCache.set(cacheKey, bytes, bytes.length + cacheKey.length * 2 + 128);
   }
@@ -344,8 +344,8 @@ async function readShard(snapshot: LoadedIettStaticPackage, path: string): Promi
   let compressed = compressedCache.get(key);
   if (!compressed) {
     const directory = path === snapshot.manifest.indexes.directory;
-    compressed = (directory ? await readBundledAsset(metadata.sha256, metadata.bytes) : undefined)
-      ?? await readAsset(snapshot[storageSymbol], `versions/${snapshot.version}/${path}`, metadata.bytes, true);
+    const load = () => readAsset(snapshot[storageSymbol], `versions/${snapshot.version}/${path}`, metadata.bytes, true);
+    compressed = directory ? await readStopAsset(metadata.sha256, metadata.bytes, load) : await load();
     if (compressed.length !== metadata.bytes) throw new IettStaticSourceError('SIZE_LIMIT');
     if (sha256(compressed) !== metadata.sha256) throw new IettStaticSourceError('SHARD_HASH');
     compressedCache.set(key, compressed, compressed.length + key.length * 2 + 128);

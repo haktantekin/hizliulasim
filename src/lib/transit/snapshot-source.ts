@@ -1,4 +1,4 @@
-import { readBundledAsset } from './bundled-asset.ts';
+import { readStopAsset } from './bundled-asset.ts';
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
 import { lstat, open, realpath } from 'node:fs/promises';
@@ -392,8 +392,8 @@ async function readManifest(storage: SnapshotStorage, pointer: TransitSnapshotPo
   const cacheKey = JSON.stringify([storage.cacheScope, pointer.version, pointer.manifestSha256]);
   let bytes = manifestBytesCache.get(cacheKey);
   if (!bytes) {
-    bytes = await readBundledAsset(pointer.manifestSha256, maxManifestBytes)
-      ?? await readAsset(storage, `versions/${pointer.version}/manifest.json`, maxManifestBytes, true);
+    bytes = await readStopAsset(pointer.manifestSha256, maxManifestBytes,
+      () => readAsset(storage, `versions/${pointer.version}/manifest.json`, maxManifestBytes, true));
     if (sha256(bytes) !== pointer.manifestSha256) throw new TransitSnapshotError('MANIFEST_HASH');
   }
   const cached = parsedManifests.get(bytes);
@@ -534,9 +534,9 @@ async function readCompressedShard(snapshot: LoadedSnapshot, relativePath: strin
   const cache = relativePath.startsWith('connections/') ? compressedTimetableCache : compressedShardCache;
   let compressed = cache.get(key);
   if (!compressed) {
+    const load = () => readAsset(storage, `versions/${snapshot.version}/${relativePath}`, metadata.bytes, true);
     compressed = storage.virtualShards?.get(relativePath)
-      ?? (relativePath === contentLinksPath ? await readBundledAsset(metadata.sha256, metadata.bytes) : undefined)
-      ?? await readAsset(storage, `versions/${snapshot.version}/${relativePath}`, metadata.bytes, true);
+      ?? (relativePath === contentLinksPath ? await readStopAsset(metadata.sha256, metadata.bytes, load) : await load());
     if (compressed.length !== metadata.bytes) throw new TransitSnapshotError('SIZE_LIMIT');
     if (sha256(compressed) !== metadata.sha256) throw new TransitSnapshotError('SHARD_HASH');
     cache.set(key, compressed, compressed.byteLength + 2 * key.length + 128);

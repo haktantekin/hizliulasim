@@ -1,3 +1,4 @@
+import { loadActiveIettStaticPackage } from '../../../../lib/iett-static/source';
 import { loadActiveSnapshotWithPreflight } from '../../../../lib/transit/snapshot-source';
 import { sharedStopHour } from '../../../../lib/transit/stop-hour-cache';
 import { prepareStopHours } from '../../../../lib/transit/stop-hours';
@@ -15,8 +16,12 @@ let lastRun: { expires: number; counts: Counts } | undefined;
 async function prepare() {
   const signal = AbortSignal.timeout(53_000);
   const checkTime = () => signal.throwIfAborted();
-  const snapshot = await loadActiveSnapshotWithPreflight(() => [], { signal, checkTime, scheduledRouteReads: true });
-  return prepareStopHours(snapshot, new Date(), checkTime, sharedStopHour);
+  const [counts] = await Promise.all([
+    loadActiveSnapshotWithPreflight(() => [], { signal, checkTime, scheduledRouteReads: true })
+      .then(snapshot => prepareStopHours(snapshot, new Date(), checkTime, sharedStopHour)),
+    loadActiveIettStaticPackage(),
+  ]);
+  return counts;
 }
 
 export async function GET(request: Request) {

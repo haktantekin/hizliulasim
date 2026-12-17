@@ -110,6 +110,7 @@ export function createNearbyDeparturesHandler(now = () => new Date(), lookupStop
       if (byStopCode) {
         const { data, lineCodes: passing } = await withAbort(lookupStop(stopCode), signal);
         signal.throwIfAborted();
+        if (hourCache) timings.push(`catalog;dur=${Math.round(performance.now() - started)}`);
         if (!data) return result({ stops: [] });
         point = canonicalizeRouteCoordinates(data.YKOORDINATI, data.XKOORDINATI);
         lineCodes = passing;

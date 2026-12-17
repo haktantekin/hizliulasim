@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { sharedAsset } from '../../../../lib/transit/bundled-asset.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
@@ -392,5 +394,24 @@ test('bad tail never populates shared stop hours, and coordinate queries never u
   const result = await query(new Request(url + '&lat=41.001&lng=29.0001'));
   assert.equal(result.status, 200);
   assert.equal(result.headers.get('X-Stop-Hours'), null);
+  assert.equal(entries.size, 0);
+});
+
+test('a new catalogue is read once across parts and a bad cached part cannot replace the original', async () => {
+  const bytes = Buffer.from('tarife'.repeat(200_000));
+  const hash = createHash('sha256').update(bytes).digest('hex');
+  const { cache, entries } = testHours();
+  let reads = 0;
+  const read = () => sharedAsset(hash, bytes.length, async () => { reads++; return bytes; }, cache);
+  assert.deepEqual(await read(), bytes);
+  assert.equal(entries.size, 3);
+  assert.deepEqual(await read(), bytes);
+  assert.equal(reads, 1);
+  entries.set(hash + '-3-1', 'bogus');
+  assert.deepEqual(await read(), bytes);
+  assert.equal(reads, 2);
+  entries.clear();
+  const bad = await sharedAsset(hash, bytes.length, async () => Buffer.from('invalid'), cache);
+  assert.equal(bad.toString(), 'invalid'); // The outer reader checks the origin digest before parsing.
   assert.equal(entries.size, 0);
 });
