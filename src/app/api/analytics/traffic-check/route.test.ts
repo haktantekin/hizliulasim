@@ -65,7 +65,10 @@ test('separates verified crawlers, flags only conclusive unverified bots, and tr
   ] as const) {
     const fetchImpl = t.mock.fn<typeof fetch>(async () => new Response(null, { status: 204 }));
     const post = createTrafficCheckPost({ ...config, checkBotId: async () => result, fetchImpl });
-    await assertEmpty(await post(request()));
+    const response = await post(request({ 'X-Hizliulasim-Analytics-Events': 'omit' }));
+    await assertEmpty(response);
+    assert.equal(response.headers.get('X-Hizliulasim-Analytics-Events'),
+      expected === 'verified' || expected === 'suspicious' ? 'omit' : null);
     assert.equal(fetchImpl.mock.callCount(), 1);
     assert.equal(new Headers(fetchImpl.mock.calls[0].arguments[1]?.headers).get(verdictHeader), expected);
   }
@@ -138,9 +141,11 @@ test('skips known crawlers, local or preview runtimes and missing or insecure co
   assert.equal(fetchImpl.mock.callCount(), 0);
 });
 
-test('does not retry a failed CMS write or surface the decision on a proxied same-origin request', async (t) => {
+test('a failed CMS write does not retry or expose the category and still suppresses bot events', async (t) => {
   const fetchImpl = t.mock.fn<typeof fetch>(async () => { throw new Error('CMS error'); });
   const post = createTrafficCheckPost({ ...config, checkBotId: async () => suspicious, fetchImpl });
-  await assertEmpty(await post(request({}, tab, 'http://internal.example.org/api/analytics/traffic-check')));
+  const response = await post(request({}, tab, 'http://internal.example.org/api/analytics/traffic-check'));
+  await assertEmpty(response);
+  assert.equal(response.headers.get('X-Hizliulasim-Analytics-Events'), 'omit');
   assert.equal(fetchImpl.mock.callCount(), 1);
 });

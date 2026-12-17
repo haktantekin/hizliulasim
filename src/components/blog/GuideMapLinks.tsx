@@ -2,6 +2,7 @@
 
 import type { MouseEvent } from 'react';
 import { ExternalLink } from 'lucide-react';
+import { reportAnonymousStatistic } from '@/components/analytics/trafficCheck';
 
 type MapProvider = 'google' | 'yandex';
 
@@ -13,16 +14,7 @@ const providers = [
 function reportMapClick(event: MouseEvent<HTMLAnchorElement>, provider: MapProvider) {
   if (!event.nativeEvent.isTrusted || (event.type === 'auxclick' && event.button !== 1)) return;
 
-  void fetch('/api/analytics/guide-map-click', {
-    method: 'POST',
-    credentials: 'omit',
-    referrerPolicy: 'no-referrer',
-    keepalive: true,
-    cache: 'no-store',
-    redirect: 'error',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ provider }),
-  }).catch(() => {});
+  void reportAnonymousStatistic('/api/analytics/guide-map-click', { provider });
 }
 
 export default function GuideMapLinks({ links, countClicks }: {

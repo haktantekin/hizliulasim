@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { usePathname } from 'next/navigation';
 import { useAggregateEnabled } from '@/components/ui/CookieBanner';
 import { aggregateDevice, aggregateGroup, createAggregateSample } from '@/lib/aggregateSample';
+import { reportAnonymousStatistic } from './trafficCheck';
 
 // Only observe the relevant widget until it resolves. Never read labels, addresses or search text.
 function observeWidget(group: string, sample: ReturnType<typeof createAggregateSample>) {
@@ -77,12 +78,7 @@ export default function AggregateActivity() {
       resumed = true;
       // Never attach the independent page counter's tab, source or page address.
       // No retry: writing a second time would count the page twice.
-      void fetch('/api/analytics/aggregate', {
-        method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer',
-        keepalive: true, cache: 'no-store', redirect: 'error',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(totals),
-      }).catch(() => {});
+      void reportAnonymousStatistic('/api/analytics/aggregate', totals);
     }
 
     function visibility() {

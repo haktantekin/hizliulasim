@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { getTurkishCalendarContext } from '@/lib/recommendations/calendar';
 import { liveJourneyViewPath } from '@/lib/transit/live-journey';
+import { reportAnonymousStatistic } from '@/components/analytics/trafficCheck';
 
 type CookieConsent = 'accepted' | 'rejected';
 
@@ -196,11 +197,7 @@ function SiteCookieBanner({ children, activityEnabled }: BannerProps) {
     }
     if (activityEnabled && (value !== consent || activity !== measurement)) {
       // Count explicit choices without a session identifier, path or referrer.
-      void fetch('/api/analytics/activity', {
-        method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer', keepalive: true,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ type: 'choice', choice: measurement, map: value }),
-      }).catch(() => {});
+      void reportAnonymousStatistic('/api/analytics/activity', { type: 'choice', choice: measurement, map: value });
     }
     setConsent(value);
     setActivity(measurement);

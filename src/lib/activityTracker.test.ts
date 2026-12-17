@@ -114,6 +114,29 @@ test('serializes page transitions, omits credentials and referrers, and clears t
   assert.deepEqual(await readActivity(calls[1]), { type: 'forget', tab: id });
 });
 
+test('excluded activity never enters the live report and revocation bypasses a pending or negative check', async t => {
+  const payloads: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    payloads.push(JSON.parse(String(init.body)).type);
+    return new Response(null, { status: 204 });
+  });
+  const tracker = session();
+  const page = tracker.page('/', 0)!;
+  const denied = createActivitySender(() => false);
+  await denied(page.batch(0));
+  await denied(page.batch(10_000), true);
+  assert.deepEqual(payloads, []);
+  await denied(tracker.forget());
+  let accept!: (allow: boolean) => void;
+  const pending = new Promise<boolean>(resolve => { accept = resolve; });
+  const send = createActivitySender(() => pending);
+  const batch = send(page.batch(20_000));
+  await send(tracker.forget());
+  accept(true);
+  await batch;
+  assert.deepEqual(payloads, ['forget', 'forget']);
+});
+
 test('retries a transient withdrawal error once and never replays regular events', async t => {
   const statuses = [502, 503, 204, 403];
   const payloads: string[] = [];

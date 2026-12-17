@@ -115,6 +115,12 @@ export function createTrafficCheckPost({
     } catch {
       // An observation must never retry the page view or affect access to the site.
     }
-    return emptyResponse(204);
+    // Secondary metrics don't carry the page counter's ID. Tell the current
+    // document to drop them before aggregation without exposing a bot category.
+    const response = emptyResponse(204);
+    if (verdict === 'suspicious' || verdict === 'verified') {
+      response.headers.set('X-Hizliulasim-Analytics-Events', 'omit');
+    }
+    return response;
   };
 }

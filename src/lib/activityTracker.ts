@@ -128,12 +128,16 @@ type Session = ReturnType<typeof createActivitySession>;
 type Page = NonNullable<ReturnType<Session['page']>>;
 type Batch = NonNullable<ReturnType<Page['batch']>>;
 
-export function createActivitySender() {
+export function createActivitySender(allowed: () => boolean | Promise<boolean> = () => true) {
   const queue: Batch[] = [];
   let busy = false;
   let revoked = false;
 
   async function send(data: Batch | ReturnType<Session['forget']>): Promise<number> {
+    if (data.type !== 'forget') {
+      const permission = allowed();
+      if (!(typeof permission === 'boolean' ? permission : await permission) || revoked) return 204;
+    }
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 9000);
     try {

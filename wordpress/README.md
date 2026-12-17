@@ -52,6 +52,8 @@ Başarıyla kaydedilen herkese açık bir sayfa için tarayıcı ayrı bir `POST
 
 Kontrol sonucu, tarih ve geçici kodun özeti 30 gün tutulur. Sayım dışı işaretler, ilgili ayın tekil toplamları hesaplanıp oturum ayrıntıları silinene kadar korunur. Arşivleme başarısız olursa bir sonraki saatlik denemede bu kayıtlar tekrar ziyaretçi sayılmaz. Kontrolü bulunmayan eski oturumlar ve ayrıntıları silinmiş arşivler geriye dönük sınıflandırılamaz.
 
+Web uygulaması ilk kontrolü beklerken etkileşim bildirimlerini en çok 15 saniye bekletir. Şüpheli veya doğrulanmış bot sonucunda tarayıcı, açık belgedeki hareket, toplu etkileşim, harita tıklaması ve tercih istatistiklerini göndermez. Tercihlerin kaydedilmesi ve hareket izni geri çekilince yapılan silme işlemi bu karardan bağımsızdır. Özetlere tanımlayıcı eklenmez. Önceden birleştirilmiş özetlerden sonradan tek bir ziyaretin payı çıkarılamaz.
+
 ### Kendini bot olarak tanıtan araçlar
 
 Web sunucusu herkese açık sayfalara gelen belge isteklerini (GET) yanıt oluşmadan önce değerlendirir. Tanınan botların JavaScript ile gönderdiği ek bildirimleri saymaz. Sınıflandırma istekte bildirilen `User-Agent` bilgisine dayanır. Bot kimliği doğrulanmaz ve önceki kayıtlar geriye dönük ayrıştırılamaz. İlk bot isteğinde oluşan ayrı tablo yalnızca İstanbul tarihini, bot grubunu, sorgu parametreleri çıkarılmış sayfa yolunu, istek sayısını ve son istek zamanını saklar.

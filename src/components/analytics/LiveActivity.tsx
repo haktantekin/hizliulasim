@@ -6,6 +6,7 @@ import { readActivityConsent, useActivityConsent } from '@/components/ui/CookieB
 import { getAnalyticsPublicPath } from '@/app/api/analytics/page-view/path';
 import { classifyAnalyticsSource } from '@/app/api/analytics/page-view/source';
 import { createActivitySender, createActivitySession } from '@/lib/activityTracker';
+import { canReportStatistics } from './trafficCheck';
 
 function startSession() {
   const tab = globalThis.crypto?.randomUUID?.();
@@ -13,7 +14,7 @@ function startSession() {
   const source = classifyAnalyticsSource(location.search, document.referrer, location.hostname);
   return {
     ...createActivitySession(tab, source),
-    report: createActivitySender(),
+    report: createActivitySender(canReportStatistics),
     persistedConsent: readActivityConsent() === 'accepted',
   };
 }

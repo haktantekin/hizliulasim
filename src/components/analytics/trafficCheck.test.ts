@@ -1,9 +1,50 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createTrafficObserver } from './trafficCheck.ts';
+import { createStatisticsFilter, createTrafficObserver, reportAnonymousStatistic } from './trafficCheck.ts';
 
 const id = 'c9db6739-c308-4d52-bd08-0dd6c6d8500c';
 const basic = new Response(null, { status: 204, headers: { 'X-Hizliulasim-Analytics-Check': 'basic' } });
+
+test('the actual Basic response suppresses queued and later anonymous events without tagging them', async (t) => {
+  const filter = createStatisticsFilter();
+  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 204 }));
+  const observe = createTrafficObserver({
+    currentPath: () => '/yol-tarifi', complete: filter.complete, init: async () => {},
+    send: async () => new Response(null, { status: 204, headers: { 'X-Hizliulasim-Analytics-Events': 'omit' } }),
+  });
+  const waiting = [
+    reportAnonymousStatistic('/api/analytics/activity', { type: 'choice' }, filter.allowed),
+    reportAnonymousStatistic('/api/analytics/guide-map-click', { provider: 'google' }, filter.allowed),
+    reportAnonymousStatistic('/api/analytics/aggregate', { group: 'stops' }, filter.allowed),
+  ];
+  assert.equal(fetch.mock.callCount(), 0);
+  await observe(basic, id);
+  await Promise.all(waiting);
+  filter.complete(false);
+  await reportAnonymousStatistic('/api/analytics/aggregate', { group: 'lines' }, filter.allowed);
+  assert.equal(fetch.mock.callCount(), 0);
+});
+
+test('unflagged and inconclusive traffic keeps independent anonymous measurements with no extra identity', async (t) => {
+  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 204 }));
+  const filter = createStatisticsFilter();
+  const sample = { provider: 'google' };
+  const pending = reportAnonymousStatistic('/api/analytics/guide-map-click', sample, filter.allowed);
+  assert.equal(fetch.mock.callCount(), 0);
+  filter.complete(false);
+  await pending;
+  const [url, init] = fetch.mock.calls[0].arguments;
+  assert.ok(init);
+  assert.equal(url, '/api/analytics/guide-map-click');
+  assert.deepEqual(JSON.parse(String(init.body)), sample);
+  assert.deepEqual(init.headers, { 'Content-Type': 'application/json' });
+  assert.equal(init.credentials, 'omit');
+  assert.equal(init.referrerPolicy, 'no-referrer');
+  assert.equal(init.keepalive, true);
+  const timeout = createStatisticsFilter(1);
+  await reportAnonymousStatistic('/api/analytics/aggregate', { group: 'lines' }, timeout.allowed);
+  assert.equal(fetch.mock.callCount(), 2);
+});
 
 test('observes one accepted visit per document and Istanbul day without sending the page or referrer', async (t) => {
   const init = t.mock.fn(async () => {});
