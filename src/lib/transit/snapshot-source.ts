@@ -47,6 +47,7 @@ const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 const inflateRaw = promisify(zlib.inflateRaw);
 const manifestBytesCache = new SnapshotCache<Buffer>(4, 32 * mib);
 const compressedTimetableCache = new SnapshotCache<Buffer>(8, 64 * mib);
+const stopTimetableCache = new SnapshotCache<string>(512, 8 * mib);
 const compressedShardCache = new SnapshotCache<Buffer>(8, 4 * mib);
 const shardCache = new SnapshotCache<Buffer>(2_048, 64 * mib);
 const routingPilotFeedCache = new SnapshotCache<{ expiresAt: number; pending: Promise<RoutingPilotFeed | null> }>(2, 4 * mib);
@@ -483,6 +484,21 @@ function shardKey(snapshot: LoadedSnapshot, relativePath: string): string {
       relativePath, snapshot.routingPilot?.revision]);
   }
   return JSON.stringify([storage.cacheScope, snapshot.version, snapshot.pointer.manifestSha256, relativePath]);
+}
+
+/** Isolate a public stop's immutable schedule by storage, verified manifest, shard and service day. */
+export function stopTimetableBucket(snapshot: LoadedSnapshot, path: string, serviceDate: string, stopId: string) {
+  const key = JSON.stringify([shardKey(snapshot, path), serviceDate, stopId]);
+  return {
+    read(): TransitConnection[] | undefined {
+      const rows = stopTimetableCache.get(key);
+      return rows === undefined ? undefined : JSON.parse(rows) as TransitConnection[];
+    },
+    store(rows: string[]) {
+      const value = '[' + rows.join(',') + ']';
+      stopTimetableCache.set(key, value, 2 * (value.length + key.length) + 128);
+    },
+  };
 }
 
 function shardMetadata(snapshot: LoadedSnapshot, relativePath: string, connectionsOnly = false): ShardMetadata {
@@ -1076,6 +1092,7 @@ export async function loadActiveSnapshot(): Promise<LoadedSnapshot> {
 
 export function clearTransitSnapshotCacheForTests(): void {
   manifestBytesCache.clear();
+  stopTimetableCache.clear();
   shardCache.clear();
   compressedShardCache.clear();
   compressedTimetableCache.clear();

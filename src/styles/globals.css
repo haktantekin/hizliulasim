@@ -319,3 +319,10 @@ main[data-transit-map-screen] .mapboxgl-ctrl-bottom-left {
   color: #374151 !important;
   text-decoration: none !important;
 }
+
+/* Keep the route-specific alert panel. The global rotating strip is for discovery. */
+@media (max-width: 767px) {
+  body:has([data-article-intro], [data-line-page], [data-stop-page]) [data-site-alerts] {
+    display: none;
+  }
+}

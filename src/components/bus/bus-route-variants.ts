@@ -37,7 +37,7 @@ export function getIett19vPatterns(code: string, schedules: readonly IETTPlanlan
 
 export function groupIettRouteSchedules(schedules: readonly IETTPlanlananSefer[], separatePatterns: boolean) {
   const groups = new Map<string, {
-    key: string; patternId: string; direction: string; dayType: string; times: string[];
+    key: string; directionKey: string; patternId: string; direction: string; dayType: string; times: string[];
     routeName: string; displayCode: string; serviceType: string;
   }>();
   for (const sefer of schedules) {
@@ -50,7 +50,8 @@ export function groupIettRouteSchedules(schedules: readonly IETTPlanlananSefer[]
       const pattern = sefer.SHATKODU === iettHospitalVariantParentCode
         ? iett19vPatterns.find(({ id }) => id === sefer.SGUZERAH) : undefined;
       group = {
-        key, patternId: sefer.SGUZERAH, direction: sefer.SYON, dayType: sefer.SGUNTIPI, times: [],
+        key, directionKey: separatePatterns ? JSON.stringify([sefer.SYON, sefer.SGUZERAH, headsign]) : sefer.SYON,
+        patternId: sefer.SGUZERAH, direction: sefer.SYON, dayType: sefer.SGUNTIPI, times: [],
         routeName: pattern?.title ?? ((separatePatterns && headsign) || sefer.HATADI),
         displayCode: getIettServiceDisplayCode(sefer.SHATKODU, sefer.SGUZERAH), serviceType: sefer.SSERVISTIPI || '',
       };

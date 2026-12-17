@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import { ChevronDown, ListTree } from 'lucide-react';
 import type { TocHeading } from '@/lib/articleToc';
 
@@ -6,8 +5,48 @@ interface ArticleTocProps {
   headings: TocHeading[];
 }
 
+type Section = { title: TocHeading; children: TocHeading[] };
+
+function HeadingLink({ heading }: { heading: TocHeading }) {
+  return (
+    <a href={'#' + heading.id}
+      className="flex min-h-11 items-center rounded-lg px-3 py-2 text-sm leading-snug text-gray-700 hover:bg-blue-50 hover:text-brand-soft-blue">
+      {heading.text}
+    </a>
+  );
+}
+
+function Sections({ sections }: { sections: Section[] }) {
+  return (
+    <ul className="divide-y divide-gray-100">
+      {sections.map(({ title, children }) => (
+        <li key={title.id}>
+          <HeadingLink heading={title} />
+          {children.length > 0 && (
+            <details className="ml-3 border-l-2 border-brand-light-blue pl-1">
+              <summary className="min-h-11 cursor-pointer px-3 py-2.5 text-sm font-medium text-brand-soft-blue">
+                {children.length} alt başlık
+              </summary>
+              <ul>{children.map(h => <li key={h.id}><HeadingLink heading={h} /></li>)}</ul>
+            </details>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export default function ArticleToc({ headings }: ArticleTocProps) {
   if (!headings.length) return null;
+
+  const sections: Section[] = [];
+  const top = headings.reduce((level, heading) => Math.min(level, heading.level), 6);
+  for (const title of headings) {
+    const parent = sections.at(-1);
+    if (headings.length > 8 && parent && title.level > top) parent.children.push(title);
+    else sections.push({ title, children: [] });
+  }
+  const limit = sections.length > 6 ? 5 : sections.length;
 
   return (
     <nav aria-label="İçindekiler" className="mb-6 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
@@ -26,19 +65,15 @@ export default function ArticleToc({ headings }: ArticleTocProps) {
           />
         </summary>
         <div className="border-t border-gray-100 px-3 py-3">
-          <ul className="space-y-0.5 border-l border-brand-light-blue ml-4">
-            {headings.map((heading) => (
-              <li key={heading.id}>
-                <Link
-                  href={`#${heading.id}`}
-                  className="block border-l-2 border-transparent py-2 pr-3 text-sm leading-snug text-gray-600 transition-colors hover:border-brand-orange hover:bg-brand-light-blue/20 hover:text-brand-soft-blue"
-                  style={{ paddingLeft: `${Math.max(0, heading.level - 2) * 0.75 + 1}rem` }}
-                >
-                  {heading.text}
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <Sections sections={sections.slice(0, limit)} />
+          {sections.length > limit && (
+            <details className="border-t border-gray-100">
+              <summary className="min-h-11 cursor-pointer px-3 py-3 text-sm font-semibold text-brand-soft-blue">
+                Diğer {sections.length - limit} başlık
+              </summary>
+              <Sections sections={sections.slice(limit)} />
+            </details>
+          )}
         </div>
       </details>
     </nav>

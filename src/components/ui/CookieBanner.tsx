@@ -20,6 +20,24 @@ const CookieConsentContext = createContext<CookieConsent | null | undefined>(und
 const ActivityContext = createContext<CookieConsent | null | undefined>(undefined);
 const AggregateContext = createContext(false);
 
+// Render the notice in its final position before the page paints. Only the temporary
+// stylesheet changes here. React restores consent and controls all permissions below.
+const prepareNotice = `(() => {
+  const sheet = document.currentScript?.previousElementSibling?.sheet;
+  if (!sheet) return;
+  try {
+    const saved = localStorage.getItem('${CONSENT_KEY}');
+    if (saved === 'accepted' || saved === 'rejected' || localStorage.getItem('${LEGACY_CONSENT_KEY}') === 'rejected') return;
+    const day = localStorage.getItem('${PROMPT_DISMISSED_DAY_KEY}');
+    if (day) {
+      const format = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul', year: 'numeric', month: '2-digit', day: '2-digit' });
+      const parts = Object.fromEntries(format.formatToParts(new Date()).map(part => [part.type, part.value]));
+      if (day === [parts.year, parts.month, parts.day].join('-')) return;
+    }
+  } catch {}
+  sheet.disabled = true;
+})();`;
+
 export function useAggregateEnabled() {
   return useContext(AggregateContext);
 }
@@ -84,7 +102,8 @@ function SiteCookieBanner({ children, activityEnabled }: BannerProps) {
   const [promptDismissed, setPromptDismissed] = useState(false);
   const dismissedDayFallback = useRef<string | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const shouldOpenDialog = preferencesOpen || (consent === null && !promptDismissed);
+  const pathname = usePathname();
+  const showNotice = (consent === undefined || consent === null) && !promptDismissed && !preferencesOpen && pathname !== '/yol-tarifi';
   const aggregateEnabled = Boolean(activityEnabled && activity !== undefined && activity !== 'accepted'
     && consent !== undefined && (consent !== null || promptDismissed));
 
@@ -145,12 +164,12 @@ function SiteCookieBanner({ children, activityEnabled }: BannerProps) {
     const dialog = dialogRef.current;
     if (!dialog) return;
 
-    if (shouldOpenDialog && !dialog.open) {
+    if (preferencesOpen && !dialog.open) {
       dialog.querySelector('form')?.reset();
       dialog.showModal();
     }
-    if (!shouldOpenDialog && dialog.open) dialog.close();
-  }, [shouldOpenDialog]);
+    if (!preferencesOpen && dialog.open) dialog.close();
+  }, [preferencesOpen]);
 
   function closePreferences() {
     if (consent === null) {
@@ -193,6 +212,29 @@ function SiteCookieBanner({ children, activityEnabled }: BannerProps) {
   return (
     <CookieConsentContext.Provider value={consent}>
       <ActivityContext.Provider value={activityEnabled ? activity : null}>
+        {showNotice && consent === undefined && (
+          <>
+            <style>{'[data-cookie-notice]{display:none!important}'}</style>
+            <script dangerouslySetInnerHTML={{ __html: prepareNotice }} />
+          </>
+        )}
+        {showNotice && (
+          <aside data-cookie-notice aria-label="Gizlilik tercihleri" className="mx-auto mt-2 flex max-w-5xl flex-wrap items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800 max-md:mx-3 md:gap-4">
+            <div className="flex w-full items-start justify-between gap-2 md:w-auto md:flex-1">
+              <p className="self-center text-xs leading-4 sm:text-sm">
+                {activityEnabled ? 'Yol Tarifi haritası ve sekme bazlı kullanım ölçümü isteğe bağlıdır. Anonim istatistikler ayrı tutulur.' : 'Yol Tarifi haritası için dış harita hizmetlerine bağlanmak isteğe bağlıdır.'}
+              </p>
+              <button type="button" aria-label="Bugün kapat" onClick={closePreferences} className="grid size-11 shrink-0 place-items-center rounded-lg hover:bg-slate-200">
+                <X size={18} aria-hidden />
+              </button>
+            </div>
+            <div className="grid w-full grid-cols-3 gap-1 text-xs font-semibold md:w-auto md:text-sm">
+              <button type="button" className="min-h-11 rounded-lg border border-slate-300 bg-white px-1 text-brand-dark-blue hover:bg-blue-50 md:px-3" onClick={() => handleConsent('rejected', 'rejected')}>Reddet</button>
+              <button type="button" className="min-h-11 rounded-lg border border-slate-300 bg-white px-1 text-brand-dark-blue hover:bg-blue-50 md:px-3" onClick={() => handleConsent('accepted', 'accepted')}>Kabul et</button>
+              <CookiePreferencesButton className="min-h-11 rounded-lg px-1 text-brand-dark-blue underline underline-offset-2 hover:bg-blue-50">Ayarlar</CookiePreferencesButton>
+            </div>
+          </aside>
+        )}
         <AggregateContext.Provider value={aggregateEnabled}>{children}</AggregateContext.Provider>
       </ActivityContext.Provider>
       <dialog
@@ -244,8 +286,8 @@ function SiteCookieBanner({ children, activityEnabled }: BannerProps) {
           )}
           {activityEnabled && (
             <p className="mt-2 text-sm text-slate-700">
-              Bu izin kapalıyken, tümünü reddetseniz de tıklama, rota arama, kaydırma ve süreler sayfa türüne göre
-              anonim olarak toplanır. Bu özetlere sekme kodu eklenmez.
+              Tümünü reddetseniz de sayfa türü ve ekran genişliği grubuna göre süre, kaydırma, tıklama,
+              rota ve tarife kullanımı ile durak yükleme sonuçları anonim sayılır. Bu özete sekme kodu eklenmez.
             </p>
           )}
           <Link

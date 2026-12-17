@@ -9,12 +9,12 @@ export function BusRouteInfoCards({ items }: {
   items: ReadonlyArray<{ label: string; value: ReactNode; icon: LucideIcon; compact?: boolean }>;
 }) {
   return (
-    <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+    <div className="grid grid-cols-2 gap-1.5 md:grid-cols-4 md:gap-3">
       {items.map(({ label, value, icon: Icon, compact }) => (
-        <div key={label} className="rounded-xl bg-brand-light-blue/30 p-4 text-center">
-          <Icon aria-hidden="true" className="mx-auto mb-1 h-5 w-5 text-brand-soft-blue" />
+        <div key={label} className="rounded-xl bg-brand-light-blue/30 px-2 py-1.5 text-center md:p-4">
+          <Icon aria-hidden="true" className="mx-auto mb-1 hidden h-5 w-5 text-brand-soft-blue md:block" />
           <div className="text-xs text-gray-500">{label}</div>
-          <div className={`font-bold text-brand-soft-blue${compact ? ' text-sm' : ''}`}>{value}</div>
+          <div className={`font-bold text-brand-soft-blue max-md:text-xs${compact ? ' text-sm' : ''}`}>{value}</div>
         </div>
       ))}
     </div>
@@ -28,7 +28,7 @@ export function BusRouteTabBar({ tabs, activeTab, stopCount, onChange }: {
   onChange: (tab: BusRouteTabId) => void;
 }) {
   return (
-    <div className="flex overflow-x-auto border-b border-gray-200" role="group" aria-label="Hat detayları">
+    <div data-line-page className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 md:flex md:flex-wrap md:gap-0 md:rounded-none md:border-b md:border-gray-200 md:bg-transparent md:p-0" role="group" aria-label="Hat detayları">
       {tabs.map((tab) => (
         <button
           key={tab.id}
@@ -38,14 +38,14 @@ export function BusRouteTabBar({ tabs, activeTab, stopCount, onChange }: {
             onChange(tab.id);
             if (tab.id === 'schedule' && activeTab !== tab.id) emitTransitActivity('schedule');
           }}
-          className={`flex items-center gap-1.5 whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-medium transition-colors ${
+          className={`flex min-h-11 min-w-0 items-center justify-center gap-1 rounded-lg border-b-2 px-1 py-2 text-xs font-semibold transition-colors max-md:odd:last:col-span-2 max-md:aria-pressed:bg-white max-md:aria-pressed:shadow-sm md:gap-1.5 md:rounded-none md:px-4 md:py-2.5 md:text-sm ${
             activeTab === tab.id ? 'border-brand-soft-blue text-brand-soft-blue' : 'border-transparent text-gray-500 hover:text-gray-700'
           }`}
         >
           {tab.label}
-          {tab.id === 'schedule' && <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[11px] text-brand-soft-blue">{scheduleDataLabel}</span>}
+          {tab.id === 'schedule' && <span className="hidden md:inline rounded-full bg-blue-50 px-2 py-0.5 text-[11px] text-brand-soft-blue">{scheduleDataLabel}</span>}
           {tab.id === 'route' && stopCount > 0 && <span className="rounded-full bg-brand-soft-blue/10 px-1.5 py-0.5 text-xs text-brand-soft-blue">{stopCount}</span>}
-          {tab.id === 'live' && <span className="rounded-full bg-green-50 px-2 py-0.5 text-[11px] text-green-700">Canlı</span>}
+          {tab.id === 'live' && <span className="hidden md:inline rounded-full bg-green-50 px-2 py-0.5 text-[11px] text-green-700">Canlı</span>}
         </button>
       ))}
     </div>
@@ -65,7 +65,7 @@ export function BusRouteDaySelector<T extends number | string>({ days, selected,
             onChange(value);
             if (selected !== value) emitTransitActivity('schedule');
           }}
-          className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
+          className={`min-h-11 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
             selected === value ? 'bg-brand-soft-blue text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
           }`}>
           {label}
@@ -77,7 +77,7 @@ export function BusRouteDaySelector<T extends number | string>({ days, selected,
 
 export function BusRouteTimeGrid({ times }: { times: readonly string[] }) {
   return (
-    <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10">
+    <div data-schedule-visible={times.length > 0} className="grid grid-cols-4 gap-1.5 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10">
       {times.map((time, index) => (
         <div key={`${time}-${index}`} className="break-words rounded bg-gray-50 px-2 py-1.5 text-center font-mono text-sm text-gray-700">
           {time}

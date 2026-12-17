@@ -130,3 +130,10 @@ settings.json
 .agents
 skills-lock.json
 .codex-*
+!src/lib/answerSummary.test.ts
+!src/lib/guideQuickLinks.test.ts
+!src/lib/plannedDepartures.test.ts
+!src/lib/trainSchedules.test.ts
+!src/app/api/transit/nearby-departures/scheduled-stop.test.ts
+!src/app/otobus-hatlari/ankara/\[hatKodu\]/egoDepartureGroups.test.ts
+!src/lib/transit/read-departure-board.test.ts

@@ -14,7 +14,8 @@ import { requestCurrentPosition } from '@/lib/browserGeolocation';
 import { buildCityBusDetailHeadings } from '@/lib/cityBusDetailHeadings';
 import { buildDurakSlug } from '@/lib/slugify';
 import IettDataFreshness from './IettDataFreshness';
-import { parseIettFreshnessHeaders, scheduleDataLabel, type IettFreshness } from '@/lib/iett-static/presentation';
+import { PlannedDepartures, useServiceClock } from './PlannedDepartures';
+import { parseIettFreshnessHeaders, type IettFreshness } from '@/lib/iett-static/presentation';
 import type { IettStaticPath } from '@/lib/iett-static/contracts';
 import { selectIettRoutePath } from './route-path';
 import type { LinePageData } from './iett-page-data';
@@ -98,10 +99,12 @@ function BusRouteDetail({ hatKodu, wpContent, initialData, journeys, direction, 
 
   const [activeTab, setActiveTab] = useState<BusRouteTabId>(direction || stopCode || patternId ? 'route' : 'schedule');
   const [selectedPatternId, setSelectedPatternId] = useState(patternId);
-  const [selectedDayType, setSelectedDayType] = useState<string>('C');
+  const clock = useServiceClock();
+  const [selectedDayType, setSelectedDayType] = useState<string>();
+  const [chosenDirection, setChosenDirection] = useState<string>();
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
 
-  // Shared geolocation - requested once on mount
+  // Request location only from the explicit live or nearest-stop controls.
   const [userLocation, setUserLocation] = useState<UserLocation>({ status: 'idle' });
 
   const requestLocation = useCallback(() => {
@@ -117,11 +120,6 @@ function BusRouteDetail({ hatKodu, wpContent, initialData, journeys, direction, 
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
     );
   }, []);
-
-  // Existing lines request location on mount. Variant and boarding links start with their selected context.
-  useEffect(() => {
-    if (!supportsVariantMap && !stopCode && !direction && !patternId) requestLocation();
-  }, [direction, patternId, requestLocation, stopCode, supportsVariantMap]);
 
   // Favorites
   const { isAuthenticated, favorites } = useAppSelector((state) => state.user);
@@ -196,8 +194,14 @@ function BusRouteDetail({ hatKodu, wpContent, initialData, journeys, direction, 
     : seferler, [isHospitalVariant, seferler]);
   const groupedSchedule = useMemo(() => groupIettRouteSchedules(relevantSchedules, supportsVariantMap), [relevantSchedules, supportsVariantMap]);
   const dayTypes = useMemo(() => [...new Set(relevantSchedules.map((sefer) => sefer.SGUNTIPI))], [relevantSchedules]);
-  const effectiveDay = dayTypes.includes(selectedDayType) ? selectedDayType : dayTypes[0];
+  const effectiveDay = selectedDayType ?? clock?.day ?? dayTypes[0];
+  const dayOptions = clock && dayTypes.length && !dayTypes.includes(clock.day) ? [clock.day, ...dayTypes] : dayTypes;
   const filteredSchedule = groupedSchedule.filter((group) => group.dayType === effectiveDay);
+
+  const chosenGroup = filteredSchedule.find(g => g.directionKey === chosenDirection)
+    ?? filteredSchedule.find(g => g.direction === direction) ?? filteredSchedule[0];
+  const groupLabel = (g: (typeof groupedSchedule)[number]) =>
+    getIettDirectionLabel(g.direction) + (supportsVariantMap ? ' · ' + g.routeName : '');
 
   const routeVariants = useMemo(() => getIett19vPatterns(hatKodu, seferler), [hatKodu, seferler]);
   const nightRoutes = useMemo(() => {
@@ -266,46 +270,52 @@ function BusRouteDetail({ hatKodu, wpContent, initialData, journeys, direction, 
     );
   }
 
+  const lineInfo = (
+    <details className="rounded-xl border border-slate-200 bg-white px-3 pb-2">
+      <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-brand-dark-blue">Hat bilgileri ve favoriler ▾</summary>
+      <div className="space-y-3">
+        {/* Favorite Button */}
+        <div className="flex justify-start">
+          <button
+            onClick={() => {
+              if (!isAuthenticated) { setAuthModalOpen(true); return; }
+              updateFavorite.mutate({
+                type: 'routes',
+                action: isFavorite ? 'remove' : 'add',
+                item: { id: displayLineCode, name: displayLineName },
+              });
+            }}
+            disabled={updateFavorite.isPending}
+            className={`flex min-h-11 items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
+              isFavorite
+                ? 'bg-orange-50 text-brand-orange hover:bg-orange-100'
+                : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+            }`}
+          >
+            <Heart className={`w-4 h-4 ${isFavorite ? 'fill-brand-orange' : ''}`} />
+            {isFavorite ? 'Favorilerimde' : 'Favorilere Ekle'}
+          </button>
+        </div>
+        <AuthModal isOpen={authModalOpen} onClose={() => setAuthModalOpen(false)} />
+
+        {isHospitalVariant ? (
+          <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm">
+            <span className="font-semibold text-gray-900">{displayLineName}</span>
+            <a href={iett19vSource} target="_blank" rel="noreferrer" className="text-brand-soft-blue hover:underline">İETT hat bilgileri</a>
+          </p>
+        ) : <BusRouteInfoCards items={[
+          { label: 'Hat Kodu', value: hat.SHATKODU, icon: Bus },
+          { label: 'Hat Uzunluğu', value: `${hat.HAT_UZUNLUGU.toFixed(1)} km`, icon: Route },
+          { label: 'Sefer Süresi', value: formatDuration(hat.SEFER_SURESI), icon: Clock },
+          ...(hat.TARIFE?.trim() && hat.TARIFE !== '—' ? [{ label: 'Tarife', value: hat.TARIFE, icon: Info, compact: true }] : []),
+        ]} />}
+      </div>
+    </details>
+  );
   const headings = buildCityBusDetailHeadings('İstanbul', hatKodu);
   return (
-    <div className="space-y-6">
-      {/* Favorite Button */}
-      <div className="flex justify-start">
-        <button
-          onClick={() => {
-            if (!isAuthenticated) { setAuthModalOpen(true); return; }
-            updateFavorite.mutate({
-              type: 'routes',
-              action: isFavorite ? 'remove' : 'add',
-              item: { id: displayLineCode, name: displayLineName },
-            });
-          }}
-          disabled={updateFavorite.isPending}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
-            isFavorite
-              ? 'bg-orange-50 text-brand-orange hover:bg-orange-100'
-              : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-          }`}
-        >
-          <Heart className={`w-4 h-4 ${isFavorite ? 'fill-brand-orange' : ''}`} />
-          {isFavorite ? 'Favorilerimde' : 'Favorilere Ekle'}
-        </button>
-      </div>
-      <AuthModal isOpen={authModalOpen} onClose={() => setAuthModalOpen(false)} />
-
-      {isHospitalVariant ? (
-        <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm">
-          <span className="font-semibold text-gray-900">{displayLineName}</span>
-          <a href={iett19vSource} target="_blank" rel="noreferrer" className="text-brand-soft-blue hover:underline">İETT hat bilgileri</a>
-        </p>
-      ) : <BusRouteInfoCards items={[
-        { label: 'Hat Kodu', value: hat.SHATKODU, icon: Bus },
-        { label: 'Hat Uzunluğu', value: `${hat.HAT_UZUNLUGU.toFixed(1)} km`, icon: Route },
-        { label: 'Sefer Süresi', value: formatDuration(hat.SEFER_SURESI), icon: Clock },
-        { label: 'Tarife', value: hat.TARIFE, icon: Info, compact: true },
-      ]} />}
-      <IettDataFreshness freshness={freshness} className="text-right" />
-      <IettLineAlerts lineCode={hat.SHATKODU} />
+    <div className="space-y-3 md:space-y-6">
+      {activeTab !== 'schedule' && <IettLineAlerts lineCode={hat.SHATKODU} />}
 
       <BusRouteTabBar
         tabs={buildBusRouteTabs({
@@ -318,6 +328,8 @@ function BusRouteDetail({ hatKodu, wpContent, initialData, journeys, direction, 
         stopCount={displayedStops.length}
         onChange={setActiveTab}
       />
+
+      {activeTab !== 'schedule' && lineInfo}
 
       {/* Tab Content */}
       {activeTab === 'info' && wpContent && (
@@ -363,7 +375,7 @@ function BusRouteDetail({ hatKodu, wpContent, initialData, journeys, direction, 
       {activeTab === 'nearest' && (
         <div className="space-y-3">
           {userLocation.status === 'idle' && (
-            <button type="button" onClick={requestLocation} className="rounded-lg bg-brand-soft-blue px-4 py-2 text-sm font-medium text-white">
+            <button type="button" onClick={requestLocation} className="min-h-11 rounded-lg bg-brand-soft-blue px-4 py-2 text-sm font-medium text-white">
               Konumumu kullan
             </button>
           )}
@@ -378,7 +390,7 @@ function BusRouteDetail({ hatKodu, wpContent, initialData, journeys, direction, 
               <span className="text-sm text-gray-500">
                 {userLocation.status === 'denied' ? 'Konum izni reddedildi.' : 'Konum alınamadı.'}
               </span>
-              <button onClick={requestLocation} className="text-xs text-brand-soft-blue hover:underline">Tekrar Dene</button>
+              <button onClick={requestLocation} className="min-h-11 text-xs text-brand-soft-blue hover:underline">Tekrar Dene</button>
             </div>
           )}
           <NearestStopAssistant
@@ -391,44 +403,46 @@ function BusRouteDetail({ hatKodu, wpContent, initialData, journeys, direction, 
       <IstanbulBusTabSection id="schedule" activeTab={activeTab} title={headings.schedule}>
         {activeTab === 'schedule' && (
           <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-100 bg-blue-50/50 px-4 py-3">
-              <span className="text-sm font-medium text-brand-soft-blue">{scheduleDataLabel} sefer saatleri</span>
-              <IettDataFreshness freshness={freshness} />
-            </div>
-            {(Boolean(journeys?.length) || nightRoutes.length > 0) && (
-              <nav aria-label="Hat sayfasında hızlı erişim" className="flex flex-wrap gap-x-4 text-sm font-medium text-brand-dark-blue underline decoration-blue-200 underline-offset-4">
-                {relevantSchedules.some(s => s.SGUZERAH?.trim() && DAY_TYPE_LABELS[s.SGUNTIPI]
-                  && getIettServiceDisplayCode(s.SHATKODU, s.SGUZERAH) === hatKodu) && (
-                  <a className="py-2" href="#line-frequency">Sefer sıklığı</a>
-                )}
-                {nightRoutes.length > 0 && <a className="py-2" href="#night-travel">Son sefer ve gece ulaşımı</a>}
-                {journeys?.some(r => r.alternatives.length > 0) && (
-                  <a className="py-2" href="#line-alternatives">Alternatif hatlar</a>
-                )}
-                {journeys?.some(r => r.transfers.length || r.places.length) && (
-                  <a className="py-2" href="#line-nearby">Aktarma ve çevre</a>
-                )}
-              </nav>
-            )}
             {/* Day Type Selector */}
             {dayTypes.length > 0 && (
-              <BusRouteDaySelector days={dayTypes.map(value => ({ value, label: DAY_TYPE_LABELS[value] || value }))}
+              <BusRouteDaySelector days={dayOptions.map(value => ({ value, label: DAY_TYPE_LABELS[value] || value }))}
                 selected={effectiveDay} onChange={setSelectedDayType} />
             )}
 
+            {chosenGroup && filteredSchedule.length > 1 && (
+              <div role="group" aria-label="Kalkış yönü" className="grid grid-cols-2 gap-2">
+                {filteredSchedule.map(group => (
+                  <button key={group.key} type="button" aria-pressed={chosenGroup.key === group.key}
+                    onClick={() => setChosenDirection(group.directionKey)}
+                    className="min-h-11 rounded-lg border border-slate-200 px-2 py-1.5 text-sm font-semibold text-brand-dark-blue aria-pressed:border-brand-soft-blue aria-pressed:bg-blue-50">
+                    {groupLabel(group)}
+                  </button>
+                ))}
+              </div>
+            )}
+            {chosenGroup && clock && effectiveDay === clock.day && (
+              <PlannedDepartures clock={clock} times={chosenGroup.times}
+                previous={groupedSchedule.find(g => g.dayType === clock.previousDay && g.directionKey === chosenGroup.directionKey)?.times}
+                label={groupLabel(chosenGroup) + ' · İlk duraktan planlı kalkışlar'} />
+            )}
+            <IettLineAlerts lineCode={hat.SHATKODU} />
+            <IettDataFreshness freshness={freshness} />
+            {lineInfo}
             {filteredSchedule.length === 0 ? (
               <div className="text-center py-8 text-gray-500">
-                Bu gün tipi için sefer bilgisi bulunamadı.
+                {DAY_TYPE_LABELS[effectiveDay] || 'Bu gün'} için sefer bilgisi bulunamadı.
               </div>
             ) : (
-              filteredSchedule.map((group) => {
+              [...filteredSchedule].sort((a, b) => Number(b === chosenGroup) - Number(a === chosenGroup)).map((group) => {
                 const groupKey = group.key;
-                const isExpanded = expandedGroups.has(groupKey) || filteredSchedule.length <= 2;
+                const isExpanded = expandedGroups.has(groupKey) || group.times.length <= 12;
                 const displayTimes = isExpanded ? group.times : group.times.slice(0, 12);
 
                 return (
                   <div key={groupKey} className="bg-white border border-gray-200 rounded-xl overflow-hidden">
                     <button
+                      disabled={group.times.length <= 12}
+                      aria-expanded={group.times.length > 12 ? isExpanded : undefined}
                       onClick={() => toggleGroup(groupKey)}
                       className="w-full flex items-center justify-between p-4 hover:bg-gray-50 transition-colors"
                     >
@@ -478,6 +492,21 @@ function BusRouteDetail({ hatKodu, wpContent, initialData, journeys, direction, 
                 );
               })
             )}
+            {(Boolean(journeys?.length) || nightRoutes.length > 0) && (
+              <nav aria-label="Hat sayfasında hızlı erişim" className="flex flex-wrap gap-x-4 text-sm font-medium text-brand-dark-blue underline decoration-blue-200 underline-offset-4">
+                {relevantSchedules.some(s => s.SGUZERAH?.trim() && DAY_TYPE_LABELS[s.SGUNTIPI]
+                  && getIettServiceDisplayCode(s.SHATKODU, s.SGUZERAH) === hatKodu) && (
+                  <a className="py-2" href="#line-frequency">Sefer sıklığı</a>
+                )}
+                {nightRoutes.length > 0 && <a className="py-2" href="#night-travel">Son sefer ve gece ulaşımı</a>}
+                {journeys?.some(r => r.alternatives.length > 0) && (
+                  <a className="py-2" href="#line-alternatives">Alternatif hatlar</a>
+                )}
+                {journeys?.some(r => r.transfers.length || r.places.length) && (
+                  <a className="py-2" href="#line-nearby">Aktarma ve çevre</a>
+                )}
+              </nav>
+            )}
             {dayTypes.filter(day => day !== effectiveDay).map(day => (
               <details key={day} className="rounded-xl border border-gray-200 bg-white p-4 text-sm">
                 <summary className="cursor-pointer font-medium text-brand-dark-blue">
@@ -499,7 +528,6 @@ function BusRouteDetail({ hatKodu, wpContent, initialData, journeys, direction, 
           </div>
         )}
       </IstanbulBusTabSection>
-
     </div>
   );
 }
@@ -545,7 +573,7 @@ function IstanbulBusTabSection({ id, activeTab, title, children }: {
   const headingId = `istanbul-${id}-title`;
   return (
     <section hidden={activeTab !== id} aria-labelledby={headingId} className="space-y-4">
-      <h2 id={headingId} className="text-lg font-semibold text-gray-900">{title}</h2>
+      <h2 id={headingId} className="max-md:sr-only text-lg font-semibold text-gray-900">{title}</h2>
       {children}
     </section>
   );
@@ -560,7 +588,7 @@ function BusRouteDetailSkeleton({ hatKodu, activeTab = 'schedule' }: { hatKodu: 
   );
 
   return (
-    <div className="space-y-4" aria-busy="true">
+    <div data-line-page className="space-y-4" aria-busy="true">
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 animate-pulse" aria-hidden="true">
         {[...Array(4)].map((_, i) => <div key={i} className="bg-gray-100 rounded-xl p-4 h-20" />)}
       </div>
@@ -586,9 +614,9 @@ function RouteStopsTab({ paths, duraklar, userLocation, initialDirection, initia
   initialDirection?: string; initialStopCode?: string;
 }) {
   const [requestedDirection, setRequestedDirection] = useState(initialDirection ?? 'D');
-  const [userStopCode, setUserStopCode] = useState<string | null>(initialStopCode ?? null);
+  // Undefined follows the requested location. Null explicitly shows the whole line.
+  const [manualStop, setManualStop] = useState<string | null | undefined>(initialStopCode);
   const [showPastStops, setShowPastStops] = useState(false);
-  const [autoSelected, setAutoSelected] = useState(Boolean(initialStopCode));
 
   // Group stops by direction
   const directions = useMemo(() => {
@@ -600,9 +628,8 @@ function RouteStopsTab({ paths, duraklar, userLocation, initialDirection, initia
   const selectDirection = (direction: string) => {
     if (direction === selectedDirection) return;
     setRequestedDirection(direction);
-    setUserStopCode(null);
+    setManualStop(undefined);
     setShowPastStops(false);
-    setAutoSelected(false);
   };
 
   // All stops in selected direction sorted
@@ -618,8 +645,9 @@ function RouteStopsTab({ paths, duraklar, userLocation, initialDirection, initia
   );
 
   // Auto-select nearest stop when location is active
-  useEffect(() => {
-    if (userLocation.status !== 'active' || autoSelected || allDirectionStops.length === 0) return;
+  const userStopCode = useMemo(() => {
+    if (manualStop !== undefined) return manualStop;
+    if (userLocation.status !== 'active' || allDirectionStops.length === 0) return null;
 
     let minDist = Infinity;
     let closestCode: string | null = null;
@@ -636,11 +664,8 @@ function RouteStopsTab({ paths, duraklar, userLocation, initialDirection, initia
         closestCode = stop.DURAKKODU;
       }
     }
-    if (closestCode) {
-      setUserStopCode(closestCode);
-      setAutoSelected(true);
-    }
-  }, [userLocation, allDirectionStops, autoSelected]);
+    return closestCode;
+  }, [userLocation, allDirectionStops, manualStop]);
 
   // User stop index
   const userStopIndex = useMemo(() => {
@@ -701,9 +726,8 @@ function RouteStopsTab({ paths, duraklar, userLocation, initialDirection, initia
           id="bus-route-boarding-stop"
           value={userStopCode || ''}
           onChange={(e) => {
-            setUserStopCode(e.target.value || null);
+            setManualStop(e.target.value || null);
             setShowPastStops(false);
-            setAutoSelected(true);
           }}
           className="w-full bg-white border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-soft-blue/30 focus:border-brand-soft-blue"
         >

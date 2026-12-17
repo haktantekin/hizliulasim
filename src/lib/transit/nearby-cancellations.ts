@@ -40,21 +40,27 @@ function recordedAt(value: string, day: string): number {
   return Number.NaN;
 }
 
+export function currentNearbyAlertsTime(alerts: IettAlertsResult, now: Date): number | null {
+  const currentTime = now.getTime();
+  const fetchedAtText = alerts.metadata.fetchedAt;
+  const fetchedAt = recordedSnapshot.test(fetchedAtText) ? Date.parse(fetchedAtText) : Number.NaN;
+  if (alerts.metadata.source !== 'current' || !Number.isFinite(currentTime) || !Number.isFinite(fetchedAt)
+    || fetchedAt < currentTime - maxSnapshotAgeMs || fetchedAt > currentTime + maxSnapshotLeadMs) return null;
+
+  // The source commonly publishes only a clock. A fetch from yesterday or an unelapsed clock cannot date that record.
+  return localDate(fetchedAt) === localDate(currentTime) ? fetchedAt : null;
+}
+
 /** These trusted operator notices describe origin departures within 30 minutes past or 90 minutes ahead. */
 export function getNearbyTripCancellations(
   alerts: IettAlertsResult,
   now: Date,
   lineCodes: ReadonlySet<string>,
 ): NearbyCancellation[] {
+  const fetchedAt = currentNearbyAlertsTime(alerts, now);
+  if (fetchedAt === null) return [];
   const currentTime = now.getTime();
-  const fetchedAtText = alerts.metadata.fetchedAt;
-  const fetchedAt = recordedSnapshot.test(fetchedAtText) ? Date.parse(fetchedAtText) : Number.NaN;
-  if (alerts.metadata.source !== 'current' || !Number.isFinite(currentTime) || !Number.isFinite(fetchedAt)
-    || fetchedAt < currentTime - maxSnapshotAgeMs || fetchedAt > currentTime + maxSnapshotLeadMs) return [];
-
-  // The source commonly publishes only a clock. A fetch from yesterday or an unelapsed clock cannot date that record.
   const day = localDate(currentTime);
-  if (localDate(fetchedAt) !== day) return [];
 
   const normalizedLines = new Set([...lineCodes].map(normalizeIettStaticCode));
   const cancellations = new Map<string, NearbyCancellation>();

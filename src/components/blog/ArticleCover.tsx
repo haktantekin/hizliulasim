@@ -22,13 +22,12 @@ export default function ArticleCover({ post, categorySlug }: Props) {
   if (!image) return null;
 
   return (
-    <div className="relative w-full h-64 md:h-96 mb-6">
+    <div className="relative w-full aspect-[2/1] md:aspect-auto md:h-96 mb-4 md:mb-6">
       <Image
         src={image.url}
         alt={image.alt}
         fill
-        loading="eager"
-        fetchPriority="high"
+        loading="lazy"
         sizes={coverSizes}
         className="object-cover rounded-lg"
       />

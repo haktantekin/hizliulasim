@@ -1,4 +1,5 @@
-import ArticleCover from '@/components/blog/ArticleCover';
+import { buildGuideNavigation } from '@/lib/guideQuickLinks';
+import ArticleIntro from '@/components/blog/ArticleIntro';
 import {
   fetchPostBySlug,
   fetchCategories,
@@ -13,21 +14,16 @@ import PostLocationMap from "@/components/blog/PostLocationMap";
 import FaqAccordion from "@/components/ui/FaqAccordion";
 import PostComments from "@/components/blog/PostComments";
 import InjectBusWidgetAfterTable from "@/components/blog/InjectBusWidgetAfterTable";
-import PostTransitWidget from "@/components/blog/PostTransitWidget";
-import ArticleToc from "@/components/blog/ArticleToc";
 import { buildArticleContent } from "@/lib/articleToc";
 import { notFound } from "next/navigation";
 import StructuredData from "@/components/seo/StructuredData";
 import { buildArticleEntitySchema } from "@/lib/entitySchema";
 import { isLegacyContentPath } from "@/lib/legacyContentPaths";
-import ArticleByline from '@/components/blog/ArticleByline';
 import { articleAuthor, articleTitle } from '@/lib/articlePublication';
 import { rankInternalLinks } from "@/lib/internalLinking";
 import SemanticInternalLinks from "@/components/blog/SemanticInternalLinks";
-import AnswerSummary from "@/components/blog/AnswerSummary";
 import { articleLineCodes } from "@/services/bus-directory";
 import { extractAnswerSummary } from "@/lib/answerSummary";
-import { coordinatesInRouteSearchArea } from "@/lib/transit/route-search-area";
 import { walkingRoutesSlug } from '@/lib/walkingRoutes';
 
 async function loadArticleCategories(mainCategory: string, category: string) {
@@ -75,12 +71,14 @@ export default async function BlogPostPage({ params }: { params: Promise<{ mainC
   });
 
   const { summaryHtml, contentHtml } = extractAnswerSummary(post.content, post.excerpt, activeLines);
-  const { html: renderedContent, headings } = buildArticleContent(contentHtml, post.title);
+  const { html, headings } = buildArticleContent(contentHtml, post.title);
+  const { html: renderedContent, links } = mainCat.slug === 'ulasim-rehberi'
+    ? buildGuideNavigation(post.slug, headings, html) : { html, links: [] };
 
   return (
-    <div className="container mx-auto px-4 py-6">
+    <div className="container mx-auto px-4 pt-3 pb-6 md:py-6">
       <Breadcrumb
-        className="mb-6"
+        className="mb-3 md:mb-6 max-md:[&>span:last-child]:hidden max-md:[&>span:nth-last-child(2)]:hidden"
         items={[
           { label: 'Kategoriler', href: '/kategoriler' },
           ...(mainCat ? [{ label: mainCat.name, href: `/${mainCat.slug}` }] : []),
@@ -89,19 +87,7 @@ export default async function BlogPostPage({ params }: { params: Promise<{ mainC
         ]}
       />
 
-      <ArticleCover post={post} categorySlug={mainCat?.slug} />
-
-      <h1 className="text-2xl font-bold mb-4 text-brand-soft-blue">{post.title}</h1>
-
-      <ArticleByline post={post} />
-
-      <AnswerSummary html={summaryHtml} />
-
-      {post.location && coordinatesInRouteSearchArea(post.location.latitude, post.location.longitude) && (
-        <PostTransitWidget postTitle={post.title} destination={post.location} useDirectionsLink={mainCat.slug === 'ulasim-rehberi'} />
-      )}
-
-      <ArticleToc headings={headings} />
+      <ArticleIntro post={post} category={mainCat.slug} summary={summaryHtml} content={renderedContent} headings={headings} links={links} />
 
       {/* İçerikte [map] shortcode'u varsa, haritayı oraya göm */}
       <article className="post-detail space-y-6">

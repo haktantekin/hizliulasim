@@ -3,6 +3,7 @@ import { Navigation, Route } from 'lucide-react';
 import TransitPlanner from '@/components/transit/TransitPlanner';
 import { getAnonymousAnalyticsSecret } from '@/lib/anonymousAnalyticsSecret';
 import { buildTransitPlannerDestinationUrl } from '@/lib/transit/share-url';
+import { guideName } from '@/lib/articlePublication';
 import GuideMapLinks from './GuideMapLinks';
 
 interface PostTransitWidgetProps {
@@ -28,11 +29,12 @@ export default function PostTransitWidget({ postTitle, destination, useDirection
     });
 
     return (
-      <div className="mb-6 flex flex-wrap items-center gap-2">
+      <div className="mb-3 grid grid-cols-2 items-center gap-2 md:mb-6 md:flex md:flex-wrap">
         <Link
-          href={buildTransitPlannerDestinationUrl({ ...destination, name: postTitle }, { locateOrigin: true })}
+          href={buildTransitPlannerDestinationUrl({ ...destination, name: guideName(postTitle) })}
+          data-analytics-action="guide_route"
           prefetch={false}
-          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-brand-dark-blue px-4 py-2 text-sm font-semibold text-white hover:bg-brand-soft-blue focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue"
+          className="col-span-2 inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-brand-dark-blue px-4 py-2 text-sm font-semibold text-white hover:bg-brand-soft-blue focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue"
         >
           <Route aria-hidden="true" className="size-4 shrink-0" />
           Yol Tarifi Al

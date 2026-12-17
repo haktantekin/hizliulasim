@@ -99,9 +99,11 @@ export default function RootLayout({
           <QueryProvider>
             <DrawerProvider>
             <div data-site-chrome className="contents">
-              <Suspense fallback={<div aria-hidden="true" className="h-[37px] bg-brand-dark-blue" />}>
-                <CurrentAlerts />
-              </Suspense>
+              <div data-site-alerts>
+                <Suspense fallback={<div aria-hidden="true" className="h-[37px] bg-brand-dark-blue" />}>
+                  <CurrentAlerts />
+                </Suspense>
+              </div>
               <Header />
             </div>
             <div data-site-content className="min-h-screen">

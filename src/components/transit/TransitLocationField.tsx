@@ -8,6 +8,7 @@ export interface TransitLocationFieldProps extends PlannerEndpoint {
   role: PlannerEndpointRole;
   label?: string;
   hideLabel?: boolean;
+  focusOnEntry?: boolean;
   allowCurrentLocation: boolean;
   locked?: boolean;
   reserveStatusSpace?: boolean;
@@ -47,11 +48,14 @@ function getSavedSuggestions({ places, stops }: SavedTransit): SavedLocationSugg
 }
 
 export default function TransitLocationField({
-  role, label = role === 'origin' ? 'Başlangıç' : 'Hedef', hideLabel, value, query, lookup, allowCurrentLocation,
+  role, label = role === 'origin' ? 'Başlangıç' : 'Hedef', hideLabel, focusOnEntry, value, query, lookup, allowCurrentLocation,
   locked, reserveStatusSpace, savedLocations, sideAction, className = '', dispatch,
 }: TransitLocationFieldProps) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (focusOnEntry && document.activeElement === document.body) input.current?.focus({ preventScroll: true });
+  }, [focusOnEntry]);
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
   const listId = `${id}-suggestions`;
@@ -146,7 +150,7 @@ export default function TransitLocationField({
               onClick={() => { if (canShowSaved && suggestions.length) setOpen(true); }}
               onBlur={closeSuggestions}
               onKeyDown={handleKeyDown}
-              className={`min-h-10 w-full rounded-xl border border-gray-200 bg-white ${trailingPadding} pl-9 text-sm text-gray-900 placeholder:text-gray-500 focus-visible:outline-2 focus-visible:outline-brand-soft-blue`}
+              className={`min-h-11 w-full rounded-xl border border-gray-200 bg-white ${trailingPadding} pl-9 text-base md:text-sm text-gray-900 placeholder:text-gray-500 focus-visible:outline-2 focus-visible:outline-brand-soft-blue`}
             />
             <div className="absolute inset-y-0 right-0 flex items-center">
               {allowCurrentLocation && (

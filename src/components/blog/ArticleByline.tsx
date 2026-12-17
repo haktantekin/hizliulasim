@@ -10,9 +10,9 @@ export default function ArticleByline({ post }: { post: BlogPost }) {
           Yazar <a href={author.url} rel="author" className="font-medium text-brand-soft-blue underline underline-offset-2">{author.name}</a>
         </span>
       )}
-      <span>Yayın <time dateTime={post.publishedAt}>{articleDateText(post.publishedAt)}</time></span>
+      <span className={post.modifiedAt ? undefined : "hidden md:inline"}>Yayın <time dateTime={post.publishedAt}>{articleDateText(post.publishedAt)}</time></span>
       {post.modifiedAt && (
-        <span>Güncelleme <time dateTime={post.modifiedAt}>{articleDateText(post.modifiedAt)}</time></span>
+        <span className="hidden md:inline">Güncelleme <time dateTime={post.modifiedAt}>{articleDateText(post.modifiedAt)}</time></span>
       )}
     </div>
   );

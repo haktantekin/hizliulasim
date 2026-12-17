@@ -33,6 +33,7 @@ export default function GuideMapLinks({ links, countClicks }: {
     <a
       key={id}
       href={links[id]}
+      data-analytics-action="guide_map"
       rel="nofollow noopener"
       referrerPolicy="strict-origin"
       target="_blank"
@@ -40,7 +41,8 @@ export default function GuideMapLinks({ links, countClicks }: {
       onAuxClick={countClicks ? (event) => reportMapClick(event, id) : undefined}
       className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-brand-dark-blue hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue"
     >
-      {label}
+      <span className="md:hidden">{label.split('’')[0]}</span>
+      <span className="hidden md:inline">{label}</span>
       <ExternalLink aria-hidden="true" className="size-3.5 shrink-0" />
     </a>
   ));

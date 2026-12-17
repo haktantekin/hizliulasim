@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
@@ -37,23 +37,38 @@ const drawerIcons = {
 const BottomBar = () => {
   const pathname = usePathname();
   const { isOpen: drawerOpen, open, close } = useDrawer();
-  const [mounted, setMounted] = useState(false);
+  const drawer = useRef<HTMLDialogElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authTab, setAuthTab] = useState<'login' | 'register'>('login');
 
   const { user, isAuthenticated } = useAppSelector((state) => state.user);
   const logoutMutation = useLogout();
 
-  useEffect(() => setMounted(true), []);
-
   // Close drawer on route change
   useEffect(() => { close(); }, [pathname, close]);
 
-  // Lock body scroll when drawer is open
-  useEffect(() => {
-    document.body.style.overflow = drawerOpen ? 'hidden' : '';
-    return () => { document.body.style.overflow = ''; };
-  }, [drawerOpen]);
+  // Keep the dialog mounted so the browser can restore either opener when it closes.
+  useLayoutEffect(() => {
+    const dialog = drawer.current;
+    if (!drawerOpen || !dialog) return;
+    const opener = document.activeElement;
+    const overflow = document.body.style.overflow;
+    dialog.showModal();
+    closeButton.current?.focus({ preventScroll: true });
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('popstate', close);
+    return () => {
+      window.removeEventListener('popstate', close);
+      document.body.style.overflow = overflow;
+      dialog.close();
+      if (document.activeElement === document.body && opener instanceof HTMLElement && opener.isConnected) {
+        opener.focus({ preventScroll: true });
+      }
+    };
+  }, [drawerOpen, close]);
+
+  const isSection = (href: string) => pathname === href || (href !== '/' && pathname?.startsWith(`${href}/`));
 
   const bottomBarIcons = {
     map: Map,
@@ -63,16 +78,10 @@ const BottomBar = () => {
     menu: Menu,
   } as const;
 
+  const shortLabel = { map: 'Rehber', bus: 'Otobüs', minibus: 'Minibüs', navigation: 'Yol Tarifi', menu: 'Menü' };
   const drawerContent = drawerOpen ? (
-    <div style={{ position: 'fixed', inset: 0, zIndex: 9999 }}>
-      <div
-        style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 9999 }}
-        onClick={close}
-        aria-hidden="true"
-      />
       <nav
-        style={{ position: 'fixed', top: 0, left: 0, height: '100%', width: '288px', backgroundColor: '#fff', zIndex: 10000, boxShadow: '4px 0 25px rgba(0,0,0,0.15)' }}
-        className="flex flex-col"
+        className="flex h-full flex-col [&_:focus-visible]:ring-2 [&_:focus-visible]:ring-inset [&_:focus-visible]:ring-brand-soft-blue"
         aria-label="Ana menü"
       >
         <div className="flex items-center justify-between p-4 border-b border-gray-100">
@@ -81,22 +90,25 @@ const BottomBar = () => {
             <span className="font-medium text-brand-orange tracking-wide">HIZLI ULAŞIM</span>
           </Link>
           <button
+            ref={closeButton}
+            type="button"
             onClick={close}
             aria-label="Menüyü kapat"
-            className="p-1 text-gray-400 hover:text-gray-600 transition-colors"
+            className="grid size-11 place-items-center text-gray-400 hover:text-gray-600 transition-colors"
           >
             <X size={20} />
           </button>
         </div>
         <div className="flex-1 overflow-y-auto py-2 flex flex-col">
           {bottomDrawerItems.map(item => {
-            const isActive = pathname === item.href;
+            const isActive = isSection(item.href);
             const Icon = drawerIcons[item.icon];
             return (
               <Fragment key={item.href}>
                 {item.href === '/' && <DrawerSearchForm />}
                 <Link
                   href={item.href}
+                  aria-current={isActive ? (pathname === item.href ? 'page' : 'location') : undefined}
                   prefetch={item.href === '/yol-tarifi' ? false : undefined}
                   onClick={close}
                   className={`flex items-center gap-3 px-5 py-3.5 text-sm transition-colors ${
@@ -183,35 +195,34 @@ const BottomBar = () => {
           )}
         </div>
       </nav>
-    </div>
   ) : null;
 
   return (
     <>
       <div
         data-site-bottom-bar
-        className={`bottom-3 left-0 w-full transition-opacity duration-300 ${drawerOpen ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}
+        className={`bottom-[max(.5rem,env(safe-area-inset-bottom))] left-0 w-full transition-opacity duration-300 ${drawerOpen ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}
         style={getBottomBarLayerStyle()}
       >
-        <nav aria-label="Alt gezinme" className="flex justify-around items-center max-w-md w-[90%] mx-auto py-2 border border-gray-200 shadow-none bg-white rounded-full">
+        <nav aria-label="Alt gezinme" className="grid grid-cols-5 items-center max-w-md w-[96%] mx-auto py-1 px-1 border border-gray-200 shadow-none bg-white rounded-full [&_:focus-visible]:ring-2 [&_:focus-visible]:ring-inset [&_:focus-visible]:ring-brand-soft-blue">
           {bottomBarItems.map((item) => {
             const Icon = bottomBarIcons[item.icon];
 
             if (item.kind === 'link') {
-              const isActive = pathname === item.href
-                || (item.href === '/yol-tarifi' && pathname?.startsWith(`${item.href}/`));
+              const isActive = isSection(item.href) || (item.icon === 'bus' && isSection('/otobus-duraklari'));
               return (
                 <Link
                   key={item.href}
                   href={item.href}
                   prefetch={item.href === '/yol-tarifi' ? false : undefined}
                   aria-label={item.label}
-                  aria-current={isActive ? 'page' : undefined}
-                  className={`flex items-center justify-center transition-colors p-1 rounded-full ${
-                    isActive ? 'font-bold text-brand-orange' : 'text-gray-400 hover:text-brand-soft-blue hover:bg-brand-light-blue'
+                  aria-current={isActive ? (pathname === item.href ? 'page' : 'location') : undefined}
+                  className={`flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-2xl text-[11px] font-medium transition-colors ${
+                    isActive ? 'font-bold text-brand-dark-blue bg-blue-50' : 'text-gray-600 hover:text-brand-soft-blue hover:bg-brand-light-blue'
                   }`}
                 >
-                  <Icon strokeWidth={1} size={25} aria-hidden="true" />
+                  <Icon strokeWidth={1.7} size={20} aria-hidden="true" />
+                  <span>{shortLabel[item.icon]}</span>
                 </Link>
               );
             }
@@ -220,20 +231,35 @@ const BottomBar = () => {
               <button
                 key={item.intent}
                 type="button"
-                onClick={() => {
+                aria-haspopup="dialog"
+                aria-expanded={drawerOpen}
+                aria-controls="site-menu-dialog"
+                onClick={(event) => {
+                  event.currentTarget.focus({ preventScroll: true });
                   open();
                 }}
                 aria-label={item.label}
-                className="flex items-center justify-center transition-colors p-1 rounded-full text-gray-400 hover:text-brand-soft-blue hover:bg-brand-light-blue"
+                className="flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-2xl text-[11px] font-medium transition-colors text-gray-600 hover:text-brand-soft-blue hover:bg-brand-light-blue"
               >
-                <Icon strokeWidth={1} size={25} aria-hidden="true" />
+                <Icon strokeWidth={1.7} size={20} aria-hidden="true" />
+                <span>{shortLabel[item.icon]}</span>
               </button>
             );
           })}
         </nav>
       </div>
-      {mounted && drawerContent && createPortal(drawerContent, document.body)}
-      {mounted && createPortal(
+      <dialog
+        id="site-menu-dialog"
+        ref={drawer}
+        aria-label="Ana menü"
+        className="fixed inset-y-0 right-auto left-0 m-0 h-dvh max-h-none w-72 max-w-full overflow-hidden border-0 bg-white p-0 text-gray-900 backdrop:bg-black/50"
+        style={{ boxShadow: '4px 0 25px rgba(0,0,0,0.15)' }}
+        onCancel={(event) => { event.preventDefault(); close(); }}
+        onClick={(event) => { if (event.target === event.currentTarget) close(); }}
+      >
+        {drawerContent}
+      </dialog>
+      {authModalOpen && createPortal(
         <AuthModal isOpen={authModalOpen} onClose={() => setAuthModalOpen(false)} defaultTab={authTab} />,
         document.body
       )}

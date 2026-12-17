@@ -3,12 +3,13 @@
 import dynamic from 'next/dynamic';
 import { Bus, Clock, Info, MapPin } from 'lucide-react';
 import { useId, useState } from 'react';
+import { PlannedDepartures, useServiceClock } from '@/components/bus/PlannedDepartures';
 import { BusRouteInfoCards, BusRouteStopCard, BusRouteTabBar, BusRouteTimeGrid } from '@/components/bus/BusRouteDetailParts';
 import { buildBusRouteTabs, type BusRouteTabId } from '@/components/bus/bus-route-tabs';
 import { buildCityBusDetailHeadings } from '@/lib/cityBusDetailHeadings';
 import type { EshotDirection } from '@/lib/eshotBus';
 import type { KonyaBusDetail } from '@/lib/konyaBus';
-import { formatDeparture, izmirSchedule as selectServiceDate } from '../../izmir/[hatKodu]/izmirSchedule';
+import { formatDeparture, priorServiceTimes, izmirSchedule as selectServiceDate } from '../../izmir/[hatKodu]/izmirSchedule';
 
 const RouteMap = dynamic(() => import('./KonyaBusMap'), {
   ssr: false,
@@ -19,7 +20,7 @@ const PREVIEW_SIZE = 24;
 const serviceDateFormatter = new Intl.DateTimeFormat('tr-TR', {
   timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
 });
-const selectStyle = 'w-full min-w-0 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 focus:border-brand-soft-blue focus:outline-none focus:ring-2 focus:ring-brand-soft-blue/20';
+const selectStyle = 'min-h-11 w-full min-w-0 rounded-lg border border-gray-200 bg-white px-3 py-2 text-base md:text-sm text-gray-900 focus:border-brand-soft-blue focus:outline-none focus:ring-2 focus:ring-brand-soft-blue/20';
 
 function directionLabel(direction: EshotDirection, index: number) {
   const origin = direction.origin || direction.stops[0]?.name;
@@ -30,7 +31,9 @@ function directionLabel(direction: EshotDirection, index: number) {
   return route ? `${label} · ${route}` : label;
 }
 
-export default function KonyaBusDetailClient({ line, today }: { line: KonyaBusDetail; today: string }) {
+export default function KonyaBusDetailClient({ line, today: initialDate }: { line: KonyaBusDetail; today: string }) {
+  const clock = useServiceClock();
+  const today = clock?.date ?? initialDate;
   const directionInput = useId();
   const dateInput = useId();
   const scheduleContent = useId();
@@ -62,7 +65,7 @@ export default function KonyaBusDetailClient({ line, today }: { line: KonyaBusDe
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3 md:space-y-5">
       <BusRouteInfoCards items={[
         { label: 'Hat Kodu', value: line.code, icon: Bus },
         { label: 'Durak Sayısı', value: stops.length || '—', icon: MapPin },
@@ -97,7 +100,7 @@ export default function KonyaBusDetailClient({ line, today }: { line: KonyaBusDe
       )}
 
       <section hidden={tab !== 'schedule'} aria-labelledby="konya-departures-title" className="rounded-xl border border-gray-200 bg-white p-4">
-        <h2 id="konya-departures-title" className="mb-3 text-lg font-semibold text-gray-900">{headings.schedule}</h2>
+        <h2 id="konya-departures-title" className="max-md:sr-only md:mb-3 text-lg font-semibold text-gray-900">{headings.schedule}</h2>
         {calendar.date > today && serviceDate === calendar.date && (
           <p className="mb-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-950">
             Bugün için tarifede kalkış görünmüyor. İlk planlı sefer günü {dateLabel}.
@@ -106,6 +109,11 @@ export default function KonyaBusDetailClient({ line, today }: { line: KonyaBusDe
         {times.length > 0 ? (
           <>
             <p className="mb-3 text-sm text-gray-600"><time dateTime={serviceDate}>{dateLabel}</time> · {times.length} sefer</p>
+            {clock && serviceDate === clock.date && (
+              <div className="mb-3">
+                <PlannedDepartures times={times} previous={priorServiceTimes(direction, serviceDate)} clock={clock} />
+              </div>
+            )}
             <div id={scheduleContent}>
               <BusRouteTimeGrid times={(expanded ? times : times.slice(0, PREVIEW_SIZE)).map(formatDeparture)} />
             </div>

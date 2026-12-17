@@ -8,6 +8,7 @@ import { BROKEN_DURAK_SLUGS } from '@/broken-redirects';
 import AuthModal from '@/components/ui/AuthModal';
 import { buildDurakSlug } from '@/lib/slugify';
 import type { NearbyCancellation, NearbyDeparture, NearbyDeparturesStop, NearbyLiveArrival, NearbyLiveStop } from '@/lib/transit/nearby-departures-contract';
+import { readDepartureBoard } from '@/lib/transit/read-departure-board';
 import { getFavoriteStopId } from '@/lib/transit/saved-transit';
 import { useAppSelector } from '@/store/hooks';
 
@@ -25,7 +26,7 @@ interface NearbyProps {
 type TransitNearbyDeparturesProps = NearbyProps | { exactStopCode: string };
 
 type RequestResult = { key: string } & (
-  { kind: 'success'; stops: NearbyDeparturesStop[] }
+  { kind: 'success'; stops: NearbyDeparturesStop[]; pending: boolean; receivedAt: number; refreshFailed?: boolean }
   | { kind: 'outside' | 'error' }
 );
 
@@ -34,6 +35,7 @@ type LiveRequestResult = { key: string } & (
   | { kind: 'unauthorized' | 'error' }
 );
 
+const boardRefreshMs = 60_000;
 const liveRefreshMs = 60_000;
 const liveFreshnessMs = 90_000;
 const stopCodePattern = /^\d{1,12}$/u;
@@ -47,7 +49,7 @@ const istanbulNoticeDate = new Intl.DateTimeFormat('tr-TR', {
 const meters = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 0 });
 const kilometers = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 1 });
 
-const iconButton = 'grid size-10 shrink-0 place-items-center rounded-lg text-brand-dark-blue hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-brand-soft-blue';
+const iconButton = 'grid size-11 shrink-0 place-items-center rounded-lg text-brand-dark-blue hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-brand-soft-blue';
 
 function isDeparture(departure: Partial<NearbyDeparture> | null): departure is NearbyDeparture {
   return typeof departure?.lineCode === 'string' && typeof departure.direction === 'string'
@@ -81,12 +83,21 @@ function isDepartureStop(stop: Partial<NearbyDeparturesStop> | null): stop is Ne
     && Array.isArray(stop.departures) && stop.departures.every(isDeparture);
 }
 
+function readStops(data: unknown, exactStopCode?: string) {
+  if (!data || typeof data !== 'object' || !('stops' in data) || !Array.isArray(data.stops)
+    || !data.stops.every(isDepartureStop)
+    || (exactStopCode && data.stops.some(stop => stop.stopCode !== exactStopCode))) {
+    throw new Error('Geçersiz sefer bilgisi.');
+  }
+  return data.stops;
+}
+
 function DepartureRows({ stop, now, compact = false }: { stop: NearbyDeparturesStop; now: number; compact?: boolean }) {
   const upcoming = stop.departures.filter(({ departureAt, source }) => source === 'scheduled' && Date.parse(departureAt) >= now)
     .slice(0, compact ? 2 : undefined);
 
   if (!upcoming.length) {
-    return <p className="px-3 py-2 text-sm text-gray-600">Yaklaşan sefer bulunamadı.</p>;
+    return <p className="px-3 py-2 text-sm text-gray-600">Önümüzdeki 90 dakika için planlı sefer bulunamadı.</p>;
   }
 
   return (
@@ -129,6 +140,11 @@ function DepartureBoard({ stop, now, compact = false, live }: {
 
   return (
     <>
+      {stop.cancellationsUnavailable === true && (
+        <p className="bg-amber-50 px-3 py-2 text-xs text-amber-950">
+          İptal durumu tam olarak doğrulanamadı. Planlı saatler değişebilir.
+        </p>
+      )}
       <DepartureRows stop={stop} now={now} compact={compact} />
       {stop.stopCode && live !== undefined && live?.kind !== 'unauthorized' && (
         <div className="border-t border-emerald-100 bg-emerald-50/40 px-3 py-2">
@@ -268,7 +284,11 @@ export default function TransitNearbyDepartures(props: TransitNearbyDeparturesPr
     : nearbyStops.slice(0, compact ? 2 : undefined);
   const exactStop = exactStopCode === undefined ? undefined : nearbyStops.find((stop) => stop.stopCode === exactStopCode);
   const hasStops = nearby ? stops.length > 0 : Boolean(exactStop);
-  const liveStopCodes = [...new Set((nearby ? stops : exactStop ? [exactStop] : [])
+  const displayedStops = nearby ? stops : exactStop ? [exactStop] : [];
+  const hasUpcoming = displayedStops.some((stop) => stop.departures.some((row) =>
+    row.source === 'scheduled' && Date.parse(row.departureAt) >= now));
+  const stopStatus = !current || (current.kind === 'success' && current.pending && !hasUpcoming) ? 'loading' : current.kind === 'error' ? 'error' : hasUpcoming ? 'ready' : 'empty';
+  const liveStopCodes = [...new Set(displayedStops
     .flatMap(({ stopCode }) => stopCode && stopCodePattern.test(stopCode) ? [stopCode] : []))].slice(0, 3).join(',');
   const accountId = !authLoading && isAuthenticated ? user?.id : undefined;
   const liveKey = accountId !== undefined && liveStopCodes ? JSON.stringify([accountId, liveStopCodes, attempt, liveAttempt]) : null;
@@ -332,27 +352,60 @@ export default function TransitNearbyDepartures(props: TransitNearbyDeparturesPr
       params.set('lng', longitude.toFixed(5));
     }
     if (requestedStopCode) params.set('stopCode', requestedStopCode);
-    void (async () => {
+    let lastStartedAt = -Infinity;
+    let loading = false;
+    async function refreshBoard() {
+      if (controller.signal.aborted || document.hidden || loading || Date.now() - lastStartedAt < boardRefreshMs) return;
+      const initial = lastStartedAt === -Infinity;
+      lastStartedAt = Date.now();
+      loading = true;
       try {
-        const result = await fetch(`/api/transit/nearby-departures?${params}`, { signal: controller.signal, cache: 'no-store' });
+        // Background refreshes keep the checked board in place, including confirmed cancellations.
+        const stream = initial && exactStopCode && typeof ReadableStream !== 'undefined' && typeof TextDecoder !== 'undefined';
+        const result = await fetch(`/api/transit/nearby-departures?${params}`, {
+          signal: controller.signal, cache: 'no-store',
+          headers: { Accept: stream ? 'application/x-ndjson' : 'application/json' },
+        });
         if (controller.signal.aborted) return;
         if (result.status === 400) {
           setResponse({ key: requestKey, kind: 'outside' });
           return;
         }
         if (!result.ok) throw new Error('Sefer bilgisi alınamadı.');
-        const data: { stops?: unknown } | null = await result.json();
-        if (!Array.isArray(data?.stops) || !data.stops.every(isDepartureStop)) throw new Error('Geçersiz sefer bilgisi.');
-        if (!controller.signal.aborted) {
-          setNow(Date.now());
-          setResponse({ key: requestKey, kind: 'success', stops: data.stops });
+        function display(data: unknown, pending: boolean) {
+          if (controller.signal.aborted) return;
+          const stops = readStops(data, exactStopCode);
+          const receivedAt = Date.now();
+          setNow(receivedAt);
+          setResponse({ key: requestKey, kind: 'success', stops, pending, receivedAt });
         }
+        const checked = await readDepartureBoard(result, data => {
+          if (stream) display(data, true);
+        });
+        display(checked, false);
       } catch {
-        if (!controller.signal.aborted) setResponse({ key: requestKey, kind: 'error' });
+        if (controller.signal.aborted) return;
+        const time = Date.now();
+        setResponse(previous => previous?.key === requestKey && previous.kind === 'success'
+          && previous.stops.length > 0 && time - previous.receivedAt < 2 * boardRefreshMs
+          ? { ...previous, pending: false, refreshFailed: true }
+          : { key: requestKey, kind: 'error' });
+      } finally {
+        loading = false;
       }
-    })();
-    return () => controller.abort();
-  }, [latitude, longitude, requestedStopCode, requestKey]);
+    }
+    const run = () => { void refreshBoard(); };
+    run();
+    // Only auto-refresh an exact public stop. Never periodically resend nearby coordinates.
+    const timer = exactStopCode ? window.setInterval(run, boardRefreshMs) : undefined;
+    const resume = () => { if (exactStopCode || lastStartedAt === -Infinity) run(); };
+    document.addEventListener('visibilitychange', resume);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', resume);
+    };
+  }, [latitude, longitude, exactStopCode, requestedStopCode, requestKey]);
 
   useEffect(() => {
     if (!liveKey) return;
@@ -411,6 +464,7 @@ export default function TransitNearbyDepartures(props: TransitNearbyDeparturesPr
     <>
     <section
       aria-labelledby={headingId}
+      data-stop-status={stopStatus}
       className={nearby ? 'grid min-h-0 grid-rows-[auto_minmax(0,1fr)]' : 'grid h-[19rem] min-h-0 grid-rows-[auto_minmax(0,1fr)]'}
       onKeyDown={(event) => {
         if (onClose && event.key === 'Escape' && !event.defaultPrevented) {
@@ -448,7 +502,7 @@ export default function TransitNearbyDepartures(props: TransitNearbyDeparturesPr
         <div role="status" className={hasStops ? 'sr-only' : nearby ? undefined : 'grid min-h-32 place-items-center text-center'}>
           {!current && (
             <p className="flex items-center gap-2 p-1 text-sm text-gray-700">
-              <LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin" /> Seferler yükleniyor…
+              <LoaderCircle aria-hidden="true" className="size-4 shrink-0 motion-safe:animate-spin" /> Seferler yükleniyor… İptal duyuruları kontrol ediliyor.
             </p>
           )}
           {current?.kind === 'success' && (
@@ -460,6 +514,22 @@ export default function TransitNearbyDepartures(props: TransitNearbyDeparturesPr
         {current?.kind === 'error' && (
           <button type="button" onClick={retry} className="min-h-10 rounded px-1 text-sm font-semibold text-brand-soft-blue underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-brand-soft-blue">Tekrar dene</button>
         )}
+        {exactStop && current?.kind === 'success' && (
+          <>
+            <p className="px-3 pb-1 text-xs text-gray-600">
+              Planlı saatler · <time dateTime={new Date(current.receivedAt).toISOString()}>
+                {istanbulTime.format(new Date(current.receivedAt))}
+              </time> itibarıyla
+            </p>
+            {current.pending && <p role="status" className="bg-amber-50 px-3 py-2 text-xs text-amber-950">
+              İptal duyuruları kontrol ediliyor…
+            </p>}
+            {current.refreshFailed && <p role="status" className="bg-amber-50 px-3 py-2 text-xs text-amber-950">
+              Güncelleme tamamlanamadı. İptal durumunu tekrar kontrol edin.
+            </p>}
+            <DepartureBoard stop={exactStop} now={now} live={live} />
+          </>
+        )}
         {needsLogin && (
           <div className="mb-2 flex flex-wrap items-center justify-between gap-x-2 rounded-lg border border-blue-100 bg-blue-50/70 px-2.5 py-1.5 text-xs text-brand-dark-blue">
             <span className="flex items-center gap-1.5"><LockKeyhole aria-hidden="true" className="size-3.5 shrink-0" />Canlı tahminler üyeler için</span>
@@ -469,7 +539,6 @@ export default function TransitNearbyDepartures(props: TransitNearbyDeparturesPr
             </button>
           </div>
         )}
-        {exactStop && <DepartureBoard stop={exactStop} now={now} live={live} />}
         {nearby && stops.length > 0 && (
           <ol className={`grid gap-2 ${compact && stops.length > 1 ? 'md:grid-cols-2' : ''}`} aria-label={listLabel}>
             {stops.map((stop) => (

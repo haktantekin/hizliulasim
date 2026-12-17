@@ -1,7 +1,7 @@
 import type { Coordinate, RoutePreference, RouteTravelMode, TransitConnection, TransitManifest, TransitMode,
   TransitTransfer } from './contracts.ts';
 import { getServiceContext, isServiceActive, serviceTimeToEpochMs, type ServiceDay } from './service-calendar.ts';
-import { loadSnapshotTransferGraph, streamSnapshotConnections, TransitSnapshotError,
+import { loadSnapshotTransferGraph, stopTimetableBucket, streamSnapshotConnections, TransitSnapshotError,
   type LoadedSnapshot } from './snapshot-source.ts';
 import { createTransferCandidateLoader, estimateWalk } from './spatial.ts';
 
@@ -802,17 +802,50 @@ export async function* streamScheduledStopDepartures(snapshot: LoadedSnapshot, s
   const end = until.getTime();
   const { manifest } = snapshot;
   const buckets = selectBuckets(manifest, start, end, checkTime);
+  const singleStopId = stopIds.size === 1 ? stopIds.values().next().value : undefined;
   for (const bucket of buckets) {
     checkTime();
     if (!readBucket(bucket.startEpochMs)) break;
     if (manifest.schemaVersion === 2 && !manifest.indexes.serviceClasses[bucket.classId].serviceIds.some((id) => id.startsWith('iett:'))) continue;
-    for await (const instance of streamBucket(snapshot, bucket, manifest, checkTime)) {
-      const { connection, departureEpochMs } = instance;
-      if (departureEpochMs >= start && departureEpochMs <= end && connection.pickupType === 0
-        && stopIds.has(connection.fromStopId) && (manifest.schemaVersion === 1 || connection.routeId.startsWith('iett:'))) {
-        yield instance;
+
+    // Reuse a whole validated hour for a single stop, never a time-filtered answer or a location query.
+    const cache = singleStopId === undefined ? undefined
+      : stopTimetableBucket(snapshot, bucket.path, bucket.day.serviceDate, singleStopId);
+    const cached = cache?.read();
+    if (cached) {
+      for (const row of cached) {
+        checkTime();
+        const instance = instantiate(row, bucket.day);
+        if (instance.departureEpochMs >= start && instance.departureEpochMs <= end) yield instance;
+      }
+      continue;
+    }
+
+    const validate = bucketValidator(bucket, manifest, checkTime);
+    let records = 0;
+    let rows: string[] | undefined = cache ? [] : undefined;
+    let characters = 0;
+    // Use the planner's bounded batches. Check every row, including unrelated stops and the tail
+    // after the fourth match. Only publish after gzip, digest and ordering checks have completed.
+    for await (const batch of streamSnapshotConnections(snapshot, bucket.path, { checkTime, batches: true })) {
+      records += batch.length;
+      for (const value of batch) {
+        const instance = validate(value);
+        const { connection, departureEpochMs } = instance;
+        if (connection.pickupType !== 0 || !stopIds.has(connection.fromStopId)
+          || (manifest.schemaVersion === 2 && !connection.routeId.startsWith('iett:'))) continue;
+        if (rows) {
+          const row = JSON.stringify(connection);
+          characters += row.length + 1;
+          if (characters > 128 * 1024) rows = undefined;
+          else rows.push(row);
+        }
+        if (departureEpochMs >= start && departureEpochMs <= end) yield instance;
       }
     }
+    if (records === 0) throw new TransitSnapshotError('INVALID_SHARD');
+    checkTime();
+    if (rows) cache?.store(rows);
   }
 }
 

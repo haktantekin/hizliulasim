@@ -190,7 +190,7 @@ export default function DurakDetayClient({ durakKodu, initialData, children }: P
       />
 
       {showDirectionFirst && lines}
-      <div className="mb-6 grid items-start gap-4 lg:grid-cols-2">
+      <div data-stop-page className="mb-6 grid items-start gap-4 lg:grid-cols-2">
         <div className="min-w-0 rounded-2xl border border-gray-200 bg-white">
           <TransitNearbyDepartures exactStopCode={durakKodu} />
         </div>

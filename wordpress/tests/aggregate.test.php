@@ -22,7 +22,9 @@ function register_deactivation_hook(string $file, callable $callback): void {}
 function register_rest_route(string $namespace, string $route, array $args): void {
     $GLOBALS['routes'][$namespace . $route] = $args;
 }
-function get_option(string $name, $default = false) { return $name === 'hu_aggregate_schema' ? '1' : $default; }
+function get_option(string $name, $default = false) { return match ($name) {
+    'hu_aggregate_schema' => '1', 'hu_screen_schema' => '2', default => $default,
+}; }
 class WP_Error {
     public function __construct(public string $code, public string $message, public array $data = []) {}
 }
@@ -52,6 +54,7 @@ class AggregateDatabase {
     public string $prefix = 'wp_';
     public string $last_error = '';
     public array $totals = [];
+    public array $screens = [];
 
     public function prepare(string $sql, ...$args): array {
         check(preg_match_all('/%[sd]/', $sql) === count($args), 'placeholder count');
@@ -65,7 +68,12 @@ class AggregateDatabase {
         if ($this->last_error !== '') {
             return false;
         }
+        $screen = str_contains($sql, 'wp_hu_activity_aggregate_screen');
         if (str_starts_with($sql, 'DELETE FROM')) {
+            if ($screen) {
+                $this->screens = array_filter($this->screens, fn ($day) => $day >= $args[0], ARRAY_FILTER_USE_KEY);
+                return 1;
+            }
             check(str_contains($sql, 'WHERE day_key < %s'), 'purge only expired days');
             $this->totals = array_filter($this->totals, fn ($day) => $day >= $args[0], ARRAY_FILTER_USE_KEY);
             return 1;
@@ -80,6 +88,19 @@ class AggregateDatabase {
         }
         check(str_starts_with($sql, 'INSERT INTO') && str_contains($sql, 'ON DUPLICATE KEY UPDATE samples = samples + 1'),
             'atomic upsert');
+        if ($screen) {
+            $n = count(hu_screen_metrics());
+            check(count($args) === 4 + 2 * $n && array_slice($args, 4, $n) === array_slice($args, 4 + $n), 'atomic screen sums');
+            [$day, $group, $device, $resumed] = $args;
+            $key = $group . $device . $resumed;
+            $row = $this->screens[$day][$key] ?? compact('day', 'group', 'device', 'resumed') + ['samples' => 0];
+            $row['samples']++;
+            foreach (hu_screen_metrics() as $i => $field) {
+                $row[$field] = ($row[$field] ?? 0) + $args[$i + 4];
+            }
+            $this->screens[$day][$key] = $row;
+            return 1;
+        }
         check(count($args) === 14 && array_slice($args, 2, 6) === array_slice($args, 8), 'same increments on update');
         [$day, $group] = $args;
         $row = $this->totals[$day][$group] ?? ['day' => $day, 'group' => $group, 'samples' => 0];
@@ -109,8 +130,9 @@ class AggregateDatabase {
         check($format === ARRAY_A && str_contains($sql, 'day_key BETWEEN %s AND %s AND samples >= 5')
             && str_contains($sql, 'ORDER BY day_key DESC'), 'SQL threshold and date window');
         $rows = [];
-        krsort($this->totals);
-        foreach ($this->totals as $day => $groups) {
+        $totals = str_contains($sql, 'wp_hu_activity_aggregate_screen') ? $this->screens : $this->totals;
+        krsort($totals);
+        foreach ($totals as $day => $groups) {
             ksort($groups);
             foreach ($groups as $row) {
                 if ($start <= $day && $day <= $end && $row['samples'] >= 5) {
@@ -207,7 +229,76 @@ foreach (['Ana sayfa', '>5<', '>8<', '>4<', '>%60,0<', '>20,0 sn<', '>8,0 sn<', 
 }
 check(!str_contains($html, 'Hatlar'), 'small groups absent from HTML');
 check(str_contains($html, 'data-label="Google Maps">2<') && str_contains($html, 'data-label="Yandex Maps">1<'), 'provider counts rendered');
+$screen = ['group' => 'stops', 'device' => 'mobile', 'resumed' => 0, 'results' => 0,
+    'schedule' => 0, 'guideRoute' => 0, 'guideMap' => 0, 'stop' => 'ready', 'wait' => 2, 'active' => 3] + $empty;
+foreach ([['ua' => 'private'], ['path' => '/'], ['device' => 'android'], ['device' => null], ['resumed' => 2],
+    ['results' => 1], ['guideRoute' => 1], ['guideMap' => 1], ['wait' => 4], ['wait' => false],
+    ['schedule' => 2], ['stop' => 'pending'], ['stop' => 'none'], ['stop' => 'fake'], ['group' => 'home'],
+    ['depth' => 1, 'engaged' => 1]] as $bad) {
+    check($record($bad + $screen)->data['status'] === 400, 'reject screen payload ' . array_key_first($bad));
+}
+check(hu_aggregate_parse('{"device":"mobile",' . substr(json_encode($screen), 1)) === null, 'screen duplicates');
+check(hu_aggregate_parse(json_encode(['group' => 'walks', 'guideMap' => 1, 'engaged' => 1, 'depth' => 10, 'stop' => 'none', 'wait' => 0] + $screen)) !== null, 'walk action');
+check(!$wpdb->screens, 'no invalid writes');
+foreach (['ready', 'empty', 'error', 'pending'] as $state) {
+    $response = $record(['stop' => $state, 'wait' => $state === 'pending' ? 3 : 2] + $screen);
+    check($response->status === 204, 'accepted ' . $state);
+}
+$record(['resumed' => 1] + $screen);
+$record(['device' => 'desktop'] + $screen);
+for ($i = 0; $i < 4; $i++) {
+    $record(['group' => 'directories', 'stop' => 'none', 'wait' => 0] + $screen);
+}
+check(hu_screen_report() === [], 'screen groups, returns and old samples do not combine');
+$record($screen);
+[$first] = hu_screen_report();
+check($first['samples'] === 5 && $first['stop_ready'] === 2 && $first['wait_ready'] === 4
+    && $first['stop_error'] === 1 && $first['stop_empty'] === 1 && $first['stop_pending'] === 1
+    && $first['wait_pending'] === 3 && $first['active_seconds'] === 15 && $first['short_quiet'] === 5, 'stop statuses and durations');
+$screenHtml = render_totals(true);
+check(str_contains($screenHtml, '>Mobil<') && !str_contains($screenHtml, '>Masaüstü<')
+    && !str_contains($screenHtml, '>Geri dönüş<') && str_contains($screenHtml, '>2 · 2,0 sn<')
+    && str_contains($screenHtml, 'Ekran grubu bilinmiyor'), 'mobile report with separate legacy rows');
+for ($i = 0; $i < 5; $i++) {
+    $record(['device' => 'desktop', 'resumed' => 1, 'group' => 'guides', 'stop' => 'none', 'wait' => 0,
+        'routes' => 2, 'results' => 1, 'engaged' => 1, 'guideRoute' => 1, 'guideMap' => 1, 'schedule' => 1] + $screen);
+}
+$record(['group' => 'directories', 'stop' => 'none', 'wait' => 0] + $screen);
+$screenHtml = render_totals(true);
+check(str_contains($screenHtml, 'Hat ve durak listeleri') && str_contains($screenHtml, 'Durak detayları'), 'directories separate from detail');
+check(str_contains($screenHtml, '>Masaüstü<') && str_contains($screenHtml, '>Geri dönüş<')
+    && str_contains($screenHtml, 'data-label="Sonuç oranı">%50,0<')
+    && str_contains($screenHtml, 'data-label="Rehberden harita">%100,0<'), 'task counters rendered');
+check(hu_aggregate_report() === [$expected], 'screen and provider counters independent');
+check(hu_ready_distribution(['stop_ready' => 100, 'wait_ready' => 400]) === ['—', '—', '—'], 'historical totals do not imply a distribution');
+check(hu_ready_distribution($first) === ['—', '—', '—'], 'at least five measured successes for percentiles');
+check(hu_ready_distribution(['ready_to_0' => 5]) === ['5', '0 sn', '0 sn'], 'already visible results are zero wait');
+check(hu_ready_distribution(['ready_to_1' => 3, 'ready_to_2' => 1, 'ready_to_10' => 4]) === ['8', '2 sn', '8–10 sn'], 'nearest-rank upper quartile');
+check(hu_ready_distribution(['ready_to_1800' => 6]) === ['6', '61–1800 sn', '61–1800 sn'], 'rightmost wait bound');
+foreach ([0, 6, 8, 36, 1800] as $seconds) {
+    $record(['active' => $seconds, 'wait' => $seconds] + $screen);
+}
+$stops = $wpdb->screens[$today]['stopsmobile0'];
+check($stops['ready_to_0'] === 1 && $stops['ready_to_2'] === 2 && $stops['ready_to_7'] === 1
+    && $stops['ready_to_10'] === 1 && $stops['ready_to_60'] === 1 && $stops['ready_to_1800'] === 1,
+    'only successful responses increment a single ready bucket');
+check(hu_ready_distribution($stops) === ['7', '6–7 sn', '31–60 sn'], 'mixed histogram after insert');
+$screenHtml = render_totals(true);
+check(str_contains($screenHtml, 'data-label="Yaklaşık medyan">6–7 sn<')
+    && str_contains($screenHtml, 'data-label="Yaklaşık P75">31–60 sn<'), 'percentile ranges explicitly labeled');
+$guide = ['device' => 'desktop', 'resumed' => 1, 'group' => 'guides', 'stop' => 'none', 'wait' => 0] + $screen;
+check($record(['guideSection' => 0] + $screen)->data['status'] === 400, 'no shortcut field for other categories');
+foreach ([1, '1', true, null, -1, 2, ['label' => 'private']] as $invalid) {
+    check($record(['guideSection' => $invalid] + $guide)->data['status'] === 400, 'invalid or unengaged shortcut');
+}
+foreach ([1, 1, 0, 0] as $used) {
+    $record(['guideSection' => $used, 'engaged' => $used] + $guide);
+}
+check(!str_contains(render_totals(true), 'data-label="Bölüm kısayolu">%'), 'legacy summaries do not count towards shortcut threshold');
+$record(['guideSection' => 0] + $guide);
+check(str_contains(render_totals(true), 'data-label="Bölüm kısayolu">%40,0 · 5 özet<'), 'shortcut denominator excludes old clients');
 foreach ([$oldest, $expired] as $day) {
+    $wpdb->screens[$day]['stopsmobile0'] = ['day' => $day] + $first;
     $wpdb->totals[$day]['home'] = ['day' => $day] + $expected;
 }
 check(array_column(hu_aggregate_report(), 'day') === [$today, $oldest], 'newest first, hide expired before cron');
@@ -215,6 +306,8 @@ foreach ($actions['hu_activity_cleanup'] as $cleanup) {
     $cleanup();
 }
 check(isset($wpdb->totals[$oldest]) && !isset($wpdb->totals[$expired]), '30 calendar days retained');
+check(isset($wpdb->screens[$oldest]) && !isset($wpdb->screens[$expired]), 'screen groups retained for 30 days');
 $wpdb->last_error = 'simulated database failure';
+check($record($screen)->data['status'] === 503 && hu_screen_report() instanceof WP_Error, 'fail closed for screen rows');
 check($record($sample)->data['status'] === 503 && hu_aggregate_report() instanceof WP_Error, 'fail closed');
 echo "Aggregate checks passed: {$assertions}\n";

@@ -21,8 +21,8 @@ export default function HomeSearchBar({ busOnly = false }: { busOnly?: boolean }
         aria-label={inputLabel}
         value={searchTerm}
         onChange={(event) => setSearchTerm(event.target.value)}
-        placeholder={busOnly ? 'Otobüs hattı ara (ör: 500T)' : 'Sitede ara'}
-        className={`min-h-11 w-full rounded-full border border-brand-light-blue bg-white py-2.5 pl-4 text-sm text-gray-700 placeholder-gray-500 focus:border-brand-orange focus:outline-none ${!busOnly && searchTerm ? 'pr-20' : 'pr-12'} ${busOnly ? '' : '[&::-webkit-search-cancel-button]:hidden'}`}
+        placeholder={busOnly ? 'Otobüs hattı ara (ör: 500T)' : 'Rehber, yer veya tren saati ara'}
+        className={`min-h-11 w-full rounded-full border border-brand-light-blue bg-white py-2.5 pl-4 text-base md:text-sm text-gray-700 placeholder-gray-500 focus:border-brand-orange focus:outline-none ${!busOnly && searchTerm ? 'pr-20' : 'pr-12'} ${busOnly ? '' : '[&::-webkit-search-cancel-button]:hidden'}`}
         minLength={2}
         maxLength={100}
         required

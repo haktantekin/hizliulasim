@@ -1,5 +1,6 @@
 'use client';
 
+import { PlannedDepartures, useServiceClock } from '@/components/bus/PlannedDepartures';
 import dynamic from 'next/dynamic';
 import { useMemo, useState, type KeyboardEvent } from 'react';
 import {
@@ -61,7 +62,7 @@ function ScheduleTimes({ title, times }: { title: string; times: string[] }) {
         {title}
       </h3>
       {times.length > 0 ? (
-        <ul className="mt-4 grid grid-cols-4 gap-2 sm:grid-cols-6 lg:grid-cols-8">
+        <ul data-schedule-visible="true" className="mt-4 grid grid-cols-4 gap-2 sm:grid-cols-6 lg:grid-cols-8">
           {times.map((time, index) => (
             <li key={`${title}-${time}-${index}`} className="rounded-lg bg-blue-50 px-2 py-2 text-center font-mono text-sm font-semibold text-brand-soft-blue">
               {time}
@@ -98,9 +99,12 @@ export default function MinibusDetailTabs({
   fareSourceUrl: string;
   infoHtml?: string;
 }) {
-  const [activeTab, setActiveTab] = useState<TabKey>('route');
+  const [activeTab, setActiveTab] = useState<TabKey>(schedule ? 'schedule' : 'route');
   const [direction, setDirection] = useState<DirectionKey>(outboundRoute.length > 0 ? 'outbound' : 'return');
-  const [day, setDay] = useState<DayKey>('weekday');
+  const clock = useServiceClock();
+  const [selectedDay, setDay] = useState<DayKey>();
+  const today = clock && clock.day !== 'C' ? 'weekend' : 'weekday';
+  const day = selectedDay ?? today;
   const sectionHeadings = buildMinibusDetailHeadings(lineName);
   const hasInfo = hasMeaningfulMinibusInfo(infoHtml);
   const tabs = hasInfo
@@ -128,9 +132,9 @@ export default function MinibusDetailTabs({
   }
 
   return (
-    <section aria-label="Minibüs hat detayları" className="mt-6">
+    <section data-line-page aria-label="Minibüs hat detayları" className="mt-6">
       <div className="overflow-x-auto pb-1">
-        <div role="tablist" aria-label="Minibüs hat bilgi bölümleri" className="flex min-w-max gap-1 rounded-xl bg-gray-100 p-1 sm:min-w-0">
+        <div role="tablist" aria-label="Minibüs hat bilgi bölümleri" className="grid grid-cols-2 gap-1 rounded-xl bg-gray-100 p-1 md:flex">
           {tabs.map((tab, index) => {
             const Icon = tab.icon;
             const selected = activeTab === tab.key;
@@ -145,7 +149,7 @@ export default function MinibusDetailTabs({
                 tabIndex={selected ? 0 : -1}
                 onClick={() => setActiveTab(tab.key)}
                 onKeyDown={(event) => onTabKeyDown(event, index)}
-                className={`flex min-w-[145px] flex-1 items-center justify-center gap-2 rounded-lg px-4 py-3 text-sm font-semibold transition-colors ${
+                className={`flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg px-1 py-2 text-sm max-md:odd:last:col-span-2 md:px-3 font-semibold transition-colors ${
                   selected
                     ? 'bg-white text-brand-soft-blue shadow-sm'
                     : 'text-gray-500 hover:bg-white/60 hover:text-gray-800'
@@ -252,6 +256,14 @@ export default function MinibusDetailTabs({
               ))}
             </div>
 
+            {schedule && clock && day === today && (
+              <div className="grid gap-2 md:grid-cols-2">
+                <PlannedDepartures clock={clock} label="Gidiş · İlk duraktan planlı kalkışlar"
+                  times={day === 'weekday' ? schedule.weekdayOutbound : schedule.weekendOutbound} />
+                <PlannedDepartures clock={clock} label="Dönüş · İlk duraktan planlı kalkışlar"
+                  times={day === 'weekday' ? schedule.weekdayReturn : schedule.weekendReturn} />
+              </div>
+            )}
             {schedule ? (
               <div className="grid gap-4 lg:grid-cols-2">
                 <ScheduleTimes

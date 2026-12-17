@@ -53,15 +53,17 @@ export default function Page() {
 
         <h2>Anonim toplu etkileşimler</h2>
         <p>
-          “Kullanım hareketleri” izni kapalıyken, tümünü reddettiğinizde veya tercih penceresini kapattığınızda
-          herkese açık sayfaların kullanımını iyileştirmek için çerezsiz bir özet oluştururuz. Sayfa değiştiğinde
-          veya ilk kez gizlendiğinde tarayıcı, sayfa türünü, bağlantı tıklama ve rota arama sayılarını, kaydırma
-          düzeyini, yaklaşık etkin ve bekleme sürelerini ve etkileşim olup olmadığını gönderir.
+          “Kullanım hareketleri” izni kapalıyken herkese açık sayfalar için çerezsiz kullanım özetleri oluştururuz.
+          Sayfa değiştiğinde veya gizlendiğinde tarayıcı bir özet gönderir. Sayfaya döndüğünüzde yeni bir görünür dönem başlar.
+          Özetler sayfa türünü, ekran genişliği grubunu (768 piksel altı mobil, diğerleri masaüstü), ilk görüntüleme
+          veya dönüş bilgisini, yaklaşık etkin ve bekleme sürelerini, kaydırma düzeyini ve etkileşimleri içerir.
         </p>
         <p>
-          Bu özet sayfa adresi, bağlantı hedefi, rota ayrıntısı, sekme kodu veya hesap bilgisi içermez.
-          Özetler tek tek saklanmaz ve oturum sayacıyla eşleştirilmez. Yalnızca sayfa türüne göre günlük toplamlar
-          30 gün tutulur. Bir günde aynı türde en az beş özet biriktiğinde rapor gösterilir.
+          Bağlantı tıklamaları, rota aramaları, sonuç görüntüleme, tarife ve rehber kısayollarının kullanımı ile
+          durak verisinin yüklenme durumu ve yaklaşık bekleme süresi bu kapsamda sayılır.
+          Sayfa adresi, bağlantı hedefi, arama metni, konum, rota ayrıntısı, sekme kodu veya hesap bilgisi gönderilmez.
+          Özetler tek tek saklanmaz ve oturum sayacıyla eşleştirilmez. Günlük toplamlar 30 gün tutulur.
+          Her grupta en az beş özet birikince günlük rapor gösterilir.
         </p>
 
         <p>

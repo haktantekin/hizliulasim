@@ -22,6 +22,7 @@ export interface NearbyDeparturesStop {
   distanceMeters: number;
   departures: NearbyDeparture[];
   cancellations?: NearbyCancellation[];
+  cancellationsUnavailable?: true;
 }
 
 export interface NearbyDeparturesResponse {

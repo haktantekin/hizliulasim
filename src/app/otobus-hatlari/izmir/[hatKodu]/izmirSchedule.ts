@@ -24,3 +24,11 @@ export function formatDeparture(value: string) {
   const dayOffset = Math.floor(hour / 24);
   return dayOffset ? `${clock} (+${dayOffset} gün)` : clock;
 }
+
+// Read the same GTFS direction on the preceding service date, never the previous
+// populated date. The display component only carries 24:00+ departures forward.
+export function priorServiceTimes(direction: EshotDirection | undefined, date: string) {
+  const previous = new Date(date + 'T00:00:00Z');
+  previous.setUTCDate(previous.getUTCDate() - 1);
+  return direction?.departures[previous.toISOString().slice(0, 10)] ?? [];
+}

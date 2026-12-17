@@ -81,3 +81,21 @@ test('counts map providers without sending the location, referrer or a tab ident
   assert.equal((await post(click('{"provider":"google"}', { Origin: 'https://other.example' }))).status, 403);
   assert.equal(fetchImpl.mock.callCount(), 2);
 });
+
+test('forwards complete screen metrics without cookies, raw device data or identifiers', async t => {
+  const fetchImpl = t.mock.fn<typeof fetch>(async () => new Response(null, { status: 204 }));
+  const post = createAnalyticsPost('aggregate', { ...config, fetchImpl });
+  const screen = { ...sample, active: 2, idle: 0, depth: 10, device: 'mobile', resumed: 0,
+    results: 1, schedule: 0, guideRoute: 0, guideMap: 0, stop: 'none', wait: 0 };
+  const body = JSON.stringify(screen);
+  const response = await post(request(body, { 'User-Agent': 'private', Cookie: 'private', 'Referer': siteUrl + '/private' }));
+  assert.equal(response.status, 204);
+  const [, init] = fetchImpl.mock.calls[0].arguments;
+  assert.deepEqual(JSON.parse(String(init?.body)), screen);
+  assert.deepEqual([...new Headers(init?.headers).keys()], ['content-type', 'x-hizliulasim-analytics-key']);
+  for (const bad of ['{"device":"desktop",' + body.slice(1), JSON.stringify({ ...screen, ua: 'private' }),
+    JSON.stringify({ ...screen, device: 'iPhone' }), JSON.stringify({ ...screen, results: 3 })]) {
+    assert.equal((await post(request(bad))).status, 400);
+  }
+  assert.equal(fetchImpl.mock.callCount(), 1);
+});

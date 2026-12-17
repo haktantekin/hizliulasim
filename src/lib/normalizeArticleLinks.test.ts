@@ -4,6 +4,40 @@ import { normalizeArticleLinks } from './normalizeArticleLinks.ts';
 
 const line = (code: string) => '<a href="/otobus-hatlari/' + code + '">' + code + '</a>';
 
+test('keeps route columns and unwraps only count cells using their own table headers', () => {
+  const prefix = '<table><thead><tr><th>Hat</th><th><strong>Aktarma</strong></th><th>Süre (dk)</th></tr></thead><tbody>';
+  const row = '<tr><td>' + line('12') + '</td><td>' + line('1') + '&ndash;' + line('2') + '</td><td>' + line('45') + '</td></tr>';
+  const end = '<tr><td>' + line('75') + '</td><td>' + line('12') + ' hattına geçin</td><td>45</td></tr></tbody></table>';
+  const next = '<table><tr><td>Aşama</td><td>Hat</td></tr><tr><td>' + line('1') + '</td><td>' + line('2') + '</td></tr></table>';
+  const input = prefix + row + end + next;
+  const expected = prefix + '<tr><td>' + line('12') + '</td><td>1&ndash;2</td><td>45</td></tr>' + end
+    + next.replace(line('1'), '1');
+  assert.equal(normalizeArticleLinks(input), expected);
+  assert.equal(normalizeArticleLinks(expected), expected);
+});
+
+test('does not infer columns in merged tables or strip links on unrelated sites', () => {
+  const table = '<table><tr><th colspan="2">Aktarma</th></tr><tr><td>' + line('2') + '</td></tr></table>';
+  const outside = '<table><tr><th>Süre</th></tr><tr><td><a href="https://example.com/otobus-hatlari/10">10</a></td></tr></table>';
+  assert.equal(normalizeArticleLinks(table + outside), table + outside);
+});
+
+test('dates, steps, measurements, ranges and counts are not bus lines', () => {
+  for (const value of ['10 Eylül 2026', '4 Şubat 2026', '2 OCAK', '5 Haziran', '1. Çıkış',
+    '1) Perona geçin', 'Adım 2', '13 ring durağı', '15 istasyonla', '16 istasyonlu',
+    '13 durak', '55 saniyelik', '2 aktarma', '45–90+ dk', '90–120+ dk', '2,5 km',
+    '30 sn.', '10&nbsp;dk.', '45 TL', '1.02.2026', '4. Levent']) {
+    const linked = value.replace(/\d+/g, line);
+    assert.equal(normalizeArticleLinks(linked), value, value);
+  }
+  assert.equal(normalizeArticleLinks('<a href="/otobus-hatlari/4"><strong>4</strong></a> Şubat'), '<strong>4</strong> Şubat');
+  for (const value of ['12 ve 12A', '1 numaralı otobüs', '76 hattı', '12 saatleri']) {
+    const linked = value.replace(/^\w+/, line);
+    assert.equal(normalizeArticleLinks(linked), linked);
+  }
+  assert.equal(normalizeArticleLinks(line('14DK')), '<a href="/otobus-hatlari/14dk">14DK</a>');
+});
+
 test('removes only non-route links in time ranges, street names, door numbers and distances', () => {
   for (const [input, expected] of [
     [line('10') + '.00–' + line('22') + '.00', '10.00–22.00'],

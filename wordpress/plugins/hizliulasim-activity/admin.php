@@ -144,6 +144,102 @@ function hu_aggregate_guide_map_section(): void {
     <?php
 }
 
+function hu_screen_table(string $title, string $description, array $columns, array $rows): void {
+    ?>
+    <section class="hm-panel">
+        <h2><?php echo esc_html($title); ?></h2>
+        <p class="hm-note"><?php echo esc_html($description); ?></p>
+        <?php if (!$rows) : ?>
+            <p class="hm-pending">Henüz gösterim eşiğine ulaşan bir grup yok.</p>
+        <?php else : ?>
+            <div class="hm-totals">
+                <table aria-label="<?php echo esc_attr($title); ?>">
+                    <thead><tr>
+                    <?php foreach ($columns as $column) : ?>
+                        <th scope="col"><?php echo esc_html($column); ?></th>
+                    <?php endforeach; ?>
+                    </tr></thead>
+                    <tbody>
+                    <?php foreach ($rows as $row) : ?>
+                        <tr>
+                        <?php foreach ($row as $index => $cell) : ?>
+                            <td data-label="<?php echo esc_attr($columns[$index]); ?>"><?php echo esc_html($cell); ?></td>
+                        <?php endforeach; ?>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        <?php endif; ?>
+    </section>
+    <?php
+}
+
+function hu_screen_sections(array $groups): void {
+    $groups['lines'] = 'Hat detayları';
+    $groups['stops'] = 'Durak detayları';
+    $groups['directories'] = 'Hat ve durak listeleri';
+    $report = hu_screen_report();
+    if (is_wp_error($report)) {
+        echo '<div class="notice notice-error"><p>Ekran grupları alınamadı. Lütfen tekrar deneyin.</p></div>';
+        return;
+    }
+
+    $usage = $tasks = $stops = [];
+    $percent = static fn(int $value, int $base): string => $base ? '%' . number_format_i18n(100 * $value / $base, 1) : '—';
+    $duration = static fn(int $total, int $count): string => number_format_i18n($total / $count, 1) . ' sn';
+    $labels = ['Gün', 'Sayfa türü', 'Ekran', 'Dönem', 'Özet'];
+    foreach ($report as $row) {
+        $count = $row['samples'];
+        $key = [
+            implode('.', array_reverse(explode('-', $row['day']))), $groups[$row['group']] ?? 'Diğer',
+            $row['device'] === 'mobile' ? 'Mobil' : 'Masaüstü', $row['resumed'] ? 'Geri dönüş' : 'İlk görünüm',
+            number_format_i18n($count),
+        ];
+        $usage[] = [
+            ...$key, $duration($row['active_seconds'], $count), $duration($row['idle_seconds'], $count),
+            $duration($row['active_seconds'] + $row['idle_seconds'], $count),
+            $percent($row['depth_total'], $count * 100), $percent($count - $row['engaged'], $count),
+            $percent($row['short_quiet'], $count),
+        ];
+        $guide = in_array($row['group'], ['guides', 'walks'], true);
+        $tasks[] = [
+            ...$key, number_format_i18n($row['clicks']), number_format_i18n($row['routes']),
+            number_format_i18n($row['results']), $percent($row['results'], $row['routes']),
+            $percent($row['schedule_views'], $count),
+            $guide ? $percent($row['guide_routes'], $count) : '—',
+            $guide ? $percent($row['guide_maps'], $count) : '—',
+            $guide && $row['guide_section_samples'] >= 5
+                ? $percent($row['guide_sections'], $row['guide_section_samples']) . ' · ' . number_format_i18n($row['guide_section_samples']) . ' özet'
+                : '—',
+        ];
+        if ($row['group'] === 'stops') {
+            $states = [];
+            foreach (['ready', 'empty', 'error', 'pending'] as $state) {
+                $n = $row['stop_' . $state];
+                $states[] = $n ? number_format_i18n($n) . ' · ' . $duration($row['wait_' . $state], $n) : '0';
+            }
+            $observed = $row['stop_ready'] + $row['stop_empty'] + $row['stop_error'] + $row['stop_pending'];
+            $stops[] = [...$key, ...$states, number_format_i18n($count - $observed), $percent($row['stop_pending'], $observed),
+                ...hu_ready_distribution($row)];
+        }
+    }
+    hu_screen_table('Mobil ve masaüstü',
+        'Hareket izni kapalıyken oluşan özetler. Bir günde aynı sayfa türü, ekran grubu ve görünüm döneminde en az beş özet gerekir. Mobil, 768 pikselden dar ekranları gösterir.',
+        [...$labels, 'Ort. etkin', 'Ort. bekleme', 'Ort. görünür', 'Ort. kaydırma', 'Etkileşimsiz', '5 sn altı ve etkileşimsiz'], $usage);
+    if ($stops) {
+        hu_screen_table('Durak bilgisi',
+            'Her durumda özet sayısı ve ortalama görünür bekleme süresi gösterilir. Ölçüm başladığında bilgi hazırsa bekleme sıfırdır. Yanıt öncesi ayrılma, yüklenirken sayfanın gizlenmesini veya değişmesini kapsar. Ölçülemeyenler orana dahil edilmez. Yaklaşık medyan ve P75 yalnızca sefer bulunan, bekleme aralığı kaydedilmiş en az beş yanıt için gösterilir. Sıralı sürelerde %50 ve %75 eşiğini karşılayan ilk kaydın saniye aralığı kullanılır.',
+            [...$labels, 'Sefer var', 'Sefer yok', 'Hata', 'Yanıt öncesi ayrılma', 'Ölçülemedi', 'Yanıt öncesi ayrılma oranı',
+                'Süre dağılımı için yanıt', 'Yaklaşık medyan', 'Yaklaşık P75'], $stops);
+    }
+    if ($tasks) {
+        hu_screen_table('Rota, tarife ve rehber kullanımı',
+            'Rota oranı aynı görünür dönemde sonuç alınan aramaların payıdır. Tarifenin ekranda görünmesi ve rehber kısayollarının kullanımı her özette en fazla bir kez sayılır. Bölüm kısayolu oranı, bu ölçümü destekleyen en az beş rehber özetinden hesaplanır. Yanında payda gösterilir. Önceki kayıtlar hesaba katılmaz. Harita sağlayıcısı sayacı ayrıca tutulur.',
+            [...$labels, 'Bağlantı tıklaması', 'Rota araması', 'Rota sonucu', 'Sonuç oranı', 'Tarife', 'Rehberden yol tarifi', 'Rehberden harita', 'Bölüm kısayolu'], $tasks);
+    }
+}
+
 function hu_aggregate_admin_page(): void {
     if (!current_user_can('manage_options')) {
         return;
@@ -152,7 +248,7 @@ function hu_aggregate_admin_page(): void {
     $groups = [
         'home' => 'Ana sayfa', 'directions' => 'Yol tarifi', 'stops' => 'Duraklar',
         'lines' => 'Hatlar', 'schedules' => 'Saat bilgileri', 'guides' => 'Ulaşım rehberi',
-        'maps' => 'Harita', 'other' => 'Diğer sayfalar',
+        'maps' => 'Harita', 'other' => 'Diğer sayfalar', 'walks' => 'Yürüyüş rotaları',
     ];
     $columns = ['Gün', 'Sayfa türü', 'Özet', 'Bağlantı tıklaması', 'Rota araması',
         'Ort. kaydırma', 'Ort. etkin süre', 'Ort. bekleme', 'Etkileşimsiz'];
@@ -169,15 +265,13 @@ function hu_aggregate_admin_page(): void {
             </div>
             <a class="button" href="<?php echo esc_url(admin_url('admin.php?page=hizliulasim-aggregate')); ?>">Yenile</a>
         </header>
+        <?php hu_screen_sections($groups); ?>
         <?php if (is_wp_error($report)) : ?>
             <div class="notice notice-error"><p>Günlük toplamlar alınamadı. Lütfen tekrar deneyin.</p></div>
-        <?php else : ?>
+        <?php elseif ($report) : ?>
             <section class="hm-panel">
-                <h2>Günlük toplamlar</h2>
-                <p class="hm-note">Sekme bazlı hareket izni kapalı olan ziyaretler. Her satır aynı gün ve sayfa türünde en az 5 özet birikince görünür. Bir ziyaretçi birden fazla sayfaya katkıda bulunabilir.</p>
-                <?php if (!$report) : ?>
-                    <p class="hm-pending">Henüz gösterim eşiğine ulaşan bir sayfa türü yok.</p>
-                <?php else : ?>
+                <h2>Önceki ölçüm · Ekran grubu bilinmiyor</h2>
+                <p class="hm-note">Eski sürümler yalnızca ilk görünümü, süreyi 5 saniyelik ve kaydırmayı %25’lik basamaklarla bildirdi. Her satır aynı gün ve sayfa türünde en az 5 özet birikince görünür.</p>
                     <div class="hm-totals">
                         <table>
                             <thead><tr>
@@ -204,15 +298,14 @@ function hu_aggregate_admin_page(): void {
                             </tbody>
                         </table>
                     </div>
-                <?php endif; ?>
             </section>
         <?php endif; ?>
         <?php hu_aggregate_guide_map_section(); ?>
         <details class="hm-explain">
             <summary>Bu sayılar nasıl hesaplanıyor?</summary>
-            <p>Bir özet, herkese açık bir sayfanın ilk görünür dönemini kapsar. Sayfa değiştiğinde veya ilk kez gizlendiğinde gönderilir. Günü, özetin alındığı saat belirler. Aynı sekmedeki özetler birbirine bağlanmaz. Teslim edilemeyen özetler tekrar gönderilmez.</p>
-            <p>Bağlantı tıklamaları ve rota aramaları ayrı ayrı sayılır. Her biri sayfa başına en fazla 20 olabilir. Kaydırma, ulaşılan en derin %25’lik basamağın ortalamasıdır. Kaydırılmayan sayfalar da ortalamaya katılır.</p>
-            <p>Süreler ilk 30 dakika ile sınırlıdır ve 5 saniyeye yuvarlanır. İlk 30 saniye ve her etkileşimden sonraki 30 saniye etkin süreye, kalan görünür süre beklemeye eklenir.</p>
+            <p>Bir özet, tek bir görünür dönemi kapsar. Sayfa değiştiğinde veya gizlendiğinde gönderilir. Sayfa tekrar görünür olduğunda geri dönüş olarak yeni bir dönem başlar. Bir ziyaret birden fazla özet üretebilir. Günü, özetin alındığı saat belirler. Aynı sekmedeki özetler birbirine bağlanmaz. Teslim edilemeyen özetler tekrar gönderilmez.</p>
+            <p>Bağlantı tıklamaları ve rota aramaları ayrı ayrı sayılır. Her biri özet başına en fazla 20 olabilir. Kaydırma, ulaşılan en derin %5’lik basamağın ortalamasıdır. Kaydırılmayan sayfalar da ortalamaya katılır.</p>
+            <p>Süreler görünür dönem başına 30 dakika ile sınırlıdır. Pozitif süreler en az bir saniye olacak şekilde tam saniyeye yuvarlanır. İlk 30 saniye ve her etkileşimden sonraki 30 saniye etkin süreye, kalan görünür süre beklemeye eklenir.</p>
             <p>Etkileşimsiz oranı, hiçbir etkileşim algılanmayan özetlerin payıdır. Bu oran ziyaretçinin sayfayı okumadığını veya bot olduğunu göstermez. Sayfa adresleri, arama içerikleri ve sekme kodları bu rapora gönderilmez.</p>
         </details>
     </div>

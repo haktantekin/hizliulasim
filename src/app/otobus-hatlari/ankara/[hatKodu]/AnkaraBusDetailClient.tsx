@@ -2,21 +2,25 @@
 
 import { Bus, ChevronDown, ChevronUp, CircleDot, Clock, Info, MapPin } from 'lucide-react';
 import { useId, useState } from 'react';
+import { PlannedDepartures, useServiceClock } from '@/components/bus/PlannedDepartures';
 import { BusRouteDaySelector, BusRouteInfoCards, BusRouteStopCard, BusRouteTabBar, BusRouteTimeGrid } from '@/components/bus/BusRouteDetailParts';
 import { buildBusRouteTabs, type BusRouteTabId } from '@/components/bus/bus-route-tabs';
 import { buildCityBusDetailHeadings } from '@/lib/cityBusDetailHeadings';
 import { EGO_SERVICE_DAYS, type EgoBusDetail, type EgoStop } from '@/lib/egoBus';
+import { egoDepartureGroups } from './egoDepartureGroups';
 import AnkaraLiveBusPanel from './AnkaraLiveBusPanel';
 
 const DAYS = EGO_SERVICE_DAYS.map((label, value) => ({ value, label: value === 0 ? 'Hafta İçi' : label }));
 const INITIAL_DEPARTURES = 12;
+const serviceIndex = { C: 0, I: 1, P: 2 } as const;
 
-function AnkaraSchedule({ lineName, entries, expanded, onToggle }: {
+function AnkaraSchedule({ lineName, entries, clocks }: {
   lineName: string;
   entries: readonly string[];
-  expanded: boolean;
-  onToggle: () => void;
+  clocks: readonly string[];
 }) {
+  const [expanded, setExpanded] = useState(false);
+  const onToggle = () => setExpanded(value => !value);
   const contentId = useId();
   if (!entries.length) {
     return <p className="py-8 text-center text-gray-500">Bu gün tipi için sefer bilgisi bulunamadı.</p>;
@@ -30,10 +34,6 @@ function AnkaraSchedule({ lineName, entries, expanded, onToggle }: {
   for (const { note, time } of displayEntries) {
     if (note) notes.set(note, [...(notes.get(note) ?? []), time]);
   }
-  const clocks = entries.flatMap(entry => {
-    const time = /^\d{1,2}:\d{2}/.exec(entry)?.[0];
-    return time ? [time] : [];
-  });
   const canExpand = entries.length > INITIAL_DEPARTURES;
   const summary = (
     <span className="flex min-w-0 items-center gap-3">
@@ -136,14 +136,16 @@ export default function AnkaraBusDetailClient({ line }: { line: EgoBusDetail }) 
   const [tab, setTab] = useState<BusRouteTabId>('schedule');
   const firstDay = line.departures.findIndex(entries => entries.length > 0);
   const [selectedDay, setDay] = useState<number | null>(null);
-  const day = selectedDay ?? Math.max(0, firstDay);
-  const [expanded, setExpanded] = useState(false);
+  const clock = useServiceClock();
+  const currentDay = clock ? serviceIndex[clock.day] : null;
+  const day = selectedDay ?? currentDay ?? Math.max(0, firstDay);
   const headings = buildCityBusDetailHeadings('Ankara', line.code);
   const entries = line.departures[day];
+  const groups = egoDepartureGroups(entries);
   const tabs = buildBusRouteTabs({ lineCode: line.code, stopCount: line.stops.length, hasWpContent: false, hasNearestStop: false });
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3 md:space-y-6">
       <BusRouteInfoCards items={[
         { label: 'Hat Kodu', value: line.code, icon: Bus },
         { label: 'Durak Sayısı', value: line.stops.length || '—', icon: MapPin },
@@ -153,7 +155,7 @@ export default function AnkaraBusDetailClient({ line }: { line: EgoBusDetail }) 
       <BusRouteTabBar tabs={tabs} activeTab={tab} stopCount={line.stops.length} onChange={setTab} />
       <div>
         <section hidden={tab !== 'schedule'} aria-labelledby="ankara-departures-title" className="space-y-4">
-          <div className="rounded-xl border border-blue-100 bg-blue-50/50 px-4 py-3">
+          <div className="max-md:sr-only rounded-xl border border-blue-100 bg-blue-50/50 px-4 py-3">
             <h2 id="ankara-departures-title" className="text-sm font-medium text-brand-soft-blue">{headings.schedule}</h2>
           </div>
           {firstDay < 0 ? (
@@ -163,9 +165,14 @@ export default function AnkaraBusDetailClient({ line }: { line: EgoBusDetail }) 
             </p>
           ) : (
             <>
-              <BusRouteDaySelector days={DAYS} selected={day} onChange={value => { setDay(value); setExpanded(false); }} />
-              <AnkaraSchedule lineName={DAYS[day].label + ' · ' + line.name} entries={entries}
-                expanded={expanded} onToggle={() => setExpanded(value => !value)} />
+              <BusRouteDaySelector days={DAYS} selected={day} onChange={value => setDay(value)} />
+              {clock && day === currentDay && groups.map(({ label, times }) => times.length > 0 && (
+                <PlannedDepartures key={label} label={label || 'EGO tarifesinde planlı kalkışlar'} times={times} clock={clock} />
+              ))}
+              {groups.map(group => (
+                <AnkaraSchedule key={day + '-' + group.label} lineName={DAYS[day].label + ' · ' + (group.label || line.name)}
+                  entries={group.entries} clocks={group.times} />
+              ))}
               {line.scheduleNote && <p className="text-xs leading-5 text-gray-600">{line.scheduleNote}</p>}
               {DAYS.filter(option => option.value !== day && line.departures[option.value].length > 0).map(option => (
                 <details key={option.value} className="rounded-xl border border-gray-200 bg-white p-4 text-sm">

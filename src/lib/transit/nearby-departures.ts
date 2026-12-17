@@ -3,7 +3,7 @@ import { repairTurkishMojibake } from '../textEncoding.ts';
 import type { IettAlertsResult } from '../../services/iett-alerts.ts';
 import { getStaticLinesByStop } from '../../services/iett-static.ts';
 import type { Coordinate, TransitPattern, TransitRoute, TransitStop } from './contracts.ts';
-import { getNearbyTripCancellations } from './nearby-cancellations.ts';
+import { currentNearbyAlertsTime, getNearbyTripCancellations } from './nearby-cancellations.ts';
 import type { NearbyCancellation, NearbyDeparture, NearbyDeparturesResponse } from './nearby-departures-contract.ts';
 import { streamScheduledStopDepartures, type ConnectionInstance } from './router.ts';
 import { getServiceContext } from './service-calendar.ts';
@@ -79,19 +79,31 @@ async function getConfirmedCancellation(snapshot: LoadedSnapshot, cancellation: 
 }
 
 export async function getNearbyDepartures(point: Coordinate, now: Date, signal: AbortSignal, stopCode?: string,
-  loadAlerts?: () => Promise<IettAlertsResult>): Promise<NearbyDeparturesResponse> {
+  loadAlerts?: () => Promise<IettAlertsResult>, knownLineCodes?: readonly string[],
+  onStage?: (stage: 'schedule' | 'cancellations') => void,
+  onScheduled?: (result: NearbyDeparturesResponse) => void): Promise<NearbyDeparturesResponse> {
   const checkTime = () => signal.throwIfAborted();
-  const alerts = loadAlerts ? optionalWithin(loadAlerts(), 2_500) : null;
+  checkTime();
+  const alerts = loadAlerts ? optionalWithin(Promise.resolve().then(loadAlerts).then((result) =>
+    currentNearbyAlertsTime(result, now) === null ? null : result), 2_500) : null;
   const snapshot = await loadActiveSnapshotWithPreflight(
-    (manifest) => [...getNearbyStopGridPaths(manifest, [point]).values()], { signal, checkTime, scheduledRouteReads: true },
+    (manifest) => [...getNearbyStopGridPaths(manifest, [point]).values()],
+    { signal, checkTime, scheduledRouteReads: true, parallelPreflight: true },
   );
   if (!getServiceContext(now, snapshot.manifest).serviceDays.length) throw new TransitSnapshotError('DATA_UNAVAILABLE');
   const grid = await loadNearbyStopGrid(snapshot, [point], checkTime);
   const nearby = findNearbyDepartureStops(point, grid, snapshot.manifest.schemaVersion, stopCode);
   if (!nearby.length) return { stops: [] };
+  onStage?.('schedule');
 
-  const passingLines = new Map(nearby.map(({ stop }) => [stop.stopId, alerts?.then((result) =>
-    result?.data.length && stop.stopCode ? optionalWithin(getStaticLinesByStop(stop.stopCode), 1_500) : null)]));
+  // An exact stop lookup already verified its passing lines with its coordinates. Reuse that
+  // same package, but always evaluate the cancellation feed for the current request.
+  const passingLines = new Map(nearby.map(({ stop }) => [stop.stopId, alerts?.then(async (result) => {
+    if (!result?.data.length || !stop.stopCode || signal.aborted) return [];
+    if (knownLineCodes && stop.stopCode === stopCode) return knownLineCodes;
+    const lines = await optionalWithin(getStaticLinesByStop(stop.stopCode), 1_500);
+    return lines?.data.map(({ hatKodu }) => hatKodu) ?? null;
+  })]));
 
   const schedules = new Map<string, ConnectionInstance[]>(nearby.map(({ stop }) => [stop.stopId, []]));
   const ambiguousDepartures = new Set<ConnectionInstance>();
@@ -132,31 +144,47 @@ export async function getNearbyDepartures(point: Coordinate, now: Date, signal: 
       departureAt: new Date(departureEpochMs).toISOString(), source: 'scheduled' };
   }
 
+  let pendingSchedules = nearby.length;
   const stops = await Promise.all(nearby.map(async ({ stop, distanceMeters }) => {
     const scheduled = schedules.get(stop.stopId)!;
     const departures = await Promise.all(scheduled.map(presentDeparture));
     checkTime();
-    const alertResult = await alerts;
-    const additionalLines = await passingLines.get(stop.stopId);
-    const lineCodes = new Set([...departures.map(({ lineCode }) => lineCode), ...(additionalLines?.data.map(({ hatKodu }) => hatKodu) ?? [])]);
-    const cancellations = alertResult ? getNearbyTripCancellations(alertResult, now, lineCodes) : [];
-    if (cancellations.length) {
-      const confirmed = await optionalWithin(Promise.all(cancellations.map((cancellation) =>
-        getConfirmedCancellation(snapshot, cancellation, stop, scheduled, departures, ambiguousDepartures).catch(() => null))), 500);
-      for (const index of confirmed ?? []) {
-        if (index !== null) departures[index].cancelled = true;
-      }
-    }
     const uniqueDepartures = new Map(departures.map((item) => [JSON.stringify([item.lineCode, item.direction, item.departureAt]), item]));
-    return {
+    const board = {
       stopId: stop.stopId,
       stopCode: stop.stopCode,
       name: repairTurkishMojibake(stop.name),
       coordinate: [stop.latitude, stop.longitude] as Coordinate,
       distanceMeters: Math.round(distanceMeters),
       departures: [...uniqueDepartures.values()],
+    };
+    // Alert reads overlap the schedule. Measure only the remaining wait after all scheduled rows are ready.
+    if (--pendingSchedules === 0) onStage?.('cancellations');
+    if (onScheduled && alerts && nearby.length === 1 && stopCode && stop.stopCode === stopCode && board.departures.length) {
+      // Confirmation mutates departures below. The preview must always remain a distinct schedule-only copy.
+      onScheduled({ stops: [{ ...board, departures: board.departures.slice(0, 3).map((row) => ({ ...row })) }] });
+    }
+    const alertResult = await alerts;
+    checkTime();
+    const additionalLines = await passingLines.get(stop.stopId);
+    checkTime();
+    let cancellationsUnavailable = !!loadAlerts && (!alertResult || additionalLines === null);
+    const lineCodes = new Set([...departures.map(({ lineCode }) => lineCode), ...(additionalLines ?? [])]);
+    const cancellations = alertResult ? getNearbyTripCancellations(alertResult, now, lineCodes) : [];
+    if (cancellations.length) {
+      const confirmed = await optionalWithin(Promise.all(cancellations.map((cancellation) =>
+        getConfirmedCancellation(snapshot, cancellation, stop, scheduled, departures, ambiguousDepartures).catch(() => undefined))), 500);
+      if (!confirmed || confirmed.includes(undefined)) cancellationsUnavailable = true;
+      for (const index of confirmed ?? []) {
+        if (typeof index === 'number') departures[index].cancelled = true;
+      }
+    }
+    return {
+      ...board,
       ...(cancellations.length > 0 && { cancellations }),
+      ...(cancellationsUnavailable && { cancellationsUnavailable: true as const }),
     };
   }));
+  checkTime();
   return { stops };
 }

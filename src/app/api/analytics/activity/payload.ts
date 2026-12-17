@@ -59,10 +59,9 @@ export async function readActivity(request: Request, event: AnalyticsBodyEvent =
       text += decoder.decode(value, { stream: true });
     }
     text += decoder.decode();
-    // The flat aggregate schema has seven fields and no colons in its values.
-    // Reject duplicate keys before JSON.parse can silently merge them.
-    if (event === 'aggregate' && text.split(':').length !== 8) return null;
     const data: unknown = JSON.parse(text);
+    // Both generations are flat. No allowed value contains a colon.
+    if (event === 'aggregate' && (!record(data) || text.split(':').length !== Object.keys(data).length + 1)) return null;
     if (event === 'guide-map-click') {
       if (text.split(':').length !== 2 || !record(data) || (data.provider !== 'google' && data.provider !== 'yandex')) return null;
       return { provider: data.provider };

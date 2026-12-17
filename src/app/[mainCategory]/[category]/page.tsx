@@ -1,4 +1,5 @@
-import ArticleCover from '@/components/blog/ArticleCover';
+import { buildGuideNavigation } from '@/lib/guideQuickLinks';
+import ArticleIntro from '@/components/blog/ArticleIntro';
 import {
   fetchCategoryBySlug,
   fetchCategories,
@@ -14,21 +15,16 @@ import PostLocationMap from '@/components/blog/PostLocationMap';
 import { Fragment } from 'react';
 import PostComments from '@/components/blog/PostComments';
 import InjectBusWidgetAfterTable from '@/components/blog/InjectBusWidgetAfterTable';
-import PostTransitWidget from '@/components/blog/PostTransitWidget';
-import ArticleToc from '@/components/blog/ArticleToc';
 import { buildArticleContent } from '@/lib/articleToc';
 import StructuredData from '@/components/seo/StructuredData';
 import { buildArticleEntitySchema } from '@/lib/entitySchema';
 import { isLegacyContentPath } from '@/lib/legacyContentPaths';
-import ArticleByline from '@/components/blog/ArticleByline';
 import { articleAuthor, articleTitle } from '@/lib/articlePublication';
 import { resolveRootPostRoute } from '@/lib/postRoute';
 import { rankInternalLinks } from '@/lib/internalLinking';
 import SemanticInternalLinks from '@/components/blog/SemanticInternalLinks';
-import AnswerSummary from '@/components/blog/AnswerSummary';
 import { articleLineCodes } from "@/services/bus-directory";
 import { extractAnswerSummary } from '@/lib/answerSummary';
-import { coordinatesInRouteSearchArea } from '@/lib/transit/route-search-area';
 import { loadCategoryPosts } from '@/components/blog/loadCategoryPosts';
 import { archiveCopy, CATEGORY_POSTS_PER_PAGE, categoryPagePath, parseCategoryPage } from './categoryPagination';
 import { walkingRoutesSlug } from '@/lib/walkingRoutes';
@@ -288,12 +284,14 @@ export default async function SubCategoryPage({ params, searchParams }: PageProp
     });
 
     const { summaryHtml, contentHtml } = extractAnswerSummary(post.content, post.excerpt, activeLines);
-    const { html: renderedContent, headings } = buildArticleContent(contentHtml, post.title);
+    const { html, headings } = buildArticleContent(contentHtml, post.title);
+    const { html: renderedContent, links } = postMainCategory.slug === 'ulasim-rehberi'
+      ? buildGuideNavigation(post.slug, headings, html) : { html, links: [] };
 
     return (
-      <div className="container mx-auto px-4 py-8">
+      <div className="container mx-auto px-4 pt-3 pb-6 md:py-6">
         <Breadcrumb
-          className="mb-4"
+          className="mb-3 md:mb-6 max-md:[&>span:last-child]:hidden max-md:[&>span:nth-last-child(2)]:hidden"
           items={[
             { label: 'Kategoriler', href: '/kategoriler' },
             ...(postMainCategory
@@ -311,19 +309,7 @@ export default async function SubCategoryPage({ params, searchParams }: PageProp
           ]}
         />
 
-        <ArticleCover post={post} categorySlug={postMainCategory?.slug} />
-
-        <h1 className="text-2xl font-bold mb-4 text-brand-soft-blue">{post.title}</h1>
-
-        <ArticleByline post={post} />
-
-        <AnswerSummary html={summaryHtml} />
-
-        {post.location && coordinatesInRouteSearchArea(post.location.latitude, post.location.longitude) && (
-          <PostTransitWidget postTitle={post.title} destination={post.location} useDirectionsLink={postMainCategory.slug === 'ulasim-rehberi'} />
-        )}
-
-        <ArticleToc headings={headings} />
+        <ArticleIntro post={post} category={postMainCategory.slug} summary={summaryHtml} content={renderedContent} headings={headings} links={links} />
 
         <article className="post-detail space-y-6">
           {post.location && renderedContent.includes('[map]') ? (

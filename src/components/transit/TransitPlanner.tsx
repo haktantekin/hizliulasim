@@ -557,6 +557,8 @@ function PlannerControls({
       <div className={`grid items-start ${fieldLayout}`}>
         <TransitLocationField
           role="origin"
+          focusOnEntry={Boolean(!compact && initialState?.destination && !initialState.origin && !initialLocateOrigin
+            && !initialShortcut && !initialPharmaciesOpen && !initialToiletsOpen)}
           {...origin}
           allowCurrentLocation={currentLocationButtons.origin}
           savedLocations={compact ? undefined : saved}
