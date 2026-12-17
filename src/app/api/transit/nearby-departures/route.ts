@@ -1,3 +1,4 @@
+import { sharedStopHour } from '../../../../lib/transit/stop-hour-cache.ts';
 import { unstable_cache } from 'next/cache';
 import { getIettAlerts, iettAlertsCmsEndpoint } from '../../../../services/iett-alerts.ts';
 import { createNearbyDeparturesHandler } from './handler.ts';
@@ -19,4 +20,4 @@ const loadNearbyAlertsForWindow = unstable_cache(
 );
 
 export const GET = createNearbyDeparturesHandler(undefined, undefined, () =>
-  loadNearbyAlertsForWindow(Math.floor(Date.now() / alertCacheWindowMs)));
+  loadNearbyAlertsForWindow(Math.floor(Date.now() / alertCacheWindowMs)), sharedStopHour);

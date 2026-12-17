@@ -757,7 +757,7 @@ function compareProducerConnections(first: TransitConnection, second: TransitCon
     || first.stopSequence - second.stopSequence;
 }
 
-function bucketValidator(bucket: Bucket, manifest: TransitManifest, checkTime: () => void) {
+function connectionValidator(bucket: Bucket, manifest: TransitManifest, checkTime: () => void) {
   const indexes = manifest.indexes;
   const context = { calendars: indexes, serviceDays: [bucket.day], serviceDate: bucket.day.serviceDate,
     localDepartureSeconds: bucket.day.departureSeconds, departureEpochMs: bucket.startEpochMs };
@@ -780,8 +780,13 @@ function bucketValidator(bucket: Bucket, manifest: TransitManifest, checkTime: (
       throw new TransitSnapshotError('INVALID_SHARD');
     }
     previousRecord = record;
-    return instantiate(record, bucket.day);
+    return record;
   };
+}
+
+function bucketValidator(bucket: Bucket, manifest: TransitManifest, checkTime: () => void) {
+  const validate = connectionValidator(bucket, manifest, checkTime);
+  return (value: unknown) => instantiate(validate(value), bucket.day);
 }
 
 async function* streamBucket(snapshot: LoadedSnapshot, bucket: Bucket, manifest: TransitManifest,
@@ -795,18 +800,41 @@ async function* streamBucket(snapshot: LoadedSnapshot, bucket: Bucket, manifest:
   if (records === 0) throw new TransitSnapshotError('INVALID_SHARD');
 }
 
+export type ScheduleBucket = Bucket;
+
+export function scheduledBuckets(manifest: TransitManifest, start: number, end: number, checkTime: () => void) {
+  return selectBuckets(manifest, start, end, checkTime).filter(bucket => manifest.schemaVersion !== 2
+    || manifest.indexes.serviceClasses[bucket.classId].serviceIds.some(id => id.startsWith('iett:')));
+}
+
+/** Always validate the entire source, including unrelated rows and the tail after the fourth match. */
+export async function* validatedBoardings(snapshot: LoadedSnapshot, bucket: Bucket, checkTime: () => void) {
+  const validate = connectionValidator(bucket, snapshot.manifest, checkTime);
+  let records = 0;
+  for await (const batch of streamSnapshotConnections(snapshot, bucket.path, { checkTime, batches: true })) {
+    const rows: TransitConnection[] = [];
+    records += batch.length;
+    for (const value of batch) {
+      const row = validate(value);
+      if (row.pickupType === 0 && (snapshot.manifest.schemaVersion !== 2 || row.routeId.startsWith('iett:'))) rows.push(row);
+    }
+    if (rows.length) yield rows;
+  }
+  if (records === 0) throw new TransitSnapshotError('INVALID_SHARD');
+  checkTime();
+}
+
 /** Read boarding departures from the dated schedule without running the journey planner. */
 export async function* streamScheduledStopDepartures(snapshot: LoadedSnapshot, stopIds: ReadonlySet<string>,
   from: Date, until: Date, checkTime: () => void, readBucket: (startsAt: number) => boolean): AsyncGenerator<ConnectionInstance> {
   const start = from.getTime();
   const end = until.getTime();
   const { manifest } = snapshot;
-  const buckets = selectBuckets(manifest, start, end, checkTime);
+  const buckets = scheduledBuckets(manifest, start, end, checkTime);
   const singleStopId = stopIds.size === 1 ? stopIds.values().next().value : undefined;
   for (const bucket of buckets) {
     checkTime();
     if (!readBucket(bucket.startEpochMs)) break;
-    if (manifest.schemaVersion === 2 && !manifest.indexes.serviceClasses[bucket.classId].serviceIds.some((id) => id.startsWith('iett:'))) continue;
 
     // Reuse a whole validated hour for a single stop, never a time-filtered answer or a location query.
     const cache = singleStopId === undefined ? undefined
@@ -821,19 +849,13 @@ export async function* streamScheduledStopDepartures(snapshot: LoadedSnapshot, s
       continue;
     }
 
-    const validate = bucketValidator(bucket, manifest, checkTime);
-    let records = 0;
     let rows: string[] | undefined = cache ? [] : undefined;
     let characters = 0;
-    // Use the planner's bounded batches. Check every row, including unrelated stops and the tail
-    // after the fourth match. Only publish after gzip, digest and ordering checks have completed.
-    for await (const batch of streamSnapshotConnections(snapshot, bucket.path, { checkTime, batches: true })) {
-      records += batch.length;
-      for (const value of batch) {
-        const instance = validate(value);
-        const { connection, departureEpochMs } = instance;
-        if (connection.pickupType !== 0 || !stopIds.has(connection.fromStopId)
-          || (manifest.schemaVersion === 2 && !connection.routeId.startsWith('iett:'))) continue;
+    for await (const batch of validatedBoardings(snapshot, bucket, checkTime)) {
+      for (const connection of batch) {
+        if (!stopIds.has(connection.fromStopId)) continue;
+        const instance = instantiate(connection, bucket.day);
+        const { departureEpochMs } = instance;
         if (rows) {
           const row = JSON.stringify(connection);
           characters += row.length + 1;
@@ -843,8 +865,6 @@ export async function* streamScheduledStopDepartures(snapshot: LoadedSnapshot, s
         if (departureEpochMs >= start && departureEpochMs <= end) yield instance;
       }
     }
-    if (records === 0) throw new TransitSnapshotError('INVALID_SHARD');
-    checkTime();
     if (rows) cache?.store(rows);
   }
 }

@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -26,6 +26,14 @@ async function run() {
     args: process.argv.slice(3),
   });
   const supportsSystemCa = process.allowedNodeEnvironmentFlags.has('--use-system-ca');
+  if (command === 'build') {
+    // Isolate env loading and the system CA flag from Next's workers. The build also works offline.
+    const prepare = fileURLToPath(new URL('./build-stop-assets.mjs', import.meta.url));
+    const args = supportsSystemCa ? ['--use-system-ca', prepare] : [prepare];
+    await new Promise(done => {
+      execFile(process.execPath, args, { timeout: 25_000, windowsHide: true }, () => done());
+    });
+  }
 
   const exitCode = await new Promise((resolveExit, reject) => {
     const child = spawn(process.execPath, nodeArgs, {

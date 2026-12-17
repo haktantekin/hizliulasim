@@ -19,9 +19,16 @@ const PERMANENT_CATEGORY_ALIASES = [
   })),
 ];
 
+const stopAssets = ['./build/stop-assets/*.bin'];
 const nextConfig: NextConfig = {
   trailingSlash: false,
   skipTrailingSlashRedirect: true,
+  outputFileTracingIncludes: {
+    // The trace matcher uses substring matching. Keep these bytes out of the /live endpoint.
+    '/api/transit/nearby-departures(?!/)': stopAssets,
+    '/otobus-duraklari/\\[durakSlug\\]': stopAssets,
+    '/api/cron/stop-hours': stopAssets,
+  },
   images: {
     remotePatterns: [
       {

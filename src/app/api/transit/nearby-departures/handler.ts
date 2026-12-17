@@ -1,3 +1,4 @@
+import type { HourCache, HourSource } from '../../../../lib/transit/stop-hours.ts';
 import { getNearbyDepartures } from '../../../../lib/transit/nearby-departures.ts';
 import type { NearbyDeparturesResponse } from '../../../../lib/transit/nearby-departures-contract.ts';
 import { canonicalizeRouteCoordinates } from '../../../../lib/transit/route-search-area.ts';
@@ -43,7 +44,7 @@ async function lookupStaticStop(code: string): Promise<StopLookup> {
 }
 
 export function createNearbyDeparturesHandler(now = () => new Date(), lookupStop: (code: string) => Promise<StopLookup> = lookupStaticStop,
-  loadAlerts?: () => Promise<IettAlertsResult>) {
+  loadAlerts?: () => Promise<IettAlertsResult>, hourCache?: HourCache) {
   return async function GET(request: Request): Promise<Response> {
     const { searchParams } = new URL(request.url);
     const codes = searchParams.getAll('stopCode');
@@ -62,6 +63,8 @@ export function createNearbyDeparturesHandler(now = () => new Date(), lookupStop
     const streaming = byStopCode && acceptsNdjson(request);
     const started = performance.now();
     const timings: string[] = [];
+    const sources: HourSource[] = [];
+    const hourHeaders = (): Record<string, string> => sources.length ? { 'X-Stop-Hours': sources.join(',') } : {};
     let stage: 'stop' | 'schedule' | 'cancellations' = 'stop';
     let stageStart = started;
     function mark(next?: 'schedule' | 'cancellations') {
@@ -75,6 +78,7 @@ export function createNearbyDeparturesHandler(now = () => new Date(), lookupStop
         'Content-Type': ndjsonType + '; charset=utf-8',
         'Cache-Control': 'private, no-store, no-transform',
         'X-Accel-Buffering': 'no',
+        ...hourHeaders(),
         'Server-Timing': timings.join(', '),
         Vary: 'Accept',
       } });
@@ -84,6 +88,7 @@ export function createNearbyDeparturesHandler(now = () => new Date(), lookupStop
       if (streaming) return ndjson(encodeLine(body), status);
       const response = json(body, status);
       response.headers.set('Server-Timing', timings.join(', '));
+      if (sources.length) response.headers.set('X-Stop-Hours', sources.join(','));
       return response;
     }
     const deadline = AbortSignal.timeout(timeoutMs);
@@ -115,7 +120,8 @@ export function createNearbyDeparturesHandler(now = () => new Date(), lookupStop
         ? new Promise<NearbyDeparturesResponse & { pending: true }>((resolve) => {
           onScheduled = (board) => resolve({ ...board, pending: true });
         }) : null;
-      const final = withAbort(getNearbyDepartures(point, now(), signal, stopCode, loadAlerts, lineCodes, mark, onScheduled), signal);
+      const hours = byStopCode && hourCache ? { cache: hourCache, report: (source: HourSource) => sources.push(source) } : undefined;
+      const final = withAbort(getNearbyDepartures(point, now(), signal, stopCode, loadAlerts, lineCodes, mark, onScheduled, hours), signal);
       if (!preview) return result(await final);
       // Wait for validated rows before committing HTTP 200. Empty boards and early failures need just one line.
       const first = await Promise.race([preview, final]);

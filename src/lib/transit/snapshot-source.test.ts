@@ -8,6 +8,7 @@ import { test, type TestContext } from 'node:test';
 import { gzipSync } from 'node:zlib';
 import type { TransitConnection } from './contracts.ts';
 import { SnapshotCache } from './snapshot-cache.ts';
+import { loadNearbyStopGrid } from './spatial.ts';
 import * as snapshotSource from './snapshot-source.ts';
 import {
   clearTransitSnapshotCacheForTests,
@@ -696,6 +697,44 @@ test('reads production HTTP pointers fresh and permits CDN caching of versioned 
     ['https://snapshot.example.test/feeds/transit/versions/previous_v1/manifest.json', 'default', 'max-age=31536000'],
     ['https://snapshot.example.test/feeds/transit/versions/previous_v1/content-links.json.gz', 'default', 'max-age=31536000'],
   ]);
+});
+
+test('reuses only frozen manifests and complete stop counts across requests, respecting resets and hashes', async (t) => {
+  const root = await setupStorage(t);
+  const stops = ['0', '1'].map(stopId => ({ stopId, stopCode: null, name: 'Test', latitude: 41, longitude: 29 }));
+  const stopBytes = gzipSync(JSON.stringify({ cell: '4100_2900', precision: 0.01, stops }));
+  const options = { fileBytes: { [stopPath]: stopBytes } };
+  const pointer = await stageVersion(root, 'cache_test', options);
+  await writePointer(root, 'current', pointer);
+  const controller = new AbortController();
+  const first = await snapshotSource.loadActiveSnapshotWithPreflight(() => [], {
+    signal: controller.signal, checkTime: () => controller.signal.throwIfAborted(),
+  });
+  controller.abort();
+  const next = await loadActiveSnapshot();
+  assert.notStrictEqual(first, next);
+  assert.strictEqual(first.manifest, next.manifest);
+  assert.ok(Object.isFrozen(next.manifest.indexes.stops));
+  assert.ok(Object.isFrozen(Object.values(next.manifest.indexes.serviceClasses)[0].calendar.weekdays));
+  const point: [number, number][] = [[41, 29]];
+  await assert.rejects(loadNearbyStopGrid(next, point, () => { throw new Error('interrupted'); }), /interrupted/);
+  let cold = 0;
+  const grid = await loadNearbyStopGrid(next, point, () => { cold++; });
+  let warm = 0;
+  assert.deepEqual(await loadNearbyStopGrid(await loadActiveSnapshot(), point, () => { warm++; }), grid);
+  assert.equal(cold - warm, stops.length);
+  assert.ok(warm > 0);
+  const copy = { ...next, manifest: Object.freeze(structuredClone(next.manifest)) };
+  await loadNearbyStopGrid(copy, point, () => {});
+  copy.manifest.indexes.stops.extra = stopPath;
+  await assert.rejects(loadNearbyStopGrid(copy, point, () => {}), { code: 'INVALID_SHARD' });
+  clearTransitSnapshotCacheForTests();
+  const reset = await loadManifest(pointer);
+  assert.notStrictEqual(reset, next.manifest);
+  const changed = await stageVersion(root, pointer.version, {
+    ...options, updateManifest: (manifest) => { manifest.createdAt = '2026-11-10T15:00:00Z'; },
+  });
+  assert.notStrictEqual(await loadManifest(changed), reset);
 });
 
 test('reuses immutable manifest bytes while reading the production pointer fresh', async (t) => {

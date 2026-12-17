@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 import type { TransitConnection } from '../../../../lib/transit/contracts.ts';
 import { streamScheduledStopDepartures } from '../../../../lib/transit/router.ts';
-import { loadActiveSnapshot } from '../../../../lib/transit/snapshot-source.ts';
+import { indexedBoardings, prepareStopHours, type HourCache } from '../../../../lib/transit/stop-hours.ts';
+import { clearTransitSnapshotCacheForTests, loadActiveSnapshot } from '../../../../lib/transit/snapshot-source.ts';
 import { connectionPath, contentPath, decoyStopPath, fixtureStorage, originStopPath } from '../test-storage.ts';
 import { createNearbyDeparturesHandler } from './handler.ts';
 
@@ -296,4 +297,100 @@ test('abort during stop resolution prevents snapshot and alert reads', async (t)
   assert.match(response.headers.get('server-timing') ?? '', /^stop;dur=\d+$/u);
   assert.equal(alertsRequested, false);
   assert.deepEqual(fixture.reads, []);
+});
+
+function testHours() {
+  const entries = new Map<string, string>();
+  const cache: HourCache = async (key, build) => {
+    if (!entries.has(key)) entries.set(key, await build());
+    return entries.get(key)!;
+  };
+  return { cache, entries };
+}
+
+test('one verified hour serves a different stop and a new date without rereading the timetable', async t => {
+  const fixture = fixtureStorage(t);
+  const { cache, entries } = testHours();
+  fixture.publish('current', 'board', {
+    overrides: { [connectionPath(10)]: { connections: [
+      connection(36_001), connection(36_030, { pickupType: 1 }),
+      connection(36_040, { fromStopId: 'decoy', headsign: 'Köprü' }), connection(36_100),
+    ] } },
+    editManifest(manifest) {
+      manifest.serviceDateRange.end = '2026-11-11';
+      manifest.indexes.serviceClasses['a'.repeat(64)].calendar.addedDates.push('2026-11-11');
+    },
+  });
+  const ignore = () => {};
+  const first = await loadActiveSnapshot();
+  assert.deepEqual(await prepareStopHours(first, now(), ignore, cache), { built: 1, shared: 0, direct: 0 });
+  assert.equal(entries.size, 1);
+  clearTransitSnapshotCacheForTests();
+  fixture.files.delete('versions/board/' + connectionPath(10));
+  const next = await loadActiveSnapshot();
+  const read = async (stop: string, date: Date) => {
+    const rows = [];
+    for await (const row of indexedBoardings(next, stop, date, new Date(+date + 180_000), ignore, () => true, cache)) rows.push(row);
+    return rows;
+  };
+  assert.equal((await read('decoy', now()))[0].connection.headsign, 'Köprü');
+  const tomorrow = await read('0', new Date('2026-11-11T07:00:03Z'));
+  assert.equal(tomorrow.length, 1);
+  assert.equal(tomorrow[0].departureEpochMs, Date.parse('2026-11-11T07:01:40Z'));
+  assert.equal(fixture.reads.filter(path => path.includes('/connections/')).length, 1);
+});
+
+test('shared stop hours preserve JSON and NDJSON, fresh alerts, next-hour ordering and version identity', async t => {
+  const fixture = fixtureStorage(t);
+  fixture.publish('current', 'board', { laterBucket: true });
+  const { cache } = testHours();
+  let cancelled = true;
+  const alerts = async () => ({ ...freshCancellation(), data: cancelled ? freshCancellation().data : [] });
+  const query = createNearbyDeparturesHandler(now, lookupStop, alerts, cache);
+  const plain = createNearbyDeparturesHandler(now, lookupStop, alerts);
+  const first = await query(new Request(url));
+  assert.equal(first.headers.get('X-Stop-Hours'), 'built,built');
+  const body = await first.json();
+  assert.deepEqual(body, await (await plain(new Request(url))).json());
+  assert.equal(body.stops[0].departures[0].cancelled, true);
+  cancelled = false;
+  const second = await query(new Request(url, { headers: ndjson }));
+  assert.equal(second.headers.get('X-Stop-Hours'), 'shared,shared');
+  const lines = (await second.text()).trim().split('\n').map(line => JSON.parse(line));
+  assert.equal(lines[0].pending, true);
+  assert.equal(lines[1].stops[0].departures[0].cancelled, undefined);
+  assert.deepEqual(lines[1], await (await plain(new Request(url))).json());
+  fixture.publish('current', 'board', { overrides: {
+    [connectionPath(10)]: { connections: [connection(36_300, { headsign: 'Yeni yön' })] },
+  } });
+  const third = await query(new Request(url));
+  assert.equal(third.headers.get('X-Stop-Hours'), 'built');
+  assert.equal((await third.json()).stops[0].departures[0].direction, 'Yeni yön');
+});
+
+test('corrupt cache values and cache outages fall back to the same verified schedule', async t => {
+  fixtureStorage(t).publish('current', 'board');
+  const reference = await (await handler(new Request(url))).json();
+  const broken: HourCache[] = [async () => 'broken', async () => { throw Error('cache offline'); }];
+  for (const cache of broken) {
+    const result = await createNearbyDeparturesHandler(now, lookupStop, undefined, cache)(new Request(url));
+    assert.equal(result.headers.get('X-Stop-Hours'), 'direct');
+    assert.deepEqual(await result.json(), reference);
+  }
+});
+
+test('bad tail never populates shared stop hours, and coordinate queries never use the shared index', async t => {
+  const fixture = fixtureStorage(t);
+  const { cache, entries } = testHours();
+  fixture.publish('current', 'board', { overrides: {
+    [connectionPath(10)]: { connections: [...Array.from({ length: 140 }, (_, i) => connection(36_000 + i)), connection(36_001)] },
+  } });
+  const query = createNearbyDeparturesHandler(now, lookupStop, undefined, cache);
+  assert.equal((await query(new Request(url))).status, 503);
+  assert.equal(entries.size, 0);
+  fixture.publish('current', 'board');
+  const result = await query(new Request(url + '&lat=41.001&lng=29.0001'));
+  assert.equal(result.status, 200);
+  assert.equal(result.headers.get('X-Stop-Hours'), null);
+  assert.equal(entries.size, 0);
 });

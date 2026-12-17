@@ -1,6 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "crons": [
+    { "path": "/api/cron/stop-hours", "schedule": "10 * * * *" },
     { "path": "/api/cron/cms", "schedule": "* 21-23 * * 6" },
     { "path": "/api/cron/cms", "schedule": "* 0-5 * * 0" }
   ],
@@ -8,6 +9,10 @@
     { "source": "/api/cron/cms", "destination": "https://cms.hizliulasim.com/wp-cron.php" }
   ],
   "functions": {
+    "src/app/api/cron/stop-hours/route.ts": {
+      "regions": ["fra1"],
+      "maxDuration": 60
+    },
     "src/app/otobus-duraklari/*/page.tsx": {
       "regions": ["fra1"]
     },

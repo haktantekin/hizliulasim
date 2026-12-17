@@ -178,16 +178,38 @@ async function loadIndexedStopGrid(snapshot: LoadedSnapshot, cell: string, path:
   return records;
 }
 
+// Only the manifest reader registers hash-checked, deeply frozen snapshots.
+// A caller-provided manifest may change even if its outer object is frozen.
+let stopCounts = new WeakMap<TransitManifest, ReadonlyMap<string, number> | null>();
+
+export function registerFrozenStopIndex(manifest: TransitManifest): void {
+  if (Object.isFrozen(manifest) && Object.isFrozen(manifest.indexes) && Object.isFrozen(manifest.indexes.stops)) {
+    stopCounts.set(manifest, null);
+  }
+}
+
+export function clearStopCountsForTests(): void {
+  stopCounts = new WeakMap();
+}
+
+function countStopsByPath(manifest: TransitManifest, checkTime: () => void): ReadonlyMap<string, number> {
+  const cached = stopCounts.get(manifest);
+  if (cached) return cached;
+  const counts = new Map<string, number>();
+  for (const path of Object.values(manifest.indexes.stops)) {
+    checkTime();
+    counts.set(path, (counts.get(path) ?? 0) + 1);
+  }
+  // An interrupted scan must not leave a partially populated index.
+  if (cached === null) stopCounts.set(manifest, counts);
+  return counts;
+}
+
 export async function loadNearbyStopGrid(snapshot: LoadedSnapshot, points: readonly Coordinate[],
   checkTime: () => void): Promise<StopGrid> {
   const paths = getNearbyStopGridPaths(snapshot.manifest, points);
   if (paths.size === 0) return {};
-  const counts = new Map([...paths.values()].map((path) => [path, 0]));
-  for (const path of Object.values(snapshot.manifest.indexes.stops)) {
-    checkTime();
-    const count = counts.get(path);
-    if (count !== undefined) counts.set(path, count + 1);
-  }
+  const counts = countStopsByPath(snapshot.manifest, checkTime);
 
   const grid: Partial<Record<string, TransitStop[]>> = {};
   for (const [cell, path] of paths) {

@@ -1,3 +1,4 @@
+import { readBundledAsset } from './bundled-asset.ts';
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
 import { lstat, open, realpath } from 'node:fs/promises';
@@ -20,7 +21,7 @@ import {
   type TransitTransfer,
 } from './contracts.ts';
 import { parseTransitPilot, type TransitPilot, type TransitPilotMode } from './pilot-data.ts';
-import { getStopGridCell } from './spatial.ts';
+import { clearStopCountsForTests, getStopGridCell, registerFrozenStopIndex } from './spatial.ts';
 import { SnapshotCache } from './snapshot-cache.ts';
 
 const mib = 1024 ** 2;
@@ -46,6 +47,9 @@ const sha256Pattern = /^[a-f0-9]{64}$/;
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 const inflateRaw = promisify(zlib.inflateRaw);
 const manifestBytesCache = new SnapshotCache<Buffer>(4, 32 * mib);
+// Only reuse validated data while the scoped, hash-checked bytes are retained.
+// LoadedSnapshot also holds request-specific storage, signals and deadlines.
+let parsedManifests = new WeakMap<Buffer, TransitManifest>();
 const compressedTimetableCache = new SnapshotCache<Buffer>(8, 64 * mib);
 const stopTimetableCache = new SnapshotCache<string>(512, 8 * mib);
 const compressedShardCache = new SnapshotCache<Buffer>(8, 4 * mib);
@@ -388,10 +392,12 @@ async function readManifest(storage: SnapshotStorage, pointer: TransitSnapshotPo
   const cacheKey = JSON.stringify([storage.cacheScope, pointer.version, pointer.manifestSha256]);
   let bytes = manifestBytesCache.get(cacheKey);
   if (!bytes) {
-    bytes = await readAsset(storage, `versions/${pointer.version}/manifest.json`, maxManifestBytes, true);
+    bytes = await readBundledAsset(pointer.manifestSha256, maxManifestBytes)
+      ?? await readAsset(storage, `versions/${pointer.version}/manifest.json`, maxManifestBytes, true);
     if (sha256(bytes) !== pointer.manifestSha256) throw new TransitSnapshotError('MANIFEST_HASH');
-    manifestBytesCache.set(cacheKey, bytes, bytes.byteLength + 2 * cacheKey.length + 128);
   }
+  const cached = parsedManifests.get(bytes);
+  if (cached) return cached;
   let manifest: TransitManifest;
   try {
     manifest = parseManifest(parseJson(bytes));
@@ -403,7 +409,11 @@ async function readManifest(storage: SnapshotStorage, pointer: TransitSnapshotPo
     || !Object.entries(manifest.files).every(([path, file]) => hasValidShardMetadata(path, file))) {
     throw new TransitSnapshotError('INVALID_MANIFEST');
   }
-  return freezeManifest(manifest);
+  const frozen = freezeManifest(manifest);
+  registerFrozenStopIndex(frozen);
+  parsedManifests.set(bytes, frozen);
+  manifestBytesCache.set(cacheKey, bytes, bytes.byteLength + 2 * cacheKey.length + 128);
+  return frozen;
 }
 
 export async function loadManifest(pointer: TransitSnapshotPointer): Promise<TransitManifest> {
@@ -486,6 +496,11 @@ function shardKey(snapshot: LoadedSnapshot, relativePath: string): string {
   return JSON.stringify([storage.cacheScope, snapshot.version, snapshot.pointer.manifestSha256, relativePath]);
 }
 
+/** An immutable hour stores relative GTFS seconds. Keep storage URLs out of shared keys. */
+export function stopHourKey(snapshot: LoadedSnapshot, path: string) {
+  return sha256(Buffer.from(shardKey(snapshot, path)));
+}
+
 /** Isolate a public stop's immutable schedule by storage, verified manifest, shard and service day. */
 export function stopTimetableBucket(snapshot: LoadedSnapshot, path: string, serviceDate: string, stopId: string) {
   const key = JSON.stringify([shardKey(snapshot, path), serviceDate, stopId]);
@@ -520,6 +535,7 @@ async function readCompressedShard(snapshot: LoadedSnapshot, relativePath: strin
   let compressed = cache.get(key);
   if (!compressed) {
     compressed = storage.virtualShards?.get(relativePath)
+      ?? (relativePath === contentLinksPath ? await readBundledAsset(metadata.sha256, metadata.bytes) : undefined)
       ?? await readAsset(storage, `versions/${snapshot.version}/${relativePath}`, metadata.bytes, true);
     if (compressed.length !== metadata.bytes) throw new TransitSnapshotError('SIZE_LIMIT');
     if (sha256(compressed) !== metadata.sha256) throw new TransitSnapshotError('SHARD_HASH');
@@ -1092,6 +1108,8 @@ export async function loadActiveSnapshot(): Promise<LoadedSnapshot> {
 
 export function clearTransitSnapshotCacheForTests(): void {
   manifestBytesCache.clear();
+  parsedManifests = new WeakMap();
+  clearStopCountsForTests();
   stopTimetableCache.clear();
   shardCache.clear();
   compressedShardCache.clear();
