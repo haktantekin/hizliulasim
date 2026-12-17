@@ -24,7 +24,7 @@ function hizliulasim_analytics_attribution_group_sql(string $period, string $kin
     if ($column === null) {
         return null;
     }
-    $pages = hizliulasim_analytics_pages_table();
+    $pages = hizliulasim_analytics_visitor_pages_sql();
     if ($period === 'day') {
         return "SELECT view_date AS period_start, {$column} AS bucket_key, COUNT(*) AS session_count FROM {$pages}
             WHERE page_path = '' AND {$column} <> '' AND {$condition} GROUP BY period_start, bucket_key";

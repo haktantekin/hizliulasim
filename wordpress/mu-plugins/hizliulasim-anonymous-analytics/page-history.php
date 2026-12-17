@@ -57,6 +57,7 @@ function hizliulasim_analytics_page_history(string $path, DateTimeImmutable $fro
         return null;
     }
     $pages = hizliulasim_analytics_pages_table();
+    $visitors = hizliulasim_analytics_visitor_pages_sql();
     $archive = hizliulasim_analytics_page_archive_table();
     $totals = hizliulasim_analytics_archive_table();
     $first = $from->format('Y-m-d');
@@ -70,7 +71,7 @@ function hizliulasim_analytics_page_history(string $path, DateTimeImmutable $fro
                 SELECT period_start, session_count FROM {$archive}
                 WHERE period_type = 'day' AND period_start BETWEEN %s AND %s AND page_path = %s
                 UNION ALL
-                SELECT view_date, COUNT(*) FROM {$pages}
+                SELECT view_date, COUNT(*) FROM {$visitors}
                 WHERE page_path = %s AND view_date BETWEEN %s AND %s GROUP BY view_date
                 UNION ALL
                 SELECT period_start, 0 FROM {$totals}

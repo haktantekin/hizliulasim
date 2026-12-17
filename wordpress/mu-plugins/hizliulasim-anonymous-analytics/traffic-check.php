@@ -93,29 +93,45 @@ function hizliulasim_analytics_traffic_check_report(string $day): ?array {
     return $counts;
 }
 
-/** @return list<array{path: string, sessions: int}>|null */
-function hizliulasim_analytics_recent_suspects(int $now): ?array {
+/** Only reporting queries use this source. Keep raw page rows for the BotID drill-down. */
+function hizliulasim_analytics_visitor_pages_sql(bool $keep_periods = false): string {
+    $pages = hizliulasim_analytics_pages_table();
+    if (get_option(HIZLIULASIM_ANALYTICS_TRAFFIC_CHECK_SCHEMA_OPTION) !== '1') {
+        return $pages;
+    }
+
+    $checks = hizliulasim_analytics_traffic_check_table();
+    // For overall totals, a day/month with only excluded traffic must still have a zero row.
+    $columns = $keep_periods
+        ? 'visit.view_date, visit.page_path, CASE WHEN excluded.tab_hash IS NULL THEN visit.tab_hash END AS tab_hash'
+        : 'visit.*';
+    $filter = $keep_periods ? '' : ' WHERE excluded.tab_hash IS NULL';
+    return "(SELECT {$columns} FROM {$pages} AS visit
+        LEFT JOIN {$checks} AS excluded ON excluded.view_date = visit.view_date AND excluded.tab_hash = visit.tab_hash
+            AND excluded.verdict IN ('suspicious', 'verified'){$filter}) AS visitors";
+}
+
+/** @return list<array{path: string, suspicious: int, verified: int}>|null */
+function hizliulasim_analytics_excluded_pages(string $day): ?array {
     global $wpdb;
 
     if (get_option(HIZLIULASIM_ANALYTICS_TRAFFIC_CHECK_SCHEMA_OPTION) !== '1') {
         return [];
     }
-    $table = hizliulasim_analytics_traffic_check_table();
-    $presence = hizliulasim_analytics_presence_table();
-    $today = (new DateTimeImmutable('@' . $now))->setTimezone(new DateTimeZone('Europe/Istanbul'));
+
+    $checks = hizliulasim_analytics_traffic_check_table();
+    $pages = hizliulasim_analytics_pages_table();
     $was_suppressed = $wpdb->suppress_errors();
     try {
-        // A tab can stay active across midnight. EXISTS keeps one latest page even with two daily checks.
+        // The pages primary key already deduplicates (date, session, path).
         $rows = $wpdb->get_results($wpdb->prepare(
-            "SELECT presence.page_path, COUNT(*) AS sessions FROM {$presence} AS presence
-            WHERE presence.seen_at > %d AND presence.seen_at <= %d AND presence.page_path <> ''
-                AND EXISTS (
-                    SELECT 1 FROM {$table} AS checks WHERE checks.tab_hash = presence.tab_hash
-                        AND checks.view_date IN (%s, %s) AND checks.verdict = 'suspicious'
-                )
-            GROUP BY presence.page_path ORDER BY sessions DESC, presence.page_path ASC",
-            $now - HIZLIULASIM_ANALYTICS_REALTIME_MINUTES * 60, $now,
-            $today->format('Y-m-d'), $today->modify('-1 day')->format('Y-m-d')
+            "SELECT visit.page_path, SUM(checks.verdict = 'suspicious') AS suspicious,
+                SUM(checks.verdict = 'verified') AS verified
+            FROM {$checks} AS checks
+            INNER JOIN {$pages} AS visit ON visit.view_date = checks.view_date AND visit.tab_hash = checks.tab_hash
+            WHERE checks.view_date = %s AND checks.verdict IN ('suspicious', 'verified') AND visit.page_path <> ''
+            GROUP BY visit.page_path ORDER BY COUNT(*) DESC, visit.page_path ASC",
+            $day
         ));
         if (!is_array($rows) || $wpdb->last_error !== '') {
             return null;
@@ -124,14 +140,14 @@ function hizliulasim_analytics_recent_suspects(int $now): ?array {
         $wpdb->suppress_errors($was_suppressed);
     }
 
-    $pages = [];
+    $result = [];
     foreach ($rows as $row) {
         $path = hizliulasim_analytics_public_path($row->page_path);
         if ($path !== null) {
-            $pages[] = ['path' => $path, 'sessions' => (int) $row->sessions];
+            $result[] = ['path' => $path, 'suspicious' => (int) $row->suspicious, 'verified' => (int) $row->verified];
         }
     }
-    return $pages;
+    return $result;
 }
 
 function hizliulasim_analytics_cleanup_checks(string $oldest_day): void {
@@ -141,9 +157,19 @@ function hizliulasim_analytics_cleanup_checks(string $oldest_day): void {
         return;
     }
     $table = hizliulasim_analytics_traffic_check_table();
+    $pages = hizliulasim_analytics_pages_table();
     $was_suppressed = $wpdb->suppress_errors();
     try {
-        $wpdb->query($wpdb->prepare("DELETE FROM {$table} WHERE view_date < %s", $oldest_day));
+        // Preserve exclusions through monthly archival, including a failed cleanup and retry.
+        $wpdb->query($wpdb->prepare(
+            "DELETE FROM {$table} WHERE view_date < %s AND (
+                verdict NOT IN ('suspicious', 'verified') OR NOT EXISTS (
+                    SELECT 1 FROM {$pages} AS marker WHERE marker.view_date = {$table}.view_date
+                    AND marker.tab_hash = {$table}.tab_hash AND marker.page_path = ''
+                )
+            )",
+            $oldest_day
+        ));
     } finally {
         $wpdb->suppress_errors($was_suppressed);
     }

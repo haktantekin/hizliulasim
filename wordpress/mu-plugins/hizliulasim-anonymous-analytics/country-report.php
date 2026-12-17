@@ -96,7 +96,7 @@ function hizliulasim_analytics_archive_countries(string $before): bool {
     )) {
         return false;
     }
-    $pages = hizliulasim_analytics_pages_table();
+    $pages = hizliulasim_analytics_visitor_pages_sql();
     return $wpdb->query($wpdb->prepare(
         "INSERT INTO {$archive} (view_date, country_code, session_count)
         SELECT bucket.view_date, bucket.country_code, bucket.session_count FROM (
@@ -115,7 +115,7 @@ function hizliulasim_analytics_countries_between(string $first, string $last): ?
     if (!hizliulasim_analytics_install_pages() || !hizliulasim_analytics_install_archive()) {
         return null;
     }
-    $pages = hizliulasim_analytics_pages_table();
+    $pages = hizliulasim_analytics_visitor_pages_sql();
     $totals = hizliulasim_analytics_archive_table();
 
     // An empty country denotes the daily site total in this query. The difference between that

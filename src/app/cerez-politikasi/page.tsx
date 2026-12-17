@@ -39,7 +39,8 @@ export default function Page() {
           Desteklenen tarayıcılarda bu sitenin açık sekmeleri bellekteki aynı geçici rastgele oturum kodunu paylaşır.
           Sekmeler arasında paylaşım kullanılamadığında her sekmenin kendi geçici kodu olur. Sunucuda kodun özeti tutulur.
           Canlı raporda oturumun son herkese açık sayfa yolu ve son etkinlik zamanı kullanılır.
-          Günlük rapor için tarih ve herkese açık sayfa yolları son 30 günle sınırlı olarak tutulur.
+          Günlük rapor son 30 günü gösterir. Bir ayın tamamı bu aralığın dışında kaldığında
+          istatistikler toplu olarak arşivlenir ve o aya ait oturum ayrıntıları silinir.
           Bu sayaçta IP adresi, hesap bilgisi, çerez tercihi, URL parametreleri ve özel yolculuk bağlantıları saklanmaz.
         </p>
         <p>
@@ -49,8 +50,10 @@ export default function Page() {
         <p>
           Otomatik trafiği ayırt etmek için herkese açık sayfalarda Vercel BotID Basic kullanılır.
           Vercel, tarayıcının doğrulama yanıtını ve istek bilgilerini değerlendirir.
-          Sitemiz kontrol sonucunu, tarihi ve geçici oturum kodunun özetini 30 gün boyunca ayrı bir tabloda tutar.
-          Bu değerlendirme siteye erişiminizi veya ziyaretçi sayılarını değiştirmez.
+          Şüpheli oturumlar ve doğrulanmış botlar ayrı raporlanır ve ziyaretçi sayılarına katılmaz.
+          Kontrol sonucu alınamazsa oturum ziyaretçi olarak sayılır. Bu değerlendirme siteye erişimi etkilemez.
+          Kontrol sonucunu, tarihi ve geçici oturum kodunun özetini 30 gün saklarız.
+          Sayıma katılmayan oturumların işaretini ilgili ayın arşivlemesi tamamlanana kadar koruruz.
         </p>
         <p>
           Günlük ziyaret istatistikleri için bağlantıya göre tahmin edilen ülkenin iki harfli kodu kullanılır.
