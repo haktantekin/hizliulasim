@@ -1,6 +1,7 @@
 import { getAnonymousAnalyticsSecret } from '../../../../lib/anonymousAnalyticsSecret.ts';
 import { classifyAnalyticsBot } from '../../../../lib/analyticsBot.ts';
 import { defaultAnalyticsApi, getAnalyticsUpstream } from '../upstream.ts';
+import { trafficCheckEnabled } from '../traffic-check/config.ts';
 import { getAnalyticsPublicPath } from './path.ts';
 import { analyticsSourceHeader, isAnalyticsSource } from './source.ts';
 import { readActivity, type AnalyticsBodyEvent } from '../activity/payload.ts';
@@ -19,6 +20,7 @@ interface AnalyticsDependencies {
   wpApi?: string;
   siteUrl?: string;
   vercelRuntime?: boolean;
+  observeTraffic?: boolean;
   fetchImpl?: typeof fetch;
 }
 
@@ -31,6 +33,7 @@ export function createAnalyticsPost(event: AnalyticsEvent, {
   wpApi = defaultAnalyticsApi,
   siteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim() || 'https://hizliulasim.com',
   vercelRuntime = process.env.VERCEL === '1',
+  observeTraffic = trafficCheckEnabled(),
   fetchImpl = fetch,
 }: AnalyticsDependencies = {}) {
   const upstream = getAnalyticsUpstream(wpApi, event);
@@ -107,7 +110,13 @@ export function createAnalyticsPost(event: AnalyticsEvent, {
         referrerPolicy: 'no-referrer',
         signal: AbortSignal.timeout(5_000),
       });
-      return emptyResponse(result.status === 204 ? 204 : 502);
+      if (result.status !== 204) return emptyResponse(502);
+      const response = emptyResponse(204);
+      if (observeTraffic && event === 'page-view' && tabId && path) {
+        // Only ask for a check once the ordinary visitor record already exists.
+        response.headers.set('X-Hizliulasim-Analytics-Check', 'basic');
+      }
+      return response;
     } catch {
       return emptyResponse(502);
     }

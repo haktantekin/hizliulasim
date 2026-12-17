@@ -6,6 +6,7 @@ import { getAnalyticsPublicPath } from '@/app/api/analytics/page-view/path';
 import { analyticsSourceHeader, classifyAnalyticsSource, type AnalyticsSource } from '@/app/api/analytics/page-view/source';
 import { liveJourneyViewPath } from '@/lib/transit/live-journey';
 import { nextAnalyticsPageIdentity } from './browserVisitorSession';
+import { observeTraffic } from './trafficCheck';
 
 const presenceInterval = 60_000;
 
@@ -39,6 +40,10 @@ function report(event: 'page-view' | 'presence', visitorId: string | null, page:
     referrerPolicy: 'no-referrer',
     keepalive: true,
     headers,
+  }).then((response) => {
+    if (event === 'page-view' && visitorId && page.path) {
+      return observeTraffic(response, visitorId);
+    }
   }).catch(() => {});
 }
 

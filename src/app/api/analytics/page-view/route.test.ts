@@ -15,6 +15,7 @@ const config = {
   wpApi: 'https://cms.example.com/wp-json/wp/v2/',
   secret: 'test-analytics-key',
   vercelRuntime: false,
+  observeTraffic: false,
 };
 
 function request({ url = route, body, headers }: { url?: string; body?: string; headers?: HeadersInit } = {}) {
@@ -24,6 +25,29 @@ function request({ url = route, body, headers }: { url?: string; body?: string; 
     body,
   });
 }
+
+test('offers a Basic check only for recorded public page views with a session', async (t) => {
+  const fetchImpl = t.mock.fn<typeof fetch>(async () => new Response(null, { status: 204 }));
+  const headers = { Origin: siteUrl, [tabHeader]: tabId, [pathHeader]: '/otobus-hatlari/89m' };
+  const marker = 'X-Hizliulasim-Analytics-Check';
+  const enabled = { ...config, fetchImpl, observeTraffic: true };
+  const post = createPageViewPost(enabled);
+  const result = await post(request({ headers }));
+  assert.equal(result.status, 204);
+  assert.equal(result.headers.get(marker), 'basic');
+  assert.equal(fetchImpl.mock.callCount(), 1);
+  const ineligible: HeadersInit[] = [
+    { ...headers, 'User-Agent': 'Googlebot/2.1' },
+    { ...headers, [pathHeader]: '/canli-yolculuk' },
+    { Origin: siteUrl, [tabHeader]: tabId },
+    { Origin: siteUrl, [pathHeader]: '/' },
+  ];
+  for (const input of ineligible) assert.equal((await post(request({ headers: input }))).headers.has(marker), false);
+  assert.equal((await createAnalyticsPost('presence', enabled)(request({ headers }))).headers.has(marker), false);
+  assert.equal((await createPageViewPost({ ...config, fetchImpl })(request({ headers }))).headers.has(marker), false);
+  fetchImpl.mock.mockImplementation(async () => new Response(null, { status: 503 }));
+  assert.equal((await post(request({ headers }))).headers.has(marker), false);
+});
 
 test('a crawl is a separate request without an identity, not a page view, presence or interaction', async (t) => {
   const fetchImpl = t.mock.fn<typeof fetch>(async () => new Response(null, { status: 204 }));

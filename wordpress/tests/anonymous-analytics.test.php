@@ -63,6 +63,7 @@ class TestAnalyticsWpdb
     public bool $presenceSchemaVerified = true;
     public bool $pagesSchemaVerified = true;
     public bool $botSchemaVerified = true;
+    public bool $checkSchemaVerified = true;
     public bool $presenceSourceColumn = true;
     public bool $pagesSourceColumn = true;
     public bool $countryColumn = false;
@@ -75,6 +76,8 @@ class TestAnalyticsWpdb
     public bool $failUniqueTotals = false;
     public bool $failBotWrites = false;
     public string $failBotRead = '';
+    public bool $failCheckWrites = false;
+    public string $failCheckRead = '';
     private bool $errorsSuppressed = false;
     public array $schemaQueries = [];
     public array $dailyCounts = [];
@@ -89,6 +92,7 @@ class TestAnalyticsWpdb
     public array $archivedCountries = [];
     public array $archivedAttribution = [];
     public array $botRows = [];
+    public array $trafficChecks = [];
     public int $writes = 0;
     public int $presenceReads = 0;
     public int $uniqueReads = 0;
@@ -110,6 +114,9 @@ class TestAnalyticsWpdb
         }
         if ($statement === ['SHOW TABLES LIKE %s', [$this->esc_like('test_hizliulasim_analytics_bots')]]) {
             return $this->botSchemaVerified ? 'test_hizliulasim_analytics_bots' : null;
+        }
+        if ($statement === ['SHOW TABLES LIKE %s', [$this->esc_like('test_hizliulasim_analytics_traffic_checks')]]) {
+            return $this->checkSchemaVerified ? 'test_hizliulasim_analytics_traffic_checks' : null;
         }
         foreach (['totals', 'page_totals', 'country_totals', 'attribution_totals'] as $suffix) {
             $name = 'test_hizliulasim_analytics_' . $suffix;
@@ -145,6 +152,27 @@ class TestAnalyticsWpdb
         }
         [$sql, $params] = $statement;
         $normalized = preg_replace('/\s+/', ' ', trim($sql));
+        if (str_starts_with($normalized, 'INSERT INTO test_hizliulasim_analytics_traffic_checks ')) {
+            check(str_contains($normalized, "(view_date, tab_hash, verdict) SELECT marker.view_date, marker.tab_hash, %s FROM test_hizliulasim_analytics_pages AS marker WHERE marker.view_date = %s AND marker.tab_hash = %s AND marker.page_path = '' ON DUPLICATE KEY UPDATE verdict")
+                && count($params) === 3, 'a verdict can be attached only to an existing daily site-wide marker');
+            [$verdict, $day, $hash] = $params;
+            $priority = ['unavailable' => 0, 'clear' => 1, 'verified' => 2, 'suspicious' => 3];
+            preg_match_all("~WHEN verdict = '([a-z]+)' OR VALUES\(verdict\) = '\\1' THEN '\\1'~", $normalized, $cases);
+            check($cases[1] === ['suspicious', 'verified', 'clear'] && str_ends_with($normalized, "ELSE 'unavailable' END"),
+                'duplicate checks preserve the strongest verdict regardless of arrival order');
+            check(isset($priority[$verdict]) && preg_match('/^[a-f0-9]{64}$/D', $hash) === 1,
+                'a traffic check receives a known verdict and hashed tab only');
+            if ($this->failCheckWrites) return false;
+            if (!isset($this->uniqueRows[$day][$hash][''])) return 0;
+            $previous = $this->trafficChecks[$day][$hash] ?? null;
+            if ($previous !== null && $priority[$previous] >= $priority[$verdict]) return 0;
+            $this->trafficChecks[$day][$hash] = $verdict;
+            return 1;
+        }
+        if ($normalized === 'DELETE FROM test_hizliulasim_analytics_traffic_checks WHERE view_date < %s') {
+            $this->trafficChecks = array_filter($this->trafficChecks, static fn($day) => $day >= $params[0], ARRAY_FILTER_USE_KEY);
+            return 1;
+        }
         if (str_starts_with($normalized, 'INSERT INTO test_hizliulasim_analytics_bots ')) {
             check($normalized === 'INSERT INTO test_hizliulasim_analytics_bots (view_date, bot, page_path, request_count, last_seen) VALUES (%s, %s, %s, 1, %d) ON DUPLICATE KEY UPDATE request_count = request_count + 1, last_seen = GREATEST(last_seen, VALUES(last_seen))',
                 'bot requests increment atomically and never move the most recent visit back in time');
@@ -370,6 +398,9 @@ class TestAnalyticsWpdb
         [$sql, $params] = $statement;
         $normalized = preg_replace('/\s+/', ' ', trim($sql));
         $this->last_error = '';
+        if (str_contains($normalized, 'FROM test_hizliulasim_analytics_traffic_checks ')) {
+            return $this->trafficCheckResults($normalized, $params);
+        }
         if (str_contains($normalized, 'FROM test_hizliulasim_analytics_bots ')) {
             return $this->botResults($normalized, $params);
         }
@@ -548,6 +579,44 @@ class TestAnalyticsWpdb
             }
         }
         return $results;
+    }
+
+    private function trafficCheckResults(string $sql, array $params): array
+    {
+        $daily = str_starts_with($sql, 'SELECT verdict,');
+        if ($this->failCheckRead === ($daily ? 'daily' : 'recent')) {
+            $this->last_error = 'test traffic check read failure';
+            return [];
+        }
+        if ($daily) {
+            check($sql === 'SELECT verdict, COUNT(*) AS sessions FROM test_hizliulasim_analytics_traffic_checks WHERE view_date = %s GROUP BY verdict',
+                'daily observation counts are grouped by verdict on a single selected day');
+            $totals = array_count_values($this->trafficChecks[$params[0]] ?? []);
+        } else {
+            check(str_contains($sql, "FROM test_hizliulasim_analytics_presence AS presence WHERE presence.seen_at > %d AND presence.seen_at <= %d AND presence.page_path <> '' AND EXISTS")
+                && str_contains($sql, 'checks.tab_hash = presence.tab_hash')
+                && str_contains($sql, "checks.view_date IN (%s, %s) AND checks.verdict = 'suspicious'")
+                && str_ends_with($sql, 'GROUP BY presence.page_path ORDER BY sessions DESC, presence.page_path ASC'),
+                'live observations count each active tab once on its last page, even across midnight');
+            [$from, $through, $today, $yesterday] = $params;
+            check($through - $from === 1800, 'live observations use the same 30-minute window as the visitor table');
+            $totals = [];
+            foreach ($this->presenceRows as $hash => $entry) {
+                $path = $entry['page_path'];
+                if ($path === '' || $entry['seen_at'] <= $from || $entry['seen_at'] > $through) continue;
+                if (($this->trafficChecks[$today][$hash] ?? null) === 'suspicious'
+                    || ($this->trafficChecks[$yesterday][$hash] ?? null) === 'suspicious') {
+                    $totals[$path] = ($totals[$path] ?? 0) + 1;
+                }
+            }
+            ksort($totals);
+            arsort($totals);
+        }
+        $rows = [];
+        foreach ($totals as $key => $count) {
+            $rows[] = (object) [($daily ? 'verdict' : 'page_path') => $key, 'sessions' => (string) $count];
+        }
+        return $rows;
     }
 
     private function botResults(string $sql, array $params): array
@@ -1091,6 +1160,14 @@ $monthHtml = render_analytics();
 unset($_GET['analytics_month']);
 check(str_contains($monthHtml, 'Aylık trafik kaynakları') && str_contains($monthHtml, 'Aylık ülkeler')
     && str_contains($monthHtml, 'value="2025-10"'), 'monthly tables and Excel selector use the chosen reporting month');
+foreach (['daily' => [$countryHtml, 'Günlük ülkeler'], 'monthly' => [$monthHtml, 'Aylık ülkeler']] as $period => [$html, $title]) {
+    $heading = "hu-analytics-{$period}-countries-heading";
+    check(preg_match('~aria-labelledby="' . $heading . '">\s*<details>\s*<summary><h3 id="' . $heading . '">'
+        . $title . '</h3></summary>(.*?)</details>\s*</section>~s', $html, $countryPanel) === 1
+        && str_contains($countryPanel[1], 'Ülke kodu') && str_contains($countryPanel[1], 'Türkiye')
+        && !str_contains($countryPanel[1], 'Trafik kaynağı'),
+        "{$period} country list starts collapsed with the selected period's data, separate from sources");
+}
 
 if (class_exists(ZipArchive::class)) {
     require_once __DIR__ . '/../mu-plugins/hizliulasim-anonymous-analytics/workbook.php';
@@ -1316,5 +1393,131 @@ $wpdb->failBotRead = 'bot';
 check(str_contains(render_analytics(), 'Günlük bot trafiği şu anda alınamıyor.'),
     'daily bot read errors are distinct from a day without requests');
 $wpdb->failBotRead = '';
+
+// A traffic check annotates an already recorded session without creating or removing one.
+(static function () use ($wpdb, $routes, $goodHeaders, $today, $todayKey, $pageA, $pageB, $tabHeader): void {
+    $route = '/analytics/traffic-check';
+    [$namespace, $definition] = $routes[$route];
+    check($namespace === 'hizliulasim/v1' && $definition['methods'] === 'POST'
+        && $definition['permission_callback'] === 'hizliulasim_analytics_authorize'
+        && $definition['callback'] === 'hizliulasim_analytics_record_traffic_check',
+        'only an authenticated server can submit a traffic verdict');
+    $post = static fn(array $headers, string $body = '') => dispatch(new WP_REST_Request($headers, $body), $route);
+    $verdict = 'x-hizliulasim-analytics-verdict';
+    $tabs = array_map(static fn(int $n) => '518bb6d9-1aa6-4552-9177-9b2dc65db05' . $n, range(0, 3));
+    $hash = hash('sha256', $tabs[0]);
+    $headers = [$tabHeader => $tabs[0], $verdict => 'suspicious'];
+    $valid = $goodHeaders + $headers;
+    $schemaCount = count($wpdb->schemaQueries);
+    $empty = ['suspicious' => 0, 'verified' => 0, 'clear' => 0, 'unavailable' => 0];
+    check(hizliulasim_analytics_traffic_check_report($todayKey) === $empty && hizliulasim_analytics_recent_suspects(time()) === [],
+        'reports start empty before the first authenticated check');
+    check($post($headers)->data['status'] === 403 && $post(['x-hizliulasim-analytics-key' => 'bad'] + $headers)->data['status'] === 403,
+        'traffic checks reject missing and invalid keys');
+    foreach ([[$verdict => 'clear'], [$tabHeader => $tabs[0]], [$tabHeader => 'not-a-tab'] + $headers,
+        [$verdict => 'unknown'] + $headers, [$verdict => 'Suspicious'] + $headers] as $invalid) {
+        check($post($goodHeaders + $invalid)->data['status'] === 400, 'checks require a session token and an exact verdict');
+    }
+    check($post($valid, '{}')->data['status'] === 400 && count($wpdb->schemaQueries) === $schemaCount,
+        'reading and invalid checks do not create any observation tables');
+    $wpdb->checkSchemaVerified = false;
+    check($post($valid)->data['status'] === 503 && !get_option(HIZLIULASIM_ANALYTICS_TRAFFIC_CHECK_SCHEMA_OPTION),
+        'failed table installation stays retryable');
+    $wpdb->checkSchemaVerified = true;
+    check($post($valid)->status === 204 && !$wpdb->trafficChecks
+        && !isset($wpdb->uniqueRows[$todayKey][$hash]) && !isset($wpdb->presenceRows[$hash]),
+        'an unrecorded visitor cannot generate an observation or a visitor record');
+    check(preg_replace('/\s+/', ' ', trim(end($wpdb->schemaQueries))) === 'CREATE TABLE test_hizliulasim_analytics_traffic_checks ( view_date date NOT NULL, tab_hash char(64) NOT NULL, verdict varchar(11) CHARACTER SET ascii NOT NULL, PRIMARY KEY (view_date,tab_hash) ) DEFAULT CHARACTER SET utf8mb4;',
+        'observation storage contains only one verdict per day and hashed tab');
+    foreach ($tabs as $tab) {
+        check(dispatch(session_request($goodHeaders, $tab, 1, $pageB, 'google'))->status === 204, 'visitor fixture created via page view');
+    }
+    check(dispatch(session_request($goodHeaders, $tabs[0], 2, $pageA))->status === 204, 'a second page reuses the first session');
+    $visitorData = static fn() => [$wpdb->uniqueRows, $wpdb->presenceRows, $wpdb->dailyCounts, $wpdb->minuteCounts,
+        $wpdb->dailyCountries, $wpdb->dailySources, $wpdb->botRows];
+    $before = $visitorData();
+    $wpdb->failCheckWrites = true;
+    check($post($valid)->data['status'] === 503 && !$wpdb->trafficChecks, 'write errors do not create observations');
+    $wpdb->failCheckWrites = false;
+    $private = ['x-hizliulasim-analytics-path' => '/profil', 'x-is-human' => 'fixture', 'x-forwarded-for' => '192.0.2.50'];
+    $sequences = [
+        ['clear', 'suspicious', 'suspicious', 'verified'],
+        ['verified', 'clear'],
+        ['unavailable', 'clear', 'unavailable'],
+        ['unavailable'],
+    ];
+    foreach ($sequences as $index => $sequence) {
+        foreach ($sequence as $label) {
+            $result = $post($goodHeaders + $private + [$tabHeader => $tabs[$index], $verdict => $label]);
+            check($result->status === 204 && $result->data === null && $result->headers['Cache-Control'] === 'no-store',
+                'repeated observation requests do not expose a verdict in the response');
+        }
+    }
+    check(hizliulasim_analytics_traffic_check_report($todayKey) === array_fill_keys(array_keys($empty), 1)
+        && hizliulasim_analytics_traffic_check_report($today->modify('-1 day')->format('Y-m-d')) === $empty
+        && hizliulasim_analytics_recent_suspects(time()) === [['path' => $pageA, 'sessions' => 1]],
+        'each verified, unavailable, cleared or suspect tab counts once and only the latest suspect page is listed');
+    foreach (['recent', 'daily'] as $failure) {
+        $wpdb->failCheckRead = $failure;
+        check((hizliulasim_analytics_traffic_check_report($todayKey) === null) === ($failure === 'daily')
+            && (hizliulasim_analytics_recent_suspects(time()) === null) === ($failure === 'recent'),
+            'a failed traffic check query affects only its own report');
+    }
+    $wpdb->failCheckRead = '';
+    check($before === $visitorData(), 'verdict updates, retries and errors leave visitor, source, country and crawler counts untouched');
+
+    $saved = [$wpdb->presenceRows, $wpdb->trafficChecks];
+    $now = (new DateTimeImmutable('2024-01-02 00:05:00', new DateTimeZone('Europe/Istanbul')))->getTimestamp();
+    $row = static fn(int $age, string $path) => ['seen_at' => $now - $age, 'page_path' => $path];
+    $wpdb->presenceRows = [$row(0, $pageB), $row(1799, $pageA), $row(60, $pageA), $row(1800, $pageB),
+        $row(-1, $pageB), $row(1, ''), $row(1, '/profil'), $row(1, $pageB)];
+    $wpdb->trafficChecks = [
+        '2023-12-31' => [7 => 'suspicious'],
+        '2024-01-01' => array_fill(0, 7, 'suspicious'),
+        '2024-01-02' => [0 => 'suspicious', 2 => 'suspicious'],
+    ];
+    check(hizliulasim_analytics_recent_suspects($now) === [['path' => $pageA, 'sessions' => 2], ['path' => $pageB, 'sessions' => 1]],
+        'Istanbul midnight preserves grouped active pages without duplicates, expired, future, private or stale records');
+    hizliulasim_analytics_cleanup_checks('2024-01-01');
+    check(array_keys($wpdb->trafficChecks) === ['2024-01-01', '2024-01-02'], 'cleanup retains the cutoff day and deletes older checks');
+    [$wpdb->presenceRows, $wpdb->trafficChecks] = $saved;
+})();
+
+$observationHtml = render_analytics();
+check(preg_match('~<details class="hu-analytics-sources hu-analytics-suspects">(.*?)</details>~s', $observationHtml, $suspectPanel)
+    && str_contains($suspectPanel[1], 'data-suspect-count>1</strong>')
+    && str_contains($suspectPanel[1], '<td>' . $pageA . '</td><td>1</td>')
+    && str_contains($suspectPanel[1], 'ziyaretçi toplamlarına dahildir')
+    && str_contains($observationHtml, 'renderSuspects(data.recent_suspects)'),
+    'separate collapsed live observation shows one existing session on its latest page');
+check(preg_match('~id="hu-analytics-daily-checks">(.*?)</details>~s', $observationHtml, $checkPanel)
+    && str_contains($checkPanel[1], '1 şüpheli oturum')
+    && str_contains($checkPanel[1], 'Şüpheli trafik</th><td>1</td>')
+    && str_contains($checkPanel[1], 'Doğrulanmış bot</th><td>1</td>')
+    && str_contains($checkPanel[1], 'Şüphe saptanmadı</th><td>1</td>')
+    && str_contains($checkPanel[1], 'Kontrol sonuçlanmadı</th><td>1</td>')
+    && str_contains($checkPanel[1], 'Kontrol kaydı yok</th><td>' . (count($wpdb->uniqueRows[$todayKey]) - 4) . '</td>'),
+    'daily observation shows distinct outcomes and sessions without a check separately');
+$_GET = ['analytics_day' => $yesterday];
+$previousHtml = render_analytics();
+check(str_contains($previousHtml, 'Bu gün için trafik kontrolü kaydı yok.')
+    && str_contains($previousHtml, 'data-suspect-count>1</strong>'),
+    'visiting a day without results does not affect live observations or imply zero suspicious sessions that day');
+$_GET = [];
+$readRealtime();
+check($ajaxResponse[0] === 200 && $ajaxResponse[1]['recent_suspects'] === [['path' => $pageA, 'sessions' => 1]]
+    && array_sum(array_column($ajaxResponse[1]['pages'], 'sessions')) === $ajaxResponse[1]['presence']['last_30'],
+    'the observation is separate from the rolling visitor totals');
+$presenceBeforeFailure = $ajaxResponse[1]['presence'];
+$wpdb->failCheckRead = 'recent';
+$readRealtime();
+check($ajaxResponse[0] === 200 && $ajaxResponse[1]['recent_suspects'] === null
+    && $ajaxResponse[1]['presence'] === $presenceBeforeFailure
+    && str_contains(render_analytics(), '<td colspan="2">Şüpheli trafik şu anda alınamıyor.</td>'),
+    'failed observation reads do not disrupt visitor metrics');
+$wpdb->failCheckRead = 'daily';
+check(str_contains(render_analytics(), 'Günlük trafik kontrolü şu anda alınamıyor.'),
+    'daily observation failures are not counted as clear visits');
+$wpdb->failCheckRead = '';
 
 echo "PASS ({$assertions} anonymous analytics checks)\n";

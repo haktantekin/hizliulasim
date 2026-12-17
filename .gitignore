@@ -97,6 +97,8 @@ settings.json
 !src/lib/adanaSnapshot.test.ts
 !src/lib/eskisehirSnapshot.test.ts
 !src/lib/analyticsBot.test.ts
+!src/app/api/analytics/traffic-check/route.test.ts
+!src/components/analytics/trafficCheck.test.ts
 !src/lib/isparkSnapshot.test.ts
 !src/lib/metroClient.test.ts
 !src/lib/metroSnapshot.test.ts

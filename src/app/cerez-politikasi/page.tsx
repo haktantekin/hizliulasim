@@ -47,6 +47,12 @@ export default function Page() {
           Yönlendiren sitenin adresi ve kampanya parametrelerinin değerleri saklanmaz.
         </p>
         <p>
+          Otomatik trafiği ayırt etmek için herkese açık sayfalarda Vercel BotID Basic kullanılır.
+          Vercel, tarayıcının doğrulama yanıtını ve istek bilgilerini değerlendirir.
+          Sitemiz kontrol sonucunu, tarihi ve geçici oturum kodunun özetini 30 gün boyunca ayrı bir tabloda tutar.
+          Bu değerlendirme siteye erişiminizi veya ziyaretçi sayılarını değiştirmez.
+        </p>
+        <p>
           Günlük ziyaret istatistikleri için bağlantıya göre tahmin edilen ülkenin iki harfli kodu kullanılır.
           Bu ölçümde IP adresi saklanmaz. Ülke bilgisi panelde ve indirilen raporda günlük oturum toplamı olarak gösterilir.
         </p>

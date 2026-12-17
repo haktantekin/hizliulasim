@@ -39,10 +39,22 @@ php wordpress/tests/nobetci-eczaneler.test.php
 3. Web uygulamasını sunucu ayarları tanımlandıktan sonra derleyin. WordPress adresi için mevcut `NEXT_PUBLIC_WP_API_URL` ayarı kullanılır.
 4. WordPress yönetim menüsünde **Analytics** sayfasını açın. Şu anda, son 5 dakika ve son 30 dakika kartlarında ilgili sayfalar listelenir. Kartlar ve altlarındaki grafik, panel açıkken 5 saniyede bir yenilenir. Tarih seçerek o günün sayfa dökümüne bakabilirsiniz.
 5. **URL bazında günlük trafik** alanına tam adresi veya sayfa yolunu girin. Ana sayfa için `/` kullanın. Canlı trafik ve günlük sayfa dökümündeki adresler de aynı raporu açar. Sorgu parametreleri ve bağlantıdaki `#` sonrası hesaba katılmaz. **Gün gün göster** seçilen sayfanın günlük tekil oturumlarını en yeni tarihten başlayarak listeler. İlk seçim son 30 gündür. Arşiv dahil tek seferde 366 güne kadar sorgulayabilirsiniz. Siteye kayıt gelen bir günde bu sayfa ziyaret edilmediyse 0, sitenin tamamı için kayıt yoksa — görünür.
-
 6. **Bot trafiği** bölümünde son 30 dakikada istek gönderen en güncel 10 bot ve sayfa eşleşmesi görünür. **Günlük bot trafiği** seçilen günün toplam istek sayısını, botlara göre dağılımını ve en çok istek alan 10 sayfayı gösterir. Bu istekler ziyaretçi sayılarına, kaynaklara, URL geçmişine ve Excel raporlarına girmez.
+7. **Şüpheli trafik** bölümünde son 30 dakikada etkin olan işaretli oturumlar son açık sayfalarına göre listelenir. **Günlük şüpheli trafik** seçilen günün tekil oturumlarını kontrol sonucuna göre ayırır. Her iki bölümdeki oturumlar mevcut ziyaretçi toplamlarının içindedir. Günlük ve aylık ülke tabloları başlıklarından açılır.
 
-Bot raporu için önce CMS eklentisinin 1.12.0 sürümünü, ardından web güncellemesini yayımlayın. Web sunucusu herkese açık sayfalara gelen belge isteklerini (GET) yanıt oluşmadan önce değerlendirir. Tanınan botların JavaScript ile gönderdiği ek bildirimleri saymaz. Sınıflandırma istekte bildirilen `User-Agent` bilgisine dayanır. Bot kimliği doğrulanmaz ve önceki kayıtlar geriye dönük ayrıştırılamaz. İlk bot isteğinde oluşan ayrı tablo yalnızca İstanbul tarihini, bot grubunu, sorgu parametreleri çıkarılmış sayfa yolunu, istek sayısını ve son istek zamanını saklar.
+### BotID Basic ile gözlem
+
+Önce Analytics eklentisini 1.13.0 sürümüne güncelleyin ve ardından web uygulamasını Vercel'e yayımlayın. Vercel üretim ortamında OIDC erişimini ve ziyaret sonrası günlük rapora bir sonuç geldiğini doğrulayın. Ücretli Deep Analysis kullanılmaz. [Vercel BotID kurulumu](https://vercel.com/docs/botid/get-started)
+
+Başarıyla kaydedilen herkese açık bir sayfa için tarayıcı ayrı bir `POST /api/analytics/traffic-check` isteği yapar. Aynı belge ve oturum için günde bir kez dener. Canlılık bildirimleri kontrol başlatmaz. BotID yanıtını yalnızca sunucu değerlendirir. CMS aynı gün sayılmış bir oturumla eşleşen sonucu saklar. Aynı oturumda birden çok kontrol varsa şüpheli sonucu önceliklidir. Sonra doğrulanmış bot, şüphe saptanmadı ve sonuçlanmadı sırası izlenir. Kontrol sonucu, tarih ve geçici kodun özeti saatlik temizlikle son 30 gün için tutulur.
+
+Kontrolü başlatmayan istemciler, doğrulama betiğinin engellenmesi ve yayın öncesi kayıtlar kontrol kaydı olmayan gruba girebilir. Sonuç alınamayan kontroller şüpheli sayılmaz. Gözlem modunda hiçbir sonuç erişimi, oturum sayımını veya Excel raporlarını değiştirmez.
+
+### Kendini bot olarak tanıtan araçlar
+
+Web sunucusu herkese açık sayfalara gelen belge isteklerini (GET) yanıt oluşmadan önce değerlendirir. Tanınan botların JavaScript ile gönderdiği ek bildirimleri saymaz. Sınıflandırma istekte bildirilen `User-Agent` bilgisine dayanır. Bot kimliği doğrulanmaz ve önceki kayıtlar geriye dönük ayrıştırılamaz. İlk bot isteğinde oluşan ayrı tablo yalnızca İstanbul tarihini, bot grubunu, sorgu parametreleri çıkarılmış sayfa yolunu, istek sayısını ve son istek zamanını saklar.
+
+### Oturum ölçümü
 
 Desteklenen tarayıcılarda siteye açık sekmeler bellekteki bir geçici oturum kodunu paylaşır. Bu paylaşımı desteklemeyen tarayıcılarda kod sekmeye özgüdür. Canlı listede bir oturum son etkin olduğu sayfaya yazılır. Günlük sayfa dökümünde oturum aynı sayfaya kaç kez girerse girsin bir kez sayılır. Genel 7 ve 30 günlük sayılar, günlük veya sayfa toplamlarını toplamak yerine seçili dönemdeki farklı oturumları sayar.
 
