@@ -39,8 +39,8 @@ function hizliulasim_analytics_worksheet_xml(array $rows, array $widths, bool $f
 }
 
 /** @param list<object{page_path: string, session_count: int|string}> $pages */
-function hizliulasim_analytics_build_xlsx(string $path, string $period_label, string $period_value, int $total, array $pages, array $countries): bool {
-    if (!class_exists(ZipArchive::class) || max(count($pages), count($countries)) >= 1048576) {
+function hizliulasim_analytics_build_xlsx(string $path, string $period_label, string $period_value, int $total, array $pages, array $breakdowns): bool {
+    if (!class_exists(ZipArchive::class) || max([count($pages), ...array_values(array_map('count', $breakdowns))]) >= 1048576) {
         return false;
     }
 
@@ -58,20 +58,52 @@ function hizliulasim_analytics_build_xlsx(string $path, string $period_label, st
     foreach ($pages as $page) {
         $page_rows[] = [$page->page_path, (int) $page->session_count];
     }
-    $country_rows = [['Tarih', 'Ülke kodu', 'Ülke', 'Tekil oturum']];
-    foreach ($countries as $country) {
-        $country_rows[] = [$country['date'], $country['code'], $country['label'], $country['sessions']];
+    $sheets = [
+        'Özet' => hizliulasim_analytics_worksheet_xml($summary, [32, 22]),
+        'Sayfalar' => hizliulasim_analytics_worksheet_xml($page_rows, [96, 22], true),
+    ];
+    foreach ([
+        'daily_countries' => ['Günlük Ülkeler', 'Tarih', true],
+        'daily_sources' => ['Günlük Kaynaklar', 'Tarih', false],
+        'monthly_countries' => ['Aylık Ülkeler', 'Ay', true],
+        'monthly_sources' => ['Aylık Kaynaklar', 'Ay', false],
+    ] as $key => [$name, $time_label, $is_country]) {
+        if (!array_key_exists($key, $breakdowns)) {
+            continue;
+        }
+        $rows = [$is_country
+            ? [$time_label, 'Ülke kodu', 'Ülke', 'Tekil oturum']
+            : [$time_label, 'Trafik kaynağı', 'Tekil oturum']];
+        foreach ($breakdowns[$key] as $row) {
+            $rows[] = $is_country
+                ? [$row['date'], $row['code'], $row['label'], $row['sessions']]
+                : [$row['date'], $row['label'], $row['sessions']];
+        }
+        $sheets[$name] = hizliulasim_analytics_worksheet_xml($rows, $is_country ? [16, 15, 45, 18] : [16, 45, 18], true);
     }
 
-    $contents = <<<'XML'
+    $sheet_types = $sheet_declarations = $sheet_links = '';
+    $sheet_parts = [];
+    $index = 0;
+    foreach ($sheets as $name => $xml) {
+        $index++;
+        $sheet_path = "worksheets/sheet{$index}.xml";
+        $part = 'xl/' . $sheet_path;
+        $rel = 'rIdSheet' . $index;
+        $escaped_name = htmlspecialchars($name, ENT_QUOTES | ENT_XML1 | ENT_SUBSTITUTE, 'UTF-8');
+        $sheet_types .= "<Override PartName=\"/{$part}\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>";
+        $sheet_declarations .= "<sheet name=\"{$escaped_name}\" sheetId=\"{$index}\" r:id=\"{$rel}\"/>";
+        $sheet_links .= "<Relationship Id=\"{$rel}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"{$sheet_path}\"/>";
+        $sheet_parts[$part] = $xml;
+    }
+
+    $contents = <<<XML
     <?xml version="1.0" encoding="UTF-8"?>
     <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
       <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
       <Default Extension="xml" ContentType="application/xml"/>
       <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
-      <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
-      <Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
-      <Override PartName="/xl/worksheets/sheet3.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+      {$sheet_types}
       <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
     </Types>
     XML;
@@ -83,26 +115,22 @@ function hizliulasim_analytics_build_xlsx(string $path, string $period_label, st
     </Relationships>
     XML;
 
-    $workbook = <<<'XML'
+    $workbook = <<<XML
     <?xml version="1.0" encoding="UTF-8"?>
     <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"
       xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
       <bookViews><workbookView activeTab="0"/></bookViews>
       <sheets>
-        <sheet name="Özet" sheetId="1" r:id="rId1"/>
-        <sheet name="Sayfalar" sheetId="2" r:id="rId2"/>
-        <sheet name="Günlük Ülkeler" sheetId="3" r:id="rId4"/>
+        {$sheet_declarations}
       </sheets>
     </workbook>
     XML;
 
-    $workbook_relationships = <<<'XML'
+    $workbook_relationships = <<<XML
     <?xml version="1.0" encoding="UTF-8"?>
     <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-      <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
-      <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>
-      <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
-      <Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet3.xml"/>
+      <Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+      {$sheet_links}
     </Relationships>
     XML;
 
@@ -138,10 +166,7 @@ function hizliulasim_analytics_build_xlsx(string $path, string $period_label, st
         'xl/workbook.xml' => $workbook,
         'xl/_rels/workbook.xml.rels' => $workbook_relationships,
         'xl/styles.xml' => $styles,
-        'xl/worksheets/sheet1.xml' => hizliulasim_analytics_worksheet_xml($summary, [32, 22]),
-        'xl/worksheets/sheet2.xml' => hizliulasim_analytics_worksheet_xml($page_rows, [96, 22], true),
-        'xl/worksheets/sheet3.xml' => hizliulasim_analytics_worksheet_xml($country_rows, [16, 15, 45, 18], true),
-    ];
+    ] + $sheet_parts;
 
     foreach ($entries as $name => $xml) {
         if (!$archive->addFromString($name, $xml)) {

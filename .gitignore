@@ -96,6 +96,7 @@ settings.json
 !src/lib/konyaSnapshot.test.ts
 !src/lib/adanaSnapshot.test.ts
 !src/lib/eskisehirSnapshot.test.ts
+!src/lib/analyticsBot.test.ts
 !src/lib/isparkSnapshot.test.ts
 !src/lib/metroClient.test.ts
 !src/lib/metroSnapshot.test.ts

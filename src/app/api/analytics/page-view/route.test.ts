@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createAnalyticsPost, createPageViewPost } from './handler.ts';
 import { analyticsSourceHeader, classifyAnalyticsSource } from './source.ts';
+import { createBotReporter } from '../bot-traffic.ts';
 
 const siteUrl = 'https://hizliulasim.com';
 const route = `${siteUrl}/api/analytics/page-view`;
@@ -23,6 +24,70 @@ function request({ url = route, body, headers }: { url?: string; body?: string; 
     body,
   });
 }
+
+test('a crawl is a separate request without an identity, not a page view, presence or interaction', async (t) => {
+  const fetchImpl = t.mock.fn<typeof fetch>(async () => new Response(null, { status: 204 }));
+  const report = createBotReporter({ ...config, fetchImpl });
+  const headers = {
+    Origin: siteUrl, 'User-Agent': 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)',
+    [tabHeader]: tabId, [pathHeader]: '/yol-tarifi', [analyticsSourceHeader]: 'google',
+    'X-Hizliulasim-Analytics-Bot': 'openai', 'X-Forwarded-For': '192.0.2.10', Cookie: 'private=test',
+  };
+  const doc = new Request(siteUrl + '/otobus-hatlari/89M?private=1', { headers });
+  await report(doc, '/otobus-hatlari/89M');
+  for (const event of ['page-view', 'presence', 'activity', 'aggregate', 'guide-map-click'] as const) {
+    const post = createAnalyticsPost(event, { ...config, fetchImpl });
+    assert.equal((await post(request({ headers }))).status, 204);
+    assert.equal((await post(request({ headers: { ...headers, Origin: 'https://elsewhere.example' } }))).status, 403);
+  }
+  assert.equal(fetchImpl.mock.callCount(), 1);
+  const [url, init] = fetchImpl.mock.calls[0].arguments;
+  assert.equal(String(url), 'https://cms.example.com/wp-json/hizliulasim/v1/analytics/bot');
+  assert.equal(init?.method, 'POST');
+  assert.equal(init?.body, undefined);
+  assert.equal(init?.redirect, 'error');
+  assert.equal(init?.referrerPolicy, 'no-referrer');
+  assert.deepEqual([...new Headers(init?.headers)], [
+    ['x-hizliulasim-analytics-bot', 'googlebot'],
+    ['x-hizliulasim-analytics-key', config.secret],
+    ['x-hizliulasim-analytics-path', '/otobus-hatlari/89m'],
+  ]);
+});
+
+test('a person opening a Google result still counts as a visitor and cannot inject a bot classification', async (t) => {
+  const fetchImpl = t.mock.fn<typeof fetch>(async () => new Response(null, { status: 204 }));
+  const headers = {
+    Origin: siteUrl, 'User-Agent': 'Mozilla/5.0 (Linux; Android 15) Chrome/130 Mobile Safari/537.36 GSA/300.1',
+    [tabHeader]: tabId, [analyticsSourceHeader]: 'google', 'X-Hizliulasim-Analytics-Bot': 'googlebot',
+  };
+  assert.equal(createBotReporter({ ...config, fetchImpl })(new Request(siteUrl, { headers }), '/'), null);
+  await createPageViewPost({ ...config, fetchImpl })(request({ headers }));
+  assert.equal(fetchImpl.mock.callCount(), 1);
+  const [url, init] = fetchImpl.mock.calls[0].arguments;
+  assert.equal(String(url), 'https://cms.example.com/wp-json/hizliulasim/v1/analytics/page-view');
+  assert.equal(new Headers(init?.headers).get(analyticsSourceHeader), 'google');
+  assert.equal(new Headers(init?.headers).has('X-Hizliulasim-Analytics-Bot'), false);
+});
+
+test('only public document GETs can produce bot requests and CMS failures stay isolated', async (t) => {
+  const fetchImpl = t.mock.fn<typeof fetch>(async () => { throw new Error('unavailable'); });
+  const report = createBotReporter({ ...config, fetchImpl });
+  const make = (extra: Record<string, string> = {}, method = 'GET', suffix = '') =>
+    new Request(siteUrl + '/' + suffix, { method, headers: { 'User-Agent': 'GPTBot/1.2', ...extra } });
+  for (const path of ['/profil', '/api/analytics/page-view', '/yolculuk-paylasimi', '/robots.txt', '/icon.svg']) {
+    assert.equal(report(make(), path), null);
+  }
+  for (const req of [
+    make({}, 'HEAD'), make({}, 'POST'), make({}, 'GET', '?_rsc=123'), make({ RSC: '1' }),
+    make({ 'Sec-Fetch-Dest': 'image' }), make({ 'Sec-Purpose': 'prefetch;prerender' }),
+    make({ 'Next-Router-Prefetch': '1' }), make({ Accept: 'application/json' }),
+  ]) assert.equal(report(req, '/'), null);
+  assert.equal(createBotReporter({ ...config, secret: '', fetchImpl })(make(), '/'), null);
+  assert.equal(fetchImpl.mock.callCount(), 0);
+  await report(make({ Accept: 'text/html' }), '/');
+  assert.equal(fetchImpl.mock.callCount(), 1);
+  assert.equal(new Headers(fetchImpl.mock.calls[0].arguments[1]?.headers).get('X-Hizliulasim-Analytics-Bot'), 'openai');
+});
 
 test('sends a single bodyless count without visitor metadata', async (t) => {
   const fetchImpl = t.mock.fn<typeof fetch>(async () => new Response(null, { status: 204 }));

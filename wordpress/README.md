@@ -37,15 +37,22 @@ php wordpress/tests/nobetci-eczaneler.test.php
 1. `mu-plugins/hizliulasim-anonymous-analytics.php` dosyasını CMS'te `wp-content/mu-plugins/` dizinine yükleyin veya `hizliulasim-anonymous-analytics` klasörüyle ZIP paketine alıp WordPress Eklentiler ekranından kurarak etkinleştirin. Tek bir kurulum yöntemi kullanın.
 2. Web ve CMS, mevcut ortak yeniden doğrulama anahtarından sayaca özel bir anahtar türetir. Ayrı bir anahtar kullanılacaksa web sunucusunda `ANONYMOUS_ANALYTICS_SECRET` ve CMS sunucusunda aynı ortam değişkeni veya `HIZLIULASIM_ANONYMOUS_ANALYTICS_SECRET` sabiti tanımlanır. Anahtarı repoya eklemeyin.
 3. Web uygulamasını sunucu ayarları tanımlandıktan sonra derleyin. WordPress adresi için mevcut `NEXT_PUBLIC_WP_API_URL` ayarı kullanılır.
-4. WordPress yönetim menüsünde **Analytics** sayfasını açın. Canlı kartlar, son etkinlik grafiği ve son 30 dakikadaki sayfalar panel açıkken 5 saniyede bir yenilenir. Tarih seçerek o günün sayfa dökümüne bakabilirsiniz.
+4. WordPress yönetim menüsünde **Analytics** sayfasını açın. Şu anda, son 5 dakika ve son 30 dakika kartlarında ilgili sayfalar listelenir. Kartlar ve altlarındaki grafik, panel açıkken 5 saniyede bir yenilenir. Tarih seçerek o günün sayfa dökümüne bakabilirsiniz.
+5. **URL bazında günlük trafik** alanına tam adresi veya sayfa yolunu girin. Ana sayfa için `/` kullanın. Canlı trafik ve günlük sayfa dökümündeki adresler de aynı raporu açar. Sorgu parametreleri ve bağlantıdaki `#` sonrası hesaba katılmaz. **Gün gün göster** seçilen sayfanın günlük tekil oturumlarını en yeni tarihten başlayarak listeler. İlk seçim son 30 gündür. Arşiv dahil tek seferde 366 güne kadar sorgulayabilirsiniz. Siteye kayıt gelen bir günde bu sayfa ziyaret edilmediyse 0, sitenin tamamı için kayıt yoksa — görünür.
 
-Her sekmenin geçici oturum kodu tarayıcı belleğinde tutulur. Canlı listede bir oturum son sayfasına yazılır. Günlük sayfa dökümünde oturum aynı sayfaya kaç kez girerse girsin bir kez sayılır. Genel 7 ve 30 günlük sayılar, günlük veya sayfa toplamlarını toplamak yerine seçili dönemdeki farklı oturumları sayar.
+6. **Bot trafiği** bölümünde son 30 dakikada istek gönderen en güncel 10 bot ve sayfa eşleşmesi görünür. **Günlük bot trafiği** seçilen günün toplam istek sayısını, botlara göre dağılımını ve en çok istek alan 10 sayfayı gösterir. Bu istekler ziyaretçi sayılarına, kaynaklara, URL geçmişine ve Excel raporlarına girmez.
 
-Canlı ve günlük kaynak dökümleri, oturum başına bir kaynak kategorisi gösterir. Kaynak adresi saklanmaz. Kategori bildirilmeyen oturumlar **Kaynak kaydedilmedi** altında görünür.
+Bot raporu için önce CMS eklentisinin 1.12.0 sürümünü, ardından web güncellemesini yayımlayın. Web sunucusu herkese açık sayfalara gelen belge isteklerini (GET) yanıt oluşmadan önce değerlendirir. Tanınan botların JavaScript ile gönderdiği ek bildirimleri saymaz. Sınıflandırma istekte bildirilen `User-Agent` bilgisine dayanır. Bot kimliği doğrulanmaz ve önceki kayıtlar geriye dönük ayrıştırılamaz. İlk bot isteğinde oluşan ayrı tablo yalnızca İstanbul tarihini, bot grubunu, sorgu parametreleri çıkarılmış sayfa yolunu, istek sayısını ve son istek zamanını saklar.
 
-Günlük ülke tablosu, Vercel'in ülke kodunu gün içinde oturum başına bir kez sayar. IP adresi WordPress'e gönderilmez. Eski veriler veya ülke kodu eksik oturumlar **Ülke bilinmiyor** altında yer alır. Günlük ve aylık Excel raporundaki **Günlük Ülkeler** çalışma sayfası aynı günlük dağılımı gösterir. Arşive ülke başına yalnızca günlük toplam yazılır.
+Desteklenen tarayıcılarda siteye açık sekmeler bellekteki bir geçici oturum kodunu paylaşır. Bu paylaşımı desteklemeyen tarayıcılarda kod sekmeye özgüdür. Canlı listede bir oturum son etkin olduğu sayfaya yazılır. Günlük sayfa dökümünde oturum aynı sayfaya kaç kez girerse girsin bir kez sayılır. Genel 7 ve 30 günlük sayılar, günlük veya sayfa toplamlarını toplamak yerine seçili dönemdeki farklı oturumları sayar.
+
+Günlük ve aylık kaynak dökümleri, oturum başına bir kaynak kategorisi gösterir. Kaynak adresi saklanmaz. Kategori bildirilmeyen oturumlar **Kaynak kaydedilmedi** altında görünür.
+
+Günlük ülke tablosu Vercel'in ülke kodunu gün içinde oturum başına bir kez sayar. IP adresi WordPress'e gönderilmez. Ülke kodu eksik oturumlar **Ülke bilinmiyor** altında yer alır. Her iki Excel raporu günlük ülke ve trafik kaynağı dağılımını içerir. Aylık raporda her oturumun ay içindeki ilk bilinen ülkesi ve kaynağı kullanılır. Tamamlanan ayların günlük ve aylık dökümleri, ayrıntılı oturum kayıtları temizlenmeden önce toplam olarak arşivlenir.
 
 Canlı sayfa bilgisi zaman penceresi sonunda rapordan çıkar. WordPress'in saatlik görevi eski canlı kayıtları ve 30 günlük pencerenin dışındaki oturum kayıtlarını siler. Tekil ölçüm, CMS eklentisi ve web güncellemesi birlikte çalışmaya başladığında veri alır.
+
+Etkin sayfalar tabloları, URL'nin önünde o aralıkta sayfayı açık tutan oturumların bilinen ülke bayraklarını gösterir. Ülke, oturumun bugünkü kaydından veya gerekiyorsa dünkü kaydından alınır. [Flagpedia](https://flagpedia.net/download/images) görselleri eklentiyle birlikte sunulur.
 
 ### Canlı hareketler
 

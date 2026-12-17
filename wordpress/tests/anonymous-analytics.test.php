@@ -62,6 +62,7 @@ class TestAnalyticsWpdb
     public bool $minuteSchemaVerified = true;
     public bool $presenceSchemaVerified = true;
     public bool $pagesSchemaVerified = true;
+    public bool $botSchemaVerified = true;
     public bool $presenceSourceColumn = true;
     public bool $pagesSourceColumn = true;
     public bool $countryColumn = false;
@@ -72,6 +73,8 @@ class TestAnalyticsWpdb
     public bool $failUniqueWrites = false;
     public bool $failUniqueReads = false;
     public bool $failUniqueTotals = false;
+    public bool $failBotWrites = false;
+    public string $failBotRead = '';
     private bool $errorsSuppressed = false;
     public array $schemaQueries = [];
     public array $dailyCounts = [];
@@ -81,7 +84,11 @@ class TestAnalyticsWpdb
     public array $dailySources = [];
     public array $dailyCountries = [];
     public array $archivedDailyTotals = [];
+    public array $archivedDailyPages = [];
+    public array $archivedMonthlyTotals = [];
     public array $archivedCountries = [];
+    public array $archivedAttribution = [];
+    public array $botRows = [];
     public int $writes = 0;
     public int $presenceReads = 0;
     public int $uniqueReads = 0;
@@ -101,7 +108,10 @@ class TestAnalyticsWpdb
         if ($statement === ['SHOW COLUMNS FROM test_hizliulasim_analytics_pages LIKE %s', ['country\\_code']]) {
             return $this->countryColumn ? 'country_code' : null;
         }
-        foreach (['totals', 'page_totals', 'country_totals'] as $suffix) {
+        if ($statement === ['SHOW TABLES LIKE %s', [$this->esc_like('test_hizliulasim_analytics_bots')]]) {
+            return $this->botSchemaVerified ? 'test_hizliulasim_analytics_bots' : null;
+        }
+        foreach (['totals', 'page_totals', 'country_totals', 'attribution_totals'] as $suffix) {
             $name = 'test_hizliulasim_analytics_' . $suffix;
             if ($statement === ['SHOW TABLES LIKE %s', [$this->esc_like($name)]]) {
                 return $name;
@@ -135,6 +145,23 @@ class TestAnalyticsWpdb
         }
         [$sql, $params] = $statement;
         $normalized = preg_replace('/\s+/', ' ', trim($sql));
+        if (str_starts_with($normalized, 'INSERT INTO test_hizliulasim_analytics_bots ')) {
+            check($normalized === 'INSERT INTO test_hizliulasim_analytics_bots (view_date, bot, page_path, request_count, last_seen) VALUES (%s, %s, %s, 1, %d) ON DUPLICATE KEY UPDATE request_count = request_count + 1, last_seen = GREATEST(last_seen, VALUES(last_seen))',
+                'bot requests increment atomically and never move the most recent visit back in time');
+            [$day, $bot, $path, $seen] = $params;
+            $localDate = (new DateTimeImmutable('@' . $seen))->setTimezone(new DateTimeZone('Europe/Istanbul'));
+            check(count($params) === 4 && $day === $localDate->format('Y-m-d') && isset(HIZLIULASIM_ANALYTICS_BOTS[$bot])
+                && $path === hizliulasim_analytics_public_path($path), 'only an Istanbul date, known bot, public path and timestamp reach bot storage');
+            if ($this->failBotWrites) {
+                return false;
+            }
+            $prior = $this->botRows[$day][$bot][$path] ?? ['request_count' => 0, 'last_seen' => 0];
+            $this->botRows[$day][$bot][$path] = [
+                'request_count' => $prior['request_count'] + 1,
+                'last_seen' => max($prior['last_seen'], $seen),
+            ];
+            return 1;
+        }
         if (str_starts_with($normalized, 'INSERT INTO test_hizliulasim_analytics_presence ')) {
             $hasSource = str_contains($normalized, 'traffic_source');
             $columns = $hasSource ? ', traffic_source' : '';
@@ -249,10 +276,40 @@ class TestAnalyticsWpdb
                     $count = count(array_filter($tabs, static fn (array $paths) => isset($paths[''])));
                     $this->archivedDailyTotals[$day] = max($this->archivedDailyTotals[$day] ?? 0, $count);
                 }
+            } elseif ($params[0] === 'month') {
+                foreach ($this->sessionTotals('month', '0001-01-01', $params[1], false) as $month => $count) {
+                    $this->archivedMonthlyTotals[$month] = max($this->archivedMonthlyTotals[$month] ?? 0, $count);
+                }
+            }
+            return 1;
+        }
+        if (str_starts_with($normalized, 'INSERT INTO test_hizliulasim_analytics_attribution_totals ')) {
+            [$period, $kind, $before] = $params;
+            check(str_contains($normalized, 'ON DUPLICATE KEY UPDATE session_count = GREATEST('),
+                'archived daily and monthly categories are idempotent');
+            foreach ($this->categoryTotals($period, $kind, '0001-01-01', $before, false) as $date => $counts) {
+                foreach ($counts as $code => $count) {
+                    $prior = $this->archivedAttribution[$period][$kind][$date][$code] ?? 0;
+                    $this->archivedAttribution[$period][$kind][$date][$code] = max($prior, $count);
+                }
             }
             return 1;
         }
         if (str_starts_with($normalized, 'INSERT INTO test_hizliulasim_analytics_page_totals ')) {
+            if ($params[0] === 'day') {
+                foreach ($this->uniqueRows as $day => $tabs) {
+                    if ($day >= $params[1]) continue;
+                    $counts = [];
+                    foreach ($tabs as $paths) {
+                        foreach ($paths as $path => $exists) {
+                            if ($path !== '') $counts[$path] = ($counts[$path] ?? 0) + 1;
+                        }
+                    }
+                    foreach ($counts as $path => $count) {
+                        $this->archivedDailyPages[$day][$path] = max($this->archivedDailyPages[$day][$path] ?? 0, $count);
+                    }
+                }
+            }
             return 1;
         }
         if (str_starts_with($normalized, 'INSERT INTO test_hizliulasim_realtime_page_views ')) {
@@ -313,34 +370,54 @@ class TestAnalyticsWpdb
         [$sql, $params] = $statement;
         $normalized = preg_replace('/\s+/', ' ', trim($sql));
         $this->last_error = '';
+        if (str_contains($normalized, 'FROM test_hizliulasim_analytics_bots ')) {
+            return $this->botResults($normalized, $params);
+        }
         if (str_contains($normalized, 'FROM test_hizliulasim_analytics_presence ')) {
             $hasSource = str_contains($normalized, 'traffic_source');
-            $column = $hasSource ? ', traffic_source' : '';
-            check($normalized === "SELECT seen_at, page_path{$column}, COUNT(*) AS session_count FROM test_hizliulasim_analytics_presence WHERE seen_at > %d AND seen_at <= %d GROUP BY seen_at, page_path{$column}", 'live report reads net presence grouped once by its source');
+            $hasCountry = str_contains($normalized, 'AS report_country');
+            if ($hasCountry) {
+                [$currentDay, $previousDay, $from, $through] = $params;
+                check(str_contains($normalized, "current_day.view_date = %s AND current_day.page_path = ''")
+                    && str_contains($normalized, "previous_day.view_date = %s AND previous_day.page_path = ''")
+                    && str_contains($normalized, "AND presence.page_path <> ''")
+                    && str_ends_with($normalized, 'GROUP BY presence.seen_at, presence.page_path' . ($hasSource ? ', presence.traffic_source' : '') . ', report_country'),
+                    'live countries join at most one overall row per day and only include sessions with a public page');
+            } else {
+                [$from, $through] = $params;
+                $column = $hasSource ? ', traffic_source' : '';
+                check($normalized === "SELECT seen_at, page_path{$column}, COUNT(*) AS session_count FROM test_hizliulasim_analytics_presence WHERE seen_at > %d AND seen_at <= %d AND page_path <> '' GROUP BY seen_at, page_path{$column}", 'live report reads only presence with a public page, grouped once by its source');
+            }
             $this->presenceReads++;
             if ($this->failPresenceReads) {
                 $this->last_error = 'test presence read failure';
                 return [];
             }
-            [$from, $through] = $params;
             check($through - $from === 1_800, 'live report uses a 30-minute window');
             $groups = [];
-            foreach ($this->presenceRows as $record) {
+            foreach ($this->presenceRows as $hash => $record) {
                 ['seen_at' => $seenAt, 'page_path' => $path] = $record;
-                if ($seenAt > $from && $seenAt <= $through) {
+                if ($seenAt > $from && $seenAt <= $through && $path !== '') {
                     $source = $hasSource ? ($record['traffic_source'] ?? '') : '';
-                    $groups[$seenAt][$path][$source] = ($groups[$seenAt][$path][$source] ?? 0) + 1;
+                    $country = $hasCountry ? (($this->dailyCountries[$currentDay][$hash] ?? '')
+                        ?: ($this->dailyCountries[$previousDay][$hash] ?? '')) : '';
+                    $groups[$seenAt][$path][$source][$country] = ($groups[$seenAt][$path][$source][$country] ?? 0) + 1;
                 }
             }
             $results = [];
             foreach ($groups as $seenAt => $paths) {
                 foreach ($paths as $path => $sources) {
-                    foreach ($sources as $source => $count) {
-                        $result = ['seen_at' => (string) $seenAt, 'page_path' => $path, 'session_count' => (string) $count];
-                        if ($hasSource) {
-                            $result['traffic_source'] = $source;
+                    foreach ($sources as $source => $countries) {
+                        foreach ($countries as $country => $count) {
+                            $result = ['seen_at' => (string) $seenAt, 'page_path' => $path, 'session_count' => (string) $count];
+                            if ($hasSource) {
+                                $result['traffic_source'] = $source;
+                            }
+                            if ($hasCountry) {
+                                $result['report_country'] = $country;
+                            }
+                            $results[] = (object) $result;
                         }
-                        $results[] = (object) $result;
                     }
                 }
             }
@@ -351,10 +428,56 @@ class TestAnalyticsWpdb
             $this->last_error = 'test unique history read failure';
             return [];
         }
+        if (str_ends_with($normalized, 'AS page_history GROUP BY period_start')) {
+            [$first, $last, $path] = $params;
+            check($params === [$first, $last, $path, $path, $first, $last, $first, $last, $first, $last]
+                && $path !== '' && str_contains($normalized, 'MAX(session_count)')
+                && str_contains($normalized, "FROM test_hizliulasim_analytics_page_totals WHERE period_type = 'day' AND period_start BETWEEN %s AND %s AND page_path = %s")
+                && str_contains($normalized, 'SELECT view_date, COUNT(*) FROM test_hizliulasim_analytics_pages WHERE page_path = %s AND view_date BETWEEN %s AND %s GROUP BY view_date')
+                && str_contains($normalized, "FROM test_hizliulasim_analytics_totals WHERE period_type = 'day'")
+                && str_contains($normalized, "WHERE page_path = '' AND view_date BETWEEN %s AND %s"),
+                'URL history uses the same exact path and dates on both sides of archival, with coverage markers');
+            $results = [];
+            foreach ($this->archivedDailyTotals + $this->uniqueRows as $day => $_) {
+                if ($day < $first || $day > $last) continue;
+                $recent = count(array_filter($this->uniqueRows[$day] ?? [], static fn(array $paths) => isset($paths[$path])));
+                $count = max($recent, $this->archivedDailyPages[$day][$path] ?? 0);
+                $results[] = (object) ['period_start' => $day, 'session_count' => (string) $count];
+            }
+            return $results;
+        }
         if (str_starts_with($normalized, 'SELECT period_start, MAX(session_count) AS session_count')) {
             return [];
         }
-        if (str_starts_with($normalized, 'SELECT view_date, country_code, MAX(session_count) AS session_count')) {
+        if (str_starts_with($normalized, 'SELECT period_start, bucket_key, MAX(session_count) AS session_count')) {
+            [$period, $first, $last] = $params;
+            $kind = str_contains($normalized, "country_code <> ''") || ($params[6] ?? '') === 'country'
+                ? 'country' : 'source';
+            $hasLive = str_contains($normalized, "country_code <> ''") || str_contains($normalized, "traffic_source <> ''");
+            if ($period === 'month' && $hasLive) {
+                check(str_contains($normalized, "SUBSTRING(MIN(CONCAT(view_date, '|', ")
+                    && str_contains($normalized, 'GROUP BY period_start, tab_hash'),
+                    'monthly country and source select the first known category for each distinct tab');
+            }
+            $storedTotals = $period === 'month' ? $this->archivedMonthlyTotals : $this->archivedDailyTotals;
+            $liveTotals = $this->sessionTotals($period, $first, $last);
+            $days = [];
+            foreach ([$storedTotals, $liveTotals] as $periodTotals) {
+                foreach ($periodTotals as $date => $count) {
+                    $days[$date][''] = max($days[$date][''] ?? 0, $count);
+                }
+            }
+            $liveCategories = $hasLive ? $this->categoryTotals($period, $kind, $first, $last) : [];
+            foreach ([$this->archivedAttribution[$period][$kind] ?? [], $liveCategories] as $categoryRows) {
+                foreach ($categoryRows as $date => $counts) {
+                    foreach ($counts as $code => $count) {
+                        $days[$date][$code] = max($days[$date][$code] ?? 0, $count);
+                    }
+                }
+            }
+            return $this->formatCategoryRows($days, $first, $last);
+        }
+        if (str_starts_with($normalized, 'SELECT view_date AS period_start, country_code AS bucket_key, MAX(session_count) AS session_count')) {
             [$first, $last] = $params;
             check(str_contains($normalized, "AND page_path = ''") && str_contains($normalized, 'GROUP BY view_date, country_code')
                 && array_chunk($params, 2) === array_fill(0, intdiv(count($params), 2), [$first, $last]), 'countries are grouped by date and counted from site rows only');
@@ -373,17 +496,7 @@ class TestAnalyticsWpdb
                     }
                 }
             }
-            ksort($days);
-            $results = [];
-            foreach ($days as $day => $counts) {
-                if ($day < $first || $day > $last) continue;
-                ksort($counts);
-                arsort($counts);
-                foreach ($counts as $code => $count) {
-                    $results[] = (object) ['view_date' => $day, 'country_code' => $code, 'session_count' => $count];
-                }
-            }
-            return $results;
+            return $this->formatCategoryRows($days, $first, $last);
         }
         if (str_contains($normalized, 'AS session_count FROM test_hizliulasim_analytics_pages')) {
             $hasSource = str_starts_with($normalized, 'SELECT traffic_source');
@@ -436,6 +549,95 @@ class TestAnalyticsWpdb
         }
         return $results;
     }
+
+    private function botResults(string $sql, array $params): array
+    {
+        $recent = str_starts_with($sql, 'SELECT bot, page_path,');
+        $field = $recent ? 'recent' : (str_starts_with($sql, 'SELECT bot,') ? 'bot' : 'page_path');
+        if ($this->failBotRead === $field) {
+            $this->last_error = 'test bot read failure';
+            return [];
+        }
+        if ($recent) {
+            check($sql === 'SELECT bot, page_path, MAX(last_seen) AS last_seen FROM test_hizliulasim_analytics_bots WHERE last_seen > %d AND last_seen <= %d GROUP BY bot, page_path ORDER BY last_seen DESC, bot ASC, page_path ASC LIMIT 10',
+                'recent requests use the latest timestamp for each bot and path across days');
+            [$from, $through] = $params;
+            $latest = [];
+            foreach ($this->botRows as $bots) {
+                foreach ($bots as $bot => $paths) {
+                    foreach ($paths as $path => $row) {
+                        $seen = $row['last_seen'];
+                        $key = $bot . ':' . $path;
+                        if ($seen > $from && $seen <= $through && $seen > ($latest[$key]->last_seen ?? 0)) {
+                            $latest[$key] = (object) ['bot' => $bot, 'page_path' => $path, 'last_seen' => $seen];
+                        }
+                    }
+                }
+            }
+            usort($latest, static fn($a, $b) => [-$a->last_seen, $a->bot, $a->page_path] <=> [-$b->last_seen, $b->bot, $b->page_path]);
+            return array_slice($latest, 0, 10);
+        }
+        $limit = $field === 'page_path' ? ' LIMIT 10' : '';
+        check($sql === "SELECT {$field}, SUM(request_count) AS requests FROM test_hizliulasim_analytics_bots WHERE view_date = %s GROUP BY {$field} ORDER BY requests DESC, {$field} ASC{$limit}",
+            'daily requests sum the selected date by bot or by page, limiting only the page list');
+        $totals = [];
+        foreach ($this->botRows[$params[0]] ?? [] as $bot => $paths) {
+            foreach ($paths as $path => $row) {
+                $name = $field === 'bot' ? $bot : $path;
+                $totals[$name] = ($totals[$name] ?? 0) + $row['request_count'];
+            }
+        }
+        ksort($totals);
+        arsort($totals);
+        $rows = [];
+        foreach ($totals as $name => $count) {
+            $rows[] = (object) [$field => $name, 'requests' => (string) $count];
+        }
+        return $limit ? array_slice($rows, 0, 10) : $rows;
+    }
+
+    private function sessionTotals(string $period, string $first, string $last, bool $inclusive = true): array
+    {
+        $unique = [];
+        foreach ($this->uniqueRows as $day => $tabs) {
+            if ($day < $first || ($inclusive ? $day > $last : $day >= $last)) continue;
+            $date = $period === 'month' ? substr($day, 0, 7) . '-01' : $day;
+            foreach ($tabs as $hash => $paths) {
+                if (isset($paths[''])) $unique[$date][$hash] = true;
+            }
+        }
+        return array_map('count', $unique);
+    }
+
+    private function categoryTotals(string $period, string $kind, string $first, string $last, bool $inclusive = true): array
+    {
+        $daily = $kind === 'country' ? $this->dailyCountries : $this->dailySources;
+        ksort($daily);
+        $unique = [];
+        foreach ($daily as $day => $tabs) {
+            if ($day < $first || ($inclusive ? $day > $last : $day >= $last)) continue;
+            $date = $period === 'month' ? substr($day, 0, 7) . '-01' : $day;
+            foreach ($tabs as $hash => $code) {
+                if ($code !== '') $unique[$date][$hash] ??= $code;
+            }
+        }
+        return array_map('array_count_values', $unique);
+    }
+
+    private function formatCategoryRows(array $days, string $first, string $last): array
+    {
+        ksort($days);
+        $results = [];
+        foreach ($days as $day => $counts) {
+            if ($day < $first || $day > $last) continue;
+            ksort($counts);
+            arsort($counts);
+            foreach ($counts as $code => $count) {
+                $results[] = (object) ['period_start' => $day, 'bucket_key' => $code, 'session_count' => $count];
+            }
+        }
+        return $results;
+    }
 }
 
 $wpdb = new TestAnalyticsWpdb();
@@ -453,6 +655,7 @@ function esc_html(string $text): string { return htmlspecialchars($text, ENT_QUO
 function esc_attr(string $text): string { return esc_html($text); }
 function esc_url(string $url): string { return esc_html($url); }
 function admin_url(string $path): string { return 'https://cms.example.com/wp-admin/' . $path; }
+function plugins_url(string $path, string $plugin = ''): string { return 'https://cms.example.com/wp-content/plugins/' . basename(dirname($plugin)) . '/' . $path; }
 function wp_create_nonce(string $action): string { return 'test-' . $action; }
 function wp_json_encode(mixed $value, int $flags = 0): string|false { return json_encode($value, $flags); }
 function is_wp_error(mixed $value): bool { return $value instanceof WP_Error; }
@@ -525,7 +728,13 @@ $legacyViews = $wpdb->dailyCounts;
 $legacyMinutes = $wpdb->minuteCounts;
 $legacySchema = $options['hizliulasim_analytics_schema_version'];
 $emptyLive = hizliulasim_analytics_realtime();
-check($emptyLive === ['presence' => ['now' => 0, 'last_5' => 0, 'last_30' => 0], 'minutes' => array_fill(0, 30, 0), 'pages' => [], 'sources' => []], 'old raw view data does not appear in a live unique report');
+check($emptyLive === [
+    'presence' => ['now' => 0, 'last_5' => 0, 'last_30' => 0],
+    'minutes' => array_fill(0, 30, 0),
+    'pages' => [],
+    'short_pages' => ['now' => [], 'last_5' => []],
+    'sources' => [],
+], 'old raw view data does not appear in a live unique report');
 $emptyHistory = hizliulasim_analytics_history($today);
 check($emptyHistory['last_7'] === 0 && $emptyHistory['last_30'] === 0
     && array_sum(array_column($emptyHistory['series'], 'count')) === 0, 'old raw views do not populate unique date history');
@@ -600,7 +809,10 @@ check($heartbeat->status === 204 && $heartbeat->data === null && $heartbeat->hea
     && $wpdb->uniqueRows === $historyBeforePresence, 'heartbeat never adds a historical view');
 check(dispatch(session_request($goodHeaders, $tabA, 3), $presencePath)->status === 204, 'a pathless heartbeat can move the latest sequence');
 $live = hizliulasim_analytics_realtime();
-check($live['presence']['last_30'] === 1 && $live['pages'] === [] && $wpdb->presenceRows[$tabAHash]['page_path'] === '', 'pathless transition clears the old public label without dropping the tab');
+check($live['presence'] === ['now' => 0, 'last_5' => 0, 'last_30' => 0]
+    && array_sum($live['minutes']) === 0 && $live['sources'] === [] && $live['pages'] === []
+    && $live['short_pages'] === ['now' => [], 'last_5' => []]
+    && $wpdb->presenceRows[$tabAHash]['page_path'] === '', 'pathless transition clears the public page and is excluded from all live metrics');
 check($wpdb->uniqueRows === $historyBeforePresence, 'a pathless heartbeat also leaves date history untouched');
 
 check(dispatch(session_request($goodHeaders, $tabB, 1, $pageB))->status === 204, 'a new tab can visit the same public page');
@@ -608,7 +820,8 @@ check(dispatch(session_request($goodHeaders, $tabC, 1, '/profil/secret?token=fix
 check($wpdb->uniqueRows[$todayKey][$tabCHash] === ['' => true]
     && $wpdb->presenceRows[$tabCHash]['page_path'] === '', 'private query or path data is never captured');
 $live = hizliulasim_analytics_realtime();
-check($live['presence']['last_30'] === 3 && $live['pages'] === [['path' => $pageB, 'sessions' => 1]], 'live page breakdown shows only current classified tab locations');
+check($live['presence'] === ['now' => 1, 'last_5' => 1, 'last_30' => 1]
+    && $live['pages'] === [['path' => $pageB, 'sessions' => 1]], 'live totals and pages only include the current public tab locations');
 $dailyPages = hizliulasim_analytics_pages_by_day($todayKey, 0);
 check(array_column($dailyPages, 'page_path') === [$pageB, $pageA]
     && array_map('intval', array_column($dailyPages, 'view_count')) === [2, 1], 'page breakdown counts unique tabs per page and sorts by count');
@@ -666,14 +879,19 @@ $validRealtimeNonce = true;
 $bucketNow = time();
 $wpdb->presenceRows = [];
 foreach ([[$bucketNow - 30, $pageA], [$bucketNow - 180, $pageA], [$bucketNow - 600, $pageB],
-    [$bucketNow - 1_800, $pageA], [$bucketNow + 90, $pageA]] as $index => [$seenAt, $path]) {
+    [$bucketNow - 1_800, $pageA], [$bucketNow + 90, $pageA],
+    [$bucketNow - 25, ''], [$bucketNow - 215, ''], [$bucketNow - 1_200, '']] as $index => [$seenAt, $path]) {
     $wpdb->presenceRows[hash('sha256', (string) $index)] = ['seen_at' => $seenAt, 'page_path' => $path, 'page_sequence' => 1];
 }
 $readRealtime();
 $live = $ajaxResponse[1];
 check($ajaxResponse[0] === 200 && $live['presence'] === ['now' => 1, 'last_5' => 2, 'last_30' => 3]
-    && count($live['minutes']) === 30 && array_sum($live['minutes']) === 3, 'live windows use the unique latest timestamps and exclude expired or future rows');
+    && count($live['minutes']) === 30 && array_sum($live['minutes']) === 3, 'live windows exclude pathless, expired and future rows from the totals and graph');
 check($live['pages'] === [['path' => $pageA, 'sessions' => 2], ['path' => $pageB, 'sessions' => 1]]
+    && $live['short_pages'] === [
+        'now' => [['path' => $pageA, 'sessions' => 1]],
+        'last_5' => [['path' => $pageA, 'sessions' => 2]],
+    ]
     && !str_contains(wp_json_encode($ajaxResponse), $tabAHash), 'live AJAX returns only aggregate latest page counts');
 $wpdb->failPresenceReads = true;
 $readRealtime();
@@ -690,9 +908,12 @@ check(hizliulasim_analytics_history($today) === null, 'failed period totals do n
 $wpdb->failUniqueTotals = false;
 
 $html = render_analytics();
-foreach (['Canlı site trafiği', 'Son 30 dakikada etkin sayfalar', 'Günlük sayfa dökümü', $pageA, $pageB] as $label) {
+foreach (['Canlı site trafiği', 'Şu anda etkin sayfalar', 'Son 5 dakikada etkin sayfalar',
+    'Son 30 dakikada etkin sayfalar', 'Günlük sayfa dökümü', $pageA, $pageB] as $label) {
     check(str_contains($html, $label), "admin renders {$label}");
 }
+check(preg_match('~class="hu-analytics-metrics hu-analytics-live-metrics".*?data-live-pages="now".*?data-live-pages="last_5".*?data-live-pages="last_30".*?</article>\s*</div>\s*<figure[^>]*>\s*<h3>Aktif oturumlar</h3>~s', $html) === 1,
+    'the activity chart follows all three page tables outside the live grid');
 foreach ([$tabAHash, $tabA, 'test-analytics-key', 'Tekil kullanıcı'] as $privateValue) {
     check(!str_contains($html, $privateValue), 'admin exposes only aggregate data and accurately labels the unit');
 }
@@ -740,8 +961,8 @@ $directTab = 'f89d9bd8-e799-45e7-9f52-ac80d5288d69';
 check(dispatch(session_request($goodHeaders, $directTab, 1, null, 'unattributed'))->status === 204,
     'a genuine unattributed category is accepted even without a public page label');
 $liveSources = hizliulasim_analytics_realtime()['sources'];
-check(array_column($liveSources, 'sessions', 'source') === ['google' => 1, 'openai' => 1, 'unattributed' => 1, '' => 1],
-    'live source grouping counts each tab once even across page changes or heartbeats');
+check(array_column($liveSources, 'sessions', 'source') === ['google' => 1, 'openai' => 1, '' => 1],
+    'live source grouping includes only public-page sessions and counts each once across page changes or heartbeats');
 $dailySources = hizliulasim_analytics_sources_by_day($todayKey);
 check(array_column($dailySources, 'sessions', 'source') === ['' => 2, 'openai' => 1, 'unattributed' => 1]
     && array_column($dailySources, 'label', 'source')['openai'] === 'OpenAI / ChatGPT', 'today’s grouping reads overall rows only and distinguishes unrecorded from unattributed');
@@ -758,8 +979,9 @@ $sourceHtml = render_analytics();
 unset($_GET['analytics_day']);
 check(preg_match('~aria-labelledby="hu-analytics-daily-sources-heading"[^>]*>(.*?)</section>~s', $sourceHtml, $sourceSection) === 1
     && str_contains($sourceSection[1], 'Google') && !str_contains($sourceSection[1], 'OpenAI / ChatGPT'), 'daily source table follows the selected date rather than today’s data');
-check(str_contains($sourceHtml, 'data-live-sources') && str_contains($sourceHtml, 'renderRows(sources, data.sources')
-    && str_contains($sourceHtml, 'const refreshInterval = 5000'), 'the existing polling refresh also updates the live sources table');
+check(!str_contains($sourceHtml, 'data-live-sources') && !str_contains($sourceHtml, 'Son 30 dakikada trafik kaynakları')
+    && str_contains($sourceHtml, 'renderRows(table, pages[table.dataset.livePages])')
+    && str_contains($sourceHtml, 'const refreshInterval = 5000'), 'polling refreshes all page lists without rendering the live sources table');
 
 $countryHeader = 'x-hizliulasim-analytics-country';
 $countryHit = static fn (string $tab, string $code, string $path) => new WP_REST_Request($goodHeaders + [
@@ -781,7 +1003,45 @@ $countryRows = hizliulasim_analytics_countries_between($todayKey, $todayKey);
 check(array_column($countryRows, 'sessions', 'code') === ['DE' => 1, 'TR' => 1, '' => 2],
     'the report counts one country per daily session and reconciles missing countries');
 check(array_column($countryRows, 'label', 'code')['TR'] === 'Türkiye', 'reports use Turkish country names');
+$beforeFlags = $wpdb->presenceRows;
+$liveSeenAt = time();
+$wpdb->presenceRows = [
+    $tabAHash => ['seen_at' => $liveSeenAt, 'page_path' => $pageB, 'traffic_source' => 'google'],
+    $tabBHash => ['seen_at' => $liveSeenAt - 180, 'page_path' => $pageB, 'traffic_source' => 'unattributed'],
+    $tabCHash => ['seen_at' => $liveSeenAt - 480, 'page_path' => $pageB],
+    'unknown-tab' => ['seen_at' => $liveSeenAt, 'page_path' => $pageA],
+    'pathless-tab' => ['seen_at' => $liveSeenAt, 'page_path' => '', 'traffic_source' => 'google'],
+];
+$wpdb->dailyCountries[$yesterday][$tabAHash] = 'GB';
+$wpdb->dailyCountries[$yesterday][$tabCHash] = 'TR';
+$readRealtime();
+$flagPages = array_column($ajaxResponse[1]['pages'], null, 'path');
+check($ajaxResponse[0] === 200 && $ajaxResponse[1]['presence']['last_30'] === 4
+    && $flagPages[$pageB]['sessions'] === 3 && !isset($flagPages[$pageA]['flags'])
+    && array_column($flagPages[$pageB]['flags'], 'sessions', 'label') === ['Türkiye' => 2, 'Almanya' => 1]
+    && !str_contains(json_encode($ajaxResponse[1]), $tabAHash),
+    'live page payload keeps counts, prefers today, falls back to yesterday and omits tab identifiers');
+$nowFlags = array_column($ajaxResponse[1]['short_pages']['now'], null, 'path');
+$lastFiveFlags = array_column($ajaxResponse[1]['short_pages']['last_5'], null, 'path');
+check($nowFlags[$pageB]['sessions'] === 1 && array_column($nowFlags[$pageB]['flags'], 'sessions', 'label') === ['Türkiye' => 1]
+    && $lastFiveFlags[$pageB]['sessions'] === 2 && array_column($lastFiveFlags[$pageB]['flags'], 'sessions', 'label') === ['Almanya' => 1, 'Türkiye' => 1],
+    'shorter windows count and label only countries attached to sessions in that window');
 $countryHtml = render_analytics();
+$wpdb->presenceRows = $beforeFlags;
+unset($wpdb->dailyCountries[$yesterday][$tabAHash], $wpdb->dailyCountries[$yesterday][$tabCHash]);
+$flagInfo = getimagesize(__DIR__ . '/../mu-plugins/hizliulasim-anonymous-analytics/flags.png');
+check(preg_match('~data-live-pages="last_30"[^>]*>.*?aria-label="Türkiye · 2 oturum".*?aria-label="Almanya · 1 oturum".*?class="hu-analytics-page-url">' . preg_quote($pageB, '~') . '~s',
+    $countryHtml) === 1 && str_contains($countryHtml, 'renderPage(name, entry)')
+    && [$flagInfo[0], $flagInfo[1], $flagInfo[2], $flagInfo[3], $flagInfo['bits'], $flagInfo['mime']]
+        === [768, 512, IMAGETYPE_PNG, 'width="768" height="512"', 8, 'image/png'],
+    'initial markup and polling render the locally served flags before the URL');
+check(substr_count($countryHtml, 'method="post" action="https://cms.example.com/wp-admin/admin-post.php"') === 2,
+    'both Excel forms submit their parameters in the request body');
+preg_match_all('~\bid="hu-analytics-(live-heading|daily-totals-heading|path-heading|daily-heading|export-day|daily-sources-heading|daily-countries-heading|monthly-heading|export-month|monthly-breakdown-heading)"~',
+    $countryHtml, $reportOrder);
+check($reportOrder[1] === ['live-heading', 'daily-totals-heading', 'path-heading', 'daily-heading', 'export-day', 'daily-sources-heading',
+    'daily-countries-heading', 'monthly-heading', 'export-month', 'monthly-breakdown-heading'],
+    'daily reports and their Excel export precede monthly reports and their export');
 check(preg_match('~aria-labelledby="hu-analytics-daily-countries-heading"[^>]*>(.*?)</section>~s', $countryHtml, $countrySection) === 1
     && str_contains($countrySection[1], 'Türkiye') && str_contains($countrySection[1], 'Ülke bilinmiyor')
     && !str_contains($countrySection[1], $tabAHash), 'the admin table shows aggregated countries without a tab identifier');
@@ -791,29 +1051,270 @@ check(!isset($wpdb->dailyCountries[$expiredMonth])
     && array_column(hizliulasim_analytics_countries_between($expiredMonth, $expiredMonth), 'sessions', 'code')['DE'] === 1,
     'the archive preserves a country count after purging tab-level rows');
 
+$monthFirst = '2025-10-01';
+$monthNext = '2025-10-02';
+$monthEnd = '2025-10-31';
+$monthA = '308b715a-9bec-4605-8c38-f67f92088a79';
+$monthB = '308b715a-9bec-4605-8c38-f67f92088a7a';
+$monthUnknown = '308b715a-9bec-4605-8c38-f67f92088a7b';
+check(hizliulasim_analytics_track_day($monthA, $monthFirst, $pageA, 'google', 'DE')
+    && hizliulasim_analytics_track_day($monthA, $monthNext, $pageB, 'bing', 'TR')
+    && hizliulasim_analytics_track_day($monthB, $monthFirst, $pageA)
+    && hizliulasim_analytics_track_day($monthB, $monthNext, $pageB, 'openai', 'TR')
+    && hizliulasim_analytics_track_day($monthUnknown, $monthNext, $pageA),
+    'monthly fixture spans two days with changes, a later known value and one unknown tab');
+$monthCountryBefore = hizliulasim_analytics_attribution_between('month', 'country', $monthFirst, $monthEnd);
+$monthSourceBefore = hizliulasim_analytics_attribution_between('month', 'source', $monthFirst, $monthEnd);
+$dailySourceBefore = hizliulasim_analytics_attribution_between('day', 'source', $monthFirst, $monthEnd);
+check(array_column($monthCountryBefore, 'sessions', 'code') === ['DE' => 1, 'TR' => 1, '' => 1]
+    && array_column($monthSourceBefore, 'sessions', 'code') === ['google' => 1, 'openai' => 1, '' => 1],
+    'monthly country and source both deduplicate tabs and select the first known value');
+check(count($dailySourceBefore) === 5 && array_sum(array_column($dailySourceBefore, 'sessions')) === 5,
+    'daily source rows preserve attribution and counts for each day independently');
+$reportStart = new DateTimeImmutable($monthFirst, $today->getTimezone());
+$reportEnd = $reportStart->modify('+2 days');
+$wpdb->archivedDailyPages[$monthFirst][$pageA] = 2;
+$pageDays = hizliulasim_analytics_page_history($pageA, $reportStart, $reportEnd);
+check(array_column($pageDays, 'count') === [null, 1, 2] && $pageDays[0]['date'] == $reportEnd,
+    'newest day first, uncovered day unknown, overlapping detail and archive counted only once');
+hizliulasim_analytics_cleanup_details($today);
+check(array_column(hizliulasim_analytics_page_history($pageA, $reportStart, $reportEnd), 'count') === [null, 1, 2]
+    && array_column(hizliulasim_analytics_page_history($pageB, $reportStart, $reportEnd), 'count') === [null, 2, 0],
+    'daily URL totals survive cleanup and distinguish no page traffic from missing site data');
+check(!isset($wpdb->uniqueRows[$monthFirst], $wpdb->uniqueRows[$monthNext])
+    && hizliulasim_analytics_attribution_between('month', 'country', $monthFirst, $monthEnd) === $monthCountryBefore
+    && hizliulasim_analytics_attribution_between('month', 'source', $monthFirst, $monthEnd) === $monthSourceBefore
+    && hizliulasim_analytics_attribution_between('day', 'source', $monthFirst, $monthEnd) === $dailySourceBefore,
+    'archiving keeps daily source and both monthly breakdowns after tab rows are purged');
+$_GET['analytics_month'] = '2025-10';
+$monthHtml = render_analytics();
+unset($_GET['analytics_month']);
+check(str_contains($monthHtml, 'Aylık trafik kaynakları') && str_contains($monthHtml, 'Aylık ülkeler')
+    && str_contains($monthHtml, 'value="2025-10"'), 'monthly tables and Excel selector use the chosen reporting month');
+
 if (class_exists(ZipArchive::class)) {
     require_once __DIR__ . '/../mu-plugins/hizliulasim-anonymous-analytics/workbook.php';
     foreach (['Tarih' => $todayKey, 'Ay' => substr($todayKey, 0, 7)] as $period => $date) {
         $fixture = tempnam(sys_get_temp_dir(), 'hu-country-xlsx-');
         try {
+            $breakdowns = ['daily_countries' => $countryRows, 'daily_sources' => $dailySourceBefore];
+            $expectedSheets = ['Özet', 'Sayfalar', 'Günlük Ülkeler', 'Günlük Kaynaklar'];
+            if ($period === 'Ay') {
+                $breakdowns += ['monthly_countries' => $monthCountryBefore, 'monthly_sources' => $monthSourceBefore];
+                array_push($expectedSheets, 'Aylık Ülkeler', 'Aylık Kaynaklar');
+            }
             check(hizliulasim_analytics_build_xlsx($fixture, $period, $date, 4,
-                [(object) ['page_path' => '/yol-tarifi', 'session_count' => 2]], $countryRows), 'country Excel opens as an XLSX file');
+                [(object) ['page_path' => '/yol-tarifi', 'session_count' => 2]], $breakdowns), 'country Excel opens as an XLSX file');
             $archive = new ZipArchive();
             check($archive->open($fixture) === true, 'XLSX has a valid ZIP directory');
             $workbook = simplexml_load_string($archive->getFromName('xl/workbook.xml'));
             $workbook->registerXPathNamespace('s', 'http://schemas.openxmlformats.org/spreadsheetml/2006/main');
             check(array_map(static fn ($sheet) => (string) $sheet['name'], $workbook->xpath('//s:sheet'))
-                === ['Özet', 'Sayfalar', 'Günlük Ülkeler'], 'daily and monthly XLSX keep existing sheets and add the country tab');
+                === $expectedSheets, 'daily and monthly XLSX keep existing sheets and include their breakdown tabs');
             $sheet = simplexml_load_string($archive->getFromName('xl/worksheets/sheet3.xml'));
             $sheet->registerXPathNamespace('s', 'http://schemas.openxmlformats.org/spreadsheetml/2006/main');
             check((string) $sheet->xpath('//s:c[@r="A2"]/s:is/s:t')[0] === $todayKey
                 && (string) $sheet->xpath('//s:c[@r="C2"]/s:is/s:t')[0] === 'Almanya'
                 && (string) $sheet->xpath('//s:c[@r="D2"]/s:v')[0] === '1'
                 && (string) $sheet->xpath('//s:autoFilter')[0]['ref'] === 'A1:D4', 'workbook mirrors the first country row and numeric total');
+            if ($period === 'Ay') {
+                $sources = simplexml_load_string($archive->getFromName('xl/worksheets/sheet6.xml'));
+                $sources->registerXPathNamespace('s', 'http://schemas.openxmlformats.org/spreadsheetml/2006/main');
+                check((string) $sources->xpath('//s:c[@r="A2"]/s:is/s:t')[0] === '2025-10'
+                    && (string) $sources->xpath('//s:c[@r="B2"]/s:is/s:t')[0] === 'Google'
+                    && (string) $sources->xpath('//s:c[@r="C2"]/s:v')[0] === '1', 'monthly source worksheet has a numeric deduplicated count');
+            }
             $archive->close();
         } finally {
             unlink($fixture);
         }
     }
 }
+check(hizliulasim_analytics_report_path(' https://WWW.hizliulasim.com/otobus-hatlari/89M/?utm_source=test#section ') === $pageA
+    && hizliulasim_analytics_report_path('hizliulasim.com') === '/'
+    && hizliulasim_analytics_report_path('/YOL-TARIFI/') === '/yol-tarifi',
+    'pasted URLs use the collector canonicalization without campaigns or fragments');
+foreach (['', 'https://hizliulasim.com.evil.example/', '//evil.example/', 'https://hizliulasim.com@evil.example/',
+    'javascript:alert(1)', '/wp-admin', '/hesabim', '/<script>', '/otobus-hatlari/%2f', ['foo']] as $invalid) {
+    $filter = hizliulasim_analytics_page_filter(['analytics_path' => $invalid], $today);
+    check($filter['error'] !== '' && $filter['params'] === [] && $filter['path'] === '',
+        'invalid or untracked URLs never fall back to site totals');
+}
+foreach ([
+    ['analytics_from' => '2025-02-29'], ['analytics_to' => ['not a date']],
+    ['analytics_to' => $today->modify('+1 day')->format('Y-m-d')],
+    ['analytics_from' => $todayKey, 'analytics_to' => $yesterday],
+    ['analytics_from' => $today->modify('-366 days')->format('Y-m-d')],
+] as $badRange) {
+    $filter = hizliulasim_analytics_page_filter(['analytics_path' => '/'] + $badRange, $today);
+    check($filter['error'] !== '' && $filter['params'] === [], 'invalid or excessive date ranges are rejected');
+}
+$filter = hizliulasim_analytics_page_filter(['analytics_path' => '/'], $today);
+check($filter['params'] === ['analytics_path' => '/', 'analytics_from' => $fromThirty, 'analytics_to' => $todayKey],
+    'default URL range covers the last 30 Istanbul dates including today');
+check(hizliulasim_analytics_track_day($tabA, $todayKey, '/')
+    && hizliulasim_analytics_track_day($tabA, $todayKey, '/')
+    && hizliulasim_analytics_track_day($tabA, $yesterday, '/')
+    && hizliulasim_analytics_track_day($tabB, $todayKey, '/otobus-hatlari/89m-1'),
+    'repeated page, next day, and similar path fixtures use the collector');
+check(array_column(hizliulasim_analytics_page_history('/', $today->modify('-1 day'), $today), 'count') === [1, 1],
+    'home is distinct from the site marker and repeated sessions count once per day');
+$expectedDayCounts = array_column(hizliulasim_analytics_pages_by_day($todayKey, 0), 'view_count', 'page_path');
+foreach ($expectedDayCounts as $path => $count) {
+    check(array_column(hizliulasim_analytics_page_history($path, $today, $today), 'count') === [(int) $count],
+        'an exact URL matches its count in the daily page list');
+}
+check(str_contains($countryHtml, 'analytics_path=' . urlencode($pageB)) && str_contains($countryHtml, '#hu-analytics-page-history')
+    && str_contains($countryHtml, "historyUrl.searchParams.set('analytics_path', entry.path)")
+    && preg_match('~id="hu-analytics-daily-pages".*?<a href="[^"]*analytics_path=%2F[^"]*#hu-analytics-page-history"~s', $countryHtml),
+    'initial and refreshed live pages and daily rows open URL history');
+$_GET = [
+    'analytics_path' => 'https://hizliulasim.com/otobus-hatlari/89M/?secret=omit-me#fragment',
+    'analytics_from' => $monthFirst, 'analytics_to' => '2025-10-03',
+    'analytics_day' => $yesterday, 'analytics_page' => '2', 'analytics_month' => '2025-10',
+];
+$pathHtml = render_analytics();
+check(preg_match('~id="hu-analytics-page-history".*?</section>~s', $pathHtml, $section) === 1
+    && str_contains($section[0], 'name="analytics_path" value="/otobus-hatlari/89m"')
+    && str_contains($section[0], 'name="analytics_day" value="' . $yesterday . '"')
+    && str_contains($section[0], 'name="analytics_page" value="2"')
+    && str_contains($section[0], 'name="analytics_month" value="2025-10"')
+    && preg_match('~03.10.2025</time>\s+Cuma.*?<td>—</td>.*?02.10.2025.*?<td>1</td>.*?01.10.2025.*?<td>2</td>~s', $section[0])
+    && !str_contains($pathHtml, 'omit-me') && !str_contains($pathHtml, $tabAHash),
+    'URL report displays dated counts and preserves unrelated filters without query data or identifiers');
+check(substr_count($pathHtml, 'name="analytics_path" value="/otobus-hatlari/89m"') === 3
+    && preg_match('~href="[^"]*analytics_page=1[^"]*analytics_path=%2Fotobus-hatlari%2F89m[^"]*#hu-analytics-daily-pages"~', $pathHtml),
+    'daily, monthly and pagination controls preserve the active history filter');
+$_GET['analytics_path'] = '/yol-tarifi';
+$noTraffic = render_analytics();
+check(str_contains($noTraffic, 'Bu sayfada seçilen dönemde kayıtlı oturum yok.')
+    && str_contains($noTraffic, '<td>0</td>'), 'a missing latest day does not conceal measured zero days');
+$_GET['analytics_from'] = '2025-10-03';
+check(str_contains(render_analytics(), 'Bu tarih aralığında kayıtlı site verisi yok.'), 'no coverage is not a measured zero');
+$wpdb->failUniqueReads = true;
+check(str_contains(render_analytics(), 'Sayfanın günlük trafiği şu anda alınamıyor.'), 'URL read failure does not show zeros');
+$wpdb->failUniqueReads = false;
+$_GET = [];
+
+// Exercise the separate bot endpoint against the existing visitor and archive fixtures.
+(static function () use ($wpdb, $routes, $today, $todayKey, $goodHeaders, $pageA, $pageB, $tabA): void {
+    [$namespace, $definition] = $routes['/analytics/bot'];
+    check($namespace === 'hizliulasim/v1' && $definition['methods'] === 'POST'
+        && $definition['callback'] === 'hizliulasim_analytics_record_bot'
+        && $definition['permission_callback'] === 'hizliulasim_analytics_authorize', 'bot traffic has its own authenticated POST endpoint');
+    $visitorData = static fn() => [
+        $wpdb->dailyCounts, $wpdb->minuteCounts, $wpdb->presenceRows, $wpdb->uniqueRows, $wpdb->dailySources,
+        $wpdb->dailyCountries, $wpdb->archivedDailyTotals, $wpdb->archivedDailyPages, $wpdb->archivedMonthlyTotals,
+        $wpdb->archivedCountries, $wpdb->archivedAttribution,
+    ];
+    $visitorReports = static fn() => [
+        hizliulasim_analytics_realtime(), hizliulasim_analytics_history($today),
+        hizliulasim_analytics_sources_by_day($todayKey), hizliulasim_analytics_pages_by_day($todayKey, 0),
+    ];
+    $beforeData = $visitorData();
+    $beforeReports = $visitorReports();
+    $schemaCount = count($wpdb->schemaQueries);
+    $empty = ['bots' => [], 'pages' => []];
+    check(hizliulasim_analytics_bot_report($todayKey) === $empty && hizliulasim_analytics_recent_bots(time()) === []
+        && count($wpdb->schemaQueries) === $schemaCount, 'empty dashboard reads never install the bot table');
+
+    $post = static fn(array $headers, string $body = '') => dispatch(new WP_REST_Request($headers, $body), '/analytics/bot');
+    $bot = 'x-hizliulasim-analytics-bot';
+    $path = 'x-hizliulasim-analytics-path';
+    $pair = [$bot => 'googlebot', $path => '/otobus-hatlari/89M/'];
+    $valid = $goodHeaders + $pair;
+    check($post($pair)->data['status'] === 403 && $post(['x-hizliulasim-analytics-key' => 'bad'] + $pair)->data['status'] === 403,
+        'missing and incorrect server keys cannot record bots');
+    foreach ([[$bot => 'googlebot'], [$path => $pageA], [$bot => 'Googlebot/2.1'] + $pair,
+        [$path => '/wp-admin'] + $pair, [$path => $pageA . '?private=1'] + $pair] as $invalid) {
+        check($post($goodHeaders + $invalid)->data['status'] === 400, 'only known bot codes and public paths are accepted');
+    }
+    check($post($valid, '{}')->data['status'] === 400 && !$wpdb->botRows && count($wpdb->schemaQueries) === $schemaCount,
+        'invalid bot requests including nonempty bodies leave storage untouched');
+    $wpdb->botSchemaVerified = false;
+    check($post($valid)->data['status'] === 503 && !$wpdb->botRows && !get_option(HIZLIULASIM_ANALYTICS_BOT_SCHEMA_OPTION),
+        'failed bot schema verification keeps the install retryable');
+    $wpdb->botSchemaVerified = true;
+    $wpdb->failBotWrites = true;
+    check($post($valid)->data['status'] === 503 && !$wpdb->botRows, 'failed bot writes return unavailable without a fallback visitor write');
+    $wpdb->failBotWrites = false;
+    $headers = $valid + [
+        'x-hizliulasim-analytics-tab' => $tabA, 'x-hizliulasim-analytics-sequence' => '999',
+        'x-hizliulasim-analytics-source' => 'google', 'x-hizliulasim-analytics-country' => 'TR',
+        'user-agent' => 'Googlebot/2.1', 'x-forwarded-for' => '192.0.2.1', 'referer' => 'https://example.org/?private=1',
+    ];
+    foreach ([$headers, [$path => $pageA] + $valid, [$path => $pageB] + $valid, [$bot => 'bing'] + $valid] as $input) {
+        $response = $post($input);
+        check($response->status === 204 && $response->data === null && $response->headers['Cache-Control'] === 'no-store',
+            'valid bot requests return a noncacheable 204');
+    }
+    check(count($wpdb->schemaQueries) === $schemaCount + 2 && get_option(HIZLIULASIM_ANALYTICS_BOT_SCHEMA_OPTION) === '1'
+        && preg_replace('/\s+/', ' ', trim(end($wpdb->schemaQueries))) === 'CREATE TABLE test_hizliulasim_analytics_bots ( view_date date NOT NULL, bot varchar(16) CHARACTER SET ascii NOT NULL, page_path varchar(240) CHARACTER SET ascii NOT NULL, request_count bigint unsigned NOT NULL, last_seen bigint unsigned NOT NULL, PRIMARY KEY (view_date,bot,page_path), KEY last_seen (last_seen) ) DEFAULT CHARACTER SET utf8mb4;',
+        'the dedicated daily table has one key per bot and page, a recency index and no raw user, agent or referral fields');
+    check($wpdb->botRows[$todayKey]['googlebot'][$pageA]['request_count'] === 2
+        && hizliulasim_analytics_bot_report($todayKey) === [
+            'bots' => [['label' => 'Googlebot', 'requests' => 3], ['label' => 'Bing', 'requests' => 1]],
+            'pages' => [['path' => $pageA, 'requests' => 3], ['path' => $pageB, 'requests' => 1]],
+        ], 'the same canonical path counts repeated requests while daily results aggregate by bot and by page');
+    check(count(hizliulasim_analytics_recent_bots(time())) === 3, 'four requests produce just three recent bot and path pairs');
+    foreach (['bot', 'page_path', 'recent'] as $field) {
+        $wpdb->failBotRead = $field;
+        check((hizliulasim_analytics_bot_report($todayKey) === null) === ($field !== 'recent')
+            && (hizliulasim_analytics_recent_bots(time()) === null) === ($field === 'recent'),
+            "a failed {$field} read makes only its own bot report unavailable");
+    }
+    $wpdb->failBotRead = '';
+    check($visitorData() === $beforeData && $visitorReports() == $beforeReports,
+        'bot requests and errors preserve live, daily, monthly, page, source, country and legacy visitor counts');
+
+    $saved = $wpdb->botRows;
+    $now = (new DateTimeImmutable('2024-01-02 00:05:00', new DateTimeZone('Europe/Istanbul')))->getTimestamp();
+    $row = static fn(int $age) => ['request_count' => 1, 'last_seen' => $now - $age];
+    $wpdb->botRows = [
+        '2024-01-01' => ['googlebot' => [$pageA => $row(360), $pageB => $row(1799)], 'bing' => [$pageA => $row(1800)]],
+        '2024-01-02' => ['googlebot' => [$pageA => $row(0)], 'bing' => [$pageB => $row(-1)]],
+    ];
+    check(hizliulasim_analytics_recent_bots($now) === [
+        ['label' => 'Googlebot', 'path' => $pageA, 'time' => '00:05:00'],
+        ['label' => 'Googlebot', 'path' => $pageB, 'time' => '23:35:01'],
+    ], 'Istanbul midnight keeps the latest pair across days and excludes exactly 30 minutes old and future traffic');
+    check(hizliulasim_analytics_bot_report('2024-01-01')['bots'][0]['requests'] === 2
+        && hizliulasim_analytics_bot_report('2024-01-02')['bots'][0]['requests'] === 1,
+        'recent pair deduplication does not merge daily totals across midnight');
+    $wpdb->botRows = $saved;
+})();
+
+$botHtml = render_analytics();
+check(preg_match('~<details class="[^"]*hu-analytics-bots".*?</details>~s', $botHtml, $liveBots) === 1
+    && str_contains($liveBots[0], 'href="#hu-analytics-daily-bots"')
+    && str_contains($liveBots[0], 'data-recent-bots') && substr_count($liveBots[0], 'Googlebot') === 2
+    && str_contains($liveBots[0], 'Bing') && str_contains($botHtml, 'renderBots(data.recent_bots)'),
+    'the live panel has a separate, refreshable list with the latest visit for each bot and path');
+check(preg_match('~id="hu-analytics-daily-bots".*?</section>~s', $botHtml, $dayBots) === 1
+    && str_contains($dayBots[0], '4 istek') && str_contains($dayBots[0], '<td>Googlebot</td><td>3</td>')
+    && str_contains($dayBots[0], '<td>Bing</td><td>1</td>')
+    && str_contains($dayBots[0], '<td>' . $pageA . '</td><td>3</td>')
+    && str_contains($dayBots[0], '<td>' . $pageB . '</td><td>1</td>'),
+    'the daily bot section presents request counts by bot and page');
+$_GET = ['analytics_day' => $yesterday];
+$otherDay = render_analytics();
+check(str_contains($otherDay, 'Bu gün için kayıtlı bot isteği yok.') && str_contains($otherDay, 'Googlebot'),
+    'the selected day filters the bot totals independently from the last 30 minutes');
+$_GET = [];
+$readRealtime();
+check($ajaxResponse[0] === 200 && count($ajaxResponse[1]['recent_bots']) === 3
+    && !str_contains(wp_json_encode($ajaxResponse[1]['pages']), 'Googlebot'),
+    'live refresh returns bot rows separately from visitor pages');
+$beforeBotError = $ajaxResponse[1]['presence'];
+$wpdb->failBotRead = 'recent';
+$readRealtime();
+check($ajaxResponse[0] === 200 && $ajaxResponse[1]['recent_bots'] === null
+    && $ajaxResponse[1]['presence'] === $beforeBotError
+    && str_contains(render_analytics(), '<td colspan="3">Son bot istekleri şu anda alınamıyor.</td>'),
+    'a bot refresh error leaves active visitor reporting available');
+$wpdb->failBotRead = 'bot';
+check(str_contains(render_analytics(), 'Günlük bot trafiği şu anda alınamıyor.'),
+    'daily bot read errors are distinct from a day without requests');
+$wpdb->failBotRead = '';
+
 echo "PASS ({$assertions} anonymous analytics checks)\n";

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import type { NextRequest } from 'next/server';
+import type { NextFetchEvent, NextRequest } from 'next/server';
+import { createBotReporter } from './app/api/analytics/bot-traffic';
 import { BROKEN_HAT_SLUGS } from './broken-redirects';
 import {
   hasLegacyContentSegment,
@@ -67,7 +68,9 @@ async function fetchLegacyPostDestination(pathname: string): Promise<string | nu
   }
 }
 
-export async function proxy(request: NextRequest) {
+const reportBotRequest = createBotReporter();
+
+export async function proxy(request: NextRequest, event: NextFetchEvent) {
   const requestHeaders = new Headers(request.headers);
   const protocol = requestHeaders.get('x-forwarded-proto');
   const host = requestHeaders.get('host') || '';
@@ -132,6 +135,9 @@ export async function proxy(request: NextRequest) {
       return NextResponse.redirect(url);
     }
   }
+
+  const reporting = reportBotRequest(request, pathname);
+  if (reporting) event.waitUntil(reporting);
 
   return NextResponse.next({
     request: { headers: requestHeaders },

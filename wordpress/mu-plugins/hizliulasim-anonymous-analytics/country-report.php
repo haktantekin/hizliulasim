@@ -18,6 +18,33 @@ function hizliulasim_analytics_has_country(): bool {
     return get_option(HIZLIULASIM_ANALYTICS_COUNTRY_COLUMN_OPTION) === '1';
 }
 
+/** @return list<array{label: string, sessions: int, x: int, y: int}> */
+function hizliulasim_analytics_live_flags(array $counts): array {
+    static $flag_indexes = null;
+    if ($flag_indexes === null) {
+        $codes = array_keys(HIZLIULASIM_ANALYTICS_COUNTRY_LABELS);
+        sort($codes, SORT_STRING);
+        $flag_indexes = array_flip($codes);
+    }
+    ksort($counts, SORT_STRING);
+    arsort($counts, SORT_NUMERIC);
+    $flags = [];
+    foreach ($counts as $code => $count) {
+        if (!isset($flag_indexes[$code])) {
+            continue;
+        }
+        // The locally served Flagpedia sheet has 16 columns in ISO code order.
+        $index = $flag_indexes[$code];
+        $flags[] = [
+            'label' => HIZLIULASIM_ANALYTICS_COUNTRY_LABELS[$code],
+            'sessions' => $count,
+            'x' => -24 * ($index % 16),
+            'y' => -16 * intdiv($index, 16),
+        ];
+    }
+    return $flags;
+}
+
 function hizliulasim_analytics_install_country(): bool {
     global $wpdb;
 
@@ -116,7 +143,7 @@ function hizliulasim_analytics_countries_between(string $first, string $last): ?
     $was_suppressed = $wpdb->suppress_errors();
     try {
         $rows = $wpdb->get_results($wpdb->prepare(
-            "SELECT view_date, country_code, MAX(session_count) AS session_count FROM ({$union}) AS totals
+            "SELECT view_date AS period_start, country_code AS bucket_key, MAX(session_count) AS session_count FROM ({$union}) AS totals
             GROUP BY view_date, country_code ORDER BY view_date ASC, session_count DESC, country_code ASC",
             ...$params
         ));
@@ -127,28 +154,5 @@ function hizliulasim_analytics_countries_between(string $first, string $last): ?
         $wpdb->suppress_errors($was_suppressed);
     }
 
-    $days = [];
-    foreach ($rows as $row) {
-        $day = $row->view_date;
-        $code = $row->country_code;
-        $count = (int) $row->session_count;
-        $days[$day] ??= ['total' => 0, 'known' => []];
-        if ($code === '') {
-            $days[$day]['total'] = $count;
-        } elseif (isset(HIZLIULASIM_ANALYTICS_COUNTRY_LABELS[$code])) {
-            $days[$day]['known'][$code] = $count;
-        }
-    }
-
-    $report = [];
-    foreach ($days as $day => $groups) {
-        foreach ($groups['known'] as $code => $count) {
-            $report[] = ['date' => $day, 'code' => $code, 'label' => HIZLIULASIM_ANALYTICS_COUNTRY_LABELS[$code], 'sessions' => $count];
-        }
-        $unknown = $groups['total'] - array_sum($groups['known']);
-        if ($unknown > 0) {
-            $report[] = ['date' => $day, 'code' => '', 'label' => 'Ülke bilinmiyor', 'sessions' => $unknown];
-        }
-    }
-    return $report;
+    return hizliulasim_analytics_format_attribution($rows, HIZLIULASIM_ANALYTICS_COUNTRY_LABELS + ['' => 'Ülke bilinmiyor']);
 }

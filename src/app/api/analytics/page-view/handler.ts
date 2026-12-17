@@ -1,10 +1,10 @@
 import { getAnonymousAnalyticsSecret } from '../../../../lib/anonymousAnalyticsSecret.ts';
+import { classifyAnalyticsBot } from '../../../../lib/analyticsBot.ts';
+import { defaultAnalyticsApi, getAnalyticsUpstream } from '../upstream.ts';
 import { getAnalyticsPublicPath } from './path.ts';
 import { analyticsSourceHeader, isAnalyticsSource } from './source.ts';
 import { readActivity, type AnalyticsBodyEvent } from '../activity/payload.ts';
 
-const API_PATH = '/hizliulasim/v1/analytics';
-const DEFAULT_WORDPRESS_API = 'https://cms.hizliulasim.com/wp-json';
 const TAB_HEADER = 'X-Hizliulasim-Analytics-Tab';
 const PATH_HEADER = 'X-Hizliulasim-Analytics-Path';
 const SEQUENCE_HEADER = 'X-Hizliulasim-Analytics-Sequence';
@@ -22,32 +22,18 @@ interface AnalyticsDependencies {
   fetchImpl?: typeof fetch;
 }
 
-function getUpstreamUrl(wpApi: string, event: AnalyticsEvent): URL | null {
-  if (!URL.canParse(wpApi)) return null;
-
-  const upstream = new URL(wpApi);
-  const apiRoot = upstream.pathname.replace(/\/wp\/v2\/?$/u, '').replace(/\/$/u, '');
-  if (upstream.protocol !== 'https:' || upstream.username || upstream.password || upstream.search || upstream.hash
-    || !apiRoot.endsWith('/wp-json')) {
-    return null;
-  }
-
-  upstream.pathname = `${apiRoot}${API_PATH}/${event}`;
-  return upstream;
-}
-
 function emptyResponse(status: number) {
   return new Response(null, { status, headers: { 'Cache-Control': 'private, no-store' } });
 }
 
 export function createAnalyticsPost(event: AnalyticsEvent, {
   secret = getAnonymousAnalyticsSecret(),
-  wpApi = process.env.NEXT_PUBLIC_WP_API_URL?.trim() ?? DEFAULT_WORDPRESS_API,
+  wpApi = defaultAnalyticsApi,
   siteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim() || 'https://hizliulasim.com',
   vercelRuntime = process.env.VERCEL === '1',
   fetchImpl = fetch,
 }: AnalyticsDependencies = {}) {
-  const upstream = getUpstreamUrl(wpApi, event);
+  const upstream = getAnalyticsUpstream(wpApi, event);
   const siteOrigin = URL.canParse(siteUrl) ? new URL(siteUrl).origin : undefined;
 
   return async function postAnalyticsEvent(request: Request) {
@@ -58,6 +44,10 @@ export function createAnalyticsPost(event: AnalyticsEvent, {
       || (fetchSite && fetchSite !== 'same-origin')) {
       return emptyResponse(403);
     }
+
+    // Proxy records the original document request, including for non-JS crawlers.
+    // A crawler running our client must never start a session or contribute events.
+    if (classifyAnalyticsBot(request.headers.get('user-agent'))) return emptyResponse(204);
 
     if (event !== 'page-view' && event !== 'presence') {
       if (requestUrl.search || request.headers.has('content-encoding')) return emptyResponse(400);
