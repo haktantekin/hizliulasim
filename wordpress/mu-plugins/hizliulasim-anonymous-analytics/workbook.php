@@ -82,6 +82,17 @@ function hizliulasim_analytics_build_xlsx(string $path, string $period_label, st
         $sheets[$name] = hizliulasim_analytics_worksheet_xml($rows, $is_country ? [16, 15, 45, 18] : [16, 45, 18], true);
     }
 
+    foreach (['daily_platforms' => ['Günlük Platformlar', 'Tarih'], 'monthly_platforms' => ['Aylık Platformlar', 'Ay']] as $key => [$name, $time_label]) {
+        if (!isset($breakdowns[$key])) {
+            continue;
+        }
+        $rows = [[$time_label, 'Platform', 'Görüntüleme', 'Tekil oturum']];
+        foreach ($breakdowns[$key] as $row) {
+            $rows[] = [$row['date'], $row['label'], $row['hits'] ?? '—', $row['sessions']];
+        }
+        $sheets[$name] = hizliulasim_analytics_worksheet_xml($rows, [16, 28, 18, 18], true);
+    }
+
     $sheet_types = $sheet_declarations = $sheet_links = '';
     $sheet_parts = [];
     $index = 0;

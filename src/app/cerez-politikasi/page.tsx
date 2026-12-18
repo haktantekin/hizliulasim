@@ -38,6 +38,8 @@ export default function Page() {
           Hızlı Ulaşım, canlı ve günlük oturum sayılarını kendi sunucusunda hesaplar. Bu ölçüm çerez kullanmaz.
           Desteklenen tarayıcılarda bu sitenin açık sekmeleri bellekteki aynı geçici rastgele oturum kodunu paylaşır.
           Sekmeler arasında paylaşım kullanılamadığında her sekmenin kendi geçici kodu olur. Sunucuda kodun özeti tutulur.
+          Sayfa ve ekran görüntülemeleri masaüstü web, mobil web, Android ve iOS uygulaması olarak ayrılır.
+          Bu ayrım için yalnızca platform kategorisi kaydedilir. iOS uygulaması da bellekte geçici bir oturum kodu kullanır.
           Canlı raporda oturumun son herkese açık sayfa yolu ve son etkinlik zamanı kullanılır.
           Günlük rapor son 30 günü gösterir. Bir ayın tamamı bu aralığın dışında kaldığında
           istatistikler toplu olarak arşivlenir ve o aya ait oturum ayrıntıları silinir.

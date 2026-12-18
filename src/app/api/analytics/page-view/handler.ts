@@ -2,6 +2,7 @@ import { getAnonymousAnalyticsSecret } from '../../../../lib/anonymousAnalyticsS
 import { classifyAnalyticsBot } from '../../../../lib/analyticsBot.ts';
 import { defaultAnalyticsApi, getAnalyticsUpstream } from '../upstream.ts';
 import { trafficCheckEnabled } from '../traffic-check/config.ts';
+import { analyticsPlatform } from './platform.ts';
 import { getAnalyticsPublicPath } from './path.ts';
 import { analyticsSourceHeader, isAnalyticsSource } from './source.ts';
 import { readActivity, type AnalyticsBodyEvent } from '../activity/payload.ts';
@@ -96,6 +97,10 @@ export function createAnalyticsPost(event: AnalyticsEvent, {
     if (tabId !== null && sequence !== null && PAGE_SEQUENCE.test(sequence)) headers[SEQUENCE_HEADER] = sequence;
     const source = request.headers.get(analyticsSourceHeader);
     if (tabId !== null && isAnalyticsSource(source)) headers[analyticsSourceHeader] = source;
+    if (event === 'page-view' && tabId !== null) {
+      const platform = analyticsPlatform(request.headers);
+      if (platform) headers['X-Hizliulasim-Analytics-Platform'] = platform;
+    }
     if (event === 'page-view' && tabId !== null && vercelRuntime) {
       const country = request.headers.get('x-vercel-ip-country');
       if (country !== null && /^[A-Z]{2}$/u.test(country)) headers[COUNTRY_HEADER] = country;

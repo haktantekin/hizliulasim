@@ -26,6 +26,38 @@ function request({ url = route, body, headers }: { url?: string; body?: string; 
   });
 }
 
+test('reports the platform on views only, without forwarding raw client metadata', async (t) => {
+  const fetchImpl = t.mock.fn<typeof fetch>(async () => new Response(null, { status: 204 }));
+  const post = createPageViewPost({ ...config, fetchImpl });
+  const key = 'X-Hizliulasim-Analytics-Platform';
+  const webView = 'Mozilla/5.0 (Linux; Android 14; wv) Mobile Safari/537.36';
+  const examples: [string, Record<string, string>, string][] = [
+    ['Mozilla/5.0 (Windows NT 10.0)', {}, 'web'],
+    ['Mozilla/5.0 (X11; Linux x86_64)', { 'Sec-CH-UA-Mobile': '?1' }, 'mobile'],
+    ['Mozilla/5.0 (Linux; Android 14) Chrome/125', {}, 'mobile'],
+    ['Mozilla/5.0 (iPhone) Mobile Safari', { 'X-Hizliulasim-Native': 'ios' }, 'mobile'],
+    ['Mozilla/5.0 (iPad) AppleWebKit', {}, 'mobile'],
+    [webView, { 'X-Requested-With': 'some.other.app' }, 'unknown'],
+    [webView, { 'X-Requested-With': 'com.hizliulasim.app' }, 'android'],
+    [webView + ' HizliUlasimAndroid/1', {}, 'android'],
+    ['HizliUlasim/1 CFNetwork', { 'X-Hizliulasim-Native': 'ios' }, 'ios'],
+    ['Unrecognized', {}, 'unknown'],
+  ];
+  for (const [ua, extra, expected] of examples) {
+    const headers = { Origin: siteUrl, [tabHeader]: tabId, [key]: 'fake', 'User-Agent': ua, ...extra };
+    assert.equal((await post(request({ headers }))).status, 204);
+    const sent = new Headers(fetchImpl.mock.calls.at(-1)!.arguments[1]?.headers);
+    assert.deepEqual([...sent.keys()], [
+      'x-hizliulasim-analytics-key', key.toLowerCase(), tabHeader.toLowerCase(),
+    ]);
+    assert.equal(sent.get(key), expected);
+  }
+  const headers = { Origin: siteUrl, [tabHeader]: tabId, 'User-Agent': webView + ' HizliUlasimAndroid/1' };
+  await createAnalyticsPost('presence', { ...config, fetchImpl })(request({ headers }));
+  assert.equal(new Headers(fetchImpl.mock.calls.at(-1)!.arguments[1]?.headers).has(key), false);
+  assert.equal((await post(request({ headers: { ...headers, Origin: 'https://example.org' } }))).status, 403);
+});
+
 test('offers a Basic check only for recorded public page views with a session', async (t) => {
   const fetchImpl = t.mock.fn<typeof fetch>(async () => new Response(null, { status: 204 }));
   const headers = { Origin: siteUrl, [tabHeader]: tabId, [pathHeader]: '/otobus-hatlari/89m' };

@@ -839,6 +839,7 @@ $legacySchema = $options['hizliulasim_analytics_schema_version'];
 $emptyLive = hizliulasim_analytics_realtime();
 check($emptyLive === [
     'presence' => ['now' => 0, 'last_5' => 0, 'last_30' => 0],
+    'platforms' => array_fill_keys(['now', 'last_5', 'last_30'], ['web' => 0, 'mobile' => 0, 'android' => 0, 'ios' => 0, '' => 0]),
     'excluded' => ['now' => 0, 'last_5' => 0, 'last_30' => 0],
     'recent_suspects' => [],
     'minutes' => array_fill(0, 30, 0),
@@ -1575,5 +1576,25 @@ $wpdb->failCheckRead = 'daily';
 check(str_contains(render_analytics(), 'Günlük trafik kontrolü şu anda alınamıyor.'),
     'daily observation failures are not counted as clear visits');
 $wpdb->failCheckRead = '';
+
+check(hizliulasim_analytics_platform('other') === '' && hizliulasim_analytics_platform(null) === ''
+    && hizliulasim_analytics_platform('android') === 'android', 'only allowlisted platforms can be stored');
+foreach ($live['platforms'] as $key => $counts) {
+    check($counts[''] === $live['presence'][$key], 'pre-upgrade traffic stays unclassified');
+}
+check(substr_count($html, 'data-platform="android"') === 3 && str_contains($html, 'data.platforms?.')
+    && str_contains($html, 'Aylık platform trafiği') && str_contains($html, 'Günlük platform trafiği'),
+    'all active windows refresh and both period selectors include platforms');
+$options[HIZLIULASIM_ANALYTICS_PLATFORM_OPTION] = time();
+ob_start();
+hizliulasim_analytics_platform_table([
+    ['code' => 'web', 'sessions' => 1, 'hits' => 3], ['code' => 'mobile', 'sessions' => 2, 'hits' => 4],
+    ['code' => 'android', 'sessions' => 3, 'hits' => 5], ['code' => 'ios', 'sessions' => 4, 'hits' => 6],
+    ['code' => '', 'sessions' => 5, 'hits' => null],
+], 'Platformlar');
+$tableText = preg_replace('/\s+/', ' ', strip_tags(ob_get_clean()));
+check(str_contains($tableText, 'Web toplamı 7 3') && str_contains($tableText, 'Uygulama toplamı 11 7')
+    && str_contains($tableText, 'Belirlenemedi — 5') && str_contains($tableText, 'Genel toplam 18 15'),
+    'web and app subtotals separate hits from sessions and preserve unknown history');
 
 echo "PASS ({$assertions} anonymous analytics checks)\n";

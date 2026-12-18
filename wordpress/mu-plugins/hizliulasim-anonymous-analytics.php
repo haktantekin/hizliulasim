@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name: Hızlı Ulaşım Analytics
- * Description: Hızlı Ulaşım için canlı, günlük ve aylık tekil oturum istatistikleri.
- * Version: 1.14.0
+ * Description: Hızlı Ulaşım için platform bazında canlı oturumlar, günlük ve aylık görüntüleme ve oturum istatistikleri.
+ * Version: 1.15.0
  */
 
 if (!defined('ABSPATH')) {
@@ -10,6 +10,7 @@ if (!defined('ABSPATH')) {
 }
 
 require_once __DIR__ . '/hizliulasim-anonymous-analytics/country-report.php';
+require_once __DIR__ . '/hizliulasim-anonymous-analytics/platform-report.php';
 require_once __DIR__ . '/hizliulasim-anonymous-analytics/attribution-report.php';
 require_once __DIR__ . '/hizliulasim-anonymous-analytics/page-history.php';
 require_once __DIR__ . '/hizliulasim-anonymous-analytics/bot-report.php';
@@ -355,7 +356,7 @@ function hizliulasim_analytics_public_path(?string $path): ?string {
     return null;
 }
 
-function hizliulasim_analytics_track_day(string $token, string $day, ?string $path, string $source = '', string $country = ''): bool {
+function hizliulasim_analytics_track_day(string $token, string $day, ?string $path, string $source = '', string $country = '', ?string $platform = null): bool {
     global $wpdb;
 
     if (!hizliulasim_analytics_install_pages()) {
@@ -390,6 +391,14 @@ function hizliulasim_analytics_track_day(string $token, string $day, ?string $pa
         $params[] = $country;
         $update = "country_code = COALESCE(NULLIF({$table}.country_code, ''), VALUES(country_code))";
     }
+    if (($platform !== null || get_option(HIZLIULASIM_ANALYTICS_PLATFORM_OPTION)) && hizliulasim_analytics_install_platform()) {
+        $columns .= ', client_platform, platform_hits';
+        $values = substr($values, 0, -1) . ', %s, 1)';
+        $page_values = substr($page_values, 0, -1) . ", '', NULL)";
+        $params[] = hizliulasim_analytics_platform($platform);
+        $update .= ", client_platform = COALESCE(NULLIF({$table}.client_platform, ''), VALUES(client_platform)),
+            platform_hits = IF(VALUES(platform_hits) IS NULL, NULL, COALESCE({$table}.platform_hits, 0) + 1)";
+    }
     if ($path !== null) {
         $values .= ', ' . $page_values;
         array_push($params, $day, $hash, $path);
@@ -422,7 +431,8 @@ function hizliulasim_analytics_increment(WP_REST_Request $request) {
         $source = hizliulasim_analytics_request_source($request);
         $live_saved = hizliulasim_analytics_track_presence($token, $now->getTimestamp(), $path ?? '', $sequence, $source);
         $daily_saved = hizliulasim_analytics_track_day(
-            $token, $now->format('Y-m-d'), $path, $source, hizliulasim_analytics_request_country($request)
+            $token, $now->format('Y-m-d'), $path, $source, hizliulasim_analytics_request_country($request),
+            $request->get_header('x-hizliulasim-analytics-platform')
         );
         if (!$daily_saved || !$live_saved) {
             return new WP_Error('analytics_unavailable', 'Oturum sayacı kullanılamıyor.', ['status' => 503]);
@@ -523,7 +533,9 @@ function hizliulasim_analytics_realtime(?int $now = null): array|WP_Error {
     $params = [];
     $day = (new DateTimeImmutable('@' . $now))->setTimezone(new DateTimeZone('Europe/Istanbul'));
     $dates = [$day->format('Y-m-d'), $day->modify('-1 day')->format('Y-m-d')];
-    if (hizliulasim_analytics_has_country()) {
+    $has_platform = (bool) get_option(HIZLIULASIM_ANALYTICS_PLATFORM_OPTION);
+    $platform_column = $platform_group = '';
+    if (hizliulasim_analytics_has_country() || $has_platform) {
         $daily = hizliulasim_analytics_pages_table();
         $prefix = 'presence.';
         // An active tab can stay open across midnight without writing another daily entry.
@@ -532,8 +544,14 @@ function hizliulasim_analytics_realtime(?int $now = null): array|WP_Error {
                 AND current_day.view_date = %s AND current_day.page_path = ''
             LEFT JOIN {$daily} AS previous_day ON previous_day.tab_hash = presence.tab_hash
                 AND previous_day.view_date = %s AND previous_day.page_path = ''";
-        $country_column = ", COALESCE(NULLIF(current_day.country_code, ''), NULLIF(previous_day.country_code, ''), '') AS report_country";
-        $country_group = ', report_country';
+        if (hizliulasim_analytics_has_country()) {
+            $country_column = ", COALESCE(NULLIF(current_day.country_code, ''), NULLIF(previous_day.country_code, ''), '') AS report_country";
+            $country_group = ', report_country';
+        }
+        if ($has_platform) {
+            $platform_column = ", COALESCE(NULLIF(current_day.client_platform, ''), previous_day.client_platform, '') AS report_platform";
+            $platform_group = ', report_platform';
+        }
         $params = $dates;
     }
     if (get_option(HIZLIULASIM_ANALYTICS_TRAFFIC_CHECK_SCHEMA_OPTION) === '1') {
@@ -556,9 +574,9 @@ function hizliulasim_analytics_realtime(?int $now = null): array|WP_Error {
     $was_suppressed = $wpdb->suppress_errors();
     try {
         $rows = $wpdb->get_results($wpdb->prepare(
-            "SELECT {$prefix}seen_at, {$prefix}page_path{$source_column}{$country_column}{$verdict_column}, COUNT(*) AS session_count FROM {$from}
+            "SELECT {$prefix}seen_at, {$prefix}page_path{$source_column}{$country_column}{$platform_column}{$verdict_column}, COUNT(*) AS session_count FROM {$from}
             WHERE {$prefix}seen_at > %d AND {$prefix}seen_at <= %d AND {$prefix}page_path <> ''
-            GROUP BY {$prefix}seen_at, {$prefix}page_path{$source_column}{$country_group}{$verdict_group}",
+            GROUP BY {$prefix}seen_at, {$prefix}page_path{$source_column}{$country_group}{$platform_group}{$verdict_group}",
             ...$params
         ));
     } finally {
@@ -572,6 +590,7 @@ function hizliulasim_analytics_realtime(?int $now = null): array|WP_Error {
     $minutes = array_fill(0, HIZLIULASIM_ANALYTICS_REALTIME_MINUTES, 0);
     $pages = array_fill_keys(array_keys(HIZLIULASIM_ANALYTICS_LIVE_WINDOWS), []);
     $page_countries = $pages;
+    $platforms = array_fill_keys(array_keys($pages), array_fill_keys(array_keys(HIZLIULASIM_ANALYTICS_PLATFORMS), 0));
     $sources = [];
     $excluded = array_fill_keys(array_keys(HIZLIULASIM_ANALYTICS_LIVE_WINDOWS), 0);
     $flagged = [];
@@ -597,10 +616,12 @@ function hizliulasim_analytics_realtime(?int $now = null): array|WP_Error {
         $source = isset(HIZLIULASIM_ANALYTICS_SOURCES[$source]) ? $source : '';
         $sources[$source] = ($sources[$source] ?? 0) + $count;
         $country = $row->report_country ?? '';
+        $platform = hizliulasim_analytics_platform($row->report_platform ?? '');
         foreach (HIZLIULASIM_ANALYTICS_LIVE_WINDOWS as $key => $window) {
             if ($age >= $window) {
                 continue;
             }
+            $platforms[$key][$platform] += $count;
             $pages[$key][$path] = ($pages[$key][$path] ?? 0) + $count;
             if (isset(HIZLIULASIM_ANALYTICS_COUNTRY_LABELS[$country])) {
                 $page_countries[$key][$path][$country] = ($page_countries[$key][$path][$country] ?? 0) + $count;
@@ -635,6 +656,7 @@ function hizliulasim_analytics_realtime(?int $now = null): array|WP_Error {
 
     return [
         'presence' => $presence,
+        'platforms' => $platforms,
         'excluded' => $excluded,
         'recent_suspects' => $excluded_pages,
         'minutes' => $minutes,
@@ -698,7 +720,8 @@ function hizliulasim_analytics_cleanup_details(?DateTimeImmutable $today = null)
                 return;
             }
         }
-        if (!hizliulasim_analytics_archive_countries($archive_before) || !hizliulasim_analytics_archive_attribution($archive_before)) {
+        if (!hizliulasim_analytics_archive_countries($archive_before) || !hizliulasim_analytics_archive_attribution($archive_before)
+            || !hizliulasim_analytics_archive_platforms($archive_before)) {
             return;
         }
 
@@ -966,14 +989,16 @@ add_action('admin_post_hizliulasim_analytics_export_excel', static function () {
     $last = $end->format('Y-m-d');
     $breakdowns = [
         'daily_countries' => hizliulasim_analytics_countries_between($first, $last),
+        'daily_platforms' => hizliulasim_analytics_platforms_between('day', $first, $last),
         'daily_sources' => hizliulasim_analytics_attribution_between('day', 'source', $first, $last),
     ];
     if ($period === 'month') {
+        $breakdowns['monthly_platforms'] = hizliulasim_analytics_platforms_between('month', $first, $last);
         $breakdowns['monthly_countries'] = hizliulasim_analytics_attribution_between('month', 'country', $first, $last);
         $breakdowns['monthly_sources'] = hizliulasim_analytics_attribution_between('month', 'source', $first, $last);
     }
     if (in_array(null, $breakdowns, true)) {
-        wp_die('Ülke veya kaynak dökümü şu anda alınamıyor.', '', ['response' => 503]);
+        wp_die('Platform, ülke veya kaynak dökümü şu anda alınamıyor.', '', ['response' => 503]);
     }
 
     require_once __DIR__ . '/hizliulasim-anonymous-analytics/workbook.php';
@@ -1225,6 +1250,15 @@ function hizliulasim_analytics_admin_page(): void {
             .hu-analytics-path-filter label:not(:first-of-type) { flex: 1 1 130px; min-width: 0; }
         }
         .hu-analytics-sources { margin-top: 18px; }
+        .hu-live-platforms { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px 12px; margin-top: 8px; font-size: 12px; color: #38536b; }
+        .hu-live-platforms span { display: flex; justify-content: space-between; gap: 4px; }
+        .hu-live-platforms strong { font-variant-numeric: tabular-nums; }
+        .hu-platform-table :is(th,td):nth-child(2) { width: 100px; text-align: right; }
+        .hu-platform-table .hu-platform-total > * { background: #edf5fc; font-weight: 600; color: #143d61; }
+        @media (max-width: 480px) {
+            .hu-platform-table :is(th,td) { padding: 6px 4px; font-size: 12px; }
+            .hu-platform-table :is(th,td):nth-child(n+2) { width: 30%; }
+        }
         .hu-analytics-sources summary { cursor: pointer; color: #143d61; font-size: 14px; font-weight: 600; }
         .hu-analytics-sources summary h3 { display: inline; color: inherit; font: inherit; }
         .hu-analytics-sources summary span { color: #50575e; font-size: 13px; font-weight: 400; margin-left: 6px; }
@@ -1257,6 +1291,13 @@ function hizliulasim_analytics_admin_page(): void {
                             <p class="hu-analytics-value" data-metric="<?php echo esc_attr($key); ?>"><?php echo esc_html($format_count($live['presence'][$key] ?? null)); ?></p>
                             <span class="hu-analytics-excluded">BotID · <strong data-excluded="<?php echo esc_attr($key); ?>"><?php echo esc_html($format_count($live['excluded'][$key] ?? null)); ?></strong> oturum hariç</span>
                         </div>
+                        <div class="hu-live-platforms">
+                            <?php foreach (['web' => 'Masaüstü web', 'mobile' => 'Mobil web', 'android' => 'Android', 'ios' => 'iOS', '' => 'Belirlenemedi'] as $code => $name) : ?>
+                                <span><?php echo esc_html($name); ?>
+                                    <strong data-window="<?php echo esc_attr($key); ?>" data-platform="<?php echo esc_attr($code); ?>"><?php echo esc_html($format_count($live['platforms'][$key][$code] ?? null)); ?></strong>
+                                </span>
+                            <?php endforeach; ?>
+                        </div>
                         <div class="hu-analytics-scrollable-table" tabindex="0" role="region" aria-label="<?php echo esc_attr($caption); ?>">
                             <table class="widefat striped hu-analytics-table" aria-label="<?php echo esc_attr($caption); ?>">
                                 <thead><tr><th scope="col">Sayfa yolu</th><th scope="col">Oturum</th></tr></thead>
@@ -1285,7 +1326,7 @@ function hizliulasim_analytics_admin_page(): void {
                     <?php endfor; ?>
                 </div>
                 <div class="hu-analytics-axis" aria-hidden="true"><span>30 dk önce</span><span>Şimdi</span></div>
-                <figcaption>Her tarayıcı oturumu son etkin olduğu sayfada ve dakikada bir kez sayılır. Şu anda sayısı son 2 dakikayı kapsar.</figcaption>
+                <figcaption>Her oturum son etkin olduğu herkese açık sayfada ve dakikada bir kez sayılır. Şu anda sayısı son 2 dakikayı kapsar.</figcaption>
             </figure>
             <details class="hu-analytics-sources hu-analytics-bots">
                 <summary>Bot trafiği <span>Son 30 dakika · Oturumlara dahil edilmez</span></summary>
@@ -1389,6 +1430,8 @@ function hizliulasim_analytics_admin_page(): void {
                 </form>
                 <?php $render_export_form('day'); ?>
             </div>
+            <?php hizliulasim_analytics_platform_table(hizliulasim_analytics_platforms_between('day', $selected_day, $selected_day), 'Günlük platform trafiği'); ?>
+            <h3 class="hu-analytics-sources">Sayfalara göre oturumlar</h3>
             <table class="widefat striped hu-analytics-table">
                 <thead><tr><th scope="col">Sayfa yolu</th><th scope="col">Tekil oturum</th></tr></thead>
                 <tbody>
@@ -1532,7 +1575,7 @@ function hizliulasim_analytics_admin_page(): void {
         </section>
 
         <section class="hu-analytics-card" id="hu-analytics-monthly-breakdown" aria-labelledby="hu-analytics-monthly-breakdown-heading">
-            <h2 id="hu-analytics-monthly-breakdown-heading">Aylık ülke ve trafik kaynağı</h2>
+            <h2 id="hu-analytics-monthly-breakdown-heading">Aylık platform, ülke ve trafik kaynağı</h2>
             <form method="get" action="<?php echo esc_url(admin_url('admin.php')); ?>#hu-analytics-monthly-breakdown" class="hu-analytics-filter">
                 <input type="hidden" name="page" value="hizliulasim-analytics">
                 <input type="hidden" name="analytics_day" value="<?php echo esc_attr($selected_day); ?>">
@@ -1542,6 +1585,7 @@ function hizliulasim_analytics_admin_page(): void {
                     value="<?php echo esc_attr($month_start->format('Y-m')); ?>" max="<?php echo esc_attr($today_month); ?>" required>
                 <button type="submit" class="button">Ayı göster</button>
             </form>
+            <?php hizliulasim_analytics_platform_table(hizliulasim_analytics_platforms_between('month', $month_first, $month_last), 'Aylık platform trafiği'); ?>
             <section class="hu-analytics-sources" aria-labelledby="hu-analytics-monthly-countries-heading">
                 <details>
                     <summary><h3 id="hu-analytics-monthly-countries-heading">Aylık ülkeler</h3></summary>
@@ -1565,6 +1609,7 @@ function hizliulasim_analytics_admin_page(): void {
             const status = panel.querySelector('[data-status]');
             const metrics = panel.querySelectorAll('[data-metric]');
             const excluded = panel.querySelectorAll('[data-excluded]');
+            const platforms = panel.querySelectorAll('[data-platform]');
             const bars = panel.querySelector('[data-bars]');
             const pageTables = Array.from(panel.querySelectorAll('[data-live-pages]'));
             const botTable = panel.querySelector('[data-recent-bots]');
@@ -1699,6 +1744,10 @@ function hizliulasim_analytics_admin_page(): void {
                     }
                     for (const metric of metrics) {
                         metric.textContent = formatter.format(data.presence[metric.dataset.metric]);
+                    }
+                    for (const counter of platforms) {
+                        const count = data.platforms?.[counter.dataset.window]?.[counter.dataset.platform];
+                        counter.textContent = nonnegative(count) ? formatter.format(count) : '—';
                     }
                     for (const counter of excluded) {
                         const count = data.excluded?.[counter.dataset.excluded];
