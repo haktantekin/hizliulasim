@@ -4,6 +4,9 @@
   "description": "Toplu taşıma, rota ve şehir yaşamı hakkında pratik bilgileri keşfedin.",
   "start_url": "/",
   "display": "standalone",
+  "related_applications": [
+    { "platform": "play", "id": "com.hizliulasim.app" }
+  ],
   "background_color": "#ffffff",
   "theme_color": "#272445",
   "icons": [
