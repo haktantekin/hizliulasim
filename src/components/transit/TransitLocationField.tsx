@@ -56,7 +56,10 @@ export default function TransitLocationField({
   useEffect(() => {
     if (focusOnEntry && document.activeElement === document.body) input.current?.focus({ preventScroll: true });
   }, [focusOnEntry]);
-  const [open, setOpen] = useState(false);
+  // A link from site search can show its choices without focusing an input
+  // and bringing up the mobile keyboard behind the location permission dialog.
+  const [visibility, setOpen] = useState<boolean | 'initial'>(lookup.kind === 'search' ? 'initial' : false);
+  const open = visibility === 'initial' ? lookup.kind === 'search' || lookup.kind === 'suggestions' : visibility;
   const [activeIndex, setActiveIndex] = useState(-1);
   const listId = `${id}-suggestions`;
   const statusId = `${id}-status`;
@@ -66,6 +69,22 @@ export default function TransitLocationField({
   const expanded = !locked && open && suggestions.length > 0;
   const active = expanded && suggestions[activeIndex];
   const activeId = active ? `${listId}-${activeIndex}` : undefined;
+
+  useEffect(() => {
+    if (visibility !== 'initial' || !open) return;
+    const field = input.current?.parentElement;
+    function dismiss(event: Event) {
+      if (event.target instanceof Element && !event.target.closest('dialog') && !field?.contains(event.target)) {
+        setOpen(false);
+      }
+    }
+    document.addEventListener('pointerdown', dismiss);
+    document.addEventListener('focusin', dismiss);
+    return () => {
+      document.removeEventListener('pointerdown', dismiss);
+      document.removeEventListener('focusin', dismiss);
+    };
+  }, [visibility, open]);
 
   useEffect(() => {
     if (activeId) document.getElementById(activeId)?.scrollIntoView({ block: 'nearest' });

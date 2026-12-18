@@ -51,6 +51,7 @@ export default async function YolTarifiPage({ searchParams }: YolTarifiPageProps
   const layer = query.get('katman');
   const initialPharmaciesOpen = layer === 'eczaneler';
   const initialToiletsOpen = layer === 'tuvaletler';
+  if (initialShortcut || initialPharmaciesOpen || initialToiletsOpen) delete initialState.destinationQuery;
   const autoStartWalking = initialToiletsOpen && !initialShortcut && initialState.travelMode === 'walking'
     && initialState.origin && initialState.destination;
   if ((initialState.travelMode === 'metro' || initialState.travelMode === 'minibus')

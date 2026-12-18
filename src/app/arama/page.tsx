@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { ArrowRight, Bus, Search } from 'lucide-react';
+import { ArrowRight, Bus, Navigation, Search } from 'lucide-react';
 
 import GoogleProgrammableSearch from '@/components/search/GoogleProgrammableSearch';
 import Breadcrumb from '@/components/ui/Breadcrumb';
@@ -14,6 +14,7 @@ import {
   resolveGoogleSearchEngineId,
 } from '@/lib/searchPage';
 import { canonicalMetadata, noIndexMetadata } from '@/lib/seoMetadata';
+import { buildTransitPlannerSearchUrl } from '@/lib/transit/share-url';
 import { getStaticHatlar } from '@/services/iett-static';
 import type { IETTHat } from '@/types/iett';
 
@@ -111,10 +112,20 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
         )}
 
         {query.length >= 2 && (
-          <section className="mt-8" aria-labelledby="search-results-title">
+          <section className="mt-4" aria-labelledby="search-results-title">
+            <a
+              href={buildTransitPlannerSearchUrl(query)}
+              className="group mb-6 flex min-h-12 items-center gap-3 rounded-xl border border-blue-100 bg-blue-50/60 px-4 py-3 text-brand-dark-blue transition-colors hover:bg-blue-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue"
+            >
+              <Navigation className="size-5 shrink-0" aria-hidden="true" />
+              <span className="min-w-0 flex-1 text-sm font-semibold wrap-anywhere sm:text-base">
+                <bdi>{query}</bdi> Yol Tarifi
+              </span>
+              <ArrowRight className="size-4 shrink-0 motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5" aria-hidden="true" />
+            </a>
             <div className="mb-5 flex flex-wrap items-end justify-between gap-2">
               <div>
-                <h2 id="search-results-title" className="text-xl font-bold text-gray-900">
+                <h2 id="search-results-title" className="text-xl font-bold wrap-anywhere text-gray-900">
                   “{query}” için {categorySlug ? 'Otobüs Hatları sonuçları' : 'sonuçlar'}
                 </h2>
                 {searchMode === 'iett' && !busSearchFailed && (

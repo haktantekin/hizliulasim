@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { createPlannerState, reducePlanner } from './presentation.ts';
 import {
   buildTransitPlannerDestinationUrl,
+  buildTransitPlannerSearchUrl,
   buildTransitPlannerStopOriginUrl,
   buildTransitPlannerUrl,
   parseTransitPlannerUrl,
@@ -85,6 +86,80 @@ test('builds a destination-only planner URL without triggering an origin or rout
   assert.deepEqual(parseTransitPlannerUrl(params), {
     destination: { name: 'İ🚉'.repeat(60), latitude: 40.99069, longitude: 29.02123 },
   });
+});
+
+test('a site search opens directions to a text destination without sending coordinates in the link', () => {
+  const query = 'Söğütlüçeşme & Marmaray + İETT #1';
+  const url = new URL(buildTransitPlannerSearchUrl(` ${query} `), 'https://hizliulasim.com');
+  assert.equal(url.pathname, '/yol-tarifi');
+  assert.deepEqual([...url.searchParams], [['q', query], ['from', 'location']]);
+  assert.deepEqual(parseTransitPlannerUrl(url.searchParams), { destinationQuery: query, locateOrigin: true });
+  url.searchParams.delete('from');
+  assert.deepEqual(parseTransitPlannerUrl(url.searchParams), { destinationQuery: query });
+  url.searchParams.set('from', 'location');
+  url.searchParams.set('o', '41,29');
+  assert.equal(parseTransitPlannerUrl(url.searchParams).locateOrigin, undefined);
+  url.searchParams.set('d', '41.1,29');
+  assert.equal(parseTransitPlannerUrl(url.searchParams).destinationQuery, undefined);
+});
+
+test('bad or repeated destination queries do not request location', () => {
+  for (const q of ['', '  ', 'A', 'A\u0000B', 'ü'.repeat(101)]) {
+    assert.deepEqual(parseTransitPlannerUrl(new URLSearchParams({ q, from: 'location' })), {});
+  }
+  for (const params of ['q=Aa&q=Bb', 'd=bad&q=Aa']) {
+    assert.deepEqual(parseTransitPlannerUrl(new URLSearchParams(`${params}&from=location`)), {});
+  }
+});
+
+test('a multi-station search waits for a choice and then routes once, regardless of geolocation timing', () => {
+  for (const locationFirst of [true, false]) {
+    const init = createPlannerState(parseTransitPlannerUrl(new URLSearchParams('q=Marmaray&from=location')));
+    assert.equal(init.destination.query, 'Marmaray');
+    assert.equal(init.destination.lookup.kind, 'search');
+    const locating = reducePlanner(init, { type: 'locate', role: 'origin' });
+    const resolveOrigin = {
+      type: 'resolve-location', role: 'origin', id: locating.serial, value: { ...state.origin, name: 'Konumum' },
+    } as const;
+    const predictions = [{ id: '1', description: 'Sirkeci' }, { id: '2', description: 'Yenikapı' }];
+    let planner = reducePlanner(locating, { type: 'suggestions', role: 'destination', id: init.serial, predictions });
+    if (locationFirst) planner = reducePlanner(planner, resolveOrigin);
+    assert.equal(planner.destination.lookup.kind, 'suggestions');
+    assert.equal(planner.route.kind, 'idle');
+    planner = reducePlanner(planner, { type: 'choose-place', role: 'destination', placeId: '2' });
+    assert.equal(planner.destination.lookup.kind, 'details');
+    assert.equal(planner.destination.lookup.prediction.id, '2');
+    const destination = { name: 'Yenikapı', latitude: 41.00581, longitude: 28.95104 };
+    planner = reducePlanner(planner, { type: 'resolve-location', role: 'destination', id: planner.serial, value: destination });
+    if (!locationFirst) {
+      assert.equal(planner.route.kind, 'idle');
+      planner = reducePlanner(planner, resolveOrigin);
+    }
+    assert.equal(planner.route.kind, 'loading');
+    assert.deepEqual(planner.route.destination, destination);
+    assert.equal(planner.route.origin.name, 'Konumum');
+    assert.equal(planner.pendingSearchRoute, false);
+    assert.equal(reducePlanner(planner, resolveOrigin), planner);
+  }
+});
+
+test('only the original search can auto-select a single result and clearing a field cancels automatic routing', () => {
+  const initial = createPlannerState({ destinationQuery: 'Esenler Otogarı' });
+  const predictions = [{ id: 'A', description: 'Esenler Otogarı' }];
+  const result = { type: 'suggestions', role: 'destination', id: initial.serial, predictions } as const;
+  const empty = reducePlanner(initial, { ...result, predictions: [] });
+  assert.equal(empty.destination.lookup.kind, 'suggestions');
+  assert.equal(empty.route.kind, 'idle');
+  const selected = reducePlanner(initial, result);
+  assert.equal(selected.destination.lookup.kind, 'details');
+  const edited = reducePlanner(selected, { type: 'edit-location', role: 'destination', query: 'Sirkeci' });
+  const outdated = reducePlanner(edited, { type: 'resolve-location', role: 'destination', id: selected.serial, value: state.destination });
+  assert.equal(outdated, edited);
+  assert.equal(edited.pendingSearchRoute, false);
+  assert.equal(reducePlanner(edited, { ...result, id: edited.serial }).destination.lookup.kind, 'suggestions');
+  const manual = reducePlanner(initial, { type: 'edit-location', role: 'origin', query: 'Kadıköy' });
+  assert.equal(manual.pendingSearchRoute, false);
+  assert.equal(createPlannerState({ destinationQuery: 'Sirkeci' }, state.destination).destination.value, state.destination);
 });
 
 test('keeps the minibus choice in shared routes', () => {

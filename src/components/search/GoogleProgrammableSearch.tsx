@@ -32,7 +32,8 @@ export default function GoogleProgrammableSearch({
         src={buildGoogleProgrammableSearchScriptUrl(engineId)}
         strategy="afterInteractive"
       />
-      <div className="gcse-searchresults-only" />
+      {/* The search form already navigates with ?q=. Avoid a second #gsc navigation as results arrive. */}
+      <div className="gcse-searchresults-only" data-enablehistory="false" />
       <noscript>
         <a href={fallbackHref} className="text-sm font-medium text-brand-soft-blue underline">
           Google&apos;da aramaya devam et

@@ -6,7 +6,7 @@ import type {
 import { coordinatesInRouteSearchArea } from './route-search-area.ts';
 import { formatIstanbulTimeInput, getArrivalInputError, parseIstanbulTimeInput } from './planner-time.ts';
 import type { TransitPilotMode } from './pilot-data.ts';
-import type { PlannerLocation, ShareablePlannerState } from './share-url.ts';
+import type { InitialPlannerState, PlannerLocation, ShareablePlannerState } from './share-url.ts';
 
 const modes = {
   walking: { label: 'Yürüme', color: '#6b7280', icon: 'footprints' },
@@ -198,6 +198,7 @@ export type PlannerRoute =
 export interface PlannerState {
   origin: PlannerEndpoint;
   destination: PlannerEndpoint;
+  pendingSearchRoute?: boolean;
   destinationLocked: boolean;
   departureAt: string;
   arrivalInput: string | null;
@@ -291,11 +292,11 @@ function invalidateRoute(state: PlannerState): PlannerState {
 }
 
 export function createPlannerState(
-  initialState: Partial<ShareablePlannerState> = {},
+  initialState: InitialPlannerState = {},
   fixedDestination?: PlannerLocation,
 ): PlannerState {
   const arrival = initialState.arrivalAt ? Date.parse(initialState.arrivalAt) : NaN;
-  return {
+  const state: PlannerState = {
     origin: selectedEndpoint(initialState.origin),
     destination: selectedEndpoint(fixedDestination ?? initialState.destination),
     destinationLocked: fixedDestination !== undefined,
@@ -307,6 +308,10 @@ export function createPlannerState(
     route: { kind: 'idle' },
     serial: 0,
   };
+  const query = initialState.destinationQuery;
+  if (!query || fixedDestination || initialState.destination) return state;
+  const search = reduceLocation(state, { type: 'edit-location', role: 'destination', query });
+  return { ...search, pendingSearchRoute: true };
 }
 
 function replaceEndpoint(
@@ -335,9 +340,14 @@ function reduceLocation(state: PlannerState, action: Extract<PlannerAction, { ro
         value: null, query: action.query, lookup: { kind: 'search', id, query }, usesCurrentLocation: false,
       });
     }
-    case 'suggestions':
+    case 'suggestions': {
       if (lookup.kind !== 'search' || lookup.id !== action.id) return state;
-      return replaceEndpoint(state, role, { ...endpoint, lookup: { kind: 'suggestions', predictions: action.predictions } });
+      const next = replaceEndpoint(state, role, { ...endpoint, lookup: { kind: 'suggestions', predictions: action.predictions } });
+      if (role === 'destination' && state.pendingSearchRoute && action.predictions.length === 1) {
+        return reduceLocation(next, { type: 'choose-place', role, placeId: action.predictions[0].id });
+      }
+      return next;
+    }
     case 'choose-place': {
       if (lookup.kind !== 'suggestions') return state;
       const prediction = lookup.predictions.find((item) => item.id === action.placeId);
@@ -362,6 +372,11 @@ function reduceLocation(state: PlannerState, action: Extract<PlannerAction, { ro
       if (role === 'origin' && selection.value && lookup.shortcut?.destination === next.destination.value) {
         return calculateRoute(next, lookup.shortcut.departureAt);
       }
+      // Location and place details can finish in either order. An empty departure
+      // makes the route request use the current time, even after a long permission prompt.
+      if (next.pendingSearchRoute && next.origin.usesCurrentLocation && next.origin.value && next.destination.value) {
+        return calculateRoute({ ...next, pendingSearchRoute: false }, '');
+      }
       return next;
     }
     case 'lookup-failed':
@@ -373,6 +388,11 @@ function reduceLocation(state: PlannerState, action: Extract<PlannerAction, { ro
 }
 
 export function reducePlanner(state: PlannerState, action: PlannerAction): PlannerState {
+  if (state.pendingSearchRoute && (action.type === 'edit-location' || action.type === 'select-map-point'
+    || action.type === 'route-to-saved' || action.type === 'route-to-pharmacy'
+    || (action.type === 'locate' && action.role === 'destination'))) {
+    state = { ...state, pendingSearchRoute: false };
+  }
   if ('role' in action) return reduceLocation(state, action);
   const { origin, destination, route } = state;
 

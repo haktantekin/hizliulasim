@@ -19,6 +19,8 @@ export interface ShareablePlannerState {
   selectedAlternative?: number;
 }
 
+export type InitialPlannerState = Partial<ShareablePlannerState> & { destinationQuery?: string };
+
 const maxLabelLength = 120;
 const invalidLabelCharacters = /[\p{Cc}\uFFFD]/u;
 const coordinatePair = /^(\d{1,2}(?:\.\d{1,5})?),(\d{1,2}(?:\.\d{1,5})?)$/u;
@@ -110,17 +112,27 @@ export function buildTransitPlannerDestinationUrl(destination: PlannerLocation, 
   return `/yol-tarifi?${params}`;
 }
 
-export function parseTransitPlannerUrl(params: URLSearchParams): Partial<ShareablePlannerState> & { locateOrigin?: true } {
+export function buildTransitPlannerSearchUrl(query: string): string {
+  return `/yol-tarifi?${new URLSearchParams({ q: query.trim(), from: 'location' })}`;
+}
+
+export function parseTransitPlannerUrl(params: URLSearchParams): InitialPlannerState & { locateOrigin?: true } {
   const state: ReturnType<typeof parseTransitPlannerUrl> = {};
   const origin = readLocation(params, 'o', 'Başlangıç');
   const destination = readLocation(params, 'd', 'Hedef');
+  const query = getSingleParam(params, 'q')?.trim();
   const preference = getSingleParam(params, 'p');
   const travelMode = getSingleParam(params, 'm');
   const alternative = getSingleParam(params, 'a');
   const arrivalAt = readArrivalAt(getSingleParam(params, 'by'));
   if (origin) state.origin = origin;
   if (destination) state.destination = destination;
-  if (!origin && destination && getSingleParam(params, 'from') === 'location') state.locateOrigin = true;
+  if (!params.has('d') && query && query.length >= 2 && query.length <= 100 && !invalidLabelCharacters.test(query)) {
+    state.destinationQuery = query;
+  }
+  if (!origin && (destination || state.destinationQuery) && getSingleParam(params, 'from') === 'location') {
+    state.locateOrigin = true;
+  }
   if (isPreference(preference)) state.preference = preference;
   if (isTravelMode(travelMode)) state.travelMode = travelMode;
   if (arrivalAt) state.arrivalAt = arrivalAt;

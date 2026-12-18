@@ -24,7 +24,7 @@ import {
   type PlannerLookup,
   type PlannerRoute,
 } from '@/lib/transit/presentation';
-import { buildTransitPlannerUrl, type PlannerLocation, type ShareablePlannerState } from '@/lib/transit/share-url';
+import { buildTransitPlannerUrl, type InitialPlannerState, type PlannerLocation } from '@/lib/transit/share-url';
 import type { NearbyDeparturesStop } from '@/lib/transit/nearby-departures-contract';
 import { coordinatesInRouteSearchArea } from '@/lib/transit/route-search-area';
 import { getFavoriteStopId, type SavedTransitStop, type TransitShortcut } from '@/lib/transit/saved-transit';
@@ -77,7 +77,7 @@ export interface TransitPlannerProps {
   initialGuides?: import('@/lib/transit/points').TransitMapPoint[];
   variant: 'full' | 'home' | 'detail';
   fixedDestination?: PlannerLocation;
-  initialState?: Partial<ShareablePlannerState>;
+  initialState?: InitialPlannerState;
   initialLocateOrigin?: boolean;
   initialShortcut?: TransitShortcut;
   initialPharmaciesOpen?: boolean;
