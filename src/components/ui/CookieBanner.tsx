@@ -5,6 +5,7 @@ import { ShieldCheck, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { getTurkishCalendarContext } from '@/lib/recommendations/calendar';
+import { mobileDownloadPath } from '@/lib/mobileDownload';
 import { liveJourneyViewPath } from '@/lib/transit/live-journey';
 import { reportAnonymousStatistic } from '@/components/analytics/trafficCheck';
 
@@ -104,7 +105,8 @@ function SiteCookieBanner({ children, activityEnabled }: BannerProps) {
   const dismissedDayFallback = useRef<string | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const pathname = usePathname();
-  const showNotice = (consent === undefined || consent === null) && !promptDismissed && !preferencesOpen && pathname !== '/yol-tarifi';
+  const showNotice = (consent === undefined || consent === null) && !promptDismissed && !preferencesOpen
+    && pathname !== '/yol-tarifi' && pathname !== mobileDownloadPath;
   const aggregateEnabled = Boolean(activityEnabled && activity !== undefined && activity !== 'accepted'
     && consent !== undefined && (consent !== null || promptDismissed));
 

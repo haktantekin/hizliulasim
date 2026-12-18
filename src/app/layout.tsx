@@ -9,6 +9,7 @@ import BottomBar from '../components/ui/BottomBar';
 import CookieBanner from '../components/ui/CookieBanner';
 import Footer from '../components/ui/Footer';
 import Header from '../components/ui/Header';
+import MobileDownloadBanner from '../components/ui/MobileDownloadBanner';
 import AnonymousPageView from '../components/analytics/AnonymousPageView';
 import LiveActivity from '../components/analytics/LiveActivity';
 import AggregateActivity from '../components/analytics/AggregateActivity';
@@ -99,6 +100,7 @@ export default function RootLayout({
           <QueryProvider>
             <DrawerProvider>
             <div data-site-chrome className="contents">
+              <MobileDownloadBanner />
               <div data-site-alerts>
                 <Suspense fallback={<div aria-hidden="true" className="h-[37px] bg-brand-dark-blue" />}>
                   <CurrentAlerts />

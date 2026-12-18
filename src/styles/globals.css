@@ -264,8 +264,17 @@ body:has(main[data-transit-map-screen]) [data-site-chrome] {
   display: none;
 }
 
-body:has(main[data-live-journey-screen]) :is([data-site-chrome], [data-site-bottom-bar]) {
+body:has(main[data-live-journey-screen], main[data-mobile-download-screen]) :is([data-site-chrome], [data-site-bottom-bar]) {
   display: none;
+}
+
+html:has([data-mobile-download-banner]):not(:has(main[data-transit-map-screen], main[data-live-journey-screen])) {
+  --download-bar-height: 3.25rem;
+  scroll-padding-top: calc(var(--download-bar-height) + env(safe-area-inset-top));
+}
+
+[data-mobile-download-banner] {
+  height: calc(var(--download-bar-height) + env(safe-area-inset-top));
 }
 
 body:has(main[data-transit-map-screen]) [data-site-content] {
