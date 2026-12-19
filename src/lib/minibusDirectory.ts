@@ -446,6 +446,10 @@ export function filterMinibusLinesForDistrict(
   lines: MinibusLine[],
   district: MinibusDistrict,
 ): MinibusLine[] {
+  if (district.citySlug === 'ankara') {
+    const slugs = new Set(district.sourceIds);
+    return lines.filter(line => slugs.has(line.slug));
+  }
   const allowedSourceIds = new Set(district.sourceIds.map(sourceId));
   return lines.filter((line) => line.sourceIds.some((id) => allowedSourceIds.has(sourceId(id))));
 }

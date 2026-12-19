@@ -60,6 +60,7 @@ export type MinibusCachedData = {
 
 export const SUPPORTED_MINIBUS_CITIES = [
   { slug: 'istanbul', name: 'İstanbul' },
+  { slug: 'ankara', name: 'Ankara' },
 ] as const;
 
 export type SupportedMinibusCity = (typeof SUPPORTED_MINIBUS_CITIES)[number];

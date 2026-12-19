@@ -9,13 +9,13 @@ import { compactLeafletAttribution, OPENSTREETMAP_ATTRIBUTION, OPENSTREETMAP_TIL
 
 export default function MinibusRouteMap({
   points,
+  sections,
   directionLabel,
   color,
-}: {
-  points: MinibusRoutePoint[];
-  directionLabel: string;
-  color: string;
-}) {
+}: { color: string } & (
+  | { points: MinibusRoutePoint[]; directionLabel: string; sections?: never }
+  | { sections: MinibusRoutePoint[][]; points?: never; directionLabel?: never }
+)) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<LeafletMap | null>(null);
   const layerRef = useRef<LayerGroup | null>(null);
@@ -52,7 +52,6 @@ export default function MinibusRouteMap({
         maxZoom: 18,
         attribution: OPENSTREETMAP_ATTRIBUTION,
       }).addTo(map);
-      map.setView([41.0082, 28.9784], 10);
 
       leafletRef.current = leaflet;
       mapRef.current = map;
@@ -73,23 +72,25 @@ export default function MinibusRouteMap({
   useEffect(() => {
     const leaflet = leafletRef.current;
     const map = mapRef.current;
-    if (!leaflet || !map || !isLoaded || points.length === 0) return;
+    if (!leaflet || !map || !isLoaded) return;
+    const paths = (sections ?? [points]).map(path => path.map(({ lat, lng }) => [lat, lng] as [number, number]));
+    const coordinates = paths.flat();
+    if (!coordinates.length) return;
 
     layerRef.current?.remove();
     const group = leaflet.layerGroup();
-    const coordinates = points.map(({ lat, lng }) => [lat, lng] as [number, number]);
 
-    leaflet.polyline(coordinates, {
+    leaflet.polyline(paths, {
       color,
       weight: 5,
       opacity: 0.82,
       lineJoin: 'round',
     }).addTo(group);
 
-    const endpoints = [
+    const endpoints = points ? [
       { point: points[0], label: `${directionLabel} başlangıcı`, filled: true },
       { point: points.at(-1), label: `${directionLabel} bitişi`, filled: false },
-    ];
+    ] : [];
     for (const endpoint of endpoints) {
       if (!endpoint.point) continue;
       leaflet.circleMarker([endpoint.point.lat, endpoint.point.lng], {
@@ -109,14 +110,14 @@ export default function MinibusRouteMap({
       map.fitBounds(leaflet.latLngBounds(coordinates), { padding: [28, 28] });
     }
     requestAnimationFrame(() => map.invalidateSize());
-  }, [color, directionLabel, isLoaded, points]);
+  }, [color, directionLabel, isLoaded, points, sections]);
 
   return (
     <MapFullscreenFrame onFullscreenChange={() => mapRef.current?.invalidateSize()}>
       <div
         ref={containerRef}
         role="img"
-        aria-label={`${directionLabel} minibüs güzergâh haritası`}
+        aria-label={directionLabel ? `${directionLabel} minibüs güzergâh haritası` : 'Minibüs güzergâh haritası'}
         className="map-fullscreen-canvas h-[340px] w-full overflow-hidden rounded-xl border border-gray-200 md:h-[440px]"
         style={{ background: isLoaded ? 'transparent' : '#f3f4f6' }}
       />

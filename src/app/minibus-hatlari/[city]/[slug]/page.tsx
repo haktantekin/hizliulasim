@@ -12,6 +12,8 @@ import {
   type MinibusLine,
 } from '@/lib/minibusData';
 import { minibusLineHeading } from '@/lib/minibusDetailHeadings';
+import { ankaraMinibusDetail } from '@/lib/ankaraMinibus';
+import { DATA_SOURCES } from '@/lib/dataSources';
 import { filterMinibusLinesForDistrict } from '@/lib/minibusDirectory';
 import {
   fetchMinibusRoute,
@@ -58,7 +60,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   if (resolved.route.kind === 'district') {
     const { district } = resolved.route;
     const title = `${district.name} Minibüs Hatları`;
-    const description = `${district.cityName} ${district.name} ilçesiyle ilişkilendirilmiş doğrulanmış minibüs hatları.`;
+    const description = `${district.cityName} ${district.name} ilçesinden geçen minibüs hatları ve güzergâhları.`;
     const canonical = `${SITE_URL}/minibus-hatlari/${district.citySlug}/${district.slug}`;
     return {
       title,
@@ -79,7 +81,9 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   }
 
   const title = minibusLineHeading(resolved.route.line);
-  const description = `${city.name} ${resolved.route.line.vehicleTypeLabel.toLocaleLowerCase('tr-TR')} hattı ${resolved.route.line.code}: ${resolved.route.line.name}.`;
+  const description = city.slug === 'ankara'
+    ? `Ankara ${resolved.route.line.name} minibüs güzergâhı, haritası, geçtiği ilçeler ve şehir içi ücret tarifesi.`
+    : `${city.name} ${resolved.route.line.vehicleTypeLabel.toLocaleLowerCase('tr-TR')} hattı ${resolved.route.line.code}: ${resolved.route.line.name}.`;
   return {
     title,
     description,
@@ -152,7 +156,7 @@ export default async function MinibusLineDetailPage({ params }: PageProps) {
                 itemListElement: districtLines.map((line, index) => ({
                   '@type': 'ListItem',
                   position: index + 1,
-                  name: `${line.code} - ${line.name}`,
+                  name: line.code ? `${line.code} - ${line.name}` : line.name,
                   url: `${SITE_URL}/minibus-hatlari/${district.citySlug}/${line.slug}`,
                 })),
               },
@@ -162,7 +166,7 @@ export default async function MinibusLineDetailPage({ params }: PageProps) {
 
         <h1 className="text-xl font-bold text-brand-soft-blue">{district.name} Minibüs Hatları</h1>
         <p className="mt-1 text-sm font-light text-gray-500">
-          {district.cityName} {district.name} ilçesinden geçen resmî güzergâhlarla ilişkilendirilmiş hatlar.
+          {district.cityName} {district.name} ilçesinden geçen minibüs hatları ve güzergâhları.
         </p>
 
         <Breadcrumb
@@ -186,15 +190,24 @@ export default async function MinibusLineDetailPage({ params }: PageProps) {
           </div>
         )}
 
-        <DataSourceNotice
-          sources={['ibbMinibus', 'ibbCityMap']}
-          note={`Hat verileri ve ilçe sınırları İBB kaynaklarından sağlanır. Son geometri doğrulaması: ${formatVerificationDate(MINIBUS_DIRECTORY_VERIFIED_AT)}.`}
-        />
+        {city.slug === 'ankara' ? (
+          <DataSourceNotice
+            sources={['dolmusla', 'geoBoundaries', 'openStreetMap']}
+            note="İlçe eşleştirmeleri topluluk haritasındaki güzergâhlara dayanır. İlçeden geçen her araç her noktada yolcu almayabilir."
+          />
+        ) : (
+          <DataSourceNotice
+            sources={['ibbMinibus', 'ibbCityMap']}
+            note={`Hat verileri ve ilçe sınırları İBB kaynaklarından sağlanır. Son geometri doğrulaması: ${formatVerificationDate(MINIBUS_DIRECTORY_VERIFIED_AT)}.`}
+          />
+        )}
       </div>
     );
   }
 
   const line = resolved.route.line;
+  const ankara = city.slug === 'ankara' ? ankaraMinibusDetail(line.slug) : null;
+  if (city.slug === 'ankara' && !ankara) notFound();
   const heading = minibusLineHeading(line);
   const canonical = `${SITE_URL}/minibus-hatlari/${city.slug}/${line.slug}`;
 
@@ -227,14 +240,23 @@ export default async function MinibusLineDetailPage({ params }: PageProps) {
         items={[
           { label: 'Minibüs Hatları', href: '/minibus-hatlari' },
           { label: city.name, href: `/minibus-hatlari/${city.slug}` },
-          { label: line.code },
+          { label: line.code || line.name },
         ]}
       />
 
       {line.cachedData?.syncedAt && Number.isFinite(Date.parse(line.cachedData.syncedAt)) && (
         <p className="text-xs text-gray-600">Hat verisi eşitleme tarihi {formatVerificationDate(line.cachedData.syncedAt)}</p>
       )}
-      {line.cachedData ? <LineDetails line={line} /> : (
+      {ankara ? (
+        <>
+          <p className="text-xs text-gray-600">Harita verisinin alındığı tarih {formatVerificationDate(ankara.syncedAt)}</p>
+          <MinibusDetailTabs
+            lineName={line.name}
+            ankara={ankara}
+            fareSourceUrl={DATA_SOURCES.ankaraMinibusFare.url}
+          />
+        </>
+      ) : line.cachedData ? <LineDetails line={line} /> : (
         <Suspense fallback={(
           <div role="status" className="mt-6 min-h-80 rounded-xl bg-gray-50 p-5 text-sm text-gray-700">
             Hat bilgileri İBB kaynağından alınıyor…
@@ -244,10 +266,17 @@ export default async function MinibusLineDetailPage({ params }: PageProps) {
         </Suspense>
       )}
 
-      <DataSourceNotice
-        sources={['ibbMinibus', 'ibbMinibusFare']}
-        note="Hat, güzergâh ve ücret bilgileri İBB'nin resmî ulaşım kaynaklarından sağlanır."
-      />
+      {ankara ? (
+        <DataSourceNotice
+          sources={['dolmusla', 'ankaraMinibusFare', 'geoBoundaries', 'openStreetMap']}
+          note="Güzergâh topluluk verisine, şehir içi ücret tarifesi Ankara Büyükşehir Belediye Meclisinin kararına dayanır."
+        />
+      ) : (
+        <DataSourceNotice
+          sources={['ibbMinibus', 'ibbMinibusFare']}
+          note="Hat, güzergâh ve ücret bilgileri İBB'nin resmî ulaşım kaynaklarından sağlanır."
+        />
+      )}
     </div>
   );
 }

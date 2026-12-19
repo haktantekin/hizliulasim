@@ -32,7 +32,7 @@ export default function MinibusDistrictDirectory({
             <span className="min-w-0 flex-1">
               <span className="block font-semibold text-gray-900 group-hover:text-brand-soft-blue">{district.name}</span>
               <span className="block text-xs text-gray-500">
-                {lineCount === null ? 'Hat sayısı geçici olarak alınamıyor' : `${lineCount} doğrulanmış hat`}
+                {lineCount === null ? 'Hat sayısı geçici olarak alınamıyor' : `${lineCount} ${citySlug === 'ankara' ? 'hat' : 'doğrulanmış hat'}`}
               </span>
             </span>
             <ChevronRight size={17} className="text-gray-300 group-hover:text-brand-soft-blue" aria-hidden="true" />

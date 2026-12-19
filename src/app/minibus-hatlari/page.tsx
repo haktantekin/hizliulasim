@@ -6,6 +6,7 @@ import StructuredData from '@/components/seo/StructuredData';
 import Breadcrumb from '@/components/ui/Breadcrumb';
 import DataSourceNotice from '@/components/ui/DataSourceNotice';
 import { SUPPORTED_MINIBUS_CITIES } from '@/lib/minibusData';
+import { ankaraMinibusLines } from '@/lib/ankaraMinibus';
 import { fetchMinibusLines } from '@/services/minibus';
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://hizliulasim.com';
@@ -14,11 +15,11 @@ export const revalidate = 3600;
 
 export const metadata: Metadata = {
   title: 'Minibüs Hatları',
-  description: 'İstanbul minibüs ve taksi dolmuş hatlarını illere göre inceleyin.',
+  description: 'İstanbul ve Ankara minibüs hatlarını, taksi dolmuşları ve güzergâhlarını ilçelere göre inceleyin.',
   alternates: { canonical: `${SITE_URL}/minibus-hatlari` },
   openGraph: {
     title: 'Minibüs Hatları | Hızlı Ulaşım',
-    description: 'İstanbul minibüs ve taksi dolmuş hatlarını illere göre inceleyin.',
+    description: 'İstanbul ve Ankara minibüs hatlarını, taksi dolmuşları ve güzergâhlarını ilçelere göre inceleyin.',
     url: `${SITE_URL}/minibus-hatlari`,
     type: 'website',
     siteName: 'Hızlı Ulaşım',
@@ -62,14 +63,14 @@ export default async function MinibusHatlariPage() {
 
       <h1 className="text-xl font-bold text-brand-soft-blue">Minibüs Hatları</h1>
       <p className="mt-1 text-sm font-light text-gray-500">
-        Resmî kaynakta içeriği bulunan illeri seçerek minibüs ve taksi dolmuş hatlarını görüntüleyin.
+        Minibüs ve taksi dolmuş hatlarını görmek için bir il seçin.
       </p>
 
       <Breadcrumb className="my-5" items={[{ label: 'Minibüs Hatları' }]} />
 
       {sourceUnavailable && (
         <div className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          Güncel hat sayısı şu anda resmî kaynaktan alınamadı. İl dizinine yine erişebilirsiniz.
+          İstanbul için güncel hat sayısı alınamadı. İl dizinine yine erişebilirsiniz.
         </div>
       )}
 
@@ -92,7 +93,9 @@ export default async function MinibusHatlariPage() {
                   {city.name}
                 </span>
                 <span className="mt-1 block text-xs text-gray-500">
-                  {istanbulLineCount === null ? 'Minibüs ve taksi dolmuş hatları' : `${istanbulLineCount} resmî hat ve güzergâh`}
+                  {city.slug === 'ankara'
+                    ? `${ankaraMinibusLines.length} minibüs hattı`
+                    : istanbulLineCount === null ? 'Minibüs ve taksi dolmuş hatları' : `${istanbulLineCount} resmî hat ve güzergâh`}
                 </span>
               </span>
               <ChevronRight size={18} className="text-gray-300 group-hover:text-brand-soft-blue" />
@@ -102,8 +105,8 @@ export default async function MinibusHatlariPage() {
       </section>
 
       <DataSourceNotice
-        sources={['ibbMinibus']}
-        note="Minibüs ve taksi dolmuş hatları ile güzergâh bilgileri İBB'nin resmî kaynağından sağlanır."
+        sources={['ibbMinibus', 'dolmusla']}
+        note="İstanbul hatları İBB’den, Ankara hatları ise topluluk katkılarıyla hazırlanan Dolmuşla’dan alınmıştır."
       />
     </div>
   );

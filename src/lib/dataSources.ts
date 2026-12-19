@@ -113,6 +113,27 @@ export const DATA_SOURCES = {
     description: 'Otopark konumu, kapasitesi, doluluk ve ücret bilgileri',
     official: true,
   },
+  dolmusla: {
+    name: 'Dolmuşla',
+    url: 'https://www.dolmusla.com/',
+    displayUrl: 'dolmusla.com',
+    description: 'Ankara minibüs hatları ve topluluk katkılarıyla derlenen güzergâhlar',
+    official: false,
+  },
+  ankaraMinibusFare: {
+    name: 'ABB Minibüs Ücret Tarifesi (DOCX)',
+    url: 'https://s.ankara.bel.tr/s3/abb/2026/09/18/fe909b27-2623-4a11-af68-73d950157b03.docx',
+    displayUrl: 'ankara.bel.tr',
+    description: 'Ankara Büyükşehir Belediye Meclisinin 11 Eylül 2026 tarihli 1226 sayılı minibüs ücret kararı',
+    official: true,
+  },
+  geoBoundaries: {
+    name: 'geoBoundaries – Türkiye ilçe sınırları',
+    url: 'https://www.geoboundaries.org/api/current/gbOpen/TUR/ADM2/',
+    displayUrl: 'geoboundaries.org',
+    description: 'Ankara minibüs hatlarının ilçelerle eşleştirilmesinde kullanılan OpenStreetMap ilçe sınırları (ODbL)',
+    official: false,
+  },
   ibbMinibus: {
     name: 'İBB Minibüsüm Nerede?',
     url: 'https://application2.ibb.gov.tr/tulasim/MinibusumNerede.aspx',

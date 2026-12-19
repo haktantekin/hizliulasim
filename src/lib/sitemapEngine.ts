@@ -5,6 +5,7 @@ import { IZMIR_BUS_PATH, isEshotLineCode, izmirBusLinePath } from './eshotBus.ts
 import { ESKISEHIR_BUS_PATH, eskisehirBusLinePath, isEskisehirLineSlug } from './eskisehirBus.ts';
 import { KONYA_BUS_PATH, isKonyaBusCode, konyaBusLinePath } from './konyaBus.ts';
 import { metroLinePath } from './metroRoutes.ts';
+import { ankaraMinibusDistricts, ankaraMinibusLines } from './ankaraMinibus.ts';
 import { walkingRouteCities, walkingRouteCityPath, walkingRoutesPath, walkingRoutesSlug } from './walkingRoutes.ts';
 
 export type SitemapCategory = {
@@ -254,6 +255,12 @@ export function buildSitemapGroups({
   }
 
   for (const path of busPaths) addEntry(path, 'otobus-hatlari');
+  addEntry('/minibus-hatlari', 'minibus-hatlari');
+  addEntry('/minibus-hatlari/istanbul', 'minibus-hatlari');
+  addEntry('/minibus-hatlari/ankara', 'minibus-hatlari');
+  for (const { slug } of [...ankaraMinibusDistricts, ...ankaraMinibusLines]) {
+    addEntry('/minibus-hatlari/ankara/' + slug, 'minibus-hatlari');
+  }
   if (includeStopDirectory) addEntry('/otobus-duraklari', 'otobus-duraklari');
 
   addEntry('/rayli-sistemler', 'rayli-sistemler');

@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ChevronRight } from 'lucide-react';
+import { BusFront, ChevronRight } from 'lucide-react';
 
 import type { MinibusLine, MinibusVehicleType } from '@/lib/minibusData';
 
@@ -49,8 +49,8 @@ export default function MinibusLineList({
                   href={`/minibus-hatlari/${citySlug}/${line.slug}`}
                   className="group flex items-center gap-3 px-4 py-3 transition-colors hover:bg-gray-50"
                 >
-                  <span className="min-w-14 rounded-md bg-brand-soft-blue px-2 py-1 text-center text-xs font-bold text-white">
-                    {line.code}
+                  <span className="flex min-w-14 justify-center rounded-md bg-brand-soft-blue px-2 py-1 text-center text-xs font-bold text-white">
+                    {line.code || <BusFront size={16} aria-hidden="true" />}
                   </span>
                   <span className="min-w-0 flex-1 text-sm text-gray-800 group-hover:text-brand-soft-blue">
                     {line.name}

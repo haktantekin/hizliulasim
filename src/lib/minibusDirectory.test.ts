@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-import { parseMinibusLinesPayload } from './minibusData.ts';
+import { getSupportedMinibusCity, parseMinibusLinesPayload } from './minibusData.ts';
+import { ankaraMinibusDetail, ankaraMinibusDistricts, ankaraMinibusLines } from './ankaraMinibus.ts';
+import { minibusLineHeading } from './minibusDetailHeadings.ts';
 import {
   buildMinibusCityLandingEntries,
   buildMinibusDistrictEntries,
@@ -15,6 +17,40 @@ import {
   resolveMinibusDirectoryRoute,
   resolveMinibusLineRequest,
 } from './minibusDirectory.ts';
+
+test('Ankara exposes 15 distinct lines via eight districts without mixing in Istanbul', () => {
+  assert.equal(getSupportedMinibusCity('ankara')?.name, 'Ankara');
+  const landing = buildMinibusCityLandingEntries(ankaraMinibusDistricts, 'ankara');
+  assert.equal(landing.length, 8);
+  const listed = new Set<string>();
+  for (const { district, lineCount } of landing) {
+    const lines = filterMinibusLinesForDistrict(ankaraMinibusLines, district);
+    assert.ok(lineCount > 0);
+    assert.equal(lineCount, lines.length);
+    for (const line of lines) {
+      listed.add(line.slug);
+      assert.ok(ankaraMinibusDetail(line.slug)?.districts.some(d => d.slug === district.slug));
+    }
+  }
+  assert.equal(listed.size, 15);
+  assert.equal(ankaraMinibusLines.length, 15);
+  const resolve = (slug: string) => resolveMinibusDirectoryRoute(ankaraMinibusDistricts, ankaraMinibusLines, 'ankara', slug);
+  assert.equal(resolve('cankaya').kind, 'district');
+  assert.equal(resolve('kadikoy').kind, 'not-found');
+  assert.equal(resolve('c55-kadikoy-yenisahra-bati-atasehir').kind, 'not-found');
+  for (const line of ankaraMinibusLines) {
+    assert.equal(resolve(line.slug).kind, 'line');
+    assert.equal(minibusLineHeading(line), line.name + ' Minibüs Hattı');
+    const detail = ankaraMinibusDetail(line.slug);
+    assert.ok(detail && detail.sections.length);
+    for (const section of detail.sections) {
+      assert.ok(section.length >= 2);
+      assert.ok(section.every(({ lat, lng }) => lat > 39.7 && lat < 40.1 && lng > 32.5 && lng < 33));
+    }
+  }
+  assert.ok((ankaraMinibusDetail('elvankent-sihhiye')?.sections.length ?? 0) > 1);
+  assert.equal(ankaraMinibusDetail('olmayan'), null);
+});
 
 const validPayload = {
   version: 1,

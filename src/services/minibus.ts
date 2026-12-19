@@ -10,6 +10,7 @@ import {
   mergeMinibusDistrictCatalogs,
   findMinibusDistrict,
   resolveMinibusLineRequest,
+  resolveMinibusDirectoryRoute,
   parseMinibusCategoryInfoPayload,
   parseMinibusCachedLinePayload,
   parseMinibusEditorialLinesPayload,
@@ -33,6 +34,7 @@ import {
 import minibusDistrictSnapshot from '@/data/minibus-districts.snapshot.json';
 import minibusFareSnapshot from '@/data/minibus-fares.snapshot.json';
 import minibusLinesSnapshot from '@/data/minibus-lines.snapshot.json';
+import { ankaraMinibusDistricts, ankaraMinibusLines } from '@/lib/ankaraMinibus';
 
 const MINIBUS_SOURCE_URL = 'https://application2.ibb.gov.tr/tulasim/MinibusumNerede.aspx';
 const MINIBUS_FARE_SOURCE_URL = 'https://application2.ibb.gov.tr/tulasim/ucrettarife.aspx';
@@ -138,6 +140,12 @@ export async function fetchMinibusCachedLine(
 }
 
 export async function fetchMinibusRoute(citySlug: string, slug: string) {
+  if (citySlug === 'ankara') {
+    return {
+      route: resolveMinibusDirectoryRoute(ankaraMinibusDistricts, ankaraMinibusLines, citySlug, slug),
+      lines: ankaraMinibusLines,
+    };
+  }
   // The verified district list has priority over potentially colliding line names.
   const districts = parseMinibusDirectoryPayload(minibusDistrictSnapshot);
   const district = findMinibusDistrict(districts, citySlug, slug);

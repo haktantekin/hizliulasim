@@ -2,6 +2,8 @@
 
 import { PlannedDepartures, useServiceClock } from '@/components/bus/PlannedDepartures';
 import dynamic from 'next/dynamic';
+import Link from 'next/link';
+import type { ankaraMinibusDetail } from '@/lib/ankaraMinibus';
 import { useMemo, useState, type KeyboardEvent } from 'react';
 import {
   ArrowLeftRight,
@@ -76,18 +78,7 @@ function ScheduleTimes({ title, times }: { title: string; times: string[] }) {
   );
 }
 
-export default function MinibusDetailTabs({
-  lineName,
-  details,
-  outboundRoute,
-  returnRoute,
-  schedule,
-  stops,
-  stopsVerified,
-  fareTariff,
-  fareSourceUrl,
-  infoHtml = '',
-}: {
+type IstanbulProps = {
   lineName: string;
   details: MinibusLineDetails | null;
   outboundRoute: MinibusRoutePoint[];
@@ -98,24 +89,21 @@ export default function MinibusDetailTabs({
   fareTariff: MinibusFareTariff | null;
   fareSourceUrl: string;
   infoHtml?: string;
-}) {
-  const [activeTab, setActiveTab] = useState<TabKey>(schedule ? 'schedule' : 'route');
-  const [direction, setDirection] = useState<DirectionKey>(outboundRoute.length > 0 ? 'outbound' : 'return');
-  const clock = useServiceClock();
-  const [selectedDay, setDay] = useState<DayKey>();
-  const today = clock && clock.day !== 'C' ? 'weekend' : 'weekday';
-  const day = selectedDay ?? today;
-  const sectionHeadings = buildMinibusDetailHeadings(lineName);
-  const hasInfo = hasMeaningfulMinibusInfo(infoHtml);
-  const tabs = hasInfo
-    ? [...BASE_TABS, { key: 'info' as const, label: 'Bilgi', icon: Info }]
-    : BASE_TABS;
+};
 
-  const directions = useMemo(() => [
-    ...(outboundRoute.length > 0 ? [{ key: 'outbound' as const, label: 'Gidiş', points: outboundRoute, color: '#304269' }] : []),
-    ...(returnRoute.length > 0 ? [{ key: 'return' as const, label: 'Dönüş', points: returnRoute, color: '#e87924' }] : []),
-  ], [outboundRoute, returnRoute]);
-  const selectedDirection = directions.find((item) => item.key === direction) ?? directions[0];
+type AnkaraProps = {
+  lineName: string;
+  ankara: NonNullable<ReturnType<typeof ankaraMinibusDetail>>;
+  fareSourceUrl: string;
+};
+
+export default function MinibusDetailTabs(props: IstanbulProps | AnkaraProps) {
+  const [activeTab, setActiveTab] = useState<TabKey>('schedule' in props && props.schedule ? 'schedule' : 'route');
+  const tabs = 'ankara' in props
+    ? BASE_TABS.filter(tab => tab.key === 'route' || tab.key === 'fare')
+    : hasMeaningfulMinibusInfo(props.infoHtml ?? '')
+      ? [...BASE_TABS, { key: 'info' as const, label: 'Bilgi', icon: Info }]
+      : BASE_TABS;
 
   function onTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, currentIndex: number) {
     let nextIndex: number | null = null;
@@ -170,6 +158,85 @@ export default function MinibusDetailTabs({
         tabIndex={0}
         className="mt-5 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-soft-blue/40"
       >
+        {'ankara' in props
+          ? <AnkaraPanels {...props} activeTab={activeTab} />
+          : <IstanbulPanels {...props} activeTab={activeTab} />}
+      </div>
+    </section>
+  );
+}
+
+function AnkaraPanels({ ankara, lineName, activeTab, fareSourceUrl }: AnkaraProps & { activeTab: TabKey }) {
+  if (activeTab === 'fare') {
+    return (
+      <div className="space-y-4">
+        <h2 className="text-lg font-bold text-gray-900">Ankara şehir içi minibüs ücretleri</h2>
+        <dl className="divide-y divide-gray-100 rounded-xl border border-gray-200 bg-white text-sm">
+          {[
+            ['Kısa mesafe', '45 TL'],
+            ['En uzun mesafe', '55 TL'],
+            ['Öğrenci (ilkokul, ortaokul ve lise)', '30 TL'],
+          ].map(([label, price]) => (
+            <div key={label} className="flex items-center justify-between gap-3 p-4">
+              <dt>{label}</dt>
+              <dd className="shrink-0 font-bold text-brand-soft-blue">{price}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="text-sm leading-6 text-gray-600">
+          Bu tablo şehir içi genel tarifeyi gösterir. Bineceğiniz ve ineceğiniz yer için geçerli ücreti araçta teyit edin.
+        </p>
+        <a href={fareSourceUrl} className="inline-block text-sm text-brand-soft-blue underline underline-offset-2">
+          Ankara Büyükşehir Belediye Meclisi · 11 Eylül 2026 · 1226 sayılı karar (DOCX)
+        </a>
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-4">
+      <h2 className="text-lg font-bold text-gray-900">{lineName} Minibüs Güzergâhı</h2>
+      <div className="rounded-xl border border-gray-200 bg-white p-4">
+        <h3 className="text-sm font-semibold text-gray-900">Güzergâhın geçtiği ilçeler</h3>
+        <ul className="mt-2 flex flex-wrap gap-2">
+          {ankara.districts.map(({ slug, name }) => (
+            <li key={slug}>
+              <Link href={`/minibus-hatlari/ankara/${slug}`} className="inline-flex items-center gap-1 rounded-lg bg-blue-50 px-3 py-2 text-sm font-medium text-brand-soft-blue hover:underline">
+                <MapPin className="size-4" aria-hidden="true" />{name}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <MinibusRouteMap sections={ankara.sections} color="#304269" />
+      <p className="text-sm leading-6 text-gray-600">
+        <a href={ankara.sourceUrl} rel="noopener noreferrer" target="_blank" className="font-medium text-brand-soft-blue underline">Dolmuşla haritası</a>
+        {' '}güzergâhı yaklaşık olarak ve yön ayrımı olmadan gösterir.
+        {ankara.sections.length > 1 && ' Konum verisinin seyrek olduğu bölümlerde çizgi kesilir.'}
+        {lineName === 'Sıhhiye' && ' Bu kayıt birden fazla güzergâh kolu içerir. Araca binmeden önce gideceğiniz yönü sorun.'}
+        {' '}Bu hat için doğrulanmış durak listesi ve sefer saatleri bulunmuyor.
+      </p>
+    </div>
+  );
+}
+
+function IstanbulPanels({
+  activeTab, lineName, details, outboundRoute, returnRoute, schedule, stops,
+  stopsVerified, fareTariff, fareSourceUrl, infoHtml = '',
+}: IstanbulProps & { activeTab: TabKey }) {
+  const [direction, setDirection] = useState<DirectionKey>(outboundRoute.length > 0 ? 'outbound' : 'return');
+  const clock = useServiceClock();
+  const [selectedDay, setDay] = useState<DayKey>();
+  const today = clock && clock.day !== 'C' ? 'weekend' : 'weekday';
+  const day = selectedDay ?? today;
+  const sectionHeadings = buildMinibusDetailHeadings(lineName);
+  const directions = useMemo(() => [
+    ...(outboundRoute.length > 0 ? [{ key: 'outbound' as const, label: 'Gidiş', points: outboundRoute, color: '#304269' }] : []),
+    ...(returnRoute.length > 0 ? [{ key: 'return' as const, label: 'Dönüş', points: returnRoute, color: '#e87924' }] : []),
+  ], [outboundRoute, returnRoute]);
+  const selectedDirection = directions.find((item) => item.key === direction) ?? directions[0];
+
+  return (
+    <>
         {activeTab === 'route' && (
           <div className="space-y-4">
             <h2 className="text-lg font-bold text-gray-900">{sectionHeadings.route}</h2>
@@ -345,13 +412,12 @@ export default function MinibusDetailTabs({
           </div>
         )}
 
-        {activeTab === 'info' && hasInfo && (
+        {activeTab === 'info' && hasMeaningfulMinibusInfo(infoHtml) && (
           <article
             className="post-detail prose prose-sm max-w-none rounded-xl border border-gray-200 bg-white p-5 text-gray-700 sm:p-6"
             dangerouslySetInnerHTML={{ __html: infoHtml }}
           />
         )}
-      </div>
-    </section>
+    </>
   );
 }
