@@ -6,6 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useId, useMemo, useReducer, useRef, useState, type CSSProperties, type Dispatch, type ReactNode } from 'react';
 import { ArrowLeft, ArrowLeftRight, ChevronUp, Download, Info, ListChecks, MapPinned, Maximize2, Navigation, Route, WifiOff, X } from 'lucide-react';
 import { emitTransitActivity } from '@/lib/activityEvent';
+import { walkingDirectionsLink } from '@/lib/maps/walkingDirections';
 import { requestCurrentPosition } from '@/lib/browserGeolocation';
 import { requestTransitRoutes, TransitRouteError } from '@/lib/transit/client';
 import type { Coordinate, TransitItinerary as TransitRouteItinerary } from '@/lib/transit/contracts';
@@ -293,13 +294,8 @@ function PlannerControls({
   const offlineSaveStatus = offlineSave?.itinerary === activeItinerary && (offlineSave.status !== 'saved' || hasOfflineRoute)
     ? offlineSave.status
     : undefined;
-  const googleWalkingUrl = googleWalking && origin.value && destination.value
-    ? `https://www.google.com/maps/dir/?${new URLSearchParams({
-      api: '1',
-      origin: `${origin.value.latitude},${origin.value.longitude}`,
-      destination: `${destination.value.latitude},${destination.value.longitude}`,
-      travelmode: 'walking',
-    })}`
+  const googleWalkingLink = googleWalking && origin.value && destination.value
+    ? walkingDirectionsLink(destination.value, origin.value)
     : null;
   const fieldLayout = !compact ? 'gap-1.5'
     : destinationLocked ? 'gap-3 sm:grid-cols-2' : 'gap-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]';
@@ -666,8 +662,8 @@ function PlannerControls({
           selectedStep={route.selectedStep}
         />
       )}
-      {googleWalkingUrl && (
-        <a href={googleWalkingUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center justify-self-start rounded text-sm font-semibold text-brand-soft-blue underline underline-offset-2">
+      {googleWalkingLink && (
+        <a {...googleWalkingLink} className="inline-flex min-h-10 items-center justify-self-start rounded text-sm font-semibold text-brand-soft-blue underline underline-offset-2">
           <span>Yürüyüş rotasını <span translate="no">Google Maps</span>’te aç</span>
         </a>
       )}

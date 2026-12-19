@@ -5,6 +5,7 @@ import { BusFront, LocateFixed, LoaderCircle, Minus, Plus, Utensils } from 'luci
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { emitTransitActivity } from '@/lib/activityEvent';
+import { mobileAgents, mobilePlatform } from '@/lib/mobileDownload';
 import { supportsTransitWebGL } from '@/lib/maps/webgl';
 import { requestCurrentPosition } from '@/lib/browserGeolocation';
 import type { TransitItinerary } from '@/lib/transit/contracts';
@@ -93,7 +94,7 @@ interface TransitExploreMapProps {
   selectedStep: number | null;
   journeyPosition: TransitMapPosition | null;
   mapInsets?: TransitMapInsets;
-  mobileMenu: Omit<TransitMobileMapMenuProps, 'showGuides' | 'showToilets' | 'showPharmacies' | 'showRestaurants' | 'onToggleGuides' | 'onToggleToilets' | 'onTogglePharmacies' | 'onToggleRestaurants' | 'nearbyDisabled' | 'onToggleNearby'> & {
+  mobileMenu: Omit<TransitMobileMapMenuProps, 'showGuides' | 'showToilets' | 'showPharmacies' | 'showRestaurants' | 'showParking' | 'onToggleGuides' | 'onToggleToilets' | 'onTogglePharmacies' | 'onToggleRestaurants' | 'onToggleParking' | 'nearbyDisabled' | 'onToggleNearby'> & {
     target: HTMLElement | null;
     onCloseNearby: () => void;
   };
@@ -120,12 +121,15 @@ export default function TransitExploreMap({
   startWithToilets, sharedWalkingEndpoints,
 }: TransitExploreMapProps) {
   const wide = useSyncExternalStore(subscribeToMapWidth, mapIsWide);
-  const guides = usePointLayer('guides', !startWithPharmacies, initialGuides);
+  // A phone in landscape and an iPad can both use the wide layout.
+  const desktop = wide && !mobilePlatform(navigator) && !mobileAgents.app.test(navigator.userAgent);
+  const guides = usePointLayer('guides', desktop && !startWithPharmacies, initialGuides);
   const toilets = usePointLayer('toilets', startWithToilets || (wide && !startWithPharmacies));
   const restaurants = usePointLayer('restaurants', false);
-  const layers = [guides, toilets, restaurants];
-  const points = useMemo(() => ({ guides: guides.points, toilets: toilets.points, restaurants: restaurants.points, pharmacies: pharmacyPoints }),
-    [guides.points, toilets.points, restaurants.points, pharmacyPoints]);
+  const parking = usePointLayer('parking', false);
+  const layers = [guides, toilets, parking, restaurants];
+  const points = useMemo(() => ({ guides: guides.points, toilets: toilets.points, restaurants: restaurants.points, parking: parking.points, pharmacies: pharmacyPoints }),
+    [guides.points, toilets.points, restaurants.points, parking.points, pharmacyPoints]);
   const { origin, destination } = sharedWalkingEndpoints ?? {};
   const model = useMemo(() => {
     if (itinerary) return buildTransitMapModel(itinerary, selectedStep);
@@ -227,10 +231,12 @@ export default function TransitExploreMap({
           showToilets={toilets.enabled}
           showPharmacies={showPharmacyList}
           showRestaurants={restaurants.enabled}
+          showParking={parking.enabled}
           onToggleGuides={guides.toggle}
           onToggleToilets={toilets.toggle}
           onTogglePharmacies={onTogglePharmacies}
           onToggleRestaurants={restaurants.toggle}
+          onToggleParking={parking.toggle}
           nearbyDisabled={!controls || locating}
           onToggleNearby={() => mobileMenuProps.showNearby ? onCloseNearby() : locate(true)}
         />,

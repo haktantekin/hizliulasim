@@ -2,6 +2,7 @@
 @config "../../tailwind.config.js";
 
 :root {
+  overscroll-behavior-y: contain;
   --soft-blue: #304269; /* Daha koyu - kontrast için */
   --dark-blue: #304269; /* Daha koyu - kontrast için */
   --light-blue: #D9E8F5; /* Biraz daha koyu */

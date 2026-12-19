@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { headers } from 'next/headers';
+import { mobileAgents, mobilePlatform } from '@/lib/mobileDownload';
 import { after } from 'next/server';
 import { loadGuidePoints } from '@/services/guide-points-cache';
 import StructuredData from '@/components/seo/StructuredData';
@@ -21,6 +23,9 @@ type YolTarifiPageProps = {
 };
 
 async function initialGuidePoints() {
+  const userAgent = (await headers()).get('user-agent') ?? '';
+  if (mobileAgents.app.test(userAgent) || mobilePlatform({ userAgent, maxTouchPoints: 0 })) return;
+
   // The normal client loader remains available on a slow or unavailable CMS.
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -84,7 +89,7 @@ export default async function YolTarifiPage({ searchParams }: YolTarifiPageProps
             </nav>
           <DataSourceNotice
             sources={[
-              'ibbOpenData', 'openStreetMap',
+              'ibbOpenData', 'openStreetMap', 'ispark',
               ...(pilotModes.includes('metro') ? ['metroIstanbul' as const] : []),
               ...(pilotModes.includes('minibus') ? ['ibbMinibus' as const] : []),
             ]}

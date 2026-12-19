@@ -105,6 +105,8 @@ settings.json
 !src/lib/metroAnnouncements.test.ts
 !src/lib/uiLayers.test.ts
 !src/lib/mobileDownload.test.ts
+!src/app/api/transit/points/handler.test.ts
+!src/lib/maps/walkingDirections.test.ts
 !src/lib/transit/journey.test.ts
 !src/components/bus/bus-route-tabs.test.ts
 !src/lib/auth/google.test.ts

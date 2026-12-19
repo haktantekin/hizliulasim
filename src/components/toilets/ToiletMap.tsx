@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Map as LeafletMap, Marker } from 'leaflet';
 import MapFullscreenFrame from '@/components/maps/MapFullscreenFrame';
-import { compactLeafletAttribution, OPENSTREETMAP_ATTRIBUTION, OPENSTREETMAP_TILE_URL } from '@/lib/maps/leafletAttribution';
+import { walkingDirectionsLink } from '@/lib/maps/walkingDirections';
+import { compactLeafletAttribution, OPENSTREETMAP_ATTRIBUTION_TEXT, OPENSTREETMAP_TILE_URL } from '@/lib/maps/leafletAttribution';
 import type { Toilet } from '@/lib/toilets/contracts';
 import { accessLabels, cardKindLabels, feeLabels, hospitalPinLabel } from './toilet-labels';
 import styles from './ToiletMap.module.css';
@@ -36,7 +37,7 @@ export default function ToiletMap({ toilets, position, selectedId, onSelect }: P
       leaflet.tileLayer(OPENSTREETMAP_TILE_URL, {
         maxZoom: 19,
         className: styles.tiles,
-        attribution: OPENSTREETMAP_ATTRIBUTION,
+        attribution: OPENSTREETMAP_ATTRIBUTION_TEXT,
       }).addTo(map);
       setState({ leaflet, map });
     }).catch(() => {
@@ -91,11 +92,9 @@ export default function ToiletMap({ toilets, position, selectedId, onSelect }: P
         popup.append(fee, access, pin);
       }
       const directions = document.createElement('a');
-      directions.href = `https://www.google.com/maps/dir/?api=1&destination=${toilet.lat},${toilet.lng}&travelmode=walking`;
-      directions.target = '_blank';
-      directions.rel = 'noopener noreferrer';
+      Object.assign(directions, walkingDirectionsLink({ latitude: toilet.lat, longitude: toilet.lng }));
       directions.textContent = 'Yol tarifi al';
-      directions.className = 'font-medium underline';
+      directions.className = 'inline-flex min-h-10 items-center font-medium underline';
       popup.append(directions);
       const marker = leaflet.marker([toilet.lat, toilet.lng], {
         title: toilet.name,
