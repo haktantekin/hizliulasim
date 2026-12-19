@@ -35,6 +35,7 @@ import minibusDistrictSnapshot from '@/data/minibus-districts.snapshot.json';
 import minibusFareSnapshot from '@/data/minibus-fares.snapshot.json';
 import minibusLinesSnapshot from '@/data/minibus-lines.snapshot.json';
 import { ankaraMinibusDistricts, ankaraMinibusLines } from '@/lib/ankaraMinibus';
+import { izmirMinibusDistricts, izmirMinibusLines } from '@/lib/izmirMinibus';
 
 const MINIBUS_SOURCE_URL = 'https://application2.ibb.gov.tr/tulasim/MinibusumNerede.aspx';
 const MINIBUS_FARE_SOURCE_URL = 'https://application2.ibb.gov.tr/tulasim/ucrettarife.aspx';
@@ -140,6 +141,12 @@ export async function fetchMinibusCachedLine(
 }
 
 export async function fetchMinibusRoute(citySlug: string, slug: string) {
+  if (citySlug === 'izmir') {
+    return {
+      route: resolveMinibusDirectoryRoute(izmirMinibusDistricts, izmirMinibusLines, citySlug, slug),
+      lines: izmirMinibusLines,
+    };
+  }
   if (citySlug === 'ankara') {
     return {
       route: resolveMinibusDirectoryRoute(ankaraMinibusDistricts, ankaraMinibusLines, citySlug, slug),

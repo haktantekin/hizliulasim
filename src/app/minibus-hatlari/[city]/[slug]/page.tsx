@@ -13,6 +13,7 @@ import {
 } from '@/lib/minibusData';
 import { minibusLineHeading } from '@/lib/minibusDetailHeadings';
 import { ankaraMinibusDetail } from '@/lib/ankaraMinibus';
+import { izmirMinibusUpdatedAt } from '@/lib/izmirMinibus';
 import { DATA_SOURCES } from '@/lib/dataSources';
 import { filterMinibusLinesForDistrict } from '@/lib/minibusDirectory';
 import {
@@ -80,7 +81,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     return { title: 'Minibüs Hattı Bulunamadı', robots: { index: false, follow: false } };
   }
 
-  const title = minibusLineHeading(resolved.route.line);
+  const title = minibusLineHeading(resolved.route.line, city.slug);
   const description = city.slug === 'ankara'
     ? `Ankara ${resolved.route.line.name} minibüs güzergâhı, haritası, geçtiği ilçeler ve şehir içi ücret tarifesi.`
     : `${city.name} ${resolved.route.line.vehicleTypeLabel.toLocaleLowerCase('tr-TR')} hattı ${resolved.route.line.code}: ${resolved.route.line.name}.`;
@@ -190,7 +191,12 @@ export default async function MinibusLineDetailPage({ params }: PageProps) {
           </div>
         )}
 
-        {city.slug === 'ankara' ? (
+        {city.slug === 'izmir' ? (
+          <DataSourceNotice
+            sources={['izmirMinibus']}
+            note={`İlçe ve hat bilgileri İzmir Büyükşehir Belediyesinden alınmıştır. Son aktarım ${formatVerificationDate(izmirMinibusUpdatedAt)}.`}
+          />
+        ) : city.slug === 'ankara' ? (
           <DataSourceNotice
             sources={['dolmusla', 'geoBoundaries', 'openStreetMap']}
             note="İlçe eşleştirmeleri topluluk haritasındaki güzergâhlara dayanır. İlçeden geçen her araç her noktada yolcu almayabilir."
@@ -208,7 +214,11 @@ export default async function MinibusLineDetailPage({ params }: PageProps) {
   const line = resolved.route.line;
   const ankara = city.slug === 'ankara' ? ankaraMinibusDetail(line.slug) : null;
   if (city.slug === 'ankara' && !ankara) notFound();
-  const heading = minibusLineHeading(line);
+  const izmir = city.slug === 'izmir'
+    ? (await import('@/lib/izmirMinibusDetails')).getIzmirMinibusDetail(line.code)
+    : null;
+  if (city.slug === 'izmir' && !izmir) notFound();
+  const heading = minibusLineHeading(line, city.slug);
   const canonical = `${SITE_URL}/minibus-hatlari/${city.slug}/${line.slug}`;
 
   return (
@@ -247,7 +257,12 @@ export default async function MinibusLineDetailPage({ params }: PageProps) {
       {line.cachedData?.syncedAt && Number.isFinite(Date.parse(line.cachedData.syncedAt)) && (
         <p className="text-xs text-gray-600">Hat verisi eşitleme tarihi {formatVerificationDate(line.cachedData.syncedAt)}</p>
       )}
-      {ankara ? (
+      {izmir ? (
+        <>
+          <p className="text-xs text-gray-600">Hat verisi eşitleme tarihi {formatVerificationDate(izmirMinibusUpdatedAt)}</p>
+          <MinibusDetailTabs key={line.slug} lineName={line.name} izmir={izmir} />
+        </>
+      ) : ankara ? (
         <>
           <p className="text-xs text-gray-600">Harita verisinin alındığı tarih {formatVerificationDate(ankara.syncedAt)}</p>
           <MinibusDetailTabs
@@ -266,7 +281,12 @@ export default async function MinibusLineDetailPage({ params }: PageProps) {
         </Suspense>
       )}
 
-      {ankara ? (
+      {izmir ? (
+        <DataSourceNotice
+          sources={['izmirMinibus', 'openStreetMap']}
+          note="Hat bilgileri İzmir Büyükşehir Belediyesinden alınmıştır. Belediye bu kaynakta sefer saatlerini yayımlamıyor."
+        />
+      ) : ankara ? (
         <DataSourceNotice
           sources={['dolmusla', 'ankaraMinibusFare', 'geoBoundaries', 'openStreetMap']}
           note="Güzergâh topluluk verisine, şehir içi ücret tarifesi Ankara Büyükşehir Belediye Meclisinin kararına dayanır."

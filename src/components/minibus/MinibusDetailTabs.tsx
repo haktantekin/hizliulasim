@@ -27,6 +27,7 @@ import { buildMinibusDetailHeadings } from '@/lib/minibusDetailHeadings';
 import { hasMeaningfulMinibusInfo } from '@/lib/minibusDirectory';
 import type { MinibusFareTariff } from '@/lib/minibusFare';
 import MinibusFareCalculator from './MinibusFareCalculator';
+import IzmirMinibusPanels, { type IzmirProps } from './IzmirMinibusPanels';
 
 const MinibusRouteMap = dynamic(() => import('./MinibusRouteMap'), {
   ssr: false,
@@ -97,9 +98,16 @@ type AnkaraProps = {
   fareSourceUrl: string;
 };
 
-export default function MinibusDetailTabs(props: IstanbulProps | AnkaraProps) {
-  const [activeTab, setActiveTab] = useState<TabKey>('schedule' in props && props.schedule ? 'schedule' : 'route');
-  const tabs = 'ankara' in props
+export default function MinibusDetailTabs(props: IstanbulProps | AnkaraProps | IzmirProps) {
+  const [activeTab, setActiveTab] = useState<TabKey>(
+    'izmir' in props && !props.izmir.routes.length ? 'fare'
+      : 'schedule' in props && props.schedule ? 'schedule' : 'route',
+  );
+  const tabs = 'izmir' in props
+    ? BASE_TABS.filter(tab => tab.key !== 'schedule'
+      && (tab.key !== 'stops' || props.izmir.routes.some(r => r.description)))
+      .map(tab => tab.key === 'stops' ? { ...tab, label: 'Hat Bilgileri' } : tab)
+    : 'ankara' in props
     ? BASE_TABS.filter(tab => tab.key === 'route' || tab.key === 'fare')
     : hasMeaningfulMinibusInfo(props.infoHtml ?? '')
       ? [...BASE_TABS, { key: 'info' as const, label: 'Bilgi', icon: Info }]
@@ -158,7 +166,9 @@ export default function MinibusDetailTabs(props: IstanbulProps | AnkaraProps) {
         tabIndex={0}
         className="mt-5 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-soft-blue/40"
       >
-        {'ankara' in props
+        {'izmir' in props
+          ? <IzmirMinibusPanels {...props} activeTab={activeTab} />
+          : 'ankara' in props
           ? <AnkaraPanels {...props} activeTab={activeTab} />
           : <IstanbulPanels {...props} activeTab={activeTab} />}
       </div>

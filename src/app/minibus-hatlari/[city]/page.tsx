@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import MinibusDistrictDirectory from '@/components/minibus/MinibusDistrictDirectory';
 import MinibusLineList from '@/components/minibus/MinibusLineList';
 import { ankaraMinibusDistricts, ankaraMinibusLines } from '@/lib/ankaraMinibus';
+import { izmirMinibusDistricts, izmirMinibusLines } from '@/lib/izmirMinibus';
 import StructuredData from '@/components/seo/StructuredData';
 import Breadcrumb from '@/components/ui/Breadcrumb';
 import DataSourceNotice from '@/components/ui/DataSourceNotice';
@@ -24,7 +25,9 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
   const description = city.slug === 'ankara'
     ? `Ankara’da ${ankaraMinibusLines.length} minibüs hattının güzergâh haritalarını, geçtiği ilçeleri ve şehir içi ücret tarifesini inceleyin.`
-    : `${city.name} ilçelerine göre minibüs ve taksi dolmuş hatları.`;
+    : city.slug === 'izmir'
+      ? `İzmir’deki ${izmirMinibusLines.length} minibüs hattını ilçelere göre inceleyin. Güzergâh haritalarını, geçiş noktalarını ve ücret tarifelerini görüntüleyin.`
+      : `${city.name} ilçelerine göre minibüs ve taksi dolmuş hatları.`;
   return {
     title: `${city.name} Minibüs Hatları`,
     description,
@@ -46,8 +49,9 @@ export default async function MinibusCityPage({ params }: PageProps) {
   if (!city) notFound();
 
   const isAnkara = city.slug === 'ankara';
+  const isIzmir = city.slug === 'izmir';
   const districtEntries = buildMinibusCityLandingEntries(
-    isAnkara ? ankaraMinibusDistricts : parseMinibusDirectoryPayload(minibusDistrictSnapshot),
+    isIzmir ? izmirMinibusDistricts : isAnkara ? ankaraMinibusDistricts : parseMinibusDirectoryPayload(minibusDistrictSnapshot),
     city.slug,
   );
 
@@ -78,7 +82,9 @@ export default async function MinibusCityPage({ params }: PageProps) {
       <p className="mt-1 text-sm font-light text-gray-500">
         {isAnkara
           ? `Bir ilçe seçin veya aşağıdaki ${ankaraMinibusLines.length} minibüs hattından birinin güzergâhını inceleyin.`
-          : 'Minibüs hatlarını görmek için bir ilçe seçin.'}
+          : isIzmir
+            ? `${izmirMinibusLines.length} minibüs hattını incelemek için bir ilçe seçin. Bir hat birden fazla ilçede listelenebilir.`
+            : 'Minibüs hatlarını görmek için bir ilçe seçin.'}
       </p>
 
       <Breadcrumb
@@ -91,7 +97,12 @@ export default async function MinibusCityPage({ params }: PageProps) {
 
       <MinibusDistrictDirectory cityName={city.name} citySlug={city.slug} districts={districtEntries} />
 
-      {isAnkara ? (
+      {isIzmir ? (
+        <DataSourceNotice
+          sources={['izmirMinibus']}
+          note="Hat ve ilçe bilgileri İzmir Büyükşehir Belediyesinin minibüs dizinine dayanır."
+        />
+      ) : isAnkara ? (
         <>
           <MinibusLineList citySlug={city.slug} lines={ankaraMinibusLines} />
           <DataSourceNotice

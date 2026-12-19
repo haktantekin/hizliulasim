@@ -7,6 +7,7 @@ import Breadcrumb from '@/components/ui/Breadcrumb';
 import DataSourceNotice from '@/components/ui/DataSourceNotice';
 import { SUPPORTED_MINIBUS_CITIES } from '@/lib/minibusData';
 import { ankaraMinibusLines } from '@/lib/ankaraMinibus';
+import { izmirMinibusLines } from '@/lib/izmirMinibus';
 import { fetchMinibusLines } from '@/services/minibus';
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://hizliulasim.com';
@@ -15,11 +16,11 @@ export const revalidate = 3600;
 
 export const metadata: Metadata = {
   title: 'Minibüs Hatları',
-  description: 'İstanbul ve Ankara minibüs hatlarını, taksi dolmuşları ve güzergâhlarını ilçelere göre inceleyin.',
+  description: 'İstanbul, Ankara ve İzmir minibüs hatlarını, taksi dolmuşları ve güzergâhlarını ilçelere göre inceleyin.',
   alternates: { canonical: `${SITE_URL}/minibus-hatlari` },
   openGraph: {
     title: 'Minibüs Hatları | Hızlı Ulaşım',
-    description: 'İstanbul ve Ankara minibüs hatlarını, taksi dolmuşları ve güzergâhlarını ilçelere göre inceleyin.',
+    description: 'İstanbul, Ankara ve İzmir minibüs hatlarını, taksi dolmuşları ve güzergâhlarını ilçelere göre inceleyin.',
     url: `${SITE_URL}/minibus-hatlari`,
     type: 'website',
     siteName: 'Hızlı Ulaşım',
@@ -93,8 +94,8 @@ export default async function MinibusHatlariPage() {
                   {city.name}
                 </span>
                 <span className="mt-1 block text-xs text-gray-500">
-                  {city.slug === 'ankara'
-                    ? `${ankaraMinibusLines.length} minibüs hattı`
+                  {city.slug !== 'istanbul'
+                    ? `${city.slug === 'izmir' ? izmirMinibusLines.length : ankaraMinibusLines.length} minibüs hattı`
                     : istanbulLineCount === null ? 'Minibüs ve taksi dolmuş hatları' : `${istanbulLineCount} resmî hat ve güzergâh`}
                 </span>
               </span>
@@ -105,8 +106,8 @@ export default async function MinibusHatlariPage() {
       </section>
 
       <DataSourceNotice
-        sources={['ibbMinibus', 'dolmusla']}
-        note="İstanbul hatları İBB’den, Ankara hatları ise topluluk katkılarıyla hazırlanan Dolmuşla’dan alınmıştır."
+        sources={['ibbMinibus', 'dolmusla', 'izmirMinibus']}
+        note="İstanbul ve İzmir hatları büyükşehir belediyelerinden, Ankara hatları topluluk katkılarıyla hazırlanan Dolmuşla’dan alınmıştır."
       />
     </div>
   );

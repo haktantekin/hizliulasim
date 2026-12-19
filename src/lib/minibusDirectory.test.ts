@@ -5,6 +5,9 @@ import test from 'node:test';
 import { getSupportedMinibusCity, parseMinibusLinesPayload } from './minibusData.ts';
 import { ankaraMinibusDetail, ankaraMinibusDistricts, ankaraMinibusLines } from './ankaraMinibus.ts';
 import { minibusLineHeading } from './minibusDetailHeadings.ts';
+import { izmirMinibusDistricts, izmirMinibusLines } from './izmirMinibus.ts';
+import { getIzmirMinibusDetail } from './izmirMinibusDetails.ts';
+import { buildSitemapGroups } from './sitemapEngine.ts';
 import {
   buildMinibusCityLandingEntries,
   buildMinibusDistrictEntries,
@@ -50,6 +53,59 @@ test('Ankara exposes 15 distinct lines via eight districts without mixing in Ist
   }
   assert.ok((ankaraMinibusDetail('elvankent-sihhiye')?.sections.length ?? 0) > 1);
   assert.equal(ankaraMinibusDetail('olmayan'), null);
+});
+
+test('Izmir routes resolve by code and name under every named municipal district', () => {
+  assert.equal(getSupportedMinibusCity('izmir')?.name, 'İzmir');
+  const resolve = (slug: string) => resolveMinibusDirectoryRoute(izmirMinibusDistricts, izmirMinibusLines, 'izmir', slug);
+  assert.equal(izmirMinibusLines.length, 392);
+  assert.equal(new Set(izmirMinibusLines.map(l => l.code)).size, 392);
+  assert.equal(izmirMinibusDistricts.length, 29);
+  assert.ok(!izmirMinibusDistricts.some(d => d.name === 'Merkez'));
+  const listed = new Set<string>();
+  for (const { district, lineCount } of buildMinibusCityLandingEntries(izmirMinibusDistricts, 'izmir')) {
+    assert.equal(resolve(district.slug).kind, 'district');
+    const lines = filterMinibusLinesForDistrict(izmirMinibusLines, district);
+    assert.equal(lines.length, lineCount);
+    assert.ok(lineCount > 0);
+    for (const line of lines) {
+      assert.ok(getIzmirMinibusDetail(line.code)?.districts.some(d => d.slug === district.slug));
+      listed.add(line.slug);
+    }
+  }
+  assert.equal(listed.size, 392);
+  for (const slug of listed) assert.equal(resolve(slug).kind, 'line');
+  for (const slug of ['kadikoy', 'elvankent-sihhiye', 'karşılığı-yok']) assert.equal(resolve(slug).kind, 'not-found');
+  const group = buildSitemapGroups({
+    baseUrl: 'https://hizliulasim.com', categories: [], staticPaths: [], busCodes: [], cmsItems: [],
+  }).find(g => g.name === 'minibus-hatlari');
+  const entries = new Set(group?.entries.map(e => new URL(e.url).pathname));
+  for (const item of [...izmirMinibusLines, ...izmirMinibusDistricts]) {
+    assert.ok(entries.has('/minibus-hatlari/izmir/' + item.slug));
+  }
+});
+
+test('Izmir stores distinct variants, handles mismatched direction fields and leaves missing data empty', () => {
+  const details = izmirMinibusLines.map(l => getIzmirMinibusDetail(l.code));
+  assert.equal(details.filter(d => d?.routes.length).length, 391);
+  assert.equal(details.filter(d => d?.fares.length).length, 351);
+  for (const d of details) {
+    assert.ok(d && (d.fares.length || d.routes.length));
+    assert.ok(d.fares.every(f => f.label && f.amount > 0));
+    assert.ok(d.routes.every(r => r.title && d.shapes[r.shape]));
+    for (const shape of d.shapes) {
+      const points: number[][] = JSON.parse(shape);
+      assert.ok(points.length >= 2 && points.every(([lat, lng]) => lat > 37 && lat < 40 && lng > 25 && lng < 29.5));
+    }
+  }
+  assert.equal(getIzmirMinibusDetail('M01')?.routes.length, 6);
+  assert.equal(getIzmirMinibusDetail('M01')?.routes[0].title, 'KARŞIYAKA - EGEKENT');
+  assert.deepEqual(getIzmirMinibusDetail('BUCA1')?.routes.map(r => r.direction), ['Gidiş', 'Dönüş']);
+  assert.equal(getIzmirMinibusDetail('ALĞ02')?.shapes.length, 1);
+  assert.equal(getIzmirMinibusDetail('ALĞ02')?.routes.length, 2);
+  assert.equal(getIzmirMinibusDetail('DKL003')?.routes.length, 0);
+  assert.equal(getIzmirMinibusDetail('BAY04')?.fares.length, 0);
+  assert.equal(getIzmirMinibusDetail('toString'), null);
 });
 
 const validPayload = {

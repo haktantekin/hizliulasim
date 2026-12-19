@@ -1,0 +1,3215 @@
+{
+  "source": "https://minibusguzergahlari.izmir.bel.tr/api/minibus/hatlar",
+  "generatedAt": "2026-12-19T17:53:50.753Z",
+  "lines": [
+    {
+      "code": "ALĞ01",
+      "name": "ALİAĞA - İZMİR OTOGARI (İZOTAŞ)",
+      "slug": "alg01-aliaga-izmir-otogari-izotas",
+      "districts": [
+        "Aliağa"
+      ]
+    },
+    {
+      "code": "ALĞ02",
+      "name": "ALİAĞA - ÇITAK",
+      "slug": "alg02-aliaga-citak",
+      "districts": [
+        "Aliağa"
+      ]
+    },
+    {
+      "code": "ALĞ03",
+      "name": "ALİAĞA - GÜZELHİSAR",
+      "slug": "alg03-aliaga-guzelhisar",
+      "districts": [
+        "Aliağa"
+      ]
+    },
+    {
+      "code": "ALĞ04",
+      "name": "ALİAĞA - KALABAK",
+      "slug": "alg04-aliaga-kalabak",
+      "districts": [
+        "Aliağa"
+      ]
+    },
+    {
+      "code": "ALĞ05",
+      "name": "ALİAĞA - BOZKÖY MAHALLESİ",
+      "slug": "alg05-aliaga-bozkoy-mahallesi",
+      "districts": [
+        "Aliağa"
+      ]
+    },
+    {
+      "code": "ALĞ06",
+      "name": "ALİAĞA - ÇAKMAKLI",
+      "slug": "alg06-aliaga-cakmakli",
+      "districts": [
+        "Aliağa"
+      ]
+    },
+    {
+      "code": "ALĞ07",
+      "name": "ALİAĞA - ÇALTILIDERE",
+      "slug": "alg07-aliaga-caltilidere",
+      "districts": [
+        "Aliağa"
+      ]
+    },
+    {
+      "code": "ALĞ08",
+      "name": "ALİAĞA - HELVACI MAHALLESİ",
+      "slug": "alg08-aliaga-helvaci-mahallesi",
+      "districts": [
+        "Aliağa"
+      ]
+    },
+    {
+      "code": "ALĞ09",
+      "name": "ALİAĞA - KARAKÖY",
+      "slug": "alg09-aliaga-karakoy",
+      "districts": [
+        "Aliağa"
+      ]
+    },
+    {
+      "code": "ALĞ10",
+      "name": "ALİAĞA - KARAKUZU",
+      "slug": "alg10-aliaga-karakuzu",
+      "districts": [
+        "Aliağa"
+      ]
+    },
+    {
+      "code": "ALĞ11",
+      "name": "ALİAĞA - SAMURLU",
+      "slug": "alg11-aliaga-samurlu",
+      "districts": [
+        "Aliağa"
+      ]
+    },
+    {
+      "code": "ALĞ12",
+      "name": "ALİAĞA - YENİŞAKRAN MAHALLESİ",
+      "slug": "alg12-aliaga-yenisakran-mahallesi",
+      "districts": [
+        "Aliağa"
+      ]
+    },
+    {
+      "code": "ALĞ13",
+      "name": "ALİAĞA - YUKARI ŞEHİT KEMAL",
+      "slug": "alg13-aliaga-yukari-sehit-kemal",
+      "districts": [
+        "Aliağa"
+      ]
+    },
+    {
+      "code": "BAY01",
+      "name": "Bayındır - Ödemiş",
+      "slug": "bay01-bayindir-odemis",
+      "districts": [
+        "Bayındır"
+      ]
+    },
+    {
+      "code": "BAY02",
+      "name": "Bayındır - Tire",
+      "slug": "bay02-bayindir-tire",
+      "districts": [
+        "Bayındır"
+      ]
+    },
+    {
+      "code": "BAY03",
+      "name": "Bayındır - Zeytinova - Tire",
+      "slug": "bay03-bayindir-zeytinova-tire",
+      "districts": [
+        "Bayındır"
+      ]
+    },
+    {
+      "code": "BAY04",
+      "name": "Bayındır - Çınardibi",
+      "slug": "bay04-bayindir-cinardibi",
+      "districts": [
+        "Bayındır"
+      ]
+    },
+    {
+      "code": "BAY05",
+      "name": "Elifli - Bayındır",
+      "slug": "bay05-elifli-bayindir",
+      "districts": [
+        "Bayındır"
+      ]
+    },
+    {
+      "code": "BAY06",
+      "name": "Furunlu - Bayındır",
+      "slug": "bay06-furunlu-bayindir",
+      "districts": [
+        "Bayındır"
+      ]
+    },
+    {
+      "code": "BAY07",
+      "name": "Karahalilli - Bayındır",
+      "slug": "bay07-karahalilli-bayindir",
+      "districts": [
+        "Bayındır"
+      ]
+    },
+    {
+      "code": "BAY08",
+      "name": "Kızılcaova - Bayındır",
+      "slug": "bay08-kizilcaova-bayindir",
+      "districts": [
+        "Bayındır"
+      ]
+    },
+    {
+      "code": "BAY09",
+      "name": "Söğütören - Bayındır",
+      "slug": "bay09-sogutoren-bayindir",
+      "districts": [
+        "Bayındır"
+      ]
+    },
+    {
+      "code": "BAY10",
+      "name": "Yakapınar - Bayındır",
+      "slug": "bay10-yakapinar-bayindir",
+      "districts": [
+        "Bayındır"
+      ]
+    },
+    {
+      "code": "BER01",
+      "name": "BERGAMA - İZMİR OTOGARI (İZOTAŞ)",
+      "slug": "ber01-bergama-izmir-otogari-izotas",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER02",
+      "name": "BERGAMA - AKÇENGER",
+      "slug": "ber02-bergama-akcenger",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER03",
+      "name": "BERGAMA - ALACALAR",
+      "slug": "ber03-bergama-alacalar",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER04",
+      "name": "BERGAMA - AŞAĞI ILGINDERE",
+      "slug": "ber04-bergama-asagi-ilgindere",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER05",
+      "name": "BERGAMA - AŞAĞIKIRIKLAR YENİKENT",
+      "slug": "ber05-bergama-asagikiriklar-yenikent",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER06",
+      "name": "BERGAMA - BALABAN",
+      "slug": "ber06-bergama-balaban",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER07",
+      "name": "BERGAMA - BAYRAMCILAR",
+      "slug": "ber07-bergama-bayramcilar",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER08",
+      "name": "BERGAMA - ARMAĞANLAR",
+      "slug": "ber08-bergama-armaganlar",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER09",
+      "name": "BERGAMA - BÖLCEK/KADIKÖY/AZİZİYE/AYASKENT",
+      "slug": "ber09-bergama-bolcek-kadikoy-aziziye-ayaskent",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER10",
+      "name": "BERGAMA - FERİZLER",
+      "slug": "ber10-bergama-ferizler",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER11",
+      "name": "BERGAMA - KARALAR",
+      "slug": "ber11-bergama-karalar",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER12",
+      "name": "BERGAMA - KINIK",
+      "slug": "ber12-bergama-kinik",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER13",
+      "name": "BERGAMA - BOZKÖY",
+      "slug": "ber13-bergama-bozkoy",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER14",
+      "name": "BERGAMA - CEVAPLI",
+      "slug": "ber14-bergama-cevapli",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER15",
+      "name": "BERGAMA - ÇALIBAHÇE",
+      "slug": "ber15-bergama-calibahce",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER16",
+      "name": "BERGAMA - ÇAMAVLU",
+      "slug": "ber16-bergama-camavlu",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER17",
+      "name": "BERGAMA - ÇAMKÖY",
+      "slug": "ber17-bergama-camkoy",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER18",
+      "name": "BERGAMA - ÇAMTEPE",
+      "slug": "ber18-bergama-camtepe",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER19",
+      "name": "BERGAMA - ÇELTİKÇİ",
+      "slug": "ber19-bergama-celtikci",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER20",
+      "name": "BERGAMA - ÇÜRÜKBAĞ",
+      "slug": "ber20-bergama-curukbag",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER21",
+      "name": "BERGAMA - EĞİLLER",
+      "slug": "ber21-bergama-egiller",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER22",
+      "name": "BERGAMA - GAYLAN",
+      "slug": "ber22-bergama-gaylan",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER23",
+      "name": "BERGAMA - GÖBELLER",
+      "slug": "ber23-bergama-gobeller",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER24",
+      "name": "BERGAMA - YUKARIBEY - GÖBELLER",
+      "slug": "ber24-bergama-yukaribey-gobeller",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER25",
+      "name": "BERGAMA - (ALİBEYLİ) - GÖÇBEYLİ",
+      "slug": "ber25-bergama-alibeyli-gocbeyli",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER26",
+      "name": "BERGAMA - (SARICALAR - ALİBEYLİ) - GÖÇBEYLİ",
+      "slug": "ber26-bergama-saricalar-alibeyli-gocbeyli",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER27",
+      "name": "BERGAMA - GÖKÇEYURT",
+      "slug": "ber27-bergama-gokceyurt",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER28",
+      "name": "BERGAMA - GÜNEŞLİ",
+      "slug": "ber28-bergama-gunesli",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER29",
+      "name": "BERGAMA - HACILAR (İSMAİLLİ BUCAĞI)",
+      "slug": "ber29-bergama-hacilar-ismailli-bucagi",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER30",
+      "name": "BERGAMA - HACILAR",
+      "slug": "ber30-bergama-hacilar",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER31",
+      "name": "BERGAMA - İKİZLER",
+      "slug": "ber31-bergama-ikizler",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER32",
+      "name": "BERGAMA - İNEŞİR",
+      "slug": "ber32-bergama-inesir",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER33",
+      "name": "BERGAMA - İSMAİLLİ",
+      "slug": "ber33-bergama-ismailli",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER34",
+      "name": "BERGAMA - KAŞIKÇI",
+      "slug": "ber34-bergama-kasikci",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER35",
+      "name": "BERGAMA - KATRANCI",
+      "slug": "ber35-bergama-katranci",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER36",
+      "name": "BERGAMA - KOYUNELİ",
+      "slug": "ber36-bergama-koyuneli",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER37",
+      "name": "BERGAMA - KOZAK KAPLAN MAHALLESİ",
+      "slug": "ber37-bergama-kozak-kaplan-mahallesi",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER38",
+      "name": "BERGAMA - KOZLUCA /DURMUŞLAR MAHALLESİ",
+      "slug": "ber38-bergama-kozluca-durmuslar-mahallesi",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER39",
+      "name": "BERGAMA - MARUFLAR",
+      "slug": "ber39-bergama-maruflar",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER40",
+      "name": "BERGAMA - NARLICA",
+      "slug": "ber40-bergama-narlica",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER41",
+      "name": "BERGAMA - ORUŞLAR",
+      "slug": "ber41-bergama-oruslar",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER42",
+      "name": "BERGAMA - OVACIK MAHALLESİ",
+      "slug": "ber42-bergama-ovacik-mahallesi",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER43",
+      "name": "BERGAMA - ÖKSÜZLER",
+      "slug": "ber43-bergama-oksuzler",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER44",
+      "name": "BERGAMA - ÖRENLİ",
+      "slug": "ber44-bergama-orenli",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER45",
+      "name": "BERGAMA - PINARKÖY",
+      "slug": "ber45-bergama-pinarkoy",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER46",
+      "name": "BERGAMA - PİREVELİLER",
+      "slug": "ber46-bergama-pireveliler",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER47",
+      "name": "BERGAMA - SAĞANCI",
+      "slug": "ber47-bergama-saganci",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER48",
+      "name": "BERGAMA - SARICAOĞLU",
+      "slug": "ber48-bergama-saricaoglu",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER49",
+      "name": "BERGAMA - SEKLİK",
+      "slug": "ber49-bergama-seklik",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER50",
+      "name": "BERGAMA - TAVUKÇUKURU",
+      "slug": "ber50-bergama-tavukcukuru",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER51",
+      "name": "BERGAMA - TEPEKÖY",
+      "slug": "ber51-bergama-tepekoy",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER52",
+      "name": "BERGAMA - TIRMANLAR",
+      "slug": "ber52-bergama-tirmanlar",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER53",
+      "name": "BERGAMA - TOPALLAR",
+      "slug": "ber53-bergama-topallar",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER54",
+      "name": "BERGAMA - ÜRKÜTLER",
+      "slug": "ber54-bergama-urkutler",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER55",
+      "name": "BERGAMA - YENİLER",
+      "slug": "ber55-bergama-yeniler",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER56",
+      "name": "BERGAMA - YUKARIADA",
+      "slug": "ber56-bergama-yukariada",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER57",
+      "name": "BERGAMA - YUKARICUMA",
+      "slug": "ber57-bergama-yukaricuma",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER58",
+      "name": "BERGAMA - YUKARI KIRIKLAR",
+      "slug": "ber58-bergama-yukari-kiriklar",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BER59",
+      "name": "BERGAMA - ZEYTİNDAĞ",
+      "slug": "ber59-bergama-zeytindag",
+      "districts": [
+        "Bergama"
+      ]
+    },
+    {
+      "code": "BOR01",
+      "name": "Yakaköy - Evka 3",
+      "slug": "bor01-yakakoy-evka-3",
+      "districts": [
+        "Bornova"
+      ]
+    },
+    {
+      "code": "BOR02",
+      "name": "Gökdere - Evka 3",
+      "slug": "bor02-gokdere-evka-3",
+      "districts": [
+        "Bornova"
+      ]
+    },
+    {
+      "code": "BOR03",
+      "name": "Kavaklıdere - Evka 3",
+      "slug": "bor03-kavaklidere-evka-3",
+      "districts": [
+        "Bornova"
+      ]
+    },
+    {
+      "code": "BOR04",
+      "name": "Çamiçi - Eğridere - Bornova",
+      "slug": "bor04-camici-egridere-bornova",
+      "districts": [
+        "Bornova"
+      ]
+    },
+    {
+      "code": "BOR05",
+      "name": "Beşyol Mahallesi - Bornova",
+      "slug": "bor05-besyol-mahallesi-bornova",
+      "districts": [
+        "Bornova"
+      ]
+    },
+    {
+      "code": "BOR06",
+      "name": "Karaçam - Bornova",
+      "slug": "bor06-karacam-bornova",
+      "districts": [
+        "Bornova"
+      ]
+    },
+    {
+      "code": "BOR07",
+      "name": "Yakaköy - Çiçekli - Bornova",
+      "slug": "bor07-yakakoy-cicekli-bornova",
+      "districts": [
+        "Bornova"
+      ]
+    },
+    {
+      "code": "BUCA1",
+      "name": "Buca - Kaynaklar",
+      "slug": "buca1-buca-kaynaklar",
+      "districts": [
+        "Buca"
+      ]
+    },
+    {
+      "code": "BUCA2",
+      "name": "Buca - Kaynaklar (Yıldızlar Mah.)",
+      "slug": "buca2-buca-kaynaklar-yildizlar-mah",
+      "districts": [
+        "Buca"
+      ]
+    },
+    {
+      "code": "BUCA3",
+      "name": "Buca - Kırklar",
+      "slug": "buca3-buca-kirklar",
+      "districts": [
+        "Buca"
+      ]
+    },
+    {
+      "code": "BUCA4",
+      "name": "Buca - Karacaağaç",
+      "slug": "buca4-buca-karacaagac",
+      "districts": [
+        "Buca"
+      ]
+    },
+    {
+      "code": "ÇEŞ01",
+      "name": "ÇEŞME - URLA - İNCİRALTI İLÇE TERMİNALİ (ESKİ YOL)",
+      "slug": "ces01-cesme-urla-inciralti-ilce-terminali-eski-yol",
+      "districts": [
+        "Çeşme"
+      ]
+    },
+    {
+      "code": "ÇEŞ02",
+      "name": "ÇEŞME - OTOYOL - İNCİRALTI İLÇE TERMİNALİ İZMİR (İZOTAŞ)",
+      "slug": "ces02-cesme-otoyol-inciralti-ilce-terminali-izmir-izotas",
+      "districts": [
+        "Çeşme"
+      ]
+    },
+    {
+      "code": "ÇEŞ03",
+      "name": "ILDIR - İNCİRALTI İLÇE TERMİNALİ (GERMİYAN MAHALLESİ İLE)",
+      "slug": "ces03-ildir-inciralti-ilce-terminali-germiyan-mahallesi-ile",
+      "districts": [
+        "Çeşme"
+      ]
+    },
+    {
+      "code": "ÇEŞ04",
+      "name": "ÇARK - ALAÇATI GARAJ",
+      "slug": "ces04-cark-alacati-garaj",
+      "districts": [
+        "Çeşme"
+      ]
+    },
+    {
+      "code": "ÇEŞ05",
+      "name": "ILICA - ALAÇATI - ÇEŞME İLÇE TERMİNALİ",
+      "slug": "ces05-ilica-alacati-cesme-ilce-terminali",
+      "districts": [
+        "Çeşme"
+      ]
+    },
+    {
+      "code": "ÇEŞ06",
+      "name": "ILDIR - ÇEŞME İLÇE TERMİNALİ",
+      "slug": "ces06-ildir-cesme-ilce-terminali",
+      "districts": [
+        "Çeşme"
+      ]
+    },
+    {
+      "code": "ÇEŞ07",
+      "name": "OVACIK MAHALLESİ - ÇEŞME İLÇE TERMİNALİ",
+      "slug": "ces07-ovacik-mahallesi-cesme-ilce-terminali",
+      "districts": [
+        "Çeşme"
+      ]
+    },
+    {
+      "code": "ÇEŞ08",
+      "name": "ÇİFTLİK MAHALLESİ - ÇEŞME İLÇE TERMİNALİ",
+      "slug": "ces08-ciftlik-mahallesi-cesme-ilce-terminali",
+      "districts": [
+        "Çeşme"
+      ]
+    },
+    {
+      "code": "ÇEŞ09",
+      "name": "DALYAN - ÇEŞME İLÇE TERMİNALİ",
+      "slug": "ces09-dalyan-cesme-ilce-terminali",
+      "districts": [
+        "Çeşme"
+      ]
+    },
+    {
+      "code": "ÇEŞ10",
+      "name": "ALAÇATI – ARDIÇ",
+      "slug": "ces10-alacati-ardic",
+      "districts": [
+        "Çeşme"
+      ]
+    },
+    {
+      "code": "ÇEŞ11",
+      "name": "FAHRETTİN PAŞA MAHALLESİ - ÇEŞME İLÇE TERMİNALİ",
+      "slug": "ces11-fahrettin-pasa-mahallesi-cesme-ilce-terminali",
+      "districts": [
+        "Çeşme"
+      ]
+    },
+    {
+      "code": "DKL01",
+      "name": "DİKİLİ - ÇANDARLI - İZMİR OTOGARI (İZOTAŞ)",
+      "slug": "dkl01-dikili-candarli-izmir-otogari-izotas",
+      "districts": [
+        "Dikili"
+      ]
+    },
+    {
+      "code": "DKL002",
+      "name": "DİKİLİ - ÇANDARLI - ALİAĞA",
+      "slug": "dkl002-dikili-candarli-aliaga",
+      "districts": [
+        "Dikili"
+      ]
+    },
+    {
+      "code": "DKL003",
+      "name": "ÇANDARLI - ALİAĞA 1",
+      "slug": "dkl003-candarli-aliaga-1",
+      "districts": [
+        "Dikili"
+      ]
+    },
+    {
+      "code": "DKL004",
+      "name": "ÇANDARLI - ALİAĞA 2",
+      "slug": "dkl004-candarli-aliaga-2",
+      "districts": [
+        "Dikili"
+      ]
+    },
+    {
+      "code": "DKL05",
+      "name": "DİKİLİ - BADEMLİ - DENİZKÖY - BADEMLİ",
+      "slug": "dkl05-dikili-bademli-denizkoy-bademli",
+      "districts": [
+        "Dikili"
+      ]
+    },
+    {
+      "code": "DKL06",
+      "name": "DİKİLİ - SALİHLERALTI",
+      "slug": "dkl06-dikili-salihleralti",
+      "districts": [
+        "Dikili"
+      ]
+    },
+    {
+      "code": "DKL08",
+      "name": "DELİKTAŞ - DİKİLİ",
+      "slug": "dkl08-deliktas-dikili",
+      "districts": [
+        "Dikili"
+      ]
+    },
+    {
+      "code": "DKL09",
+      "name": "ÇUKURALAN - DİKİLİ",
+      "slug": "dkl09-cukuralan-dikili",
+      "districts": [
+        "Dikili"
+      ]
+    },
+    {
+      "code": "DKL10",
+      "name": "ÇANDARLI - DENİZKÖY",
+      "slug": "dkl10-candarli-denizkoy",
+      "districts": [
+        "Dikili"
+      ]
+    },
+    {
+      "code": "DKL0011",
+      "name": "KABAKUM - DİKİLİ",
+      "slug": "dkl0011-kabakum-dikili",
+      "districts": [
+        "Dikili"
+      ]
+    },
+    {
+      "code": "DKL11",
+      "name": "ÇANDARLI - DENİZKÖY - BADEMLİ - DENİZKÖY",
+      "slug": "dkl11-candarli-denizkoy-bademli-denizkoy",
+      "districts": [
+        "Dikili"
+      ]
+    },
+    {
+      "code": "DKL12",
+      "name": "ÇANDARLI - BERGAMA",
+      "slug": "dkl12-candarli-bergama",
+      "districts": [
+        "Dikili"
+      ]
+    },
+    {
+      "code": "DKL0013",
+      "name": "KIRATLI - DİKİLİ",
+      "slug": "dkl0013-kiratli-dikili",
+      "districts": [
+        "Dikili"
+      ]
+    },
+    {
+      "code": "DKL0014",
+      "name": "NEBİLER - DİKİLİ",
+      "slug": "dkl0014-nebiler-dikili",
+      "districts": [
+        "Dikili"
+      ]
+    },
+    {
+      "code": "DKL14",
+      "name": "BADEMLİ SAHİL EVLERİ - DİKİLİ",
+      "slug": "dkl14-bademli-sahil-evleri-dikili",
+      "districts": [
+        "Dikili"
+      ]
+    },
+    {
+      "code": "DKL15",
+      "name": "BADEMLİ - DİKİLİ",
+      "slug": "dkl15-bademli-dikili",
+      "districts": [
+        "Dikili"
+      ]
+    },
+    {
+      "code": "FOÇ01",
+      "name": "İLÇE İÇİ 1.GÜZERGAH",
+      "slug": "foc01-ilce-ici-1guzergah",
+      "districts": [
+        "Foça"
+      ]
+    },
+    {
+      "code": "FOÇ02",
+      "name": "İLÇE İÇİ 2. GÜZERGAH",
+      "slug": "foc02-ilce-ici-2-guzergah",
+      "districts": [
+        "Foça"
+      ]
+    },
+    {
+      "code": "FOÇ03",
+      "name": "İLÇE İÇİ 3. GÜZERGAH",
+      "slug": "foc03-ilce-ici-3-guzergah",
+      "districts": [
+        "Foça"
+      ]
+    },
+    {
+      "code": "FOÇ04",
+      "name": "İLÇE İÇİ 4.GÜZERGAH",
+      "slug": "foc04-ilce-ici-4guzergah",
+      "districts": [
+        "Foça"
+      ]
+    },
+    {
+      "code": "FOÇ05",
+      "name": "İLÇE İÇİ 5. GÜZERGAH",
+      "slug": "foc05-ilce-ici-5-guzergah",
+      "districts": [
+        "Foça"
+      ]
+    },
+    {
+      "code": "FOÇ06",
+      "name": "İLÇE İÇİ 6. GÜZERGAH (RİNG)",
+      "slug": "foc06-ilce-ici-6-guzergah-ring",
+      "districts": [
+        "Foça"
+      ]
+    },
+    {
+      "code": "FOÇ07",
+      "name": "FOÇA - BAĞARASI",
+      "slug": "foc07-foca-bagarasi",
+      "districts": [
+        "Foça"
+      ]
+    },
+    {
+      "code": "FOÇ08",
+      "name": "FOÇA - GERENKÖY",
+      "slug": "foc08-foca-gerenkoy",
+      "districts": [
+        "Foça"
+      ]
+    },
+    {
+      "code": "FOÇ09",
+      "name": "FOÇA - İZMİR OTOGARI (İZOTAŞ)",
+      "slug": "foc09-foca-izmir-otogari-izotas",
+      "districts": [
+        "Foça"
+      ]
+    },
+    {
+      "code": "GZMR1",
+      "name": "Sarnıç - Gaziemir 1",
+      "slug": "gzmr1-sarnic-gaziemir-1",
+      "districts": [
+        "Gaziemir"
+      ]
+    },
+    {
+      "code": "GZMR2",
+      "name": "Sarnıç - Gaziemir 2",
+      "slug": "gzmr2-sarnic-gaziemir-2",
+      "districts": [
+        "Gaziemir"
+      ]
+    },
+    {
+      "code": "KIN01",
+      "name": "KINIK - İZMİR OTOGARI (İZOTAŞ)",
+      "slug": "kin01-kinik-izmir-otogari-izotas",
+      "districts": [
+        "Kınık"
+      ]
+    },
+    {
+      "code": "KIN02",
+      "name": "KINIK - BERGAMA",
+      "slug": "kin02-kinik-bergama",
+      "districts": [
+        "Kınık"
+      ]
+    },
+    {
+      "code": "KMLPS01",
+      "name": "Çambel - İZOTAŞ",
+      "slug": "kmlps01-cambel-izotas",
+      "districts": [
+        "Kemalpaşa"
+      ]
+    },
+    {
+      "code": "KMLPS02",
+      "name": "Kemalpaşa - İZOTAŞ",
+      "slug": "kmlps02-kemalpasa-izotas",
+      "districts": [
+        "Kemalpaşa"
+      ]
+    },
+    {
+      "code": "KMLPS03",
+      "name": "Kemalpaşa - İZOTAŞ (Sütçüler Yolu İle)",
+      "slug": "kmlps03-kemalpasa-izotas-sutculer-yolu-ile",
+      "districts": [
+        "Kemalpaşa"
+      ]
+    },
+    {
+      "code": "KMLPS04",
+      "name": "Yukarı Kızılca - İZOTAŞ",
+      "slug": "kmlps04-yukari-kizilca-izotas",
+      "districts": [
+        "Kemalpaşa"
+      ]
+    },
+    {
+      "code": "KMLPS05",
+      "name": "Bağyurdu - İZOTAŞ",
+      "slug": "kmlps05-bagyurdu-izotas",
+      "districts": [
+        "Kemalpaşa"
+      ]
+    },
+    {
+      "code": "KMLPS06",
+      "name": "Kemalpaşa - Torbalı",
+      "slug": "kmlps06-kemalpasa-torbali",
+      "districts": [
+        "Kemalpaşa"
+      ]
+    },
+    {
+      "code": "KMLPS07",
+      "name": "Yenikurudere - Kemalpaşa",
+      "slug": "kmlps07-yenikurudere-kemalpasa",
+      "districts": [
+        "Kemalpaşa"
+      ]
+    },
+    {
+      "code": "KMLPS08",
+      "name": "Beşpınar - Kemalpaşa",
+      "slug": "kmlps08-bespinar-kemalpasa",
+      "districts": [
+        "Kemalpaşa"
+      ]
+    },
+    {
+      "code": "KMLPS09",
+      "name": "Dereköy - Kemalpaşa",
+      "slug": "kmlps09-derekoy-kemalpasa",
+      "districts": [
+        "Kemalpaşa"
+      ]
+    },
+    {
+      "code": "KMLPS10",
+      "name": "Gökyaka - Kemalpaşa",
+      "slug": "kmlps10-gokyaka-kemalpasa",
+      "districts": [
+        "Kemalpaşa"
+      ]
+    },
+    {
+      "code": "KMLPS11",
+      "name": "Kamberler - Kemalpaşa",
+      "slug": "kmlps11-kamberler-kemalpasa",
+      "districts": [
+        "Kemalpaşa"
+      ]
+    },
+    {
+      "code": "KMLPS12",
+      "name": "Yukarıyenmiş Mahallesi - Kemalpaşa",
+      "slug": "kmlps12-yukariyenmis-mahallesi-kemalpasa",
+      "districts": [
+        "Kemalpaşa"
+      ]
+    },
+    {
+      "code": "KMLPS13",
+      "name": "Nazarköy - Kemalpaşa",
+      "slug": "kmlps13-nazarkoy-kemalpasa",
+      "districts": [
+        "Kemalpaşa"
+      ]
+    },
+    {
+      "code": "KMLPS14",
+      "name": "Vişneli - Kemalpaşa",
+      "slug": "kmlps14-visneli-kemalpasa",
+      "districts": [
+        "Kemalpaşa"
+      ]
+    },
+    {
+      "code": "KMLPS15",
+      "name": "Yenikurudere - Bağyurdu",
+      "slug": "kmlps15-yenikurudere-bagyurdu",
+      "districts": [
+        "Kemalpaşa"
+      ]
+    },
+    {
+      "code": "KMLPS16",
+      "name": "Kuyucak/Ansızca - Kemalpaşa",
+      "slug": "kmlps16-kuyucak-ansizca-kemalpasa",
+      "districts": [
+        "Kemalpaşa"
+      ]
+    },
+    {
+      "code": "KMLPS17",
+      "name": "Yeşilköy - Kemalpaşa",
+      "slug": "kmlps17-yesilkoy-kemalpasa",
+      "districts": [
+        "Kemalpaşa"
+      ]
+    },
+    {
+      "code": "KMLPS18",
+      "name": "Çambel - Akalan - Sütçüler - Kemalpaşa",
+      "slug": "kmlps18-cambel-akalan-sutculer-kemalpasa",
+      "districts": [
+        "Kemalpaşa"
+      ]
+    },
+    {
+      "code": "KRB01",
+      "name": "KÜÇÜKBAHÇE - İNCİRALTI İLÇE TERMİNALİ",
+      "slug": "krb01-kucukbahce-inciralti-ilce-terminali",
+      "districts": [
+        "Karaburun"
+      ]
+    },
+    {
+      "code": "KRB02",
+      "name": "KARABURUN - İNCİRALTI İLÇE TERMİNALİ (YENİ KARABURUN/İZMİR YOLUNDAN)",
+      "slug": "krb02-karaburun-inciralti-ilce-terminali-yeni-karaburun-izmir-yolundan",
+      "districts": [
+        "Karaburun"
+      ]
+    },
+    {
+      "code": "KRB03",
+      "name": "KARABURUN - İNCİRALTI İLÇE TERMİNALİ",
+      "slug": "krb03-karaburun-inciralti-ilce-terminali",
+      "districts": [
+        "Karaburun"
+      ]
+    },
+    {
+      "code": "KRB04",
+      "name": "AMBARSEKİ - SAİP - YAYLA - KARABURUN",
+      "slug": "krb04-ambarseki-saip-yayla-karaburun",
+      "districts": [
+        "Karaburun"
+      ]
+    },
+    {
+      "code": "KRB05",
+      "name": "KARABURUN - EĞLENHOCA - İNECİK - KÖSEDERE - MORDOĞAN",
+      "slug": "krb05-karaburun-eglenhoca-inecik-kosedere-mordogan",
+      "districts": [
+        "Karaburun"
+      ]
+    },
+    {
+      "code": "KRB06",
+      "name": "BOZKÖY - KARABURUN",
+      "slug": "krb06-bozkoy-karaburun",
+      "districts": [
+        "Karaburun"
+      ]
+    },
+    {
+      "code": "KRB07",
+      "name": "SARPINCIK - HASSEKİ - YENİLİMAN - TEPEBOZ - KARABURUN",
+      "slug": "krb07-sarpincik-hasseki-yeniliman-tepeboz-karaburun",
+      "districts": [
+        "Karaburun"
+      ]
+    },
+    {
+      "code": "KRZ01",
+      "name": "Kiraz - Akpınar",
+      "slug": "krz01-kiraz-akpinar",
+      "districts": [
+        "Kiraz"
+      ]
+    },
+    {
+      "code": "KRZ02",
+      "name": "Kiraz - Altınoluk",
+      "slug": "krz02-kiraz-altinoluk",
+      "districts": [
+        "Kiraz"
+      ]
+    },
+    {
+      "code": "KRZ03",
+      "name": "Kiraz - Avunduruk",
+      "slug": "krz03-kiraz-avunduruk",
+      "districts": [
+        "Kiraz"
+      ]
+    },
+    {
+      "code": "KRZ04",
+      "name": "Kiraz - Aydoğdu",
+      "slug": "krz04-kiraz-aydogdu",
+      "districts": [
+        "Kiraz"
+      ]
+    },
+    {
+      "code": "KRZ05",
+      "name": "Kiraz - Bahçelerarası",
+      "slug": "krz05-kiraz-bahcelerarasi",
+      "districts": [
+        "Kiraz"
+      ]
+    },
+    {
+      "code": "KRZ06",
+      "name": "Kiraz - Cevizli",
+      "slug": "krz06-kiraz-cevizli",
+      "districts": [
+        "Kiraz"
+      ]
+    },
+    {
+      "code": "KRZ07",
+      "name": "Kiraz - Çayağzı",
+      "slug": "krz07-kiraz-cayagzi",
+      "districts": [
+        "Kiraz"
+      ]
+    },
+    {
+      "code": "KRZ08",
+      "name": "Kiraz - Çömlekçi",
+      "slug": "krz08-kiraz-comlekci",
+      "districts": [
+        "Kiraz"
+      ]
+    },
+    {
+      "code": "KRZ09",
+      "name": "Kiraz - Doğancılar",
+      "slug": "krz09-kiraz-dogancilar",
+      "districts": [
+        "Kiraz"
+      ]
+    },
+    {
+      "code": "KRZ10",
+      "name": "Kiraz - Haliller",
+      "slug": "krz10-kiraz-haliller",
+      "districts": [
+        "Kiraz"
+      ]
+    },
+    {
+      "code": "KRZ11",
+      "name": "Kiraz - İğdeli",
+      "slug": "krz11-kiraz-igdeli",
+      "districts": [
+        "Kiraz"
+      ]
+    },
+    {
+      "code": "KRZ12",
+      "name": "Kiraz - Kaleköy",
+      "slug": "krz12-kiraz-kalekoy",
+      "districts": [
+        "Kiraz"
+      ]
+    },
+    {
+      "code": "KRZ13",
+      "name": "Kiraz - Karaburç",
+      "slug": "krz13-kiraz-karaburc",
+      "districts": [
+        "Kiraz"
+      ]
+    },
+    {
+      "code": "KRZ14",
+      "name": "Kiraz - Karaman",
+      "slug": "krz14-kiraz-karaman",
+      "districts": [
+        "Kiraz"
+      ]
+    },
+    {
+      "code": "KRZ15",
+      "name": "Kiraz - Kibar",
+      "slug": "krz15-kiraz-kibar",
+      "districts": [
+        "Kiraz"
+      ]
+    },
+    {
+      "code": "KRZ16",
+      "name": "Kiraz - Mavidere",
+      "slug": "krz16-kiraz-mavidere",
+      "districts": [
+        "Kiraz"
+      ]
+    },
+    {
+      "code": "KRZ17",
+      "name": "Kiraz - Mersinlidere",
+      "slug": "krz17-kiraz-mersinlidere",
+      "districts": [
+        "Kiraz"
+      ]
+    },
+    {
+      "code": "KRZ18",
+      "name": "Kiraz - Olgunlar",
+      "slug": "krz18-kiraz-olgunlar",
+      "districts": [
+        "Kiraz"
+      ]
+    },
+    {
+      "code": "KRZ19",
+      "name": "Kiraz - Ören",
+      "slug": "krz19-kiraz-oren",
+      "districts": [
+        "Kiraz"
+      ]
+    },
+    {
+      "code": "KRZ20",
+      "name": "Kiraz - Solaklar",
+      "slug": "krz20-kiraz-solaklar",
+      "districts": [
+        "Kiraz"
+      ]
+    },
+    {
+      "code": "KRZ21",
+      "name": "Kiraz - Saçlı",
+      "slug": "krz21-kiraz-sacli",
+      "districts": [
+        "Kiraz"
+      ]
+    },
+    {
+      "code": "KRZ22",
+      "name": "Kiraz - Şemsiler",
+      "slug": "krz22-kiraz-semsiler",
+      "districts": [
+        "Kiraz"
+      ]
+    },
+    {
+      "code": "KRZ23",
+      "name": "Kiraz - Taşlıyatak",
+      "slug": "krz23-kiraz-tasliyatak",
+      "districts": [
+        "Kiraz"
+      ]
+    },
+    {
+      "code": "KRZ24",
+      "name": "Kiraz - Tekbıçaklar",
+      "slug": "krz24-kiraz-tekbicaklar",
+      "districts": [
+        "Kiraz"
+      ]
+    },
+    {
+      "code": "KRZ25",
+      "name": "Kiraz - Umurlu",
+      "slug": "krz25-kiraz-umurlu",
+      "districts": [
+        "Kiraz"
+      ]
+    },
+    {
+      "code": "KRZ26",
+      "name": "Kiraz - Yenişehir",
+      "slug": "krz26-kiraz-yenisehir",
+      "districts": [
+        "Kiraz"
+      ]
+    },
+    {
+      "code": "M01",
+      "name": "Karşıyaka-Egekent",
+      "slug": "m01-karsiyaka-egekent",
+      "districts": [
+        "Çiğli",
+        "Karşıyaka"
+      ]
+    },
+    {
+      "code": "M02",
+      "name": "Karşıyaka - Çiğli Koop",
+      "slug": "m02-karsiyaka-cigli-koop",
+      "districts": [
+        "Çiğli",
+        "Karşıyaka"
+      ]
+    },
+    {
+      "code": "M03",
+      "name": "Karşıyaka - Şemikler - Mavişehir",
+      "slug": "m03-karsiyaka-semikler-mavisehir",
+      "districts": [
+        "Karşıyaka"
+      ]
+    },
+    {
+      "code": "M04",
+      "name": "Karşıyaka - Evka 6",
+      "slug": "m04-karsiyaka-evka-6",
+      "districts": [
+        "Çiğli",
+        "Karşıyaka"
+      ]
+    },
+    {
+      "code": "M05",
+      "name": "Karşıyaka - Örnekköy",
+      "slug": "m05-karsiyaka-ornekkoy",
+      "districts": [
+        "Bayraklı",
+        "Karşıyaka"
+      ]
+    },
+    {
+      "code": "M06",
+      "name": "Karşıyaka - Onur Mahallesi",
+      "slug": "m06-karsiyaka-onur-mahallesi",
+      "districts": [
+        "Bayraklı",
+        "Karşıyaka"
+      ]
+    },
+    {
+      "code": "M07",
+      "name": "Karşıyaka - Büyükyamanlar",
+      "slug": "m07-karsiyaka-buyukyamanlar",
+      "districts": [
+        "Bayraklı",
+        "Karşıyaka"
+      ]
+    },
+    {
+      "code": "M08",
+      "name": "Karşıyaka - Gümüşpala",
+      "slug": "m08-karsiyaka-gumuspala",
+      "districts": [
+        "Bayraklı",
+        "Karşıyaka"
+      ]
+    },
+    {
+      "code": "M09",
+      "name": "Karşıyaka - Bornova",
+      "slug": "m09-karsiyaka-bornova",
+      "districts": [
+        "Bayraklı",
+        "Bornova",
+        "Karşıyaka"
+      ]
+    },
+    {
+      "code": "M10",
+      "name": "Karşıyaka - Atatürk Mah. - Evka 4",
+      "slug": "m10-karsiyaka-ataturk-mah-evka-4",
+      "districts": [
+        "Bayraklı",
+        "Bornova",
+        "Karşıyaka"
+      ]
+    },
+    {
+      "code": "M11",
+      "name": "Karşıyaka - Otogar",
+      "slug": "m11-karsiyaka-otogar",
+      "districts": [
+        "Bayraklı",
+        "Bornova",
+        "Karşıyaka"
+      ]
+    },
+    {
+      "code": "M12",
+      "name": "Bornova - Atatürk Mah.- Evka 4",
+      "slug": "m12-bornova-ataturk-mah-evka-4",
+      "districts": [
+        "Bayraklı",
+        "Bornova"
+      ]
+    },
+    {
+      "code": "M13",
+      "name": "Bayraklı - Doğanlar - Naldöken",
+      "slug": "m13-bayrakli-doganlar-naldoken",
+      "districts": [
+        "Bayraklı",
+        "Bornova"
+      ]
+    },
+    {
+      "code": "M14",
+      "name": "Bornova - Altındağ",
+      "slug": "m14-bornova-altindag",
+      "districts": [
+        "Bornova"
+      ]
+    },
+    {
+      "code": "M15",
+      "name": "Bornova - Egekent",
+      "slug": "m15-bornova-egekent",
+      "districts": [
+        "Bayraklı",
+        "Bornova",
+        "Çiğli",
+        "Karşıyaka"
+      ]
+    },
+    {
+      "code": "M16",
+      "name": "Cengizhan - Otogar",
+      "slug": "m16-cengizhan-otogar",
+      "districts": [
+        "Bayraklı",
+        "Bornova"
+      ]
+    },
+    {
+      "code": "M17",
+      "name": "Bornova - Osmangazi",
+      "slug": "m17-bornova-osmangazi",
+      "districts": [
+        "Bayraklı",
+        "Bornova"
+      ]
+    },
+    {
+      "code": "M18",
+      "name": "Evka3 - Bornova - Alsancak Silo",
+      "slug": "m18-evka3-bornova-alsancak-silo",
+      "districts": [
+        "Bayraklı",
+        "Bornova",
+        "Konak"
+      ]
+    },
+    {
+      "code": "M19",
+      "name": "Buca - Bornova",
+      "slug": "m19-buca-bornova",
+      "districts": [
+        "Bayraklı",
+        "Bornova",
+        "Buca",
+        "Gaziemir",
+        "Konak"
+      ]
+    },
+    {
+      "code": "M20",
+      "name": "Bornova - Pınarbaşı",
+      "slug": "m20-bornova-pinarbasi",
+      "districts": [
+        "Bayraklı",
+        "Bornova"
+      ]
+    },
+    {
+      "code": "M21",
+      "name": "Yeşilyurt - Otogar - Bornova",
+      "slug": "m21-yesilyurt-otogar-bornova",
+      "districts": [
+        "Bayraklı",
+        "Bornova",
+        "Buca",
+        "Karabağlar",
+        "Konak"
+      ]
+    },
+    {
+      "code": "M22",
+      "name": "Gaziemir - Üçkuyular",
+      "slug": "m22-gaziemir-uckuyular",
+      "districts": [
+        "Balçova",
+        "Gaziemir",
+        "Karabağlar"
+      ]
+    },
+    {
+      "code": "M23",
+      "name": "Işıkkent - Osmangazi - Evka 4",
+      "slug": "m23-isikkent-osmangazi-evka-4",
+      "districts": [
+        "Bayraklı",
+        "Bornova"
+      ]
+    },
+    {
+      "code": "M24",
+      "name": "Gaziemir - Kemer",
+      "slug": "m24-gaziemir-kemer",
+      "districts": [
+        "Buca",
+        "Gaziemir",
+        "Konak"
+      ]
+    },
+    {
+      "code": "M25",
+      "name": "Evka 1 - Kemer",
+      "slug": "m25-evka-1-kemer",
+      "districts": [
+        "Buca",
+        "Konak"
+      ]
+    },
+    {
+      "code": "M26",
+      "name": "Buca - Gıda Çarşısı",
+      "slug": "m26-buca-gida-carsisi",
+      "districts": [
+        "Buca",
+        "Konak"
+      ]
+    },
+    {
+      "code": "M27",
+      "name": "Pınarbaşı - Ambarlar - Eskiçamlık",
+      "slug": "m27-pinarbasi-ambarlar-eskicamlik",
+      "districts": [
+        "Bornova",
+        "Buca",
+        "Karabağlar",
+        "Konak"
+      ]
+    },
+    {
+      "code": "M28",
+      "name": "Kuruçeşme - İşçievleri - Kemer",
+      "slug": "m28-kurucesme-iscievleri-kemer",
+      "districts": [
+        "Buca",
+        "Konak"
+      ]
+    },
+    {
+      "code": "M29",
+      "name": "Gaziemir - Otogar",
+      "slug": "m29-gaziemir-otogar",
+      "districts": [
+        "Bornova",
+        "Gaziemir",
+        "Karabağlar",
+        "Konak"
+      ]
+    },
+    {
+      "code": "M30",
+      "name": "Gaziemir - Buca",
+      "slug": "m30-gaziemir-buca",
+      "districts": [
+        "Buca",
+        "Gaziemir",
+        "Karabağlar"
+      ]
+    },
+    {
+      "code": "M31",
+      "name": "Gaziemir - Yeşilyurt",
+      "slug": "m31-gaziemir-yesilyurt",
+      "districts": [
+        "Gaziemir",
+        "Karabağlar"
+      ]
+    },
+    {
+      "code": "M32",
+      "name": "Gaziemir - Üçyol",
+      "slug": "m32-gaziemir-ucyol",
+      "districts": [
+        "Gaziemir",
+        "Karabağlar"
+      ]
+    },
+    {
+      "code": "M33",
+      "name": "Buca - Otogar",
+      "slug": "m33-buca-otogar",
+      "districts": [
+        "Bornova",
+        "Buca",
+        "Konak"
+      ]
+    },
+    {
+      "code": "M34",
+      "name": "Buca - Yeşilyurt",
+      "slug": "m34-buca-yesilyurt",
+      "districts": [
+        "Buca",
+        "Gaziemir",
+        "Karabağlar"
+      ]
+    },
+    {
+      "code": "M35",
+      "name": "Cennetçeşme-Kuruçeşme",
+      "slug": "m35-cennetcesme-kurucesme",
+      "districts": [
+        "Bornova",
+        "Buca",
+        "Karabağlar",
+        "Konak"
+      ]
+    },
+    {
+      "code": "M36",
+      "name": "Kadifekale - Yeniçamlık - Uzundere - Toki",
+      "slug": "m36-kadifekale-yenicamlik-uzundere-toki",
+      "districts": [
+        "Karabağlar",
+        "Konak"
+      ]
+    },
+    {
+      "code": "M37",
+      "name": "Evka 1 - Bozyaka SSK Hastanesi",
+      "slug": "m37-evka-1-bozyaka-ssk-hastanesi",
+      "districts": [
+        "Buca",
+        "Karabağlar",
+        "Konak"
+      ]
+    },
+    {
+      "code": "M38",
+      "name": "Cennetçeşme - Limontepe - Eşrefpaşa",
+      "slug": "m38-cennetcesme-limontepe-esrefpasa",
+      "districts": [
+        "Karabağlar",
+        "Konak"
+      ]
+    },
+    {
+      "code": "M39",
+      "name": "Fahrettin Altay - Güzelbahçe",
+      "slug": "m39-fahrettin-altay-guzelbahce",
+      "districts": [
+        "Balçova",
+        "Güzelbahçe",
+        "Karabağlar",
+        "Narlıdere"
+      ]
+    },
+    {
+      "code": "M40",
+      "name": "İnciraltı - Oyak Sitesi",
+      "slug": "m40-inciralti-oyak-sitesi",
+      "districts": [
+        "Balçova",
+        "Karabağlar"
+      ]
+    },
+    {
+      "code": "M41",
+      "name": "Gediz - Işıkkent",
+      "slug": "m41-gediz-isikkent",
+      "districts": [
+        "Bornova",
+        "Buca",
+        "Konak"
+      ]
+    },
+    {
+      "code": "M42",
+      "name": "Evka 1 - Otogar",
+      "slug": "m42-evka-1-otogar",
+      "districts": [
+        "Bornova",
+        "Buca",
+        "Konak"
+      ]
+    },
+    {
+      "code": "M43",
+      "name": "Çay Mahallesi - Gültepe",
+      "slug": "m43-cay-mahallesi-gultepe",
+      "districts": [
+        "Bayraklı",
+        "Bornova",
+        "Konak"
+      ]
+    },
+    {
+      "code": "M44",
+      "name": "Çobançeşme - Gültepe - Osmangazi",
+      "slug": "m44-cobancesme-gultepe-osmangazi",
+      "districts": [
+        "Bayraklı",
+        "Bornova",
+        "Konak"
+      ]
+    },
+    {
+      "code": "M45",
+      "name": "Kahramanlar - Yeşilova - Işıkkent",
+      "slug": "m45-kahramanlar-yesilova-isikkent",
+      "districts": [
+        "Bornova",
+        "Konak"
+      ]
+    },
+    {
+      "code": "MND01",
+      "name": "Değirmendere - İzmir Otogarı (İZOTAŞ)",
+      "slug": "mnd01-degirmendere-izmir-otogari-izotas",
+      "districts": [
+        "Menderes"
+      ]
+    },
+    {
+      "code": "MND02",
+      "name": "Değirmendere - Gaziemir İlçe Terminali",
+      "slug": "mnd02-degirmendere-gaziemir-ilce-terminali",
+      "districts": [
+        "Menderes"
+      ]
+    },
+    {
+      "code": "MND03",
+      "name": "Gümüldür - İzmir Otogarı (İZOTAŞ)",
+      "slug": "mnd03-gumuldur-izmir-otogari-izotas",
+      "districts": [
+        "Menderes"
+      ]
+    },
+    {
+      "code": "MND04",
+      "name": "Özdere - İzmir Otogarı (İZOTAŞ)",
+      "slug": "mnd04-ozdere-izmir-otogari-izotas",
+      "districts": [
+        "Menderes"
+      ]
+    },
+    {
+      "code": "MND05",
+      "name": "Kısıkköy - İZOTAŞ",
+      "slug": "mnd05-kisikkoy-izotas",
+      "districts": [
+        "Menderes"
+      ]
+    },
+    {
+      "code": "MND06",
+      "name": "Görece - Gaziemir İlçe Terminali",
+      "slug": "mnd06-gorece-gaziemir-ilce-terminali",
+      "districts": [
+        "Menderes"
+      ]
+    },
+    {
+      "code": "MND07",
+      "name": "Menderes - Gaziemir İlçe Terminali",
+      "slug": "mnd07-menderes-gaziemir-ilce-terminali",
+      "districts": [
+        "Menderes"
+      ]
+    },
+    {
+      "code": "MND08",
+      "name": "Bulgurca - Gaziemir İlçe Terminali",
+      "slug": "mnd08-bulgurca-gaziemir-ilce-terminali",
+      "districts": [
+        "Menderes"
+      ]
+    },
+    {
+      "code": "MND09",
+      "name": "Yenibulgurca - Gaziemir İlçe Terminali",
+      "slug": "mnd09-yenibulgurca-gaziemir-ilce-terminali",
+      "districts": [
+        "Menderes"
+      ]
+    },
+    {
+      "code": "MND10",
+      "name": "Yenibulgurca - Menderes",
+      "slug": "mnd10-yenibulgurca-menderes",
+      "districts": [
+        "Menderes"
+      ]
+    },
+    {
+      "code": "MNM01",
+      "name": "MENEMEN -İZMİR OTOGARI (İZOTAŞ)",
+      "slug": "mnm01-menemen-izmir-otogari-izotas",
+      "districts": [
+        "Menemen"
+      ]
+    },
+    {
+      "code": "MNM02",
+      "name": "HAYKIRAN - MENEMEN",
+      "slug": "mnm02-haykiran-menemen",
+      "districts": [
+        "Menemen"
+      ]
+    },
+    {
+      "code": "MNM03",
+      "name": "MENEMEN -ASARLIK (RİNG)",
+      "slug": "mnm03-menemen-asarlik-ring",
+      "districts": [
+        "Menemen"
+      ]
+    },
+    {
+      "code": "MNM04",
+      "name": "MENEMEN - BOZALAN",
+      "slug": "mnm04-menemen-bozalan",
+      "districts": [
+        "Menemen"
+      ]
+    },
+    {
+      "code": "MNM05",
+      "name": "MENEMEN - ÇALTI",
+      "slug": "mnm05-menemen-calti",
+      "districts": [
+        "Menemen"
+      ]
+    },
+    {
+      "code": "MNM06",
+      "name": "MENEMEN - ÇAVUŞKÖY - MUSABEY - KESİKKÖY - MALTEPE",
+      "slug": "mnm06-menemen-cavuskoy-musabey-kesikkoy-maltepe",
+      "districts": [
+        "Menemen"
+      ]
+    },
+    {
+      "code": "MNM07",
+      "name": "MENEMEN - ÇUKURKÖY",
+      "slug": "mnm07-menemen-cukurkoy",
+      "districts": [
+        "Menemen"
+      ]
+    },
+    {
+      "code": "MNM08",
+      "name": "MENEMEN - EMİRALEM",
+      "slug": "mnm08-menemen-emiralem",
+      "districts": [
+        "Menemen"
+      ]
+    },
+    {
+      "code": "MNM09",
+      "name": "MENEMEN - GÖKTEPE",
+      "slug": "mnm09-menemen-goktepe",
+      "districts": [
+        "Menemen"
+      ]
+    },
+    {
+      "code": "MNM10",
+      "name": "MENEMEN - HATUNDERE-TÜRKELLİ",
+      "slug": "mnm10-menemen-hatundere-turkelli",
+      "districts": [
+        "Menemen"
+      ]
+    },
+    {
+      "code": "MNM11",
+      "name": "MENEMEN - KOYUNDERE",
+      "slug": "mnm11-menemen-koyundere",
+      "districts": [
+        "Menemen"
+      ]
+    },
+    {
+      "code": "ÖDM01",
+      "name": "Ödemiş - İZOTAŞ 1",
+      "slug": "odm01-odemis-izotas-1",
+      "districts": [
+        "Ödemiş"
+      ]
+    },
+    {
+      "code": "ÖDM02",
+      "name": "Ödemiş - İZOTAŞ 2",
+      "slug": "odm02-odemis-izotas-2",
+      "districts": [
+        "Ödemiş"
+      ]
+    },
+    {
+      "code": "ÖDM03",
+      "name": "Ödemiş - Tire",
+      "slug": "odm03-odemis-tire",
+      "districts": [
+        "Ödemiş"
+      ]
+    },
+    {
+      "code": "ÖDM04",
+      "name": "Ödemiş - Tire (Bayındır Yolu İle)",
+      "slug": "odm04-odemis-tire-bayindir-yolu-ile",
+      "districts": [
+        "Ödemiş"
+      ]
+    },
+    {
+      "code": "ÖDM05",
+      "name": "Ödemiş - Bayındır",
+      "slug": "odm05-odemis-bayindir",
+      "districts": [
+        "Ödemiş"
+      ]
+    },
+    {
+      "code": "ÖDM06",
+      "name": "1. Güzergah",
+      "slug": "odm06-1-guzergah",
+      "districts": [
+        "Ödemiş"
+      ]
+    },
+    {
+      "code": "ÖDM07",
+      "name": "2. Güzergah",
+      "slug": "odm07-2-guzergah",
+      "districts": [
+        "Ödemiş"
+      ]
+    },
+    {
+      "code": "ÖDM08",
+      "name": "3. Güzergah",
+      "slug": "odm08-3-guzergah",
+      "districts": [
+        "Ödemiş"
+      ]
+    },
+    {
+      "code": "ÖDM09",
+      "name": "4. Güzergah",
+      "slug": "odm09-4-guzergah",
+      "districts": [
+        "Ödemiş"
+      ]
+    },
+    {
+      "code": "ÖDM10",
+      "name": "5. Güzergah",
+      "slug": "odm10-5-guzergah",
+      "districts": [
+        "Ödemiş"
+      ]
+    },
+    {
+      "code": "ÖDM11",
+      "name": "Bıçakçı - Ödemiş",
+      "slug": "odm11-bicakci-odemis",
+      "districts": [
+        "Ödemiş"
+      ]
+    },
+    {
+      "code": "ÖDM12",
+      "name": "Birgi - Ödemiş 1",
+      "slug": "odm12-birgi-odemis-1",
+      "districts": [
+        "Ödemiş"
+      ]
+    },
+    {
+      "code": "ÖDM13",
+      "name": "Birgi - Ödemiş 2",
+      "slug": "odm13-birgi-odemis-2",
+      "districts": [
+        "Ödemiş"
+      ]
+    },
+    {
+      "code": "ÖDM14",
+      "name": "Çamyayla - Ödemiş",
+      "slug": "odm14-camyayla-odemis",
+      "districts": [
+        "Ödemiş"
+      ]
+    },
+    {
+      "code": "ÖDM15",
+      "name": "Çayır - Hamamköy - Güney - Demirdere - Küçükören - Küreçamlıca - Ödemiş",
+      "slug": "odm15-cayir-hamamkoy-guney-demirdere-kucukoren-kurecamlica-odemis",
+      "districts": [
+        "Ödemiş"
+      ]
+    },
+    {
+      "code": "ÖDM16",
+      "name": "Demircili - Ödemiş",
+      "slug": "odm16-demircili-odemis",
+      "districts": [
+        "Ödemiş"
+      ]
+    },
+    {
+      "code": "ÖDM17",
+      "name": "Emirli - Ödemiş",
+      "slug": "odm17-emirli-odemis",
+      "districts": [
+        "Ödemiş"
+      ]
+    },
+    {
+      "code": "ÖDM18",
+      "name": "Gölcük/Zeytinlik - Ödemiş 1",
+      "slug": "odm18-golcuk-zeytinlik-odemis-1",
+      "districts": [
+        "Ödemiş"
+      ]
+    },
+    {
+      "code": "ÖDM19",
+      "name": "Gölcük/Zeytinlik - Ödemiş 2",
+      "slug": "odm19-golcuk-zeytinlik-odemis-2",
+      "districts": [
+        "Ödemiş"
+      ]
+    },
+    {
+      "code": "ÖDM20",
+      "name": "Günlüce - Ödemiş",
+      "slug": "odm20-gunluce-odemis",
+      "districts": [
+        "Ödemiş"
+      ]
+    },
+    {
+      "code": "ÖDM21",
+      "name": "Horzum - Ödemiş",
+      "slug": "odm21-horzum-odemis",
+      "districts": [
+        "Ödemiş"
+      ]
+    },
+    {
+      "code": "ÖDM22",
+      "name": "Kayaköy - Ödemiş (Alabaş Mahallesi Yolu İle)",
+      "slug": "odm22-kayakoy-odemis-alabas-mahallesi-yolu-ile",
+      "districts": [
+        "Ödemiş"
+      ]
+    },
+    {
+      "code": "ÖDM23",
+      "name": "Kayaköy - Ödemiş",
+      "slug": "odm23-kayakoy-odemis",
+      "districts": [
+        "Ödemiş"
+      ]
+    },
+    {
+      "code": "ÖDM24",
+      "name": "Kazanlı - Ödemiş",
+      "slug": "odm24-kazanli-odemis",
+      "districts": [
+        "Ödemiş"
+      ]
+    },
+    {
+      "code": "ÖDM25",
+      "name": "Kerpiçli - Ödemiş",
+      "slug": "odm25-kerpicli-odemis",
+      "districts": [
+        "Ödemiş"
+      ]
+    },
+    {
+      "code": "ÖDM26",
+      "name": "Konaklı - Ödemiş",
+      "slug": "odm26-konakli-odemis",
+      "districts": [
+        "Ödemiş"
+      ]
+    },
+    {
+      "code": "ÖDM27",
+      "name": "Köseler - Ödemiş",
+      "slug": "odm27-koseler-odemis",
+      "districts": [
+        "Ödemiş"
+      ]
+    },
+    {
+      "code": "ÖDM28",
+      "name": "Mescitli - Ödemiş",
+      "slug": "odm28-mescitli-odemis",
+      "districts": [
+        "Ödemiş"
+      ]
+    },
+    {
+      "code": "ÖDM29",
+      "name": "Ovakent - Ödemiş",
+      "slug": "odm29-ovakent-odemis",
+      "districts": [
+        "Ödemiş"
+      ]
+    },
+    {
+      "code": "ÖDM30",
+      "name": "Ödemiş - Bademli 1",
+      "slug": "odm30-odemis-bademli-1",
+      "districts": [
+        "Ödemiş"
+      ]
+    },
+    {
+      "code": "ÖDM31",
+      "name": "Ödemiş - Bademli 2",
+      "slug": "odm31-odemis-bademli-2",
+      "districts": [
+        "Ödemiş"
+      ]
+    },
+    {
+      "code": "ÖDM32",
+      "name": "Ödemiş - Ocaklı/Büyükavulcuk",
+      "slug": "odm32-odemis-ocakli-buyukavulcuk",
+      "districts": [
+        "Ödemiş"
+      ]
+    },
+    {
+      "code": "ÖDM33",
+      "name": "Pirinçci - Ödemiş",
+      "slug": "odm33-pirincci-odemis",
+      "districts": [
+        "Ödemiş"
+      ]
+    },
+    {
+      "code": "ÖDM34",
+      "name": "Sekiköy - Ödemiş",
+      "slug": "odm34-sekikoy-odemis",
+      "districts": [
+        "Ödemiş"
+      ]
+    },
+    {
+      "code": "ÖDM35",
+      "name": "Seyrekli - Ödemiş",
+      "slug": "odm35-seyrekli-odemis",
+      "districts": [
+        "Ödemiş"
+      ]
+    },
+    {
+      "code": "ÖDM36",
+      "name": "Yenice - Ödemiş",
+      "slug": "odm36-yenice-odemis",
+      "districts": [
+        "Ödemiş"
+      ]
+    },
+    {
+      "code": "ÖDM37",
+      "name": "Yusufdere - Ödemiş",
+      "slug": "odm37-yusufdere-odemis",
+      "districts": [
+        "Ödemiş"
+      ]
+    },
+    {
+      "code": "ÖDM38",
+      "name": "Dereuzunyer - Ödemiş",
+      "slug": "odm38-dereuzunyer-odemis",
+      "districts": [
+        "Ödemiş"
+      ]
+    },
+    {
+      "code": "SEF01",
+      "name": "ULAMIŞ-SEFERİHİSAR",
+      "slug": "sef01-ulamis-seferihisar",
+      "districts": [
+        "Seferihisar"
+      ]
+    },
+    {
+      "code": "SEF02",
+      "name": "TURGUT-SEFERİHİSAR",
+      "slug": "sef02-turgut-seferihisar",
+      "districts": [
+        "Seferihisar"
+      ]
+    },
+    {
+      "code": "SEF03",
+      "name": "SIĞACIK-AKKUM-SİTELER-SEFERİHİSAR",
+      "slug": "sef03-sigacik-akkum-siteler-seferihisar",
+      "districts": [
+        "Seferihisar"
+      ]
+    },
+    {
+      "code": "SEF04",
+      "name": "İHSANİYE-SEFERİHİSAR",
+      "slug": "sef04-ihsaniye-seferihisar",
+      "districts": [
+        "Seferihisar"
+      ]
+    },
+    {
+      "code": "SEF05",
+      "name": "DÜZCE-SEFERİHİSAR",
+      "slug": "sef05-duzce-seferihisar",
+      "districts": [
+        "Seferihisar"
+      ]
+    },
+    {
+      "code": "SEF06",
+      "name": "BEYLER-SEFERİHİSAR",
+      "slug": "sef06-beyler-seferihisar",
+      "districts": [
+        "Seferihisar"
+      ]
+    },
+    {
+      "code": "SEF07",
+      "name": "AKARCA - SEFERİHİSAR 2. GÜZERGAH",
+      "slug": "sef07-akarca-seferihisar-2-guzergah",
+      "districts": [
+        "Seferihisar"
+      ]
+    },
+    {
+      "code": "SEF08",
+      "name": "AKARCA - SEFERİHİSAR 1. GÜZERGAH",
+      "slug": "sef08-akarca-seferihisar-1-guzergah",
+      "districts": [
+        "Seferihisar"
+      ]
+    },
+    {
+      "code": "SLÇ01",
+      "name": "Selçuk - İzmir",
+      "slug": "slc01-selcuk-izmir",
+      "districts": [
+        "Selçuk"
+      ]
+    },
+    {
+      "code": "SLÇ02",
+      "name": "Selçuk-Gaziemir İlçe Terminali",
+      "slug": "slc02-selcuk-gaziemir-ilce-terminali",
+      "districts": [
+        "Selçuk"
+      ]
+    },
+    {
+      "code": "SLÇ03",
+      "name": "Tire - Selçuk",
+      "slug": "slc03-tire-selcuk",
+      "districts": [
+        "Selçuk"
+      ]
+    },
+    {
+      "code": "SLÇ04",
+      "name": "Tire - Selçuk (Mehmetler Ve Üzümler Mahallesi)",
+      "slug": "slc04-tire-selcuk-mehmetler-ve-uzumler-mahallesi",
+      "districts": [
+        "Selçuk"
+      ]
+    },
+    {
+      "code": "SLÇ05",
+      "name": "Tire - Selçuk (Mehmetler Mh, Üzümler Mahallesi Ve Halkapınar Mh. Sadece Salı Günleri)",
+      "slug": "slc05-tire-selcuk-mehmetler-mh-uzumler-mahallesi-ve-halkapinar-mh-sadece-sali-gunleri",
+      "districts": [
+        "Selçuk"
+      ]
+    },
+    {
+      "code": "SLÇ06",
+      "name": "Selçuk - Çamlık",
+      "slug": "slc06-selcuk-camlik",
+      "districts": [
+        "Selçuk"
+      ]
+    },
+    {
+      "code": "SLÇ07",
+      "name": "Selçuk - Doğanbey",
+      "slug": "slc07-selcuk-doganbey",
+      "districts": [
+        "Selçuk"
+      ]
+    },
+    {
+      "code": "SLÇ08",
+      "name": "Selçuk - Pamucak",
+      "slug": "slc08-selcuk-pamucak",
+      "districts": [
+        "Selçuk"
+      ]
+    },
+    {
+      "code": "SLÇ09",
+      "name": "Selçuk - Gökçealan",
+      "slug": "slc09-selcuk-gokcealan",
+      "districts": [
+        "Selçuk"
+      ]
+    },
+    {
+      "code": "SLÇ10",
+      "name": "Selçuk - Şirince (Eski Yoldan)",
+      "slug": "slc10-selcuk-sirince-eski-yoldan",
+      "districts": [
+        "Selçuk"
+      ]
+    },
+    {
+      "code": "SLÇ11",
+      "name": "Selçuk - Şirince (Yeni Yoldan)",
+      "slug": "slc11-selcuk-sirince-yeni-yoldan",
+      "districts": [
+        "Selçuk"
+      ]
+    },
+    {
+      "code": "SLÇ12",
+      "name": "Selçuk - Zeytinköy",
+      "slug": "slc12-selcuk-zeytinkoy",
+      "districts": [
+        "Selçuk"
+      ]
+    },
+    {
+      "code": "TİR01",
+      "name": "Tire - İzmir",
+      "slug": "tir01-tire-izmir",
+      "districts": [
+        "Tire"
+      ]
+    },
+    {
+      "code": "TİR02",
+      "name": "Tire - Ödemiş (Bayındır Yolu İle)",
+      "slug": "tir02-tire-odemis-bayindir-yolu-ile",
+      "districts": [
+        "Tire"
+      ]
+    },
+    {
+      "code": "TİR03",
+      "name": "Tire - Ödemiş",
+      "slug": "tir03-tire-odemis",
+      "districts": [
+        "Tire"
+      ]
+    },
+    {
+      "code": "TİR04",
+      "name": "Tire - Torbalı",
+      "slug": "tir04-tire-torbali",
+      "districts": [
+        "Tire"
+      ]
+    },
+    {
+      "code": "TİR05",
+      "name": "Tire - Bayındır",
+      "slug": "tir05-tire-bayindir",
+      "districts": [
+        "Tire"
+      ]
+    },
+    {
+      "code": "TİR06",
+      "name": "Tire - Selçuk",
+      "slug": "tir06-tire-selcuk",
+      "districts": [
+        "Tire"
+      ]
+    },
+    {
+      "code": "TİR07",
+      "name": "İbni Melek Cad. - Çayırlı",
+      "slug": "tir07-ibni-melek-cad-cayirli",
+      "districts": [
+        "Tire"
+      ]
+    },
+    {
+      "code": "TİR08",
+      "name": "Şanizade Meydanı - Atilla Çallıoğlu Fen lisesi",
+      "slug": "tir08-sanizade-meydani-atilla-callioglu-fen-lisesi",
+      "districts": [
+        "Tire"
+      ]
+    },
+    {
+      "code": "TİR09",
+      "name": "Tire Toki - Yuvam A",
+      "slug": "tir09-tire-toki-yuvam-a",
+      "districts": [
+        "Tire"
+      ]
+    },
+    {
+      "code": "TİR10",
+      "name": "Tire Toki - Yuvam B",
+      "slug": "tir10-tire-toki-yuvam-b",
+      "districts": [
+        "Tire"
+      ]
+    },
+    {
+      "code": "TİR11",
+      "name": "Tire Toplu Konut - Toptepe",
+      "slug": "tir11-tire-toplu-konut-toptepe",
+      "districts": [
+        "Tire"
+      ]
+    },
+    {
+      "code": "TİR12",
+      "name": "Tire Toplu Konut - Toptepe C (Organize-Tire Ring)",
+      "slug": "tir12-tire-toplu-konut-toptepe-c-organize-tire-ring",
+      "districts": [
+        "Tire"
+      ]
+    },
+    {
+      "code": "TİR13",
+      "name": "Tire Toplu Konut - Yalınayak Ring",
+      "slug": "tir13-tire-toplu-konut-yalinayak-ring",
+      "districts": [
+        "Tire"
+      ]
+    },
+    {
+      "code": "TİR14",
+      "name": "Tire Toplu Konut - Derekahve",
+      "slug": "tir14-tire-toplu-konut-derekahve",
+      "districts": [
+        "Tire"
+      ]
+    },
+    {
+      "code": "TİR15",
+      "name": "Tire Toplu Konut - Karacaali",
+      "slug": "tir15-tire-toplu-konut-karacaali",
+      "districts": [
+        "Tire"
+      ]
+    },
+    {
+      "code": "TİR16",
+      "name": "Tire - Akçaşehir",
+      "slug": "tir16-tire-akcasehir",
+      "districts": [
+        "Tire"
+      ]
+    },
+    {
+      "code": "TİR17",
+      "name": "Tire - Akmescit",
+      "slug": "tir17-tire-akmescit",
+      "districts": [
+        "Tire"
+      ]
+    },
+    {
+      "code": "TİR18",
+      "name": "Tire - Akyurt",
+      "slug": "tir18-tire-akyurt",
+      "districts": [
+        "Tire"
+      ]
+    },
+    {
+      "code": "TİR19",
+      "name": "Tire - Alacalı",
+      "slug": "tir19-tire-alacali",
+      "districts": [
+        "Tire"
+      ]
+    },
+    {
+      "code": "TİR20",
+      "name": "Tire - Ayaklıkırı",
+      "slug": "tir20-tire-ayaklikiri",
+      "districts": [
+        "Tire"
+      ]
+    },
+    {
+      "code": "TİR21",
+      "name": "Tire - Başköy",
+      "slug": "tir21-tire-baskoy",
+      "districts": [
+        "Tire"
+      ]
+    },
+    {
+      "code": "TİR22",
+      "name": "Tire - Büyükkale",
+      "slug": "tir22-tire-buyukkale",
+      "districts": [
+        "Tire"
+      ]
+    },
+    {
+      "code": "TİR23",
+      "name": "Tire - Çiniyeri",
+      "slug": "tir23-tire-ciniyeri",
+      "districts": [
+        "Tire"
+      ]
+    },
+    {
+      "code": "TİR24",
+      "name": "Tire - Derebaşı",
+      "slug": "tir24-tire-derebasi",
+      "districts": [
+        "Tire"
+      ]
+    },
+    {
+      "code": "TİR25",
+      "name": "Tire - Eğridere",
+      "slug": "tir25-tire-egridere",
+      "districts": [
+        "Tire"
+      ]
+    },
+    {
+      "code": "TİR26",
+      "name": "Tire - Eskioba",
+      "slug": "tir26-tire-eskioba",
+      "districts": [
+        "Tire"
+      ]
+    },
+    {
+      "code": "TİR27",
+      "name": "Tire - Işıklar",
+      "slug": "tir27-tire-isiklar",
+      "districts": [
+        "Tire"
+      ]
+    },
+    {
+      "code": "TİR28",
+      "name": "Tire - Işıklı",
+      "slug": "tir28-tire-isikli",
+      "districts": [
+        "Tire"
+      ]
+    },
+    {
+      "code": "TİR29",
+      "name": "Tire - Karateke",
+      "slug": "tir29-tire-karateke",
+      "districts": [
+        "Tire"
+      ]
+    },
+    {
+      "code": "TİR30",
+      "name": "Tire - Kireli",
+      "slug": "tir30-tire-kireli",
+      "districts": [
+        "Tire"
+      ]
+    },
+    {
+      "code": "TİR31",
+      "name": "Tire - Kırtepe",
+      "slug": "tir31-tire-kirtepe",
+      "districts": [
+        "Tire"
+      ]
+    },
+    {
+      "code": "TİR32",
+      "name": "Tire - Kocaaliler",
+      "slug": "tir32-tire-kocaaliler",
+      "districts": [
+        "Tire"
+      ]
+    },
+    {
+      "code": "TİR33",
+      "name": "Tire - Sarılar",
+      "slug": "tir33-tire-sarilar",
+      "districts": [
+        "Tire"
+      ]
+    },
+    {
+      "code": "TİR34",
+      "name": "Tire - Akkoyunlu",
+      "slug": "tir34-tire-akkoyunlu",
+      "districts": [
+        "Tire"
+      ]
+    },
+    {
+      "code": "TİR35",
+      "name": "Tire - Gökçen/Kahrat",
+      "slug": "tir35-tire-gokcen-kahrat",
+      "districts": [
+        "Tire"
+      ]
+    },
+    {
+      "code": "TİR36",
+      "name": "Tire - Mahmutlar",
+      "slug": "tir36-tire-mahmutlar",
+      "districts": [
+        "Tire"
+      ]
+    },
+    {
+      "code": "TİR37",
+      "name": "Tire - Topalak",
+      "slug": "tir37-tire-topalak",
+      "districts": [
+        "Tire"
+      ]
+    },
+    {
+      "code": "TİR38",
+      "name": "Tire - Yenişehir",
+      "slug": "tir38-tire-yenisehir",
+      "districts": [
+        "Tire"
+      ]
+    },
+    {
+      "code": "TİR39",
+      "name": "Tire - Yeniçiftlik",
+      "slug": "tir39-tire-yeniciftlik",
+      "districts": [
+        "Tire"
+      ]
+    },
+    {
+      "code": "TİR40",
+      "name": "Tire - Yenioba",
+      "slug": "tir40-tire-yenioba",
+      "districts": [
+        "Tire"
+      ]
+    },
+    {
+      "code": "TOR01",
+      "name": "Torbalı - İzmir",
+      "slug": "tor01-torbali-izmir",
+      "districts": [
+        "Torbalı"
+      ]
+    },
+    {
+      "code": "TOR02",
+      "name": "Ayrancılar - Gaziemir İlçe Terminali - İzmir Otogarı",
+      "slug": "tor02-ayrancilar-gaziemir-ilce-terminali-izmir-otogari",
+      "districts": [
+        "Torbalı"
+      ]
+    },
+    {
+      "code": "TOR03",
+      "name": "Torbalı - Kemalpaşa",
+      "slug": "tor03-torbali-kemalpasa",
+      "districts": [
+        "Torbalı"
+      ]
+    },
+    {
+      "code": "TOR04",
+      "name": "Torbalı - Ahmetli",
+      "slug": "tor04-torbali-ahmetli",
+      "districts": [
+        "Torbalı"
+      ]
+    },
+    {
+      "code": "TOR05",
+      "name": "Torbalı - Atalan",
+      "slug": "tor05-torbali-atalan",
+      "districts": [
+        "Torbalı"
+      ]
+    },
+    {
+      "code": "TOR06",
+      "name": "Torbalı - Çakırbeyli",
+      "slug": "tor06-torbali-cakirbeyli",
+      "districts": [
+        "Torbalı"
+      ]
+    },
+    {
+      "code": "TOR07",
+      "name": "Torbalı - Çamlıca",
+      "slug": "tor07-torbali-camlica",
+      "districts": [
+        "Torbalı"
+      ]
+    },
+    {
+      "code": "TOR08",
+      "name": "Torbalı - Çapak",
+      "slug": "tor08-torbali-capak",
+      "districts": [
+        "Torbalı"
+      ]
+    },
+    {
+      "code": "TOR09",
+      "name": "Torbalı - Dağkızılca",
+      "slug": "tor09-torbali-dagkizilca",
+      "districts": [
+        "Torbalı"
+      ]
+    },
+    {
+      "code": "TOR10",
+      "name": "Torbalı - Göllüce",
+      "slug": "tor10-torbali-golluce",
+      "districts": [
+        "Torbalı"
+      ]
+    },
+    {
+      "code": "TOR11",
+      "name": "Torbalı - Karaot",
+      "slug": "tor11-torbali-karaot",
+      "districts": [
+        "Torbalı"
+      ]
+    },
+    {
+      "code": "TOR12",
+      "name": "Torbalı - Kırbaş",
+      "slug": "tor12-torbali-kirbas",
+      "districts": [
+        "Torbalı"
+      ]
+    },
+    {
+      "code": "TOR13",
+      "name": "Torbalı - Korucuk (Dirmil)",
+      "slug": "tor13-torbali-korucuk-dirmil",
+      "districts": [
+        "Torbalı"
+      ]
+    },
+    {
+      "code": "TOR14",
+      "name": "Torbalı - Özbey",
+      "slug": "tor14-torbali-ozbey",
+      "districts": [
+        "Torbalı"
+      ]
+    },
+    {
+      "code": "TOR15",
+      "name": "Torbalı - SaiplerBozköy",
+      "slug": "tor15-torbali-saiplerbozkoy",
+      "districts": [
+        "Torbalı"
+      ]
+    },
+    {
+      "code": "TOR16",
+      "name": "Torbalı - Subaşı",
+      "slug": "tor16-torbali-subasi",
+      "districts": [
+        "Torbalı"
+      ]
+    },
+    {
+      "code": "TOR17",
+      "name": "Torbalı - Şehitler",
+      "slug": "tor17-torbali-sehitler",
+      "districts": [
+        "Torbalı"
+      ]
+    },
+    {
+      "code": "TOR18",
+      "name": "Torbalı - Taşkesik/Aslanlar",
+      "slug": "tor18-torbali-taskesik-aslanlar",
+      "districts": [
+        "Torbalı"
+      ]
+    },
+    {
+      "code": "TOR19",
+      "name": "Torbalı - Tulum",
+      "slug": "tor19-torbali-tulum",
+      "districts": [
+        "Torbalı"
+      ]
+    },
+    {
+      "code": "TOR20",
+      "name": "Torbalı - Yeniköy",
+      "slug": "tor20-torbali-yenikoy",
+      "districts": [
+        "Torbalı"
+      ]
+    },
+    {
+      "code": "URL01",
+      "name": "BALIKLIOVA - İNCİRALTI İLÇE TERMİNALİ",
+      "slug": "url01-balikliova-inciralti-ilce-terminali",
+      "districts": [
+        "Urla"
+      ]
+    },
+    {
+      "code": "URL02",
+      "name": "ÇEŞMEALTI - İNCİRALTI İLÇE TERMİNALİ",
+      "slug": "url02-cesmealti-inciralti-ilce-terminali",
+      "districts": [
+        "Urla"
+      ]
+    },
+    {
+      "code": "URL03",
+      "name": "GÜLBAHÇE - İNCİRALTI İLÇE TERMİNALİ",
+      "slug": "url03-gulbahce-inciralti-ilce-terminali",
+      "districts": [
+        "Urla"
+      ]
+    },
+    {
+      "code": "URL04",
+      "name": "İYTE - İZMİR",
+      "slug": "url04-iyte-izmir",
+      "districts": [
+        "Urla"
+      ]
+    },
+    {
+      "code": "URL05",
+      "name": "URLA - İZMİR (URLA DEVLET HASTANESİ YOLU İLE)",
+      "slug": "url05-urla-izmir-urla-devlet-hastanesi-yolu-ile",
+      "districts": [
+        "Urla"
+      ]
+    },
+    {
+      "code": "URL06",
+      "name": "URLA - İZMİR",
+      "slug": "url06-urla-izmir",
+      "districts": [
+        "Urla"
+      ]
+    },
+    {
+      "code": "URL07",
+      "name": "ZEYTİNALAN - İNCİRALTI İLÇE TERMİNALİ",
+      "slug": "url07-zeytinalan-inciralti-ilce-terminali",
+      "districts": [
+        "Urla"
+      ]
+    },
+    {
+      "code": "URL08",
+      "name": "BADEMLER – URLA",
+      "slug": "url08-bademler-urla",
+      "districts": [
+        "Urla"
+      ]
+    },
+    {
+      "code": "URL09",
+      "name": "URLA - ZEYTİNALAN",
+      "slug": "url09-urla-zeytinalan",
+      "districts": [
+        "Urla"
+      ]
+    },
+    {
+      "code": "URL10",
+      "name": "URLA - ÇEŞMEALTI",
+      "slug": "url10-urla-cesmealti",
+      "districts": [
+        "Urla"
+      ]
+    },
+    {
+      "code": "URL11",
+      "name": "İYTE - URLA - ZEYTİNALAN",
+      "slug": "url11-iyte-urla-zeytinalan",
+      "districts": [
+        "Urla"
+      ]
+    },
+    {
+      "code": "URL12",
+      "name": "URLA - UZUNKUYU - BİRGİ - NOHUTALAN",
+      "slug": "url12-urla-uzunkuyu-birgi-nohutalan",
+      "districts": [
+        "Urla"
+      ]
+    },
+    {
+      "code": "URL13",
+      "name": "BARBAROS - URLA",
+      "slug": "url13-barbaros-urla",
+      "districts": [
+        "Urla"
+      ]
+    },
+    {
+      "code": "URL14",
+      "name": "URLA - YENİKENT - BARBAROS",
+      "slug": "url14-urla-yenikent-barbaros",
+      "districts": [
+        "Urla"
+      ]
+    },
+    {
+      "code": "URL15",
+      "name": "URLA - GÜLBAHÇE",
+      "slug": "url15-urla-gulbahce",
+      "districts": [
+        "Urla"
+      ]
+    },
+    {
+      "code": "URL16",
+      "name": "URLA - GÜLBAHÇE - YENİKENT",
+      "slug": "url16-urla-gulbahce-yenikent",
+      "districts": [
+        "Urla"
+      ]
+    },
+    {
+      "code": "URL17",
+      "name": "URLA - KUŞÇULAR",
+      "slug": "url17-urla-kuscular",
+      "districts": [
+        "Urla"
+      ]
+    },
+    {
+      "code": "URL18",
+      "name": "URLA - ZEYTİNELİ",
+      "slug": "url18-urla-zeytineli",
+      "districts": [
+        "Urla"
+      ]
+    },
+    {
+      "code": "URL19",
+      "name": "URLA - ZEYTİNLER",
+      "slug": "url19-urla-zeytinler",
+      "districts": [
+        "Urla"
+      ]
+    },
+    {
+      "code": "URL20",
+      "name": "URLA - İTOKENT - SIRA SELVİLER - URLA",
+      "slug": "url20-urla-itokent-sira-selviler-urla",
+      "districts": [
+        "Urla"
+      ]
+    },
+    {
+      "code": "URL21",
+      "name": "UZUNKUYU - URLA",
+      "slug": "url21-uzunkuyu-urla",
+      "districts": [
+        "Urla"
+      ]
+    },
+    {
+      "code": "URL22",
+      "name": "URLA - İÇMELER - TORASAN - URLA",
+      "slug": "url22-urla-icmeler-torasan-urla",
+      "districts": [
+        "Urla"
+      ]
+    },
+    {
+      "code": "URL23",
+      "name": "URLA - ÖZBEK",
+      "slug": "url23-urla-ozbek",
+      "districts": [
+        "Urla"
+      ]
+    },
+    {
+      "code": "URL24",
+      "name": "URLA - YENİKENT - ÖZBEK",
+      "slug": "url24-urla-yenikent-ozbek",
+      "districts": [
+        "Urla"
+      ]
+    }
+  ]
+}

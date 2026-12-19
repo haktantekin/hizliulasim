@@ -113,6 +113,13 @@ export const DATA_SOURCES = {
     description: 'Otopark konumu, kapasitesi, doluluk ve ücret bilgileri',
     official: true,
   },
+  izmirMinibus: {
+    name: 'İzmir Büyükşehir Belediyesi – Minibüs Güzergâhları',
+    url: 'https://minibusguzergahlari.izmir.bel.tr/',
+    displayUrl: 'minibusguzergahlari.izmir.bel.tr',
+    description: 'İzmir minibüs hatları, ilçeler, güzergâh haritaları, UKOME açıklamaları ve ücret tarifeleri',
+    official: true,
+  },
   dolmusla: {
     name: 'Dolmuşla',
     url: 'https://www.dolmusla.com/',
