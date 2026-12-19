@@ -1,3 +1,4 @@
+import { isAgentPage } from '@/lib/agentPaths';
 import { buildGuideNavigation } from '@/lib/guideQuickLinks';
 import ArticleIntro from '@/components/blog/ArticleIntro';
 import {
@@ -309,6 +310,7 @@ export default async function SubCategoryPage({ params, searchParams }: PageProp
           ]}
         />
 
+        {isAgentPage(new URL(postCanonicalUrl).pathname) && <link rel="alternate" type="text/markdown" href={postCanonicalUrl + '.md'} />}
         <ArticleIntro post={post} category={postMainCategory.slug} summary={summaryHtml} content={renderedContent} headings={headings} links={links} />
 
         <article className="post-detail space-y-6">

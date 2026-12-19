@@ -5,7 +5,7 @@ import { createStopPageSource, IettStaticSourceError } from '@/lib/iett-static/s
 import { readLinePage, readStopPage, routeCode, stopCode } from './iett-page-data';
 
 // Cache only validated public data. Never turn a transient package failure into a cached 404.
-const lineSnapshot = unstable_cache((code: string) => readLinePage(code), ['iett-line-page-v2'], { revalidate: 300 });
+export const lineSnapshot = unstable_cache((code: string) => readLinePage(code), ['iett-line-page-v2'], { revalidate: 300 });
 // Only the published stop and line directory is shared. Live departures and alerts have their own lifetimes.
 const pageSource = createStopPageSource();
 export const loadStopPagePackage = pageSource.loadPackage;

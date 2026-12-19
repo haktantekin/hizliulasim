@@ -27,6 +27,7 @@ const publicPaths = new Set([
 ]);
 
 const publicFamilies = new Map<string, readonly [min: number, max: number]>([
+  ['yuruyus-rotalari', [0, 2]],
   ['ulasim-rehberi', [0, 2]],
   ['saat-bilgileri', [0, 2]],
   ['ne-kadar-yakar', [0, 2]],

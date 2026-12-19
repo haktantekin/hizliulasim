@@ -1,7 +1,15 @@
+import { isAgentPage } from '../../../lib/agentPaths.ts';
 import { classifyAnalyticsBot } from '../../../lib/analyticsBot.ts';
 import { getAnonymousAnalyticsSecret } from '../../../lib/anonymousAnalyticsSecret.ts';
 import { getAnalyticsPublicPath } from './page-view/path.ts';
 import { defaultAnalyticsApi, getAnalyticsUpstream } from './upstream.ts';
+
+// Keep a single compatible write while the CMS and the web deployment roll out independently.
+const previousGroups: Record<string, string> = {
+  gptbot: 'openai', chatgpt_user: 'openai', oai_search: 'openai',
+  claude_search: 'ai', claude_user: 'ai', claude_agent: 'ai', claudebot: 'ai', claude_legacy: 'ai',
+  perplexitybot: 'ai', perplexity_user: 'ai', google_agent: 'google', gemini_notebook: 'google',
+};
 
 export function createBotReporter({
   secret = getAnonymousAnalyticsSecret(),
@@ -14,11 +22,12 @@ export function createBotReporter({
     const { headers } = request;
     const bot = classifyAnalyticsBot(headers.get('user-agent'));
     if (!bot) return null;
-    const path = getAnalyticsPublicPath(pathname);
+    const markdown = pathname.endsWith('.md') && isAgentPage(pathname.slice(0, -3));
+    const path = markdown || pathname === '/llms.txt' ? pathname : getAnalyticsPublicPath(pathname);
     const destination = headers.get('sec-fetch-dest');
     const accept = headers.get('accept');
     if (!path || (destination && destination !== 'document')
-      || (accept && !/(?:text\/html|application\/xhtml\+xml|\*\/\*)/i.test(accept))
+      || (accept && !markdown && pathname !== '/llms.txt' && !/(?:text\/html|application\/xhtml\+xml|\*\/\*)/i.test(accept))
       || headers.has('rsc') || headers.has('next-router-state-tree')
       || headers.has('next-router-prefetch') || headers.has('next-router-segment-prefetch')
       || /prefetch/i.test(headers.get('purpose') ?? '') || /prefetch/i.test(headers.get('sec-purpose') ?? '')
@@ -29,7 +38,8 @@ export function createBotReporter({
       method: 'POST',
       headers: {
         'X-Hizliulasim-Analytics-Key': secret,
-        'X-Hizliulasim-Analytics-Bot': bot,
+        'X-Hizliulasim-Analytics-Bot': previousGroups[bot] ?? bot,
+          ...(previousGroups[bot] && { 'X-Hizliulasim-Analytics-Agent': bot }),
         'X-Hizliulasim-Analytics-Path': path,
       },
       signal: AbortSignal.timeout(4_000),

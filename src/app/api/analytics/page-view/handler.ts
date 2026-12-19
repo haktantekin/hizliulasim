@@ -96,7 +96,14 @@ export function createAnalyticsPost(event: AnalyticsEvent, {
     const sequence = request.headers.get(SEQUENCE_HEADER);
     if (tabId !== null && sequence !== null && PAGE_SEQUENCE.test(sequence)) headers[SEQUENCE_HEADER] = sequence;
     const source = request.headers.get(analyticsSourceHeader);
-    if (tabId !== null && isAnalyticsSource(source)) headers[analyticsSourceHeader] = source;
+    if (tabId !== null && isAnalyticsSource(source)) {
+      if (source === 'claude' || source === 'gemini' || source === 'perplexity') {
+        headers[analyticsSourceHeader] = source === 'gemini' ? 'google' : 'other';
+        headers['X-Hizliulasim-Analytics-AI-Source'] = source;
+      } else {
+        headers[analyticsSourceHeader] = source;
+      }
+    }
     if (event === 'page-view' && tabId !== null) {
       const platform = analyticsPlatform(request.headers);
       if (platform) headers['X-Hizliulasim-Analytics-Platform'] = platform;

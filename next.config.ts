@@ -65,6 +65,16 @@ const nextConfig: NextConfig = {
       ignore: [/^\/yol-tarifi\/*\?/],
     },
   },
+  // Route Markdown before dynamic article and line pages without another HTTP request.
+  async rewrites() {
+    const family = ':root(ulasim-rehberi|saat-bilgileri|yuruyus-rotalari|ne-kadar-yakar|otobus-hatlari|minibus-hatlari|rayli-sistemler)';
+    return {
+      beforeFiles: [
+        { source: '/' + family + '/:slug.md', destination: '/markdown/:root/:slug.md' },
+        { source: '/' + family + '/:group/:slug.md', destination: '/markdown/:root/:group/:slug.md' },
+      ],
+    };
+  },
   // Resolve ordinary CMS-managed redirects at build time so page requests do not boot WordPress.
   async redirects() {
     const {

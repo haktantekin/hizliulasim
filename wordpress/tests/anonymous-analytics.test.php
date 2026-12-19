@@ -190,7 +190,7 @@ class TestAnalyticsWpdb
             [$day, $bot, $path, $seen] = $params;
             $localDate = (new DateTimeImmutable('@' . $seen))->setTimezone(new DateTimeZone('Europe/Istanbul'));
             check(count($params) === 4 && $day === $localDate->format('Y-m-d') && isset(HIZLIULASIM_ANALYTICS_BOTS[$bot])
-                && $path === hizliulasim_analytics_public_path($path), 'only an Istanbul date, known bot, public path and timestamp reach bot storage');
+                && $path === hizliulasim_analytics_bot_path($path), 'only an Istanbul date, known bot, public path and timestamp reach bot storage');
             if ($this->failBotWrites) {
                 return false;
             }
@@ -661,6 +661,25 @@ class TestAnalyticsWpdb
 
     private function botResults(string $sql, array $params): array
     {
+        if (str_contains($sql, 'AND bot IN (')) {
+            [$first, $last] = $params;
+            $agents = array_slice($params, 2);
+            $pages = str_starts_with($sql, 'SELECT page_path,');
+            $out = [];
+            foreach ($this->botRows as $day => $groups) {
+                if ($day < $first || $day > $last) continue;
+                foreach ($agents as $agent) {
+                    foreach ($groups[$agent] ?? [] as $path => $row) {
+                        $key = $pages ? $path : $agent;
+                        $out[$key] ??= (object) ['bot' => $agent, 'page_path' => $path, 'requests' => 0, 'last_seen' => 0];
+                        $out[$key]->requests += $row['request_count'];
+                        $out[$key]->last_seen = max($row['last_seen'], $out[$key]->last_seen);
+                    }
+                }
+            }
+            usort($out, static fn($a, $b) => $b->requests <=> $a->requests);
+            return array_slice($out, 0, $pages ? 10 : count($agents));
+        }
         $recent = str_starts_with($sql, 'SELECT bot, page_path,');
         $field = $recent ? 'recent' : (str_starts_with($sql, 'SELECT bot,') ? 'bot' : 'page_path');
         if ($this->failBotRead === $field) {
@@ -1597,4 +1616,26 @@ check(str_contains($tableText, 'Web toplamı 7 3') && str_contains($tableText, '
     && str_contains($tableText, 'Belirlenemedi — 5') && str_contains($tableText, 'Genel toplam 18 15'),
     'web and app subtotals separate hits from sessions and preserve unknown history');
 
+$options[HIZLIULASIM_ANALYTICS_BOT_SCHEMA_OPTION] = '1';
+$wpdb->botRows = [];
+foreach (['claude_search','claude_user','perplexitybot','perplexity_user','gemini_notebook','gptbot','ai','googlebot'] as $agent) {
+    $target = $agent === 'claude_user' ? '/llms.txt' : '/otobus-hatlari/500t.md';
+    check(dispatch(new WP_REST_Request($goodHeaders + ['x-hizliulasim-analytics-bot' => 'ai', 'x-hizliulasim-analytics-agent' => $agent, 'x-hizliulasim-analytics-path' => $target]), '/analytics/bot')->status === 204, 'AI bot document accepted');
+}
+$day = hizliulasim_analytics_today()->format('Y-m-d');
+$wpdb->botRows['2020-01-01']['claude_user']['/'] = ['request_count' => 10, 'last_seen' => 123];
+check(hizliulasim_analytics_request_source(new WP_REST_Request([
+    'x-hizliulasim-analytics-source' => 'other', 'x-hizliulasim-analytics-ai-source' => 'perplexity',
+])) === 'perplexity', 'new AI source takes precedence over the compatibility category');
+$grouped = hizliulasim_analytics_ai_bots($day, $day);
+check(count($grouped['claude']['pages']) === 2 && count($grouped['perplexity']['pages']) === 1
+    && $grouped['perplexity']['pages'][0]->requests === 2 && count($grouped['gemini']['bots']) === 1
+    && count($grouped) === 4, 'AI providers isolate dates, legacy records and generic Google crawlers');
+foreach ([false, true] as $monthly) {
+    ob_start();
+    hizliulasim_analytics_ai_table($day, $day, [[$monthly ? 'code' : 'source' => 'claude', 'sessions' => 345]], $monthly);
+    $ai = ob_get_clean();
+    check(str_contains($ai, 'Claude-SearchBot') && str_contains($ai, 'Perplexity-User') && str_contains($ai, '/llms.txt')
+        && str_contains($ai, '<td>345</td>') && str_contains($ai, 'Son istek'), 'AI provider drilldown and attributed sessions');
+}
 echo "PASS ({$assertions} anonymous analytics checks)\n";

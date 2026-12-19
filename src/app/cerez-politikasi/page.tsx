@@ -46,7 +46,8 @@ export default function Page() {
           Bu sayaçta IP adresi, hesap bilgisi, çerez tercihi, URL parametreleri ve özel yolculuk bağlantıları saklanmaz.
         </p>
         <p>
-          Geliş kaynağı Google, OpenAI/ChatGPT, Bing, Diğer siteler veya Doğrudan/belirlenemedi kategorilerinden biri olarak tutulur.
+          Geliş kaynağı Google, OpenAI/ChatGPT, Claude, Gemini, Perplexity, Bing, Diğer siteler veya Doğrudan/belirlenemedi kategorilerinden biri olarak tutulur.
+          Bot istekleri, bildirilen bot adı ve herkese açık sayfa yoluna göre oturumlardan ayrı sayılır.
           Yönlendiren sitenin adresi ve kampanya parametrelerinin değerleri saklanmaz.
         </p>
         <p>

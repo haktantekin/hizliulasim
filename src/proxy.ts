@@ -1,3 +1,4 @@
+import { guideRoots, isAgentPage, publicOrigin } from './lib/agentPaths';
 import { NextResponse } from 'next/server';
 import type { NextFetchEvent, NextRequest } from 'next/server';
 import { createBotReporter } from './app/api/analytics/bot-traffic';
@@ -113,6 +114,16 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
     });
   }
 
+  if (pathname.endsWith('.md')) {
+    const page = pathname.slice(0, -3);
+    if (!isAgentPage(page)) return new NextResponse(null, { status: 404 });
+    if (request.nextUrl.search) {
+      const clean = request.nextUrl.clone();
+      clean.search = '';
+      return NextResponse.redirect(clean, 308);
+    }
+  }
+
   // Only legacy paths keep runtime lookup semantics; all other CMS redirects are build-time rules.
   const hasLegacySegment = hasLegacyContentSegment(pathname);
   if (hasLegacySegment) {
@@ -139,13 +150,16 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
   const reporting = reportBotRequest(request, pathname);
   if (reporting) event.waitUntil(reporting);
 
-  return NextResponse.next({
-    request: { headers: requestHeaders },
-  });
+  const response = NextResponse.next({ request: { headers: requestHeaders } });
+  if (!guideRoots.some(root => pathname.startsWith('/' + root + '/')) && isAgentPage(pathname)) {
+    response.headers.set('Link', '<' + publicOrigin + pathname + '.md>; rel="alternate"; type="text/markdown"');
+  }
+  return response;
 }
 
 export const config = {
   matcher: [
+    '/llms.txt',
     '/profil/:path*',
     '/favoriler/:path*',
     '/u/:path*',

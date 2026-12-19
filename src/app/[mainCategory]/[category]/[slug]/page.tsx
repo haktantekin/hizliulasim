@@ -1,3 +1,4 @@
+import { isAgentPage } from '@/lib/agentPaths';
 import { buildGuideNavigation } from '@/lib/guideQuickLinks';
 import ArticleIntro from '@/components/blog/ArticleIntro';
 import {
@@ -87,6 +88,7 @@ export default async function BlogPostPage({ params }: { params: Promise<{ mainC
         ]}
       />
 
+      {isAgentPage(new URL(canonicalUrl).pathname) && <link rel="alternate" type="text/markdown" href={canonicalUrl + '.md'} />}
       <ArticleIntro post={post} category={mainCat.slug} summary={summaryHtml} content={renderedContent} headings={headings} links={links} />
 
       {/* İçerikte [map] shortcode'u varsa, haritayı oraya göm */}

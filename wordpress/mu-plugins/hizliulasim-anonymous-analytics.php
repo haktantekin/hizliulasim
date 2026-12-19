@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Hızlı Ulaşım Analytics
  * Description: Hızlı Ulaşım için platform bazında canlı oturumlar, günlük ve aylık görüntüleme ve oturum istatistikleri.
- * Version: 1.15.0
+ * Version: 1.16.0
  */
 
 if (!defined('ABSPATH')) {
@@ -28,6 +28,9 @@ const HIZLIULASIM_ANALYTICS_PAGE_ARCHIVE_SCHEMA_OPTION = 'hizliulasim_analytics_
 const HIZLIULASIM_ANALYTICS_SOURCES = [
     'google' => 'Google',
     'openai' => 'OpenAI / ChatGPT',
+    'claude' => 'Claude',
+    'perplexity' => 'Perplexity',
+    'gemini' => 'Gemini',
     'bing' => 'Bing',
     'other' => 'Diğer siteler',
     'unattributed' => 'Doğrudan / belirlenemedi',
@@ -269,7 +272,8 @@ function hizliulasim_analytics_request_sequence(WP_REST_Request $request): int {
 }
 
 function hizliulasim_analytics_request_source(WP_REST_Request $request): string {
-    $source = $request->get_header('x-hizliulasim-analytics-source');
+    $source = $request->get_header('x-hizliulasim-analytics-ai-source')
+        ?? $request->get_header('x-hizliulasim-analytics-source');
     return is_string($source) && isset(HIZLIULASIM_ANALYTICS_SOURCES[$source]) ? $source : '';
 }
 
@@ -346,7 +350,7 @@ function hizliulasim_analytics_public_path(?string $path): ?string {
         '/engelsiz-erisim', '/engelsiz-erisim/engelsiz-mekanlar', '/engelsiz-erisim/engelsiz-otoparklar',
         '/engelsiz-erisim/engelsiz-rota',
     ];
-    $public_groups = '(?:ulasim-rehberi|saat-bilgileri|ne-kadar-yakar|otobus-hatlari|minibus-hatlari)';
+    $public_groups = '(?:ulasim-rehberi|yuruyus-rotalari|saat-bilgileri|ne-kadar-yakar|otobus-hatlari|minibus-hatlari)';
     if (in_array($path, $public_pages, true)
         || preg_match("~^/{$public_groups}(?:/{$segment}){0,2}$~D", $path)
         || preg_match("~^/(?:rayli-sistemler(?:/{$segment})?|otobus-duraklari/{$segment})$~D", $path)) {
@@ -1462,6 +1466,7 @@ function hizliulasim_analytics_admin_page(): void {
                 <h3 id="hu-analytics-daily-sources-heading">Günlük trafik kaynakları</h3>
                 <?php hizliulasim_analytics_sources_table($daily_sources, $daily_sources === null ? 'Günlük trafik kaynakları şu anda alınamıyor.' : 'Bu tarih için kayıtlı oturum yok.'); ?>
             </section>
+            <?php hizliulasim_analytics_ai_table($selected_day, $selected_day, $daily_sources, false); ?>
             <section class="hu-analytics-sources" aria-labelledby="hu-analytics-daily-countries-heading">
                 <details>
                     <summary><h3 id="hu-analytics-daily-countries-heading">Günlük ülkeler</h3></summary>
@@ -1596,6 +1601,7 @@ function hizliulasim_analytics_admin_page(): void {
                 <h3 id="hu-analytics-monthly-sources-heading">Aylık trafik kaynakları</h3>
                 <?php hizliulasim_analytics_attribution_table($monthly_sources, false); ?>
             </section>
+            <?php hizliulasim_analytics_ai_table($month_first, $month_last, $monthly_sources, true); ?>
             <p class="description">Her oturum ay içinde bir kez ve ayın ilk bilinen ülke ve trafik kaynağı bilgileriyle sayılır.</p>
         </section>
     </div>

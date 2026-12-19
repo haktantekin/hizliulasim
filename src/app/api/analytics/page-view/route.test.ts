@@ -143,6 +143,7 @@ test('only public document GETs can produce bot requests and CMS failures stay i
   await report(make({ Accept: 'text/html' }), '/');
   assert.equal(fetchImpl.mock.callCount(), 1);
   assert.equal(new Headers(fetchImpl.mock.calls[0].arguments[1]?.headers).get('X-Hizliulasim-Analytics-Bot'), 'openai');
+  assert.equal(new Headers(fetchImpl.mock.calls[0].arguments[1]?.headers).get('X-Hizliulasim-Analytics-Agent'), 'gptbot');
 });
 
 test('sends a single bodyless count without visitor metadata', async (t) => {
@@ -321,6 +322,18 @@ test('classifies explicit campaign aliases first and falls back to named, other,
     ['?utm_source=https://www.google.com', 'https://www.bing.com/', 'bing'],
     ['?utm_source=path/suffix.google.com', '', 'unattributed'],
     ['', 'https://chat.openai.com/c/private', 'openai'],
+    ['', 'https://gemini.google.com/app/xyz', 'gemini'],
+    ['', 'https://www.perplexity.ai/search/abc', 'perplexity'],
+    ['', 'https://claude.ai/chat/abc', 'claude'],
+    ['', 'https://claude.ai.example.org/', 'other'],
+    ['', 'https://notperplexity.ai/', 'other'],
+    ['', 'https://gemini.google.com.example.org/', 'other'],
+    ['?utm_source=Claude', 'https://google.com/', 'claude'],
+    ['?utm_source=perplexity.ai', '', 'perplexity'],
+    ['?utm_source=gemini', '', 'gemini'],
+    ['', 'android-app://com.anthropic.claude/', 'claude'],
+    ['', 'android-app://com.google.android.apps.bard/', 'gemini'],
+    ['', 'android-app://ai.perplexity.app.android/', 'perplexity'],
     ['', 'https://www.google.co.uk/', 'google'],
     ['', 'https://bing.com.example.com/', 'other'],
     ['', 'https://hizliulasim.com.example.com/', 'other'],
@@ -344,14 +357,14 @@ test('forwards only canonical source categories and only with a valid tab on bot
   for (const event of ['page-view', 'presence'] as const) {
     const post = createAnalyticsPost(event, { ...config, fetchImpl });
     const url = `${siteUrl}/api/analytics/${event}`;
-    for (const source of ['google', 'openai', 'bing', 'other', 'unattributed', 'Google', 'chatgpt.com', 'openai,bing']) {
+    for (const source of ['google', 'openai', 'claude', 'gemini', 'perplexity', 'bing', 'other', 'unattributed', 'Google', 'chatgpt.com', 'openai,bing']) {
       const response = await post(request({ url, headers: {
         Origin: siteUrl, [tabHeader]: tabId, [analyticsSourceHeader]: source,
         Referer: 'https://example.com/private?utm_source=secret', 'X-Campaign-Source': 'secret',
       } }));
       assert.equal(response.status, 204);
       const headers = new Headers(fetchImpl.mock.calls.at(-1)!.arguments[1]?.headers);
-      assert.equal(headers.get(analyticsSourceHeader), ['Google', 'chatgpt.com', 'openai,bing'].includes(source) ? null : source);
+      assert.equal(headers.get('X-Hizliulasim-Analytics-AI-Source') ?? headers.get(analyticsSourceHeader), ['Google', 'chatgpt.com', 'openai,bing'].includes(source) ? null : source);
       assert.equal(headers.get('Referer'), null);
       assert.equal(headers.get('X-Campaign-Source'), null);
     }

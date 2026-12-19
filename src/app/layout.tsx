@@ -94,6 +94,7 @@ export default function RootLayout({
         <meta name="yandex-verification" content="d82584cb5c928915" />
 
         {/* RSS Feed */}
+        <link rel="describedby" type="text/plain" href="/llms.txt" />
         <link rel="alternate" type="application/rss+xml" title="Hızlı Ulaşım Blog RSS" href="/feed.xml" />
       </head>
       <body className={outfit.className}>
