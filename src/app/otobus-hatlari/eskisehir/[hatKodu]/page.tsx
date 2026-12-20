@@ -20,7 +20,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const label = eskisehirLineLabel(line);
   return {
     title: buildCityBusDetailHeadings('Eskişehir', label).title,
-    description: `Eskişehir ${label} (${line.name}) otobüsünün gidiş-dönüş hareket saatleri ve güzergâhı.`,
+    description: `Eskişehir ${label} (${line.name}) otobüsünün gidiş-dönüş hareket saatleri, durakları ve güzergâhı.`,
     alternates: { canonical: eskisehirBusLinePath(line.slug) },
   };
 }
@@ -31,7 +31,8 @@ export default async function EskisehirBusDetailPage({ params }: Props) {
   const line = await getEskisehirBusLine(hatKodu);
   if (!line) notFound();
   const label = eskisehirLineLabel(line);
-  const pilotRoutes = getEskisehirPilotRoutes(line.slug);
+  const { mapRoutes, ...timetable } = line;
+  const routes = mapRoutes ?? getEskisehirPilotRoutes(line.slug);
 
   return (
     <main className="container mx-auto px-4 py-6">
@@ -49,7 +50,7 @@ export default async function EskisehirBusDetailPage({ params }: Props) {
         { label },
       ]} />
 
-      <EskisehirBusDetailClient key={line.slug} line={line} pilotRoutes={pilotRoutes} />
+      <EskisehirBusDetailClient key={line.slug} line={timetable} routes={routes} />
 
       <a href={line.sourceUrl} target="_blank" rel="noopener noreferrer" className="mt-4 inline-flex min-h-11 items-center text-sm font-semibold text-brand-dark-blue underline underline-offset-4">
         Belediyenin yayımladığı {label} tarifesi

@@ -1,8 +1,7 @@
 import { MapPin } from 'lucide-react';
 import { useId, useState } from 'react';
 import { BusRouteDaySelector, BusRouteTimeGrid } from '@/components/bus/BusRouteDetailParts';
-import type { EskisehirBusDetail, EskisehirBusDirection } from '@/lib/eskisehirBus';
-import type { EskisehirPilotRoute } from '@/lib/eskisehirPilotMap';
+import type { EskisehirBusDetail, EskisehirBusDirection, EskisehirMapRoute } from '@/lib/eskisehirBus';
 import { scheduleDataLabel } from '@/lib/iett-static/presentation';
 import { slugify } from '@/lib/slugify';
 
@@ -65,9 +64,9 @@ function ScheduleCard({ title, direction, departures, openRoute }: {
   );
 }
 
-export default function EskisehirBusSchedule({ line, pilotRoutes, onOpenRoute }: {
+export default function EskisehirBusSchedule({ line, routes, onOpenRoute }: {
   line: EskisehirBusDetail;
-  pilotRoutes: readonly EskisehirPilotRoute[];
+  routes: readonly EskisehirMapRoute[];
   onOpenRoute: (routeId: string) => void;
 }) {
   const days = [...new Set(line.directions.flatMap(({ schedules }) => schedules.map(({ label }) => label)))];
@@ -90,14 +89,16 @@ export default function EskisehirBusSchedule({ line, pilotRoutes, onOpenRoute }:
       {line.directions.length === 0 && <p className="py-8 text-center text-gray-500">Bu hat için sefer bilgisi yayımlanmamış.</p>}
       {line.directions.map((direction) => {
         const departures = direction.schedules.filter(({ label }) => label === day).flatMap(({ departures }) => departures);
-        const branch = pilotRoutes.find(({ direction: id, variant }) => id === direction.id && variant === 'Eşenkara');
+        const branch = routes.find(({ direction: id, variant }) => id === direction.id && variant === 'Eşenkara');
+        const mainRoute = routes.find(route => route.direction === direction.id && route !== branch);
         const esenkara = branch ? departures.filter(({ note }) => slugify(note ?? '').split('-').includes('esenkara')) : [];
         const regular = departures.filter((departure) => !esenkara.includes(departure));
 
         return (
           <div key={direction.id} className="space-y-4">
             {(regular.length > 0 || esenkara.length === 0) && (
-              <ScheduleCard title={directionTitle(direction)} direction={direction.id} departures={regular} />
+              <ScheduleCard title={directionTitle(direction)} direction={direction.id} departures={regular}
+                openRoute={mainRoute ? () => onOpenRoute(mainRoute.id) : undefined} />
             )}
             {branch && esenkara.length > 0 && (
               <ScheduleCard title={`${direction.id === 'outbound' ? 'Gidiş' : 'Dönüş'} · Eşenkara seferleri`}

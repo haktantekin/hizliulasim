@@ -157,6 +157,9 @@ function hu_eskisehir_publish(string $root, string $directory, array $job): void
     if (count($job['lines']) !== count($job['hashes'])) {
         throw new RuntimeException('Eskişehir veri paketi eksik.');
     }
+    if (empty($job['mapLines']) || $job['mapLines'] + count($job['unmapped']) !== count($job['lines'])) {
+        throw new RuntimeException('Eskişehir yolcu haritası ile tarife eşleştirilemedi.');
+    }
     foreach ($job['lines'] as $line) {
         $slug = $line['slug'];
         if (!hu_eskisehir_file_matches($directory . '/lines/' . $slug . '.json', $job['hashes'][$slug] ?? null)) {
@@ -167,6 +170,9 @@ function hu_eskisehir_publish(string $root, string $directory, array $job): void
         'schemaVersion' => 1,
         'version' => $job['version'],
         'generatedAt' => gmdate('c'),
+        'mapLines' => $job['mapLines'],
+        'mapRoutes' => $job['mapRoutes'],
+        'unmapped' => $job['unmapped'],
         'directorySha256' => hu_eskisehir_write_json($directory . '/directory.json', $job['lines']),
         'lineSha256' => (object) $job['hashes'],
     ];
@@ -198,7 +204,7 @@ function hu_eskisehir_prune_versions(string $root): void
                 wp_delete_file($line);
             }
         }
-        foreach (['manifest.json', 'directory.json'] as $file) {
+        foreach (['manifest.json', 'directory.json', 'map-index.json'] as $file) {
             $path = $directory . '/' . $file;
             if (!is_link($path) && is_file($path)) {
                 wp_delete_file($path);
@@ -207,6 +213,26 @@ function hu_eskisehir_prune_versions(string $root): void
         @rmdir($directory . '/lines');
         @rmdir($directory);
     }
+}
+
+// All batches in a given import must use exactly the same passenger map.
+// Store the index with the staging files, never in an autoloaded WordPress option.
+function hu_eskisehir_batch_maps(string $directory, array &$job): array
+{
+    $path = $directory . '/map-index.json';
+    if (!isset($job['mapHash'])) {
+        $catalog = hu_eskisehir_map_catalog(hu_eskisehir_map_source());
+        $job['mapHash'] = hu_eskisehir_write_json($path, $catalog);
+        // A deployment may have interrupted a timetable-only job.
+        $job['cursor'] = $job['mapLines'] = $job['mapRoutes'] = 0;
+        $job['hashes'] = $job['unmapped'] = [];
+        return $catalog;
+    }
+    if (!hu_eskisehir_file_matches($path, $job['mapHash'])) {
+        unset($job['mapHash']);
+        throw new RuntimeException('Eskişehir harita paketi doğrulanamadı. Aktarım yeniden başlatılacak.');
+    }
+    return json_decode(file_get_contents($path), true, 32, JSON_THROW_ON_ERROR);
 }
 
 function hu_eskisehir_queue_batch(): void
@@ -242,6 +268,7 @@ function hu_eskisehir_build_batch(string $root, array &$job): void
     hu_eskisehir_make_directory($root . '/versions');
     hu_eskisehir_make_directory($directory);
     hu_eskisehir_make_directory($directory . '/lines');
+    $catalog = hu_eskisehir_batch_maps($directory, $job);
     $end = min($job['cursor'] + 10, count($job['lines']));
     while ($job['cursor'] < $end && microtime(true) < $deadline) {
         $line = $job['lines'][$job['cursor']];
@@ -253,13 +280,21 @@ function hu_eskisehir_build_batch(string $root, array &$job): void
                 throw new RuntimeException('Eskişehir hat detayı katalogla eşleşmiyor (' . $line['slug'] . ').');
             }
         }
+        $detail['mapRoutes'] = hu_eskisehir_line_maps($detail, $catalog);
         $job['hashes'][$line['slug']] = hu_eskisehir_write_json($directory . '/lines/' . $line['slug'] . '.json', $detail);
+        if ($detail['mapRoutes']) {
+            $job['mapLines']++;
+            $job['mapRoutes'] += count($detail['mapRoutes']);
+        } else {
+            $job['unmapped'][] = $line['slug'];
+        }
         $job['cursor']++;
         $job['attempts'] = 0;
     }
     if ($job['cursor'] === count($job['lines'])) {
         hu_eskisehir_publish($root, $directory, $job);
         $job['state'] = 'complete';
+        wp_delete_file($directory . '/map-index.json');
         hu_eskisehir_prune_versions($root);
     }
 }
@@ -361,6 +396,7 @@ function hu_eskisehir_admin_page(): void
     $state = $job['state'] ?? '';
     $timezone = new DateTimeZone('Europe/Istanbul');
     $daily = wp_next_scheduled(HU_ESKISEHIR_AUTO);
+    $weekly = defined('HU_BUS_WEEKLY_RUN') ? wp_next_scheduled(HU_BUS_WEEKLY_RUN) : false;
     $current = [];
     $modified = null;
     try {
@@ -373,14 +409,21 @@ function hu_eskisehir_admin_page(): void
     ?>
     <div class="wrap">
         <h1>Eskişehir Otobüs Hatları</h1>
-        <p>Hat listesi, gidiş ve dönüş tarifeleri ile güzergâhlar Eskişehir Büyükşehir Belediyesi’nden günde bir kez aktarılır.</p>
+        <p>Hatlar ve tarifeler belediyeden, duraklar ve yönlere göre çizimler yolcu haritasından birlikte güncellenir.</p>
         <table class="widefat striped">
             <tbody>
             <tr><th scope="row">Durum</th><td><?php echo esc_html($labels[$state] ?? 'Henüz başlamadı'); ?></td></tr>
             <tr><th scope="row">İşlenen hat</th><td><?php echo esc_html(($job['cursor'] ?? 0) . ' / ' . count($job['lines'] ?? [])); ?></td></tr>
+            <?php if (isset($job['mapLines'])) : ?>
+                <tr><th scope="row">Haritalı hatlar</th><td><?php echo esc_html($job['mapLines'] . ' hat · ' . $job['mapRoutes'] . ' yön ve güzergâh'); ?></td></tr>
+                <?php if ($job['unmapped']) : ?>
+                    <tr><th scope="row">Harita eşleşmesi bulunmayan hatlar</th><td><?php echo esc_html(implode(', ', $job['unmapped'])); ?></td></tr>
+                <?php endif; ?>
+            <?php endif; ?>
             <tr><th scope="row">Etkin veri paketi</th><td><code><?php echo esc_html($current['version'] ?? '—'); ?></code></td></tr>
             <tr><th scope="row">Son başarılı yayın</th><td><?php echo esc_html($modified ? wp_date('d.m.Y H:i', $modified, $timezone) : '—'); ?></td></tr>
-            <tr><th scope="row">Sıradaki otomatik çekim</th><td><?php echo esc_html($daily ? wp_date('d.m.Y H:i', $daily, $timezone) : 'Zamanlanmadı'); ?></td></tr>
+            <tr><th scope="row">Sıradaki günlük aktarım</th><td><?php echo esc_html($daily ? wp_date('d.m.Y H:i', $daily, $timezone) : 'Zamanlanmadı'); ?></td></tr>
+            <tr><th scope="row">Haftalık otobüs güncellemesi</th><td><?php echo esc_html($weekly ? wp_date('d.m.Y H:i', $weekly, $timezone) : 'Zamanlanmadı'); ?></td></tr>
             <?php if (!empty($job['error'])) : ?>
                 <tr><th scope="row">Son hata</th><td><?php echo esc_html($job['error']); ?></td></tr>
             <?php endif; ?>

@@ -50,7 +50,7 @@ const loadLine = unstable_cache(async (source: ReturnType<typeof sourceConfig>, 
   const line = await snapshotReader(source).line(slug);
   if (!line) throw new LineMissingFromSnapshot();
   return line;
-}, ['eskisehir-cms-line-v1'], { revalidate: CMS_REVALIDATE_SECONDS });
+}, ['eskisehir-cms-line-v2'], { revalidate: CMS_REVALIDATE_SECONDS });
 
 export const getEskisehirBusLines = cache(() => {
   const source = sourceConfig();

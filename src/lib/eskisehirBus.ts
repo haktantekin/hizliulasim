@@ -22,7 +22,21 @@ export interface EskisehirBusDetail extends EskisehirBusLine {
   updatedAt: string | null;
   notes: string[];
   directions: EskisehirBusDirection[];
+  // Older snapshots predate the locator import. An explicit [] means no verified map.
+  mapRoutes?: EskisehirMapRoute[];
 }
+
+export interface EskisehirMapRoute {
+  id: string;
+  direction: EskisehirBusDirection['id'];
+  origin: string;
+  destination: string;
+  variant: string;
+  polyline: string;
+  stops: { id: string; name: string; code?: string; latitude: number; longitude: number }[];
+}
+
+export const ESKISEHIR_MAP_URL = 'https://nimbus.wialon.com/locator/4d5af2578d1f42adabc3165aa4456953';
 
 export function isEskisehirLineSlug(slug: string): boolean {
   return /^(?=.{1,64}$)[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug);

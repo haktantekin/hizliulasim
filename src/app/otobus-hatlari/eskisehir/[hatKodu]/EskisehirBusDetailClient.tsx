@@ -5,31 +5,37 @@ import { useState } from 'react';
 import { BusRouteInfoCards, BusRouteStopCard, BusRouteTabBar } from '@/components/bus/BusRouteDetailParts';
 import { buildBusRouteTabs, type BusRouteTabId } from '@/components/bus/bus-route-tabs';
 import { buildCityBusDetailHeadings } from '@/lib/cityBusDetailHeadings';
-import { eskisehirLineLabel, type EskisehirBusDetail } from '@/lib/eskisehirBus';
-import type { EskisehirPilotRoute } from '@/lib/eskisehirPilotMap';
+import { eskisehirLineLabel, type EskisehirBusDetail, type EskisehirMapRoute } from '@/lib/eskisehirBus';
 import { scheduleDataLabel } from '@/lib/iett-static/presentation';
 import EskisehirBusSchedule from './EskisehirBusSchedule';
-import EskisehirPilotMap from './EskisehirPilotMap';
+import EskisehirRouteMap from './EskisehirRouteMap';
 
 const directionLabels = { outbound: 'Gidiş', return: 'Dönüş' };
 
-export default function EskisehirBusDetailClient({ line, pilotRoutes }: {
+export default function EskisehirBusDetailClient({ line, routes }: {
   line: EskisehirBusDetail;
-  pilotRoutes: readonly EskisehirPilotRoute[];
+  routes: readonly EskisehirMapRoute[];
 }) {
   const [tab, setTab] = useState<BusRouteTabId>('schedule');
-  const [routeId, setRouteId] = useState(pilotRoutes[0]?.id ?? line.directions[0]?.id);
-  const pilot = pilotRoutes.find(route => route.id === routeId);
-  const direction = line.directions.find(item => item.id === (pilot?.direction ?? routeId));
+  const [routeId, setRouteId] = useState(routes[0]?.id ?? line.directions[0]?.id);
+  const activeRoute = routes.find(route => route.id === routeId);
+  const direction = line.directions.find(item => item.id === (activeRoute?.direction ?? routeId));
   const label = eskisehirLineLabel(line);
   const headings = buildCityBusDetailHeadings('Eskişehir', label);
   const tabs = buildBusRouteTabs({
-    lineCode: label, stopCount: pilot?.stops.length ?? 0, hasWpContent: false, hasLive: false, hasNearestStop: false,
+    lineCode: label, stopCount: activeRoute?.stops.length ?? 0, hasWpContent: false, hasLive: false, hasNearestStop: false,
   });
-  const routeOptions = pilotRoutes.length
-    ? pilotRoutes.map(route => ({ id: route.id, direction: route.direction, name: route.destination, stopCount: route.stops.length }))
-    : line.directions.map(item => ({ id: item.id, direction: item.id, name: item.name }));
-  const hasVariants = new Set(pilotRoutes.map(route => route.variant)).size > 1;
+  const routeOptions = line.directions.flatMap(item => {
+    const matches = routes.filter(route => route.direction === item.id);
+    if (!matches.length) {
+      return [{ id: item.id, direction: item.id, name: item.name, stopCount: 0, variant: '', origin: '' }];
+    }
+    return matches.map(route => ({
+      id: route.id, direction: route.direction, name: route.destination, stopCount: route.stops.length,
+      variant: route.variant, origin: route.origin,
+    }));
+  });
+  const hasVariants = routeOptions.length > line.directions.length;
 
   function openRoute(id: string) {
     setRouteId(id);
@@ -44,11 +50,11 @@ export default function EskisehirBusDetailClient({ line, pilotRoutes }: {
         { label: 'Tarife', value: scheduleDataLabel, icon: Clock },
         { label: 'Veri Kaynağı', value: 'Eskişehir Büyükşehir Belediyesi', icon: Info, compact: true },
       ]} />
-      <BusRouteTabBar tabs={tabs} activeTab={tab} stopCount={pilot?.stops.length ?? 0} onChange={setTab} />
+      <BusRouteTabBar tabs={tabs} activeTab={tab} stopCount={activeRoute?.stops.length ?? 0} onChange={setTab} />
 
       <section hidden={tab !== 'schedule'} aria-labelledby="eskisehir-schedule" className="space-y-4">
         <h2 id="eskisehir-schedule" className="text-lg font-semibold text-gray-900">{headings.schedule}</h2>
-        <EskisehirBusSchedule line={line} pilotRoutes={pilotRoutes} onOpenRoute={openRoute} />
+        <EskisehirBusSchedule line={line} routes={routes} onOpenRoute={openRoute} />
       </section>
 
       <section hidden={tab !== 'route'} aria-labelledby="eskisehir-route" className="space-y-4">
@@ -58,9 +64,10 @@ export default function EskisehirBusDetailClient({ line, pilotRoutes }: {
             <span>Güzergâh ve yön</span>
             <select className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:border-brand-soft-blue"
               value={routeId} onChange={event => setRouteId(event.target.value)}>
-              {pilotRoutes.map(route => (
+              {routeOptions.map(route => (
                 <option key={route.id} value={route.id}>
-                  {route.variant} · {directionLabels[route.direction]} · {route.origin} → {route.destination}
+                  {route.variant && `${route.variant} · `}{directionLabels[route.direction]} · {route.origin && `${route.origin} → `}{route.name}
+                  {route.stopCount > 0 && ` (${route.stopCount} durak)`}
                 </option>
               ))}
             </select>
@@ -73,21 +80,26 @@ export default function EskisehirBusDetailClient({ line, pilotRoutes }: {
                   routeId === option.id ? 'bg-brand-soft-blue text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
                 }`} onClick={() => setRouteId(option.id)}>
                 {directionLabels[option.direction]} · {option.name}
-                {'stopCount' in option && ` (${option.stopCount} durak)`}
+                {option.stopCount > 0 && ` (${option.stopCount} durak)`}
               </button>
             ))}
           </div>
         )}
 
-        {pilot && tab === 'route' && <EskisehirPilotMap route={pilot} />}
-        {pilot?.variant === 'Karacaşehir' && (
+        {activeRoute && tab === 'route' && <EskisehirRouteMap route={activeRoute} />}
+        {!activeRoute && (
+          <p role="status" className="rounded-lg bg-gray-50 px-4 py-3 text-sm text-gray-600">
+            Bu yön için doğrulanmış durak konumları ve harita çizimi henüz yok.
+          </p>
+        )}
+        {activeRoute?.variant === 'Karacaşehir' && (
           <p className="text-sm text-gray-600">
             Yolcu haritasında ana güzergâhın son durağı Karacaşehir. Belediye tarifesinin güzergâh metninde Askerî Birlik de yer alıyor.
           </p>
         )}
 
         {direction?.route.length ? (
-          <details open={!pilot} className="rounded-xl border border-gray-200 bg-white p-4">
+          <details open={!activeRoute} className="rounded-xl border border-gray-200 bg-white p-4">
             <summary className="cursor-pointer text-sm font-medium text-brand-dark-blue">
               Belediye tarifesindeki {hasVariants && 'ana '}güzergâh
             </summary>
@@ -100,7 +112,7 @@ export default function EskisehirBusDetailClient({ line, pilotRoutes }: {
               ))}
             </ol>
           </details>
-        ) : !pilot && <p className="text-sm text-gray-600">Bu yön için güzergâh bilgisi yayımlanmamış.</p>}
+        ) : !activeRoute && <p className="text-sm text-gray-600">Bu yön için güzergâh bilgisi yayımlanmamış.</p>}
       </section>
     </div>
   );

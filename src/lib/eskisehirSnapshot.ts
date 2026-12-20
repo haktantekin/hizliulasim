@@ -1,6 +1,7 @@
 import {
-  isEskisehirLineSlug, type EskisehirBusDetail, type EskisehirBusDirection, type EskisehirBusLine,
+  isEskisehirLineSlug, type EskisehirBusDetail, type EskisehirBusDirection, type EskisehirBusLine, type EskisehirMapRoute,
 } from './eskisehirBus.ts';
+import { decodeGooglePolyline } from './transit/walking-route.ts';
 import { createVersionedBusSnapshotReader, isBusSnapshotRecord as isRecord } from './versionedBusSnapshot.ts';
 
 function hasText(value: unknown): value is string {
@@ -42,11 +43,36 @@ function isDirection(value: unknown): value is EskisehirBusDirection {
         && (departure.note === null || hasText(departure.note))));
 }
 
+function isMapRoute(value: unknown): value is EskisehirMapRoute {
+  if (!isRecord(value) || !hasText(value.id) || !/^[1-9]\d*$/.test(value.id)
+    || (value.direction !== 'outbound' && value.direction !== 'return')
+    || !hasText(value.origin) || !hasText(value.destination) || typeof value.variant !== 'string'
+    || !hasText(value.polyline) || !Array.isArray(value.stops) || value.stops.length < 2 || value.stops.length > 1000) {
+    return false;
+  }
+  const track = decodeGooglePolyline(value.polyline);
+  if (!track.every(([lat, lng]) => lat >= 38.5 && lat <= 40.6 && lng >= 29 && lng <= 33)) return false;
+  let index = 0;
+  for (const stop of value.stops) {
+    if (!isRecord(stop) || !hasText(stop.id) || !/^[1-9]\d*$/.test(stop.id) || !hasText(stop.name)
+      || (stop.code !== undefined && !hasText(stop.code))
+      || typeof stop.latitude !== 'number' || typeof stop.longitude !== 'number') return false;
+    while (index < track.length && (Math.abs(track[index][0] - stop.latitude) > 0.000011
+      || Math.abs(track[index][1] - stop.longitude) > 0.000011)) index++;
+    if (index === track.length) return false;
+    index++;
+  }
+  return true;
+}
+
 function isDetail(value: unknown): value is EskisehirBusDetail {
   return isRecord(value) && (value.updatedAt === null || isServiceDate(value.updatedAt))
     && Array.isArray(value.notes) && value.notes.every(hasText)
     && Array.isArray(value.directions) && value.directions.length > 0 && value.directions.every(isDirection)
-    && new Set(value.directions.map(({ id }) => id)).size === value.directions.length && isLine(value);
+    && new Set(value.directions.map(({ id }) => id)).size === value.directions.length
+    && (value.mapRoutes === undefined || (Array.isArray(value.mapRoutes) && value.mapRoutes.every(isMapRoute)
+      && new Set(value.mapRoutes.map(({ id }) => id)).size === value.mapRoutes.length))
+    && isLine(value);
 }
 
 export function createEskisehirSnapshotReader(readBytes: (file: string) => Promise<Buffer>) {

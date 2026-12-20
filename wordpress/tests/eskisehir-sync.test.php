@@ -61,6 +61,26 @@ function wp_delete_file(string $path): void
     unlink($path);
 }
 
+function hu_eskisehir_map_source(): string
+{
+    $GLOBALS['mapRequests']++;
+    if ($GLOBALS['mapFailure'] ?? false) {
+        throw new RuntimeException('Harita HTTP 503');
+    }
+    return 'municipal-map';
+}
+
+function hu_eskisehir_map_catalog(string $source): array
+{
+    return ['source' => $source];
+}
+
+function hu_eskisehir_line_maps(array $detail, array $catalog): array
+{
+    check($catalog['source'] === 'municipal-map', 'Every batch must use the verified passenger map');
+    return $detail['color'] ? [['id' => $detail['id']]] : [];
+}
+
 function hizliulasim_eskisehir_source_page(?string $id = null): string
 {
     if ($id !== null && $id === ($GLOBALS['testFailId'] ?? null)) {
@@ -117,6 +137,7 @@ function read_json(string $path): array
 }
 
 $GLOBALS['testRoot'] = sys_get_temp_dir() . '/hu-eskisehir-sync-' . bin2hex(random_bytes(8));
+$GLOBALS['mapRequests'] = 0;
 $GLOBALS['testLines'] = [fixture_line('14', '11', '11-kirmizi', 'Kırmızı'), fixture_line('15', '11', '11-siyah', 'Siyah')];
 foreach (range(100, 109) as $id) {
     $GLOBALS['testLines'][] = fixture_line((string) $id, (string) $id, (string) $id, null);
@@ -138,13 +159,24 @@ try {
     check(wp_next_scheduled(HU_ESKISEHIR_BATCH) === false, 'There is no leftover batch after publication');
     $firstPath = $root . '/versions/' . $first['version'];
     $manifest = read_json($firstPath . '/manifest.json');
+    check($GLOBALS['mapRequests'] === 1 && !file_exists($firstPath . '/map-index.json'), 'One map download per job and no staging file after publication');
+    check($manifest['mapLines'] === 2 && $manifest['mapRoutes'] === 2 && count($manifest['unmapped']) === 10, 'CMS reports unmapped lines separately');
+    check(read_json($firstPath . '/lines/100.json')['mapRoutes'] === [], 'Unmapped lines keep timetable-only details');
     check(count($manifest['lineSha256']) === 12 && isset($manifest['lineSha256']['100']), 'The manifest includes every slug, including numeric filenames');
     $red = read_json($firstPath . '/lines/11-kirmizi.json');
     $black = read_json($firstPath . '/lines/11-siyah.json');
     check($red['id'] === '14' && $black['id'] === '15' && $red['code'] === $black['code'], 'Matching route numbers stay separate');
+    check($red['mapRoutes'][0]['id'] === '14' && $black['mapRoutes'][0]['id'] === '15', 'Each line includes its own matching map');
     check($red['directions'][0]['schedules'][0]['departures'][0]['time'] === '06:10'
         && $black['directions'][0]['schedules'][0]['departures'][0]['time'] === '06:45', 'Independent timetables are published intact');
 
+    $GLOBALS['mapFailure'] = true;
+    hu_eskisehir_start_sync();
+    run_queued_batch();
+    run_queued_batch();
+    check(hu_eskisehir_job()['state'] === 'failed' && hu_eskisehir_read_pointer($root, 'current', true) === $first,
+        'A map outage must not replace the last complete package');
+    unset($GLOBALS['mapFailure']);
     $GLOBALS['testFailId'] = '15';
     $GLOBALS['testDetailRequests'] = [];
     hu_eskisehir_start_sync();

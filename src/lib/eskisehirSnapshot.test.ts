@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { eskisehirBusLinePath, eskisehirLineLabel, type EskisehirBusDetail } from './eskisehirBus.ts';
 import { createEskisehirSnapshotReader } from './eskisehirSnapshot.ts';
+import { getEskisehirPilotRoutes } from './eskisehirPilotMap.ts';
 
 const redLine: EskisehirBusDetail = {
   id: '14',
@@ -76,6 +77,33 @@ test('number 11 keeps separate colors, URLs and directional timetables', async (
   assert.deepEqual(await active.line('11-kirmizi'), redLine);
   assert.deepEqual(await active.line('11-siyah'), blackLine);
   assert.equal(await active.line('11'), null);
+});
+
+test('map snapshots retain ordered stops and separate directions without enlarging the directory', async () => {
+  const files = new Map<string, Buffer>();
+  const mapped = { ...redLine, mapRoutes: [...getEskisehirPilotRoutes(redLine.slug)] };
+  snapshot(files, 'current', [mapped, { ...blackLine, mapRoutes: [] }]);
+  const active = reader(files);
+  assert.deepEqual(await active.line(redLine.slug), mapped);
+  assert.deepEqual((await active.line(blackLine.slug))?.mapRoutes, []);
+  assert.ok((await active.directory()).every(line => !('mapRoutes' in line)));
+});
+
+test('invalid map data falls back to the previous fully verified line', async () => {
+  const files = new Map<string, Buffer>();
+  const route = getEskisehirPilotRoutes(redLine.slug)[0];
+  const previous = { ...redLine, mapRoutes: [route] };
+  snapshot(files, 'previous', [previous]);
+  for (const mapRoutes of [
+    [route, route],
+    [{ ...route, polyline: 'broken' }],
+    [{ ...route, stops: [...route.stops].reverse() }],
+    [{ ...route, stops: [{ ...route.stops[0], latitude: 0 }, ...route.stops.slice(1)] }],
+    [{ ...route, id: '../outside' }],
+  ]) {
+    snapshot(files, 'current', [{ ...redLine, mapRoutes }]);
+    assert.deepEqual(await reader(files).line(redLine.slug), previous);
+  }
 });
 
 test('a failed detail falls back to the last valid snapshot and a confirmed missing line stays missing', async () => {

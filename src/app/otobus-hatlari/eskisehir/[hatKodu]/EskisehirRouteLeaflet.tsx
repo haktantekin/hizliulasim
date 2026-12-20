@@ -4,14 +4,15 @@ import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import MapFullscreenFrame from '@/components/maps/MapFullscreenFrame';
-import type { EskisehirPilotRoute } from '@/lib/eskisehirPilotMap';
+import type { EskisehirMapRoute } from '@/lib/eskisehirBus';
+import { decodeGooglePolyline } from '@/lib/transit/walking-route';
 import { compactLeafletAttribution, OPENSTREETMAP_ATTRIBUTION, OPENSTREETMAP_TILE_URL } from '@/lib/maps/leafletAttribution';
 
 type MapLayers = { map: L.Map; route: L.FeatureGroup };
 
 const routeColors = { outbound: '#304269', return: '#087b71' };
 
-function stopMarker(stop: EskisehirPilotRoute['stops'][number], order: number, terminal: boolean, color: string) {
+function stopMarker(stop: EskisehirMapRoute['stops'][number], order: number, terminal: boolean, color: string) {
   const pin = document.createElement('span');
   pin.className = `pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 shadow-sm ${terminal ? 'size-4' : 'size-3'}`;
   pin.style.backgroundColor = terminal ? color : '#fff';
@@ -53,7 +54,7 @@ function stopMarker(stop: EskisehirPilotRoute['stops'][number], order: number, t
   return marker;
 }
 
-export default function EskisehirPilotLeaflet({ route }: { route: EskisehirPilotRoute }) {
+export default function EskisehirRouteLeaflet({ route }: { route: EskisehirMapRoute }) {
   const container = useRef<HTMLDivElement>(null);
   const layers = useRef<MapLayers | null>(null);
 
@@ -77,7 +78,7 @@ export default function EskisehirPilotLeaflet({ route }: { route: EskisehirPilot
     overlay.clearLayers();
 
     const color = routeColors[route.direction];
-    const path: L.LatLngTuple[] = route.shape.map(([longitude, latitude]) => [latitude, longitude]);
+    const path: L.LatLngTuple[] = decodeGooglePolyline(route.polyline);
     L.polyline(path, { color, weight: 5, opacity: 0.88, smoothFactor: 0, interactive: false }).addTo(overlay);
     route.stops.forEach((stop, index) => {
       stopMarker(stop, index + 1, index === 0 || index === route.stops.length - 1, color).addTo(overlay);

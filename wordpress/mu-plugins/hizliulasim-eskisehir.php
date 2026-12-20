@@ -2,6 +2,7 @@
 /**
  * Plugin Name: Hızlı Ulaşım – Eskişehir Otobüs Hatları
  * Description: Eskişehir Büyükşehir Belediyesi’nin hatlarını, tarifelerini ve güzergâhlarını web için eşitler.
+ * Version: 1.1.0
  */
 
 declare(strict_types=1);
@@ -11,6 +12,7 @@ if (!defined('ABSPATH')) {
 }
 
 require_once __DIR__ . '/hizliulasim-eskisehir/source.php';
+require_once __DIR__ . '/hizliulasim-eskisehir/maps.php';
 require_once __DIR__ . '/hizliulasim-eskisehir/sync.php';
 
 add_action('init', 'hu_eskisehir_schedule');

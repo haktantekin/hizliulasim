@@ -105,10 +105,12 @@ Duraklar, güzergâhlar ve kalkış saatleri [GTFS paketinden](https://acikveri.
 ## Eskişehir Otobüs Hatları
 
 1. `mu-plugins/hizliulasim-eskisehir.php` dosyasını ve yanındaki `mu-plugins/hizliulasim-eskisehir/` klasörünü CMS’te `wp-content/mu-plugins/` altına birlikte yükleyin. Aktarım PHP DOM uzantısını kullanır.
-2. WordPress’te **Eskişehir Otobüs Hatları → Eskişehir verisini güncelle** seçeneğiyle ilk aktarımı başlatın. Sonraki aktarımlar WP-Cron üzerinden günlük çalışır. Panel aktarım ilerlemesini ve son sonucu gösterir.
+2. WordPress’te **Eskişehir Otobüs Hatları → Eskişehir verisini güncelle** seçeneğiyle ilk aktarımı başlatın. Günlük WP-Cron görevi ve **Haftalık Otobüs Verisi** eklentisinin pazar günü Türkiye saatiyle 00.00’da başlayan ortak kuyruğu aynı aktarımı kullanır. Panelde sıradaki iki çalışmanın zamanı, haritalı hat ve güzergâh sayıları ile eşleşmeyen hatlar görünür.
 3. `/wp-content/uploads/hizliulasim-eskisehir/current.json` ve işaret ettiği paketin erişilebilir olduğunu doğrulayın. Web `/otobus-hatlari/eskisehir` altında bu paketi okur. Yerelde `ESKISEHIR_STATIC_STORAGE_PATH` ile doğrulanmış bir paket kullanılabilir.
 
 Hat renkleri, yönlere göre planlı kalkışlar, güzergâhlar ve sefer notları [Eskişehir Büyükşehir Belediyesi’nin yayımladığı tablolardan](https://www.eskisehir.bel.tr/otobus-saatleri) alınır. Siyah 11 ve Kırmızı 11, sırasıyla `11-siyah` ve `11-kirmizi` adreslerinde açılır. Aktarım başarısız olursa son doğrulanmış paket kullanılır.
+
+Duraklar ve güzergâh çizimleri [belediyenin yolcu haritasından](https://nimbus.wialon.com/locator/4d5af2578d1f42adabc3165aa4456953) aktarım başına bir kez alınır. `maps.php` durakların çizgi üzerindeki sırasını doğrular. Numara, renk ve kalkış yönüyle eşleşen güzergâhları her hattın kendi JSON dosyasındaki `mapRoutes` alanına yazar. Gece ringlerinin adları ve özel hat kodları ayrıca eşleştirilir. Eşleşme yoksa yazılı güzergâh ve tarife korunur. Yeni aktarımda bu hatlar da tekrar aranır. Eski paketlerde alan yoksa iki 11 hattı yerleşik haritalarla açılır.
 
 ## Konya Otobüs Hatları
 
