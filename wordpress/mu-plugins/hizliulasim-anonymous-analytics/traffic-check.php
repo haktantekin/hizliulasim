@@ -7,6 +7,8 @@ if (!defined('ABSPATH')) {
 const HIZLIULASIM_ANALYTICS_TRAFFIC_CHECK_SCHEMA_OPTION = 'hizliulasim_analytics_traffic_check_schema_version';
 const HIZLIULASIM_ANALYTICS_CHECK_VERDICTS = ['suspicious', 'verified', 'clear', 'unavailable'];
 
+require_once __DIR__ . '/scan-detection.php';
+
 function hizliulasim_analytics_traffic_check_table(): string {
     global $wpdb;
     return $wpdb->prefix . 'hizliulasim_analytics_traffic_checks';
@@ -28,18 +30,21 @@ function hizliulasim_analytics_record_traffic_check(WP_REST_Request $request): W
     return $response;
 }
 
-function hizliulasim_analytics_save_traffic_check(string $token, string $verdict): bool {
-    global $wpdb;
-
-    $table = hizliulasim_analytics_traffic_check_table();
-    if (!hizliulasim_analytics_install_archive_table(
+function hizliulasim_analytics_install_checks(): bool {
+    return hizliulasim_analytics_install_archive_table(
         HIZLIULASIM_ANALYTICS_TRAFFIC_CHECK_SCHEMA_OPTION,
-        $table,
+        hizliulasim_analytics_traffic_check_table(),
         "\n            view_date date NOT NULL,
             tab_hash char(64) NOT NULL,
             verdict varchar(11) CHARACTER SET ascii NOT NULL,
             PRIMARY KEY  (view_date,tab_hash)\n        "
-    )) {
+    );
+}
+
+function hizliulasim_analytics_save_traffic_check(string $token, string $verdict): bool {
+    global $wpdb;
+    $table = hizliulasim_analytics_traffic_check_table();
+    if (!hizliulasim_analytics_install_checks()) {
         return false;
     }
 

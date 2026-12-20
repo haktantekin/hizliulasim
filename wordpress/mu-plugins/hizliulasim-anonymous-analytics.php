@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Hızlı Ulaşım Analytics
  * Description: Hızlı Ulaşım için platform bazında canlı oturumlar, günlük ve aylık görüntüleme ve oturum istatistikleri.
- * Version: 1.16.0
+ * Version: 1.17.0
  */
 
 if (!defined('ABSPATH')) {
@@ -313,6 +313,10 @@ function hizliulasim_analytics_track_presence(string $token, int $now, string $p
 }
 
 function hizliulasim_analytics_record_presence(WP_REST_Request $request) {
+    if (hizliulasim_analytics_is_bot_event($request)) {
+        return new WP_Error('analytics_bot_event', 'Bot bildirimi ziyaretçi sayacına kaydedilemez.', ['status' => 400]);
+    }
+
     $token = hizliulasim_analytics_request_tab($request);
     if ($request->get_body() !== '' || $token === null) {
         return new WP_Error('analytics_bad_request', 'Geçersiz sekme bildirimi.', ['status' => 400]);
@@ -327,6 +331,7 @@ function hizliulasim_analytics_record_presence(WP_REST_Request $request) {
 
     $response = new WP_REST_Response(null, 204);
     $response->header('Cache-Control', 'no-store');
+    hizliulasim_analytics_apply_event_filter($response, $token, hizliulasim_analytics_today()->format('Y-m-d'));
     return $response;
 }
 
@@ -421,6 +426,10 @@ function hizliulasim_analytics_track_day(string $token, string $day, ?string $pa
 }
 
 function hizliulasim_analytics_increment(WP_REST_Request $request) {
+    if (hizliulasim_analytics_is_bot_event($request)) {
+        return new WP_Error('analytics_bot_event', 'Bot bildirimi ziyaretçi sayacına kaydedilemez.', ['status' => 400]);
+    }
+
     global $wpdb;
 
     if ($request->get_body() !== '') {
@@ -442,8 +451,14 @@ function hizliulasim_analytics_increment(WP_REST_Request $request) {
             return new WP_Error('analytics_unavailable', 'Oturum sayacı kullanılamıyor.', ['status' => 503]);
         }
 
+        $day = $now->format('Y-m-d');
+        $network = $request->get_header('x-hizliulasim-analytics-network');
+        if ($path !== null && $network !== null) {
+            hizliulasim_analytics_detect_scan($token, $day, $path, $network, $now->getTimestamp());
+        }
         $response = new WP_REST_Response(null, 204);
         $response->header('Cache-Control', 'no-store');
+        hizliulasim_analytics_apply_event_filter($response, $token, $day);
         return $response;
     }
 
@@ -518,7 +533,7 @@ add_action('rest_api_init', static function () {
 });
 
 /** @return array{presence: array, minutes: list<int>, pages: list<array>, short_pages: array, sources: list<array>, excluded: array, recent_suspects: list<array>}|WP_Error */
-function hizliulasim_analytics_realtime(?int $now = null): array|WP_Error {
+function hizliulasim_analytics_realtime(?int $now = null, bool $excluded_only = false): array|WP_Error {
     global $wpdb;
 
     if (!hizliulasim_analytics_install_presence()) {
@@ -559,7 +574,7 @@ function hizliulasim_analytics_realtime(?int $now = null): array|WP_Error {
         $params = $dates;
     }
     if (get_option(HIZLIULASIM_ANALYTICS_TRAFFIC_CHECK_SCHEMA_OPTION) === '1') {
-        // Read each session once, so a result arriving during polling cannot put it in both lists.
+        // Resolve the verdict once per active session before counting any live metric.
         $checks = hizliulasim_analytics_traffic_check_table();
         if ($prefix === '') {
             $prefix = 'presence.';
@@ -606,7 +621,11 @@ function hizliulasim_analytics_realtime(?int $now = null): array|WP_Error {
             continue;
         }
         $verdict = $row->report_verdict ?? '';
-        if ($verdict === 'suspicious' || $verdict === 'verified') {
+        $is_excluded = $verdict === 'suspicious' || $verdict === 'verified';
+        if ($is_excluded !== $excluded_only) {
+            continue;
+        }
+        if ($excluded_only) {
             foreach (HIZLIULASIM_ANALYTICS_LIVE_WINDOWS as $key => $window) {
                 if ($age < $window) {
                     $excluded[$key] += $count;
@@ -633,14 +652,18 @@ function hizliulasim_analytics_realtime(?int $now = null): array|WP_Error {
         }
     }
 
-    $excluded_pages = [];
-    foreach ($flagged as $verdict => $paths) {
-        foreach ($paths as $path => $count) {
-            $excluded_pages[] = ['path' => $path, 'sessions' => $count, 'verdict' => $verdict];
+    if ($excluded_only) {
+        $excluded_pages = [];
+        foreach ($flagged as $verdict => $paths) {
+            foreach ($paths as $path => $count) {
+                $excluded_pages[] = ['path' => $path, 'sessions' => $count, 'verdict' => $verdict];
+            }
         }
+        usort($excluded_pages, static fn(array $a, array $b): int =>
+            $b['sessions'] <=> $a['sessions'] ?: strcmp($a['path'], $b['path']) ?: strcmp($a['verdict'], $b['verdict']));
+        return ['excluded' => $excluded, 'recent_suspects' => $excluded_pages];
     }
-    usort($excluded_pages, static fn(array $a, array $b): int =>
-        $b['sessions'] <=> $a['sessions'] ?: strcmp($a['path'], $b['path']) ?: strcmp($a['verdict'], $b['verdict']));
+
     $presence = [];
     $page_lists = [];
     foreach (HIZLIULASIM_ANALYTICS_LIVE_WINDOWS as $key => $window) {
@@ -661,8 +684,6 @@ function hizliulasim_analytics_realtime(?int $now = null): array|WP_Error {
     return [
         'presence' => $presence,
         'platforms' => $platforms,
-        'excluded' => $excluded,
-        'recent_suspects' => $excluded_pages,
         'minutes' => $minutes,
         'pages' => $page_lists['last_30'],
         'short_pages' => ['now' => $page_lists['now'], 'last_5' => $page_lists['last_5']],
@@ -701,6 +722,7 @@ function hizliulasim_analytics_cleanup_details(?DateTimeImmutable $today = null)
 
     $oldest_recent_day = ($today ?? hizliulasim_analytics_today())->modify('-29 days');
     $now = time();
+    hizliulasim_analytics_cleanup_scans($now);
     if (in_array(get_option(HIZLIULASIM_ANALYTICS_PRESENCE_SCHEMA_OPTION), ['1', HIZLIULASIM_ANALYTICS_DETAIL_SCHEMA_VERSION], true)) {
         $table = hizliulasim_analytics_presence_table();
         $wpdb->query($wpdb->prepare("DELETE FROM {$table} WHERE seen_at <= %d", $now - 1800));
@@ -814,6 +836,25 @@ function hizliulasim_analytics_pages_by_day(string $day, int $offset): ?array {
 }
 
 /** @return array{series: list<array>, last_7: int, last_30: int}|null */
+function hizliulasim_analytics_day_counts(string $start, string $end): ?array {
+    global $wpdb;
+    $table = hizliulasim_analytics_visitor_pages_sql();
+    $was_suppressed = $wpdb->suppress_errors();
+    try {
+        $rows = $wpdb->get_results($wpdb->prepare(
+            "SELECT view_date, COUNT(*) AS view_count FROM {$table}
+            WHERE page_path = '' AND view_date BETWEEN %s AND %s GROUP BY view_date",
+            $start, $end
+        ));
+        if (!is_array($rows) || $wpdb->last_error !== '') {
+            return null;
+        }
+        return array_column($rows, 'view_count', 'view_date');
+    } finally {
+        $wpdb->suppress_errors($was_suppressed);
+    }
+}
+
 function hizliulasim_analytics_history(DateTimeImmutable $today): ?array {
     global $wpdb;
 
@@ -825,16 +866,12 @@ function hizliulasim_analytics_history(DateTimeImmutable $today): ?array {
     $first = $today->modify('-29 days');
     $start = $first->format('Y-m-d');
     $end = $today->format('Y-m-d');
+    $counts = hizliulasim_analytics_day_counts($start, $end);
+    if ($counts === null) {
+        return null;
+    }
     $was_suppressed = $wpdb->suppress_errors();
     try {
-        $rows = $wpdb->get_results($wpdb->prepare(
-            "SELECT view_date, COUNT(*) AS view_count FROM {$table}
-            WHERE page_path = '' AND view_date BETWEEN %s AND %s GROUP BY view_date",
-            $start, $end
-        ));
-        if (!is_array($rows) || $wpdb->last_error !== '') {
-            return null;
-        }
         $totals = $wpdb->get_row($wpdb->prepare(
             "SELECT COUNT(DISTINCT IF(view_date >= %s, tab_hash, NULL)) AS last_7,
                 COUNT(DISTINCT tab_hash) AS last_30 FROM {$table}
@@ -848,7 +885,6 @@ function hizliulasim_analytics_history(DateTimeImmutable $today): ?array {
         $wpdb->suppress_errors($was_suppressed);
     }
 
-    $counts = array_column($rows, 'view_count', 'view_date');
     $series = [];
     for ($date = $first; $date <= $today; $date = $date->modify('+1 day')) {
         $series[] = ['date' => $date, 'count' => (int) ($counts[$date->format('Y-m-d')] ?? 0)];
@@ -1045,6 +1081,24 @@ function hizliulasim_analytics_sources_table(?array $sources, string $empty): vo
     <?php
 }
 
+function hizliulasim_analytics_ai_referrals(?array $sources, bool $monthly): void {
+    $sessions = array_column($sources ?? [], 'sessions', $monthly ? 'code' : 'source');
+    $heading = $monthly ? 'Aylık yapay zekâ yönlendirmeleri' : 'Günlük yapay zekâ yönlendirmeleri';
+    $rows = [];
+    if ($sources !== null) {
+        foreach (array_keys(HIZLIULASIM_ANALYTICS_AI_GROUPS) as $source) {
+            $rows[] = ['label' => HIZLIULASIM_ANALYTICS_SOURCES[$source], 'sessions' => $sessions[$source] ?? 0];
+        }
+    }
+    ?>
+    <section class="hu-analytics-sources" aria-label="<?php echo esc_attr($heading); ?>">
+        <h3><?php echo esc_html($heading); ?></h3>
+        <p class="description">Bu oturumlar yukarıdaki trafik kaynaklarına dahildir. Kaynak, yönlendiren site veya kampanya bilgisine göre belirlenir.</p>
+        <?php hizliulasim_analytics_sources_table($rows, 'Yönlendirmeler şu anda alınamıyor.'); ?>
+    </section>
+    <?php
+}
+
 function hizliulasim_analytics_attribution_table(?array $rows, bool $country): void {
     ?>
     <table class="widefat striped hu-analytics-table">
@@ -1113,11 +1167,6 @@ function hizliulasim_analytics_admin_page(): void {
     $requested_page = $_GET['analytics_page'] ?? null;
     $page = filter_var($requested_page, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 100000]]) ?: 1;
     $page_size = 25;
-    $daily_pages = hizliulasim_analytics_pages_by_day($selected_day, ($page - 1) * $page_size);
-    $daily_sources = hizliulasim_analytics_sources_by_day($selected_day);
-    $daily_countries = hizliulasim_analytics_countries_between($selected_day, $selected_day);
-    $history = hizliulasim_analytics_history($today);
-    $monthly_totals = hizliulasim_analytics_totals('month', $today);
     $requested_month = $_GET['analytics_month'] ?? '';
     $month_start = $today->modify('first day of this month');
     if (is_string($requested_month) && preg_match('/^\d{4}-\d{2}$/D', $requested_month)) {
@@ -1128,72 +1177,16 @@ function hizliulasim_analytics_admin_page(): void {
     }
     $month_first = $month_start->format('Y-m-d');
     $month_last = min($today, $month_start->modify('last day of this month'))->format('Y-m-d');
-    $monthly_countries = hizliulasim_analytics_attribution_between('month', 'country', $month_first, $month_last);
-    $monthly_sources = hizliulasim_analytics_attribution_between('month', 'source', $month_first, $month_last);
-    $realtime = hizliulasim_analytics_realtime();
-    $live = is_wp_error($realtime) ? null : $realtime;
-    $live_minutes = $live['minutes'] ?? [];
-    $live_peak = max([1, ...$live_minutes]);
-    $daily_peak = max([1, ...array_column($history['series'] ?? [], 'count')]);
-    $live_error = 'Canlı veri şu anda alınamıyor.';
-    $live_empty = 'Bu aralıkta kayıtlı sayfa yok.';
-    $live_pages = [
-        'now' => ['Şu anda', 'Şu anda etkin sayfalar', $live['short_pages']['now'] ?? []],
-        'last_5' => ['Son 5 dakika', 'Son 5 dakikada etkin sayfalar', $live['short_pages']['last_5'] ?? []],
-        'last_30' => ['Son 30 dakika', 'Son 30 dakikada etkin sayfalar', $live['pages'] ?? []],
-    ];
     $report_context = [
         'page' => 'hizliulasim-analytics', 'analytics_day' => $selected_day, 'analytics_page' => $page,
         'analytics_month' => $month_start->format('Y-m'),
     ];
     $url_report = hizliulasim_analytics_page_filter($_GET, $today);
     $url_params = $url_report['params'];
-    $daily_bots = hizliulasim_analytics_bot_report($selected_day);
-    $report_time = time();
-    $recent_bots = hizliulasim_analytics_recent_bots($report_time);
-    $recent_suspects = $live['recent_suspects'] ?? null;
-    $suspect_empty = 'Son 30 dakikada hariç tutulan oturum yok.';
-    $suspect_error = 'Şüpheli trafik şu anda alınamıyor.';
-    $daily_checks = hizliulasim_analytics_traffic_check_report($selected_day);
-    $daily_excluded = $daily_checks === null ? null : $daily_checks['suspicious'] + $daily_checks['verified'];
-    $excluded_pages = $daily_excluded ? hizliulasim_analytics_excluded_pages($selected_day) : [];
-    $checked_day_total = null;
-    foreach ($history['series'] ?? [] as $day_row) {
-        if ($day_row['date']->format('Y-m-d') === $selected_day) {
-            $checked_day_total = $day_row['count'];
-            break;
-        }
-    }
-    $selected_day_label = implode('.', array_reverse(explode('-', $selected_day)));
-    $bot_empty = 'Son 30 dakikada kayıtlı bot isteği yok.';
-    $bot_error = 'Son bot istekleri şu anda alınamıyor.';
-    $history_link = static fn (string $path) => admin_url('admin.php?' . http_build_query(
-        ['analytics_path' => $path] + $url_params + $report_context
-    )) . '#hu-analytics-page-history';
-    $page_link = static fn (int $index) => admin_url('admin.php?' . http_build_query(
-        ['analytics_page' => $index] + $report_context + $url_params
-    )) . '#hu-analytics-daily-pages';
-    $format_count = static fn (?int $count): string => $count === null ? '—' : number_format_i18n($count);
-    $export_nonce = wp_create_nonce('hizliulasim_analytics_export_excel');
     $today_month = $today->format('Y-m');
-    $export_periods = [
-        'day' => ['Excel günü', 'date', $selected_day, $today_key, 'Günlük Excel indir'],
-        'month' => ['Ay', 'month', $month_start->format('Y-m'), $today_month, 'Aylık Excel indir'],
-    ];
-    $render_export_form = static function (string $period) use ($export_periods, $export_nonce): void {
-        [$label, $type, $value, $max, $button] = $export_periods[$period];
-        ?>
-        <form class="hu-analytics-filter" method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
-            <input type="hidden" name="action" value="hizliulasim_analytics_export_excel">
-            <input type="hidden" name="_wpnonce" value="<?php echo esc_attr($export_nonce); ?>">
-            <input type="hidden" name="period" value="<?php echo esc_attr($period); ?>">
-            <label for="hu-analytics-export-<?php echo esc_attr($period); ?>"><?php echo esc_html($label); ?></label>
-            <input type="<?php echo esc_attr($type); ?>" id="hu-analytics-export-<?php echo esc_attr($period); ?>"
-                name="report_date" value="<?php echo esc_attr($value); ?>" max="<?php echo esc_attr($max); ?>" required>
-            <button type="submit" class="button"><?php echo esc_html($button); ?></button>
-        </form>
-        <?php
-    };
+    $show_bots = ($_GET['analytics_view'] ?? '') === 'bots';
+    $visitor_url = admin_url('admin.php?' . http_build_query($report_context + $url_params));
+    $bot_url = admin_url('admin.php?' . http_build_query(['analytics_view' => 'bots'] + $report_context + $url_params));
     ?>
     <style>
         .hu-analytics-live-page { display: inline-flex; align-items: flex-start; gap: 6px; }
@@ -1268,7 +1261,7 @@ function hizliulasim_analytics_admin_page(): void {
         .hu-analytics-sources summary span { color: #50575e; font-size: 13px; font-weight: 400; margin-left: 6px; }
         .hu-analytics-bots td { overflow-wrap: anywhere; }
         .hu-analytics-bots th:first-child { width: 20%; }
-        #hu-analytics-daily-bots, #hu-analytics-daily-checks { scroll-margin-top: 48px; }
+        #hu-analytics-bot-filter, #hu-analytics-daily-bots, #hu-analytics-daily-checks { scroll-margin-top: 48px; }
         @media (max-width: 850px) { .hu-analytics-split-content { grid-template-columns: 1fr; } }
         @media (max-width: 480px) { .hu-analytics-card { padding: 12px; } .hu-analytics-metrics { gap: 4px; } .hu-analytics-metric { padding: 8px; } }
     </style>
@@ -1277,6 +1270,64 @@ function hizliulasim_analytics_admin_page(): void {
         <?php if (hizliulasim_analytics_secret() === '') : ?>
             <div class="notice notice-warning inline"><p>Web sayacı bağlantısı henüz yapılandırılmadı.</p></div>
         <?php endif; ?>
+        <nav class="nav-tab-wrapper" aria-label="Analytics raporları">
+            <a href="<?php echo esc_url($visitor_url); ?>" class="nav-tab<?php if (!$show_bots) echo ' nav-tab-active'; ?>"<?php if (!$show_bots) echo ' aria-current="page"'; ?>>Ziyaretçiler</a>
+            <a href="<?php echo esc_url($bot_url); ?>" class="nav-tab<?php if ($show_bots) echo ' nav-tab-active'; ?>"<?php if ($show_bots) echo ' aria-current="page"'; ?>>Botlar ve şüpheli trafik</a>
+        </nav>
+    <?php
+    if ($show_bots) {
+        hizliulasim_analytics_render_bot_dashboard($report_context + $url_params, $first_day, $today_key, $month_first, $month_last);
+        echo '</div>';
+        return;
+    }
+
+    $daily_pages = hizliulasim_analytics_pages_by_day($selected_day, ($page - 1) * $page_size);
+    $daily_sources = hizliulasim_analytics_sources_by_day($selected_day);
+    $daily_countries = hizliulasim_analytics_countries_between($selected_day, $selected_day);
+    $history = hizliulasim_analytics_history($today);
+    $monthly_totals = hizliulasim_analytics_totals('month', $today);
+    $monthly_countries = hizliulasim_analytics_attribution_between('month', 'country', $month_first, $month_last);
+    $monthly_sources = hizliulasim_analytics_attribution_between('month', 'source', $month_first, $month_last);
+    $realtime = hizliulasim_analytics_realtime();
+    $live = is_wp_error($realtime) ? null : $realtime;
+    $live_minutes = $live['minutes'] ?? [];
+    $live_peak = max([1, ...$live_minutes]);
+    $daily_peak = max([1, ...array_column($history['series'] ?? [], 'count')]);
+    $live_error = 'Canlı veri şu anda alınamıyor.';
+    $live_empty = 'Bu aralıkta kayıtlı sayfa yok.';
+    $live_pages = [
+        'now' => ['Şu anda', 'Şu anda etkin sayfalar', $live['short_pages']['now'] ?? []],
+        'last_5' => ['Son 5 dakika', 'Son 5 dakikada etkin sayfalar', $live['short_pages']['last_5'] ?? []],
+        'last_30' => ['Son 30 dakika', 'Son 30 dakikada etkin sayfalar', $live['pages'] ?? []],
+    ];
+    $history_link = static fn (string $path) => admin_url('admin.php?' . http_build_query(
+        ['analytics_path' => $path] + $url_params + $report_context
+    )) . '#hu-analytics-page-history';
+    $page_link = static fn (int $index) => admin_url('admin.php?' . http_build_query(
+        ['analytics_page' => $index] + $report_context + $url_params
+    )) . '#hu-analytics-daily-pages';
+    $format_count = static fn (?int $count): string => $count === null ? '—' : number_format_i18n($count);
+    $export_nonce = wp_create_nonce('hizliulasim_analytics_export_excel');
+    $export_periods = [
+        'day' => ['Excel günü', 'date', $selected_day, $today_key, 'Günlük Excel indir'],
+        'month' => ['Ay', 'month', $month_start->format('Y-m'), $today_month, 'Aylık Excel indir'],
+    ];
+    $render_export_form = static function (string $period) use ($export_periods, $export_nonce): void {
+        [$label, $type, $value, $max, $button] = $export_periods[$period];
+        ?>
+        <form class="hu-analytics-filter" method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
+            <input type="hidden" name="action" value="hizliulasim_analytics_export_excel">
+            <input type="hidden" name="_wpnonce" value="<?php echo esc_attr($export_nonce); ?>">
+            <input type="hidden" name="period" value="<?php echo esc_attr($period); ?>">
+            <label for="hu-analytics-export-<?php echo esc_attr($period); ?>"><?php echo esc_html($label); ?></label>
+            <input type="<?php echo esc_attr($type); ?>" id="hu-analytics-export-<?php echo esc_attr($period); ?>"
+                name="report_date" value="<?php echo esc_attr($value); ?>" max="<?php echo esc_attr($max); ?>" required>
+            <button type="submit" class="button"><?php echo esc_html($button); ?></button>
+        </form>
+        <?php
+    };
+    ?>
+        <p class="description">Canlı, günlük ve aylık raporlar ile Excel dosyaları yalnızca ziyaretçi trafiğini gösterir. Bilinen botlar ve şüpheli oturumlar hariç tutulur.</p>
         <section class="hu-analytics-card" id="hu-analytics-realtime" aria-labelledby="hu-analytics-live-heading"
             data-history-url="<?php echo esc_url($history_link('/')); ?>"
             data-ajax-url="<?php echo esc_url(admin_url('admin-ajax.php')); ?>"
@@ -1293,7 +1344,6 @@ function hizliulasim_analytics_admin_page(): void {
                         <h3 id="hu-analytics-<?php echo esc_attr($key); ?>"><?php echo esc_html($label); ?></h3>
                         <div class="hu-analytics-live-counts">
                             <p class="hu-analytics-value" data-metric="<?php echo esc_attr($key); ?>"><?php echo esc_html($format_count($live['presence'][$key] ?? null)); ?></p>
-                            <span class="hu-analytics-excluded">BotID · <strong data-excluded="<?php echo esc_attr($key); ?>"><?php echo esc_html($format_count($live['excluded'][$key] ?? null)); ?></strong> oturum hariç</span>
                         </div>
                         <div class="hu-live-platforms">
                             <?php foreach (['web' => 'Masaüstü web', 'mobile' => 'Mobil web', 'android' => 'Android', 'ios' => 'iOS', '' => 'Belirlenemedi'] as $code => $name) : ?>
@@ -1332,44 +1382,6 @@ function hizliulasim_analytics_admin_page(): void {
                 <div class="hu-analytics-axis" aria-hidden="true"><span>30 dk önce</span><span>Şimdi</span></div>
                 <figcaption>Her oturum son etkin olduğu herkese açık sayfada ve dakikada bir kez sayılır. Şu anda sayısı son 2 dakikayı kapsar.</figcaption>
             </figure>
-            <details class="hu-analytics-sources hu-analytics-bots">
-                <summary>Bot trafiği <span>Son 30 dakika · Oturumlara dahil edilmez</span></summary>
-                <p class="description">Son istek saatine göre en güncel 10 bot ve sayfa eşleşmesi gösterilir. <a href="#hu-analytics-daily-bots">Günlük bot raporu</a></p>
-                <table class="widefat striped hu-analytics-table" aria-label="Son 30 dakikadaki bot istekleri">
-                    <thead><tr><th scope="col">Bot</th><th scope="col">Sayfa yolu</th><th scope="col">Son istek</th></tr></thead>
-                    <tbody data-recent-bots data-empty="<?php echo esc_attr($bot_empty); ?>" data-error="<?php echo esc_attr($bot_error); ?>">
-                        <?php if (!$recent_bots) : ?>
-                            <tr><td colspan="3"><?php echo esc_html($recent_bots === null ? $bot_error : $bot_empty); ?></td></tr>
-                        <?php else : ?>
-                            <?php foreach ($recent_bots as $entry) : ?>
-                                <tr>
-                                    <td><?php echo esc_html($entry['label']); ?></td>
-                                    <td><?php echo esc_html($entry['path']); ?></td>
-                                    <td><?php echo esc_html($entry['time']); ?></td>
-                                </tr>
-                            <?php endforeach; ?>
-                        <?php endif; ?>
-                    </tbody>
-                </table>
-            </details>
-            <details class="hu-analytics-sources hu-analytics-suspects">
-                <summary>Şüpheli trafik <span>Son 30 dakika · <strong data-suspect-count><?php echo esc_html($format_count($live['excluded']['last_30'] ?? null)); ?></strong> oturum hariç</span></summary>
-                <p class="description">Şüpheli oturumlar ve doğrulanmış botlar ziyaretçi toplamlarına dahil edilmez. Her oturum yalnızca son açık sayfasında görünür. <a href="#hu-analytics-daily-checks">Günlük sayfa dökümü</a></p>
-                <div class="hu-analytics-scrollable-table" tabindex="0" role="region" aria-label="Hariç tutulan oturumların son sayfaları">
-                    <table class="widefat striped hu-analytics-table hu-analytics-excluded-table">
-                        <thead><tr><th scope="col">Son sayfa</th><th scope="col">BotID sonucu</th><th scope="col">Oturum</th></tr></thead>
-                        <tbody data-suspect-pages data-empty="<?php echo esc_attr($suspect_empty); ?>" data-error="<?php echo esc_attr($suspect_error); ?>">
-                            <?php if (!$recent_suspects) : ?>
-                                <tr><td colspan="3"><?php echo esc_html($recent_suspects === null ? $suspect_error : $suspect_empty); ?></td></tr>
-                            <?php else : ?>
-                                <?php foreach ($recent_suspects as $entry) : ?>
-                                    <tr><td><?php echo esc_html($entry['path']); ?></td><td><?php echo $entry['verdict'] === 'verified' ? 'Doğrulanmış bot' : 'Şüpheli'; ?></td><td><?php echo esc_html(number_format_i18n($entry['sessions'])); ?></td></tr>
-                                <?php endforeach; ?>
-                            <?php endif; ?>
-                        </tbody>
-                    </table>
-                </div>
-            </details>
         </section>
 
         <section class="hu-analytics-card" aria-labelledby="hu-analytics-history-heading">
@@ -1466,7 +1478,7 @@ function hizliulasim_analytics_admin_page(): void {
                 <h3 id="hu-analytics-daily-sources-heading">Günlük trafik kaynakları</h3>
                 <?php hizliulasim_analytics_sources_table($daily_sources, $daily_sources === null ? 'Günlük trafik kaynakları şu anda alınamıyor.' : 'Bu tarih için kayıtlı oturum yok.'); ?>
             </section>
-            <?php hizliulasim_analytics_ai_table($selected_day, $selected_day, $daily_sources, false); ?>
+            <?php hizliulasim_analytics_ai_referrals($daily_sources, false); ?>
             <section class="hu-analytics-sources" aria-labelledby="hu-analytics-daily-countries-heading">
                 <details>
                     <summary><h3 id="hu-analytics-daily-countries-heading">Günlük ülkeler</h3></summary>
@@ -1474,84 +1486,6 @@ function hizliulasim_analytics_admin_page(): void {
                     <p class="description">Ülke, ziyaretçinin bağlantısına göre tahmin edilir. Ülke bilgisi olmayan oturumlar ayrıca gösterilir.</p>
                 </details>
             </section>
-            <section class="hu-analytics-sources" id="hu-analytics-daily-bots" aria-labelledby="hu-analytics-bot-heading">
-                <div class="hu-analytics-header">
-                    <h3 id="hu-analytics-bot-heading">Günlük bot trafiği</h3>
-                    <a href="#hu-analytics-daily-pages"><?php echo esc_html($selected_day_label); ?> · Tarihi değiştir</a>
-                </div>
-                <p class="description">Kendini bot olarak tanıtan araçların sayfa istekleri ayrı sayılır. Bu istekler tekil oturumlara eklenmez.</p>
-                <?php if ($daily_bots === null) : ?>
-                    <p>Günlük bot trafiği şu anda alınamıyor.</p>
-                <?php elseif (!$daily_bots['bots']) : ?>
-                    <p>Bu gün için kayıtlı bot isteği yok.</p>
-                <?php else : ?>
-                    <p class="hu-analytics-value"><?php echo esc_html(number_format_i18n(array_sum(array_column($daily_bots['bots'], 'requests')))); ?> istek</p>
-                    <div class="hu-analytics-split-content">
-                        <?php foreach (['pages' => ['En çok taranan 10 sayfa', 'path'], 'bots' => ['Bot', 'label']] as $key => [$title, $column]) : ?>
-                            <div>
-                                <table class="widefat striped hu-analytics-table" aria-label="<?php echo esc_attr($title); ?>">
-                                    <thead><tr><th scope="col"><?php echo esc_html($title); ?></th><th scope="col">İstek</th></tr></thead>
-                                    <tbody>
-                                        <?php foreach ($daily_bots[$key] as $entry) : ?>
-                                            <tr><td><?php echo esc_html($entry[$column]); ?></td><td><?php echo esc_html(number_format_i18n($entry['requests'])); ?></td></tr>
-                                        <?php endforeach; ?>
-                                    </tbody>
-                                </table>
-                            </div>
-                        <?php endforeach; ?>
-                    </div>
-                <?php endif; ?>
-            </section>
-            <details class="hu-analytics-sources" id="hu-analytics-daily-checks">
-                <summary>Günlük şüpheli trafik <span><?php echo esc_html($selected_day_label); ?><?php if ($daily_checks && array_sum($daily_checks)) : ?> · <?php echo esc_html($format_count($daily_excluded)); ?> oturum hariç<?php endif; ?></span></summary>
-                <p class="description">Şüpheli oturumlar ve doğrulanmış botlar günlük ve aylık ziyaretçi toplamlarına dahil edilmez. Kontrol sonucu alınamayan oturumlar ziyaretçi olarak sayılır. <a href="#hu-analytics-daily-pages">Tarihi değiştir</a></p>
-                <?php if ($daily_checks === null) : ?>
-                    <p>Günlük trafik kontrolü şu anda alınamıyor.</p>
-                <?php elseif (!array_sum($daily_checks)) : ?>
-                    <p>Bu gün için trafik kontrolü kaydı yok.</p>
-                <?php else : ?>
-                    <?php
-                    $check_labels = [
-                        'suspicious' => 'Şüpheli trafik',
-                        'verified' => 'Doğrulanmış bot',
-                        'clear' => 'Şüphe saptanmadı',
-                        'unavailable' => 'Kontrol sonuçlanmadı',
-                    ];
-                    if ($checked_day_total !== null) {
-                        $check_labels['unchecked'] = 'Kontrol kaydı yok';
-                        $daily_checks['unchecked'] = max(0, $checked_day_total - $daily_checks['clear'] - $daily_checks['unavailable']);
-                    }
-                    ?>
-                    <table class="widefat striped hu-analytics-table" aria-label="Günlük BotID Basic sonuçları">
-                        <thead><tr><th scope="col">Kontrol sonucu</th><th scope="col">Tekil oturum</th></tr></thead>
-                        <tbody>
-                            <?php foreach ($check_labels as $code => $label) : ?>
-                                <tr><th scope="row"><?php echo esc_html($label); ?></th><td><?php echo esc_html($format_count($daily_checks[$code])); ?></td></tr>
-                            <?php endforeach; ?>
-                        </tbody>
-                    </table>
-                    <?php if ($daily_excluded) : ?>
-                        <h4 id="hu-analytics-excluded-heading">Hariç tutulan oturumların ziyaret ettiği sayfalar</h4>
-                        <?php if ($excluded_pages === null) : ?>
-                            <p>Sayfa dökümü şu anda alınamıyor.</p>
-                        <?php elseif (!$excluded_pages) : ?>
-                            <p>Bu oturumlar için kayıtlı sayfa yok.</p>
-                        <?php else : ?>
-                            <p class="description">Bir oturum her sayfada bir kez sayılır. Birden fazla sayfa gezen oturumlar birden fazla satırda görünür.</p>
-                            <div class="hu-analytics-scrollable-table" tabindex="0" role="region" aria-labelledby="hu-analytics-excluded-heading">
-                                <table class="widefat striped hu-analytics-table hu-analytics-excluded-table">
-                                    <thead><tr><th scope="col">Sayfa yolu</th><th scope="col">Şüpheli</th><th scope="col">Doğrulanmış bot</th></tr></thead>
-                                    <tbody data-excluded-pages>
-                                        <?php foreach ($excluded_pages as $entry) : ?>
-                                            <tr><td><?php echo esc_html($entry['path']); ?></td><td><?php echo esc_html($format_count($entry['suspicious'])); ?></td><td><?php echo esc_html($format_count($entry['verified'])); ?></td></tr>
-                                        <?php endforeach; ?>
-                                    </tbody>
-                                </table>
-                            </div>
-                        <?php endif; ?>
-                    <?php endif; ?>
-                <?php endif; ?>
-            </details>
         </section>
 
         <section class="hu-analytics-card" aria-labelledby="hu-analytics-monthly-heading">
@@ -1601,7 +1535,7 @@ function hizliulasim_analytics_admin_page(): void {
                 <h3 id="hu-analytics-monthly-sources-heading">Aylık trafik kaynakları</h3>
                 <?php hizliulasim_analytics_attribution_table($monthly_sources, false); ?>
             </section>
-            <?php hizliulasim_analytics_ai_table($month_first, $month_last, $monthly_sources, true); ?>
+            <?php hizliulasim_analytics_ai_referrals($monthly_sources, true); ?>
             <p class="description">Her oturum ay içinde bir kez ve ayın ilk bilinen ülke ve trafik kaynağı bilgileriyle sayılır.</p>
         </section>
     </div>
@@ -1614,13 +1548,9 @@ function hizliulasim_analytics_admin_page(): void {
             const panel = document.getElementById('hu-analytics-realtime');
             const status = panel.querySelector('[data-status]');
             const metrics = panel.querySelectorAll('[data-metric]');
-            const excluded = panel.querySelectorAll('[data-excluded]');
             const platforms = panel.querySelectorAll('[data-platform]');
             const bars = panel.querySelector('[data-bars]');
             const pageTables = Array.from(panel.querySelectorAll('[data-live-pages]'));
-            const botTable = panel.querySelector('[data-recent-bots]');
-            const suspectTable = panel.querySelector('[data-suspect-pages]');
-            const suspectCount = panel.querySelector('[data-suspect-count]');
             const formatter = new Intl.NumberFormat('tr-TR');
             const refreshInterval = 5000;
             const nonnegative = (value) => Number.isSafeInteger(value) && value >= 0;
@@ -1685,46 +1615,6 @@ function hizliulasim_analytics_admin_page(): void {
                 table.replaceChildren(...rows);
             }
 
-            function renderSuspects(entries) {
-                const valid = validPages(entries)
-                    && entries.every(({verdict}) => verdict === 'suspicious' || verdict === 'verified');
-                suspectCount.textContent = valid
-                    ? formatter.format(entries.reduce((sum, entry) => sum + entry.sessions, 0)) : '—';
-                if (!valid || !entries.length) {
-                    const row = document.createElement('tr');
-                    const cell = row.insertCell();
-                    cell.colSpan = 3;
-                    cell.textContent = valid ? suspectTable.dataset.empty : suspectTable.dataset.error;
-                    suspectTable.replaceChildren(row);
-                    return;
-                }
-                suspectTable.replaceChildren(...entries.map(({path, sessions, verdict}) => {
-                    const row = document.createElement('tr');
-                    row.insertCell().textContent = path;
-                    row.insertCell().textContent = verdict === 'verified' ? 'Doğrulanmış bot' : 'Şüpheli';
-                    row.insertCell().textContent = formatter.format(sessions);
-                    return row;
-                }));
-            }
-
-            function renderBots(entries) {
-                const valid = Array.isArray(entries) && entries.every(entry => typeof entry?.label === 'string'
-                    && typeof entry.path === 'string' && typeof entry.time === 'string');
-                if (!valid || !entries.length) {
-                    const row = document.createElement('tr');
-                    const cell = row.insertCell();
-                    cell.colSpan = 3;
-                    cell.textContent = valid ? botTable.dataset.empty : botTable.dataset.error;
-                    botTable.replaceChildren(row);
-                    return;
-                }
-                botTable.replaceChildren(...entries.map(({label, path, time}) => {
-                    const row = document.createElement('tr');
-                    for (const value of [label, path, time]) row.insertCell().textContent = value;
-                    return row;
-                }));
-            }
-
             async function refresh() {
                 const now = Date.now();
                 if (document.hidden || pending || now - lastRequest < refreshInterval - 250) return;
@@ -1755,10 +1645,6 @@ function hizliulasim_analytics_admin_page(): void {
                         const count = data.platforms?.[counter.dataset.window]?.[counter.dataset.platform];
                         counter.textContent = nonnegative(count) ? formatter.format(count) : '—';
                     }
-                    for (const counter of excluded) {
-                        const count = data.excluded?.[counter.dataset.excluded];
-                        counter.textContent = nonnegative(count) ? formatter.format(count) : '—';
-                    }
                     const peak = Math.max(1, ...data.minutes);
                     data.minutes.forEach((count, index) => {
                         const bar = bars.children[index];
@@ -1768,13 +1654,9 @@ function hizliulasim_analytics_admin_page(): void {
                     for (const table of pageTables) {
                         renderRows(table, pages[table.dataset.livePages]);
                     }
-                    renderBots(data.recent_bots);
-                    renderSuspects(data.recent_suspects);
                     status.textContent = '5 saniyede bir yenilenir';
                     status.removeAttribute('data-error');
                 } catch {
-                    renderBots(null);
-                    renderSuspects(null);
                     status.textContent = panel.dataset.error;
                     status.setAttribute('data-error', '');
                 } finally {
@@ -1807,13 +1689,24 @@ add_action('wp_ajax_hizliulasim_analytics_realtime', static function () {
         return;
     }
 
+    if (($_POST['analytics_view'] ?? '') === 'bots') {
+        $data = [];
+        if (($_POST['checks'] ?? '') === '1') {
+            $checks = hizliulasim_analytics_realtime(null, true);
+            $data = is_wp_error($checks) ? ['recent_suspects' => null, 'excluded' => null] : $checks;
+        }
+        if (($_POST['recent'] ?? '') === '1') {
+            $data['recent_bots'] = hizliulasim_analytics_recent_bots(time());
+        }
+        wp_send_json_success($data);
+        return;
+    }
+
     $report = hizliulasim_analytics_realtime();
     if (is_wp_error($report)) {
         wp_send_json_error(['error' => 'analytics_unavailable'], 503);
         return;
     }
 
-    $now = time();
-    $report['recent_bots'] = hizliulasim_analytics_recent_bots($now);
     wp_send_json_success($report);
 });

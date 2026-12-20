@@ -5,6 +5,18 @@ import { createStatisticsFilter, createTrafficObserver, reportAnonymousStatistic
 const id = 'c9db6739-c308-4d52-bd08-0dd6c6d8500c';
 const basic = new Response(null, { status: 204, headers: { 'X-Hizliulasim-Analytics-Check': 'basic' } });
 
+test('a scan discovered later overrides an earlier clear response and suppresses secondary metrics', async t => {
+  const filter = createStatisticsFilter();
+  const send = t.mock.fn(async () => new Response(null, { status: 204 }));
+  const observe = createTrafficObserver({ currentPath: () => '/', init: async () => {}, send, complete: filter.complete });
+  await observe(basic, id);
+  assert.equal(await filter.allowed(), true);
+  await observe(new Response(null, { status: 204, headers: { 'X-Hizliulasim-Analytics-Events': 'omit' } }), id);
+  await observe(basic, id);
+  assert.equal(await filter.allowed(), false);
+  assert.equal(send.mock.callCount(), 1);
+});
+
 test('the actual Basic response suppresses queued and later anonymous events without tagging them', async (t) => {
   const filter = createStatisticsFilter();
   const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 204 }));

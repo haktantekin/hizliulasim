@@ -92,6 +92,7 @@ class TestAnalyticsWpdb
     public array $archivedCountries = [];
     public array $archivedAttribution = [];
     public array $botRows = [];
+    public int $botReads = 0;
     public array $trafficChecks = [];
     public int $writes = 0;
     public int $presenceReads = 0;
@@ -109,6 +110,10 @@ class TestAnalyticsWpdb
 
     public function get_var(array $statement): ?string
     {
+        if ($statement[0] === 'SELECT verdict FROM test_hizliulasim_analytics_traffic_checks WHERE view_date = %s AND tab_hash = %s') {
+            [$day, $hash] = $statement[1];
+            return $this->trafficChecks[$day][$hash] ?? null;
+        }
         if ($statement === ['SHOW COLUMNS FROM test_hizliulasim_analytics_pages LIKE %s', ['country\\_code']]) {
             return $this->countryColumn ? 'country_code' : null;
         }
@@ -435,6 +440,7 @@ class TestAnalyticsWpdb
             return $this->trafficCheckResults($normalized, $params);
         }
         if (str_contains($normalized, 'FROM test_hizliulasim_analytics_bots ')) {
+            ++$this->botReads;
             return $this->botResults($normalized, $params);
         }
         if (str_contains($normalized, 'FROM test_hizliulasim_analytics_presence ')) {
@@ -859,8 +865,6 @@ $emptyLive = hizliulasim_analytics_realtime();
 check($emptyLive === [
     'presence' => ['now' => 0, 'last_5' => 0, 'last_30' => 0],
     'platforms' => array_fill_keys(['now', 'last_5', 'last_30'], ['web' => 0, 'mobile' => 0, 'android' => 0, 'ios' => 0, '' => 0]),
-    'excluded' => ['now' => 0, 'last_5' => 0, 'last_30' => 0],
-    'recent_suspects' => [],
     'minutes' => array_fill(0, 30, 0),
     'pages' => [],
     'short_pages' => ['now' => [], 'last_5' => []],
@@ -1423,11 +1427,33 @@ $_GET = [];
     $wpdb->botRows = $saved;
 })();
 
-$botHtml = render_analytics();
+function render_bot_analytics(): string {
+    $query = $_GET;
+    try {
+        $_GET['analytics_view'] = 'bots';
+        return render_analytics();
+    } finally {
+        $_GET = $query;
+    }
+}
+
+$botReads = $wpdb->botReads;
+$visitorHtml = render_analytics();
+check($wpdb->botReads === $botReads && str_contains($visitorHtml, 'analytics_view=bots')
+    && str_contains($visitorHtml, 'Günlük yapay zekâ yönlendirmeleri') && str_contains($visitorHtml, 'Aylık yapay zekâ yönlendirmeleri')
+    && !str_contains($visitorHtml, 'Googlebot') && !str_contains($visitorHtml, 'Bot isteği')
+    && !str_contains($visitorHtml, 'id="hu-analytics-daily-bots"') && !str_contains($visitorHtml, 'id="hu-analytics-daily-checks"'),
+    'the visitor dashboard renders both periods without reading any bot rows');
+$botHtml = render_bot_analytics();
+check(str_contains($botHtml, 'name="analytics_view" value="bots"')
+    && str_contains($botHtml, 'Günlük yapay zekâ botları') && str_contains($botHtml, 'Aylık yapay zekâ botları')
+    && !str_contains($botHtml, 'Excel indir') && !str_contains($botHtml, 'Günlük toplamlar')
+    && !str_contains($botHtml, 'Aylık toplamlar') && !str_contains($botHtml, 'hu-analytics-realtime" aria-labelledby'),
+    'the dedicated bot tab keeps its date controls and contains no user reports');
 check(preg_match('~<details class="[^"]*hu-analytics-bots".*?</details>~s', $botHtml, $liveBots) === 1
     && str_contains($liveBots[0], 'href="#hu-analytics-daily-bots"')
     && str_contains($liveBots[0], 'data-recent-bots') && substr_count($liveBots[0], 'Googlebot') === 2
-    && str_contains($liveBots[0], 'Bing') && str_contains($botHtml, 'renderBots(data.recent_bots)'),
+    && str_contains($liveBots[0], 'Bing') && str_contains($botHtml, '(!recent && !flagged) || document.hidden') && str_contains($botHtml, 'renderBots(data?.recent_bots)'),
     'the live panel has a separate, refreshable list with the latest visit for each bot and path');
 check(preg_match('~id="hu-analytics-daily-bots".*?</section>~s', $botHtml, $dayBots) === 1
     && str_contains($dayBots[0], '4 istek') && str_contains($dayBots[0], '<td>Googlebot</td><td>3</td>')
@@ -1436,23 +1462,33 @@ check(preg_match('~id="hu-analytics-daily-bots".*?</section>~s', $botHtml, $dayB
     && str_contains($dayBots[0], '<td>' . $pageB . '</td><td>1</td>'),
     'the daily bot section presents request counts by bot and page');
 $_GET = ['analytics_day' => $yesterday];
-$otherDay = render_analytics();
+$otherDay = render_bot_analytics();
 check(str_contains($otherDay, 'Bu gün için kayıtlı bot isteği yok.') && str_contains($otherDay, 'Googlebot'),
     'the selected day filters the bot totals independently from the last 30 minutes');
 $_GET = [];
+$botReads = $wpdb->botReads;
 $readRealtime();
-check($ajaxResponse[0] === 200 && count($ajaxResponse[1]['recent_bots']) === 3
+check($ajaxResponse[0] === 200 && !isset($ajaxResponse[1]['recent_bots']) && $wpdb->botReads === $botReads
     && !str_contains(wp_json_encode($ajaxResponse[1]['pages']), 'Googlebot'),
-    'live refresh returns bot rows separately from visitor pages');
+    'five-second visitor refresh never reads the bot table');
 $beforeBotError = $ajaxResponse[1]['presence'];
+$beforeBotRefresh = $wpdb->presenceReads;
+$_POST['analytics_view'] = 'bots';
+$_POST['recent'] = '1';
+$readRealtime();
+check($ajaxResponse[0] === 200 && array_keys($ajaxResponse[1]) === ['recent_bots']
+    && count($ajaxResponse[1]['recent_bots']) === 3 && $wpdb->presenceReads === $beforeBotRefresh
+    && $wpdb->botReads === $botReads + 1, 'bot refresh reads only recent bots and skips all user reports');
 $wpdb->failBotRead = 'recent';
 $readRealtime();
-check($ajaxResponse[0] === 200 && $ajaxResponse[1]['recent_bots'] === null
-    && $ajaxResponse[1]['presence'] === $beforeBotError
-    && str_contains(render_analytics(), '<td colspan="3">Son bot istekleri şu anda alınamıyor.</td>'),
-    'a bot refresh error leaves active visitor reporting available');
+check($ajaxResponse === [200, ['recent_bots' => null]]
+    && str_contains(render_bot_analytics(), '<td colspan="3">Son bot istekleri şu anda alınamıyor.</td>'),
+    'a bot refresh error is reported in the separate bot tab');
+unset($_POST['analytics_view'], $_POST['recent']);
+$readRealtime();
+check($ajaxResponse[1]['presence'] === $beforeBotError, 'bot read errors cannot disrupt user reports');
 $wpdb->failBotRead = 'bot';
-check(str_contains(render_analytics(), 'Günlük bot trafiği şu anda alınamıyor.'),
+check(str_contains(render_bot_analytics(), 'Günlük bot trafiği şu anda alınamıyor.'),
     'daily bot read errors are distinct from a day without requests');
 $wpdb->failBotRead = '';
 
@@ -1542,24 +1578,28 @@ $wpdb->failBotRead = '';
         '2024-01-01' => array_fill(0, 7, 'suspicious'),
         '2024-01-02' => [0 => 'suspicious', 2 => 'suspicious'],
     ];
-    $midnight = hizliulasim_analytics_realtime($now);
+    $midnight = hizliulasim_analytics_realtime($now, true);
     check($midnight['recent_suspects'] === [
         ['path' => $pageA, 'sessions' => 2, 'verdict' => 'suspicious'],
         ['path' => $pageB, 'sessions' => 1, 'verdict' => 'suspicious'],
-    ] && $midnight['excluded'] === ['now' => 2, 'last_5' => 2, 'last_30' => 3] && $midnight['presence']['last_30'] === 1,
+    ] && $midnight['excluded'] === ['now' => 2, 'last_5' => 2, 'last_30' => 3] && hizliulasim_analytics_realtime($now)['presence']['last_30'] === 1,
         'Istanbul midnight preserves grouped active pages without duplicates, expired, future, private or stale records');
     hizliulasim_analytics_cleanup_checks('2024-01-01');
     check(array_keys($wpdb->trafficChecks) === ['2024-01-01', '2024-01-02'], 'cleanup retains the cutoff day and deletes older checks');
     [$wpdb->presenceRows, $wpdb->trafficChecks] = $saved;
 })();
 
-$observationHtml = render_analytics();
+$visitorHtml = render_analytics();
+check(!str_contains($visitorHtml, 'data-suspect-count') && !str_contains($visitorHtml, 'data-excluded')
+    && !str_contains($visitorHtml, 'data-recent-bots') && !str_contains($visitorHtml, 'renderSuspects')
+    && !str_contains($visitorHtml, 'Doğrulanmış bot'), 'the live visitor panel contains no bot or excluded-session widgets');
+$observationHtml = render_bot_analytics();
 check(preg_match('~<details class="hu-analytics-sources hu-analytics-suspects">(.*?)</details>~s', $observationHtml, $suspectPanel)
     && str_contains($suspectPanel[1], 'data-suspect-count>2</strong>')
     && str_contains($suspectPanel[1], '<td>' . $pageA . '</td><td>Şüpheli</td><td>1</td>')
     && str_contains($suspectPanel[1], '<td>' . $pageB . '</td><td>Doğrulanmış bot</td><td>1</td>')
     && str_contains($suspectPanel[1], 'ziyaretçi toplamlarına dahil edilmez')
-    && str_contains($observationHtml, 'renderSuspects(data.recent_suspects)'),
+    && str_contains($observationHtml, 'renderSuspects(data?.recent_suspects)'),
     'live panel separates both kinds of excluded sessions on their latest pages');
 check(preg_match('~id="hu-analytics-daily-checks">(.*?)</details>~s', $observationHtml, $checkPanel)
     && str_contains($checkPanel[1], '2 oturum hariç')
@@ -1572,27 +1612,34 @@ check(preg_match('~id="hu-analytics-daily-checks">(.*?)</details>~s', $observati
     && str_contains($checkPanel[1], 'Kontrol kaydı yok</th><td>' . (count($wpdb->uniqueRows[$todayKey]) - 4) . '</td>'),
     'daily observation shows distinct outcomes and sessions without a check separately');
 $_GET = ['analytics_day' => $yesterday];
-$previousHtml = render_analytics();
+$previousHtml = render_bot_analytics();
 check(str_contains($previousHtml, 'Bu gün için trafik kontrolü kaydı yok.')
     && str_contains($previousHtml, 'data-suspect-count>2</strong>'),
     'visiting a day without results does not affect live observations or imply zero suspicious sessions that day');
 $_GET = [];
 $readRealtime();
-check($ajaxResponse[0] === 200 && $ajaxResponse[1]['excluded'] === ['now' => 2, 'last_5' => 2, 'last_30' => 2]
-    && array_sum(array_column($ajaxResponse[1]['recent_suspects'], 'sessions')) === 2
+check($ajaxResponse[0] === 200 && !isset($ajaxResponse[1]['excluded']) && !isset($ajaxResponse[1]['recent_suspects'])
     && array_sum($ajaxResponse[1]['minutes']) === $ajaxResponse[1]['presence']['last_30']
     && array_sum(array_column($ajaxResponse[1]['sources'], 'sessions')) === $ajaxResponse[1]['presence']['last_30']
     && array_sum(array_column($ajaxResponse[1]['pages'], 'sessions')) === $ajaxResponse[1]['presence']['last_30'],
     'the observation is separate from the rolling visitor totals');
 $presenceBeforeFailure = $ajaxResponse[1]['presence'];
+$_POST['analytics_view'] = 'bots';
+$_POST['checks'] = '1';
+$botReads = $wpdb->botReads;
+$readRealtime();
+check($ajaxResponse[0] === 200 && $ajaxResponse[1]['excluded'] === ['now' => 2, 'last_5' => 2, 'last_30' => 2]
+    && array_sum(array_column($ajaxResponse[1]['recent_suspects'], 'sessions')) === 2 && $botReads === $wpdb->botReads
+    && !isset($ajaxResponse[1]['presence']), 'only the open BotID panel gets excluded sessions');
+unset($_POST['analytics_view'], $_POST['checks']);
 $wpdb->failCheckRead = 'pages';
 $readRealtime();
-check($ajaxResponse[0] === 200 && count($ajaxResponse[1]['recent_suspects']) === 2
+check($ajaxResponse[0] === 200 && !isset($ajaxResponse[1]['recent_suspects'])
     && $ajaxResponse[1]['presence'] === $presenceBeforeFailure
-    && str_contains(render_analytics(), 'Sayfa dökümü şu anda alınamıyor.'),
+    && str_contains(render_bot_analytics(), 'Sayfa dökümü şu anda alınamıyor.'),
     'failed daily drilldown does not disrupt visitor metrics');
 $wpdb->failCheckRead = 'daily';
-check(str_contains(render_analytics(), 'Günlük trafik kontrolü şu anda alınamıyor.'),
+check(str_contains(render_bot_analytics(), 'Günlük trafik kontrolü şu anda alınamıyor.'),
     'daily observation failures are not counted as clear visits');
 $wpdb->failCheckRead = '';
 
@@ -1633,9 +1680,31 @@ check(count($grouped['claude']['pages']) === 2 && count($grouped['perplexity']['
     && count($grouped) === 4, 'AI providers isolate dates, legacy records and generic Google crawlers');
 foreach ([false, true] as $monthly) {
     ob_start();
-    hizliulasim_analytics_ai_table($day, $day, [[$monthly ? 'code' : 'source' => 'claude', 'sessions' => 345]], $monthly);
+    hizliulasim_analytics_ai_referrals([[$monthly ? 'code' : 'source' => 'claude', 'sessions' => 345]], $monthly);
+    $referrals = ob_get_clean();
+    check(str_contains($referrals, '<td>Claude</td><td>345</td>') && !str_contains($referrals, 'Claude-SearchBot')
+        && !str_contains($referrals, 'istek'), 'real visitor referrals are retained without crawler data');
+    ob_start();
+    hizliulasim_analytics_ai_bot_table($day, $day, $monthly);
     $ai = ob_get_clean();
     check(str_contains($ai, 'Claude-SearchBot') && str_contains($ai, 'Perplexity-User') && str_contains($ai, '/llms.txt')
-        && str_contains($ai, '<td>345</td>') && str_contains($ai, 'Son istek'), 'AI provider drilldown and attributed sessions');
+        && !str_contains($ai, 'Yönlendirilen oturum') && str_contains($ai, 'Son istek'), 'AI crawler drilldown is isolated from referrals');
 }
+$writes = $wpdb->writes;
+foreach (array_keys(HIZLIULASIM_ANALYTICS_BOTS) as $code) {
+    foreach (['x-hizliulasim-analytics-agent', 'x-hizliulasim-analytics-bot'] as $marker) {
+        $headers = $goodHeaders + [$marker => $code, 'x-hizliulasim-analytics-path' => $pageA];
+        $withTab = new WP_REST_Request($headers + [$tabHeader => $tabA]);
+        foreach ([dispatch(new WP_REST_Request($headers)), dispatch($withTab), dispatch($withTab, $presencePath)] as $response) {
+            check($response instanceof WP_Error && $response->data['status'] === 400, 'bot notifications cannot enter any visitor counter');
+        }
+    }
+}
+check($wpdb->writes === $writes, 'rejected bot events make no writes');
+$_GET = ['analytics_month' => '2020-01', 'analytics_day' => $day];
+$filtered = render_bot_analytics();
+check(str_contains($filtered, 'Aylık bot raporu · 01.2020') && str_contains($filtered, '10 istek')
+    && str_contains($filtered, 'analytics_month=2020-01') && str_contains($filtered, 'analytics_day=' . $day)
+    && !str_contains($filtered, 'Aylık platform trafiği'), 'the inspected day and month are independent and survive tab switches');
+$_GET = [];
 echo "PASS ({$assertions} anonymous analytics checks)\n";

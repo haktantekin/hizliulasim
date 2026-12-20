@@ -69,6 +69,11 @@ export function createTrafficObserver({
   let istanbulDay: Intl.DateTimeFormat | undefined;
 
   return async function observe(response: Response, id: string, now = Date.now()) {
+    // A later page (or heartbeat) can reveal a scan after the initial Basic check.
+    if (response.status === 204 && response.headers.get('X-Hizliulasim-Analytics-Events') === 'omit') {
+      complete(true);
+      return;
+    }
     if (response.status !== 204 || response.headers.get('X-Hizliulasim-Analytics-Check') !== 'basic'
       || !getAnalyticsPublicPath(currentPath())) {
       if (!lastAttempt) complete(false);

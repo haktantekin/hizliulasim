@@ -27,6 +27,16 @@ async function run() {
   });
   const supportsSystemCa = process.allowedNodeEnvironmentFlags.has('--use-system-ca');
   if (command === 'build') {
+    // Keep the checked-in ranges for offline builds and transient feed failures.
+    if (process.env.VERCEL === '1') {
+      const ranges = fileURLToPath(new URL('./build-analytics-networks.mjs', import.meta.url));
+      await new Promise(done => {
+        execFile(process.execPath, [ranges], { timeout: 15000, windowsHide: true }, error => {
+          if (error) console.warn('Analytics ağ listesi yenilenemedi, mevcut liste kullanılacak.');
+          done();
+        });
+      });
+    }
     // Isolate env loading and the system CA flag from Next's workers. The build also works offline.
     const prepare = fileURLToPath(new URL('./build-stop-assets.mjs', import.meta.url));
     const args = supportsSystemCa ? ['--use-system-ca', prepare] : [prepare];

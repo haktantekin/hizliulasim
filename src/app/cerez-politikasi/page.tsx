@@ -53,8 +53,12 @@ export default function Page() {
         <p>
           Otomatik trafiği ayırt etmek için herkese açık sayfalarda Vercel BotID Basic kullanılır.
           Vercel, tarayıcının doğrulama yanıtını ve istek bilgilerini değerlendirir.
+          Kısa sürede açılan farklı sayfaları ve aynı veri merkezinden gelen tekrarlı taramaları da kontrol ederiz.
+          IP adresi sunucuda veri merkezi ağ listesiyle karşılaştırılır. Eşleşirse saat başı değişen bir ağ kodu üretilir.
+          IP adresi kaydedilmez. Ağ kodu ve geçici tarama kayıtları en fazla on dakikalık karşılaştırmalarda kullanılır
+          ve süresi dolan kayıtlar saatlik temizlikte silinir.
           Şüpheli oturumlar ve doğrulanmış botlar ayrı raporlanır ve ziyaretçi sayılarına katılmaz.
-          Kontrol sonucu alınamazsa oturum ziyaretçi olarak sayılır. Bu değerlendirme siteye erişimi etkilemez.
+          Ülke ve veri merkezi bağlantısı tek başına eleme nedeni değildir. Bu değerlendirme siteye erişimi etkilemez.
           Kontrol sonucunu, tarihi ve geçici oturum kodunun özetini 30 gün saklarız.
           Sayıma katılmayan oturumların işaretini ilgili ayın arşivlemesi tamamlanana kadar koruruz.
         </p>

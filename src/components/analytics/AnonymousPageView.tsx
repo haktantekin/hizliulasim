@@ -41,7 +41,7 @@ function report(event: 'page-view' | 'presence', visitorId: string | null, page:
     keepalive: true,
     headers,
   }).then((response) => {
-    if (event === 'page-view' && visitorId && page.path) {
+    if (visitorId && page.path && (event === 'page-view' || response.headers.get('X-Hizliulasim-Analytics-Events') === 'omit')) {
       return observeTraffic(response, visitorId);
     }
   }).catch(() => {});

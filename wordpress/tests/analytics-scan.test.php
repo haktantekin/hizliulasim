@@ -1,0 +1,166 @@
+<?php
+// Optional integration suite for an isolated local MariaDB instance. Never use the CMS database.
+declare(strict_types=1);
+
+if (PHP_SAPI !== 'cli' || !getenv('HU_SCAN_TEST_PORT') || !getenv('HU_SCAN_TEST_PASSWORD')) {
+    exit("SKIP: set HU_SCAN_TEST_PORT and HU_SCAN_TEST_PASSWORD for a local MariaDB test instance.\n");
+}
+
+mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+$db = new mysqli('127.0.0.1', 'root', getenv('HU_SCAN_TEST_PASSWORD'), null, (int) getenv('HU_SCAN_TEST_PORT'));
+$db->set_charset('utf8mb4');
+$database = 'hu_scan_test_' . bin2hex(random_bytes(6));
+$db->query("CREATE DATABASE {$database}");
+$db->select_db($database);
+register_shutdown_function(static fn() => $db->query("DROP DATABASE {$database}"));
+
+// Implement just the WordPress calls needed by the real schema and report queries.
+$fixture = sys_get_temp_dir() . '/'. $database . '/';
+mkdir($fixture . 'wp-admin/includes', 0700, true);
+file_put_contents($fixture . 'wp-admin/includes/upgrade.php', '<?php');
+register_shutdown_function(static function () use ($fixture) {
+    unlink($fixture . 'wp-admin/includes/upgrade.php');
+    rmdir($fixture . 'wp-admin/includes');
+    rmdir($fixture . 'wp-admin');
+    rmdir($fixture);
+});
+define('ABSPATH', $fixture);
+function add_action(...$args) {}
+function get_option($key) { return $GLOBALS['options'][$key] ?? false; }
+function update_option($key, $value, ...$args) { $GLOBALS['options'][$key] = $value; }
+function get_transient($key) { return false; }
+function dbDelta($sql) { $GLOBALS['wpdb']->query($sql); }
+class WP_REST_Request {
+    public function __construct(private array $headers) {}
+    public function get_body() { return ''; }
+    public function get_header($key) { return $this->headers[$key] ?? null; }
+}
+class WP_REST_Response {
+    public array $headers = [];
+    public function __construct($data, public int $status) {}
+    public function header($key, $value) { $this->headers[$key] = $value; }
+}
+$wpdb = new class($db) {
+    public string $prefix = 'test_';
+    public string $last_error = '';
+    public function __construct(private mysqli $db) {}
+    public function get_charset_collate() { return 'DEFAULT CHARACTER SET utf8mb4'; }
+    public function esc_like($text) { return addcslashes($text, '_%\\'); }
+    public function suppress_errors($value = true) { return false; }
+    public function prepare($sql, ...$args) {
+        $result = preg_replace_callback('/%[sd%]/', function ($m) use (&$args) {
+            if ($m[0] === '%%') return '%';
+            if (!$args) throw new RuntimeException('Missing SQL argument');
+            $arg = array_shift($args);
+            return $m[0] === '%d' ? (string)(int)$arg : "'" . $this->db->real_escape_string((string)$arg) . "'";
+        }, $sql);
+        if ($args) throw new RuntimeException('Extra SQL arguments');
+        return $result;
+    }
+    public function query($sql) { return $this->db->query($sql); }
+    public function get_results($sql) { return array_map(fn($row) => (object)$row, $this->query($sql)->fetch_all(MYSQLI_ASSOC)); }
+    public function get_var($sql) { return $this->query($sql)->fetch_row()[0] ?? null; }
+    public function get_row($sql) { return $this->query($sql)->fetch_object(); }
+};
+require dirname(__DIR__) . '/mu-plugins/hizliulasim-anonymous-analytics.php';
+
+$assertions = 0;
+function expect_scan(bool $ok, string $message): void {
+    $GLOBALS['assertions']++;
+    if (!$ok) throw new RuntimeException($message);
+}
+function tab(int $i): string { return sprintf('00000000-0000-4000-8000-%012d', $i); }
+function visit(int $i, int $seq, string $path, string $network, string $source = 'unattributed', string $country = 'HK'): bool {
+    $response = hizliulasim_analytics_increment(new WP_REST_Request([
+        'x-hizliulasim-analytics-tab' => tab($i), 'x-hizliulasim-analytics-path' => $path,
+        'x-hizliulasim-analytics-sequence' => (string)$seq, 'x-hizliulasim-analytics-network' => $network,
+        'x-hizliulasim-analytics-country' => $country, 'x-hizliulasim-analytics-source' => $source,
+        'x-hizliulasim-analytics-platform' => 'web',
+    ]));
+    expect_scan($response->status === 204, 'analytics request completes normally');
+    return ($response->headers['X-Hizliulasim-Analytics-Events'] ?? '') === 'omit';
+}
+$today = hizliulasim_analytics_today();
+$day = $today->format('Y-m-d');
+$network = 'hosting-' . str_repeat('a', 32);
+$other = 'hosting-' . str_repeat('b', 32);
+$stop = '/otobus-duraklari/durak-';
+expect_scan(!visit(1, 1, $stop . '1', $network, 'google'), 'search referral on shared IP');
+expect_scan(!visit(2, 1, $stop . '2', $other), 'other IP');
+expect_scan(!visit(3, 1, $stop . '3', $network), 'normal navigation');
+expect_scan(!visit(3, 2, '/yol-tarifi', $network), 'second page');
+for ($i = 4; $i <= 8; $i++) {
+    expect_scan(visit($i, 1, $stop . $i, $network) === ($i === 8), 'five distinct one-shot direct views');
+    if ($i === 4) hizliulasim_analytics_save_traffic_check(tab($i), 'clear');
+}
+hizliulasim_analytics_save_traffic_check(tab(8), 'clear');
+expect_scan(hizliulasim_analytics_traffic_check_report($day)['suspicious'] === 5, 'earlier and later clear cannot undo scan');
+$heartbeat = hizliulasim_analytics_record_presence(new WP_REST_Request([
+    'x-hizliulasim-analytics-tab' => tab(4), 'x-hizliulasim-analytics-path' => $stop . '4',
+    'x-hizliulasim-analytics-sequence' => '1',
+]));
+expect_scan(isset($heartbeat->headers['X-Hizliulasim-Analytics-Events']), 'prior session stops secondary events');
+foreach ([[9, 'ordinary', 12], [10, $other, 6]] as [$session, $networkKey, $limit]) {
+    for ($n = 1; $n <= $limit; $n++) {
+        expect_scan(visit($session, $n, $stop . (100 + $n), $networkKey, 'unattributed', 'TR') === ($n === $limit), 'distinct path burst');
+    }
+}
+$live = hizliulasim_analytics_realtime();
+$audit = hizliulasim_analytics_scan_audit($day, substr($day, 0, 8) . '01', $day, time());
+expect_scan(array_values($audit['totals']) === [[10, 3], [10, 3], [10, 3]], 'audit reconciles live, daily and monthly visitors');
+$hk = array_filter($audit['rows'], fn($row) => $row->country_code === 'HK' && str_starts_with($row->page_path, $stop));
+expect_scan(array_sum(array_column($hk, 'suspicious')) === 5 && array_sum(array_column($hk, 'hosted')) === 8, 'Hong Kong stops distinguish hosting and confirmed exclusions');
+expect_scan(!str_contains(json_encode($audit), str_repeat('a', 32)), 'audit never exposes network keys');
+expect_scan($live['presence'] === ['now'=>3, 'last_5'=>3, 'last_30'=>3], 'live visitors');
+expect_scan(array_sum($live['minutes']) === 3 && array_sum(array_column($live['pages'], 'sessions')) === 3, 'graph and last pages');
+expect_scan(hizliulasim_analytics_realtime(null, true)['excluded']['last_30'] === 7, 'separate suspicious list');
+$history = hizliulasim_analytics_history($today);
+expect_scan($history['last_7'] === 3 && $history['last_30'] === 3 && $history['series'][29]['count'] === 3, 'daily and rolling');
+expect_scan(hizliulasim_analytics_page_history($stop . '4', $today, $today)[0]['count'] === 0, 'excluded URL');
+foreach (['day', 'month'] as $period) {
+    $start = $period === 'day' ? $today : $today->modify('first day of this month');
+    $end = $period === 'day' ? $today : $today->modify('last day of this month');
+    $report = hizliulasim_analytics_period_report($period, $start, $end);
+    expect_scan($report['total'] === 3 && count($report['pages']) === 4, 'Excel totals and pages ' . $period);
+    $platform = hizliulasim_analytics_platforms_between($period, $day, $day);
+    expect_scan(array_sum(array_column($platform, 'hits')) === 4 && array_sum(array_column($platform, 'sessions')) === 3, 'platform ' . $period);
+    foreach (['source', 'country'] as $dimension) {
+        $report = hizliulasim_analytics_attribution_between($period, $dimension, $day, $day);
+        expect_scan(array_sum(array_column($report, 'sessions')) === 3, $period . ' ' . $dimension);
+    }
+}
+for ($n = 1; $n <= 15; $n++) {
+    expect_scan(!visit(11, $n, '/', $network, 'unattributed', 'JP'), 'repeated refresh is not a scan');
+}
+hizliulasim_analytics_cleanup_scans(time() + 601);
+$audit = hizliulasim_analytics_scan_audit($day, substr($day, 0, 8) . '01', $day, time());
+expect_scan(array_sum(array_column($audit['rows'], 'hosted')) === 0 && count(array_filter($audit['rows'], fn($row) => $row->country_code === 'HK')) === 5, 'country audit remains after network expiry');
+expect_scan((int)$wpdb->get_var('SELECT COUNT(*) FROM ' . hizliulasim_analytics_scan_table()) === 0, 'expiring samples');
+expect_scan(hizliulasim_analytics_traffic_check_report($day)['suspicious'] === 7, 'exclusions survive sample expiry');
+expect_scan(array_column(hizliulasim_analytics_countries_between($day, $day), 'sessions', 'code') == ['HK'=>3, 'JP'=>1], 'countries before archive');
+hizliulasim_analytics_cleanup_details($today->modify('+3 months'));
+expect_scan((int)$wpdb->get_var('SELECT COUNT(*) FROM ' . hizliulasim_analytics_pages_table()) === 0, 'raw tests have been archived');
+expect_scan(array_column(hizliulasim_analytics_countries_between($day, $day), 'sessions', 'code') == ['HK'=>3, 'JP'=>1], 'countries after archive');
+foreach (['day', 'month'] as $period) {
+    $start = $period === 'day' ? $today : $today->modify('first day of this month');
+    $end = $period === 'day' ? $today : $today->modify('last day of this month');
+    $report = hizliulasim_analytics_period_report($period, $start, $end);
+    expect_scan($report['total'] === 4 && count($report['pages']) === 5, 'archive retains visitor-only pages ' . $period);
+    $platform = hizliulasim_analytics_platforms_between($period, $start->format('Y-m-d'), $end->format('Y-m-d'));
+    expect_scan(array_sum(array_column($platform, 'hits')) === 19 && array_sum(array_column($platform, 'sessions')) === 4, 'archive platform ' . $period);
+}
+// Isolate an additional cohort after the archive, using a fresh hour's network code.
+$fresh = 'hosting-' . str_repeat('c', 32);
+$now = time();
+for ($id = 20; $id <= 25; $id++) {
+    $seen = $now - 40 - ($id === 20 ? 601 : 0);
+    $path = $stop . $id;
+    hizliulasim_analytics_track_day(tab($id), $day, $path, 'unattributed', 'TR', 'web');
+    hizliulasim_analytics_track_presence(tab($id), $seen, $path, 1, 'unattributed');
+    hizliulasim_analytics_detect_scan(tab($id), $day, $path, $fresh, $seen);
+    if ($id === 21) hizliulasim_analytics_track_presence(tab($id), $now, $path, 1, 'unattributed');
+}
+expect_scan(hizliulasim_analytics_traffic_check_report($day)['suspicious'] === 0, 'expired sample and heartbeat do not contribute');
+expect_scan(visit(26, 1, $stop . '26', $fresh, 'unattributed', 'TR'), 'same policy in Turkey');
+expect_scan(hizliulasim_analytics_traffic_check_report($day)['suspicious'] === 5, 'only five candidates were excluded');
+echo "PASS ({$assertions} MariaDB scan checks)\n";

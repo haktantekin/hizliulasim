@@ -2,6 +2,7 @@ import { getAnonymousAnalyticsSecret } from '../../../../lib/anonymousAnalyticsS
 import { classifyAnalyticsBot } from '../../../../lib/analyticsBot.ts';
 import { defaultAnalyticsApi, getAnalyticsUpstream } from '../upstream.ts';
 import { trafficCheckEnabled } from '../traffic-check/config.ts';
+import { analyticsNetwork } from '../traffic-check/network.ts';
 import { analyticsPlatform } from './platform.ts';
 import { getAnalyticsPublicPath } from './path.ts';
 import { analyticsSourceHeader, isAnalyticsSource } from './source.ts';
@@ -11,6 +12,7 @@ const TAB_HEADER = 'X-Hizliulasim-Analytics-Tab';
 const PATH_HEADER = 'X-Hizliulasim-Analytics-Path';
 const SEQUENCE_HEADER = 'X-Hizliulasim-Analytics-Sequence';
 const COUNTRY_HEADER = 'X-Hizliulasim-Analytics-Country';
+const EVENTS_HEADER = 'X-Hizliulasim-Analytics-Events';
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const PAGE_SEQUENCE = /^[1-9][0-9]{0,8}$/u;
 
@@ -111,6 +113,7 @@ export function createAnalyticsPost(event: AnalyticsEvent, {
     if (event === 'page-view' && tabId !== null && vercelRuntime) {
       const country = request.headers.get('x-vercel-ip-country');
       if (country !== null && /^[A-Z]{2}$/u.test(country)) headers[COUNTRY_HEADER] = country;
+      if (path) headers['X-Hizliulasim-Analytics-Network'] = analyticsNetwork(request.headers, secret);
     }
     try {
       const result = await fetchImpl(upstream, {
@@ -124,7 +127,9 @@ export function createAnalyticsPost(event: AnalyticsEvent, {
       });
       if (result.status !== 204) return emptyResponse(502);
       const response = emptyResponse(204);
-      if (observeTraffic && event === 'page-view' && tabId && path) {
+      if (result.headers.get(EVENTS_HEADER) === 'omit') {
+        response.headers.set(EVENTS_HEADER, 'omit');
+      } else if (observeTraffic && event === 'page-view' && tabId && path) {
         // Only ask for a check once the ordinary visitor record already exists.
         response.headers.set('X-Hizliulasim-Analytics-Check', 'basic');
       }
