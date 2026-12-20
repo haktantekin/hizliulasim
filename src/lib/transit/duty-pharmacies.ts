@@ -1,5 +1,6 @@
 import type { Coordinate } from './contracts.ts';
 import { haversineDistanceMeters } from './distance.ts';
+export { formatTransitDistance as formatDutyPharmacyDistance } from './distance.ts';
 
 export type DutyPharmacy = {
   id: string;
@@ -22,8 +23,6 @@ export type DutyPharmacyCollection = {
 const localTime = /^(?:[01]\d|2[0-3]):[0-5]\d$/u;
 const maxNearbyDistanceMeters = 10_000;
 const maxNearbyPharmacies = 10;
-const meters = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 0 });
-const kilometers = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 1 });
 
 export const dutyPharmacyMapUrl = '/yol-tarifi?katman=eczaneler';
 export const dutyPharmacyFinderUrl = '/nobetci-eczaneler';
@@ -85,8 +84,4 @@ export function formatDutyPharmacyHours(opensAt: string | null, closesAt: string
   if (opensAt && closesAt) return `${opensAt}–${closesAt}${closesAt <= opensAt ? ' (ertesi gün)' : ''}`;
   if (opensAt) return `Açılış ${opensAt}`;
   return closesAt ? `Kapanış ${closesAt}` : null;
-}
-
-export function formatDutyPharmacyDistance(distanceMeters: number): string {
-  return distanceMeters < 1_000 ? `${meters.format(distanceMeters)} m` : `${kilometers.format(distanceMeters / 1_000)} km`;
 }

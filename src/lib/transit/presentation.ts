@@ -1,7 +1,7 @@
 import { BROKEN_DURAK_SLUGS } from '../../broken-redirects.ts';
 import { buildDurakSlug } from '../slugify.ts';
 import type {
-  RoutePreference, RouteTravelMode, TransitBoardingPoint, TransitItinerary, TransitMode, TransitProviderCoverage,
+  Coordinate, RoutePreference, RouteTravelMode, TransitBoardingPoint, TransitItinerary, TransitMode, TransitProviderCoverage,
 } from './contracts.ts';
 import { coordinatesInRouteSearchArea } from './route-search-area.ts';
 import { formatIstanbulTimeInput, getArrivalInputError, parseIstanbulTimeInput } from './planner-time.ts';
@@ -164,6 +164,7 @@ export type PlannerEndpointRole = 'origin' | 'destination';
 export interface PlannerPrediction {
   id: string;
   description: string;
+  coordinate?: Coordinate;
 }
 
 type ShortcutRouteIntent = { destination: PlannerLocation; departureAt: string };

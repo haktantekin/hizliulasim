@@ -262,7 +262,7 @@ function PlannerControls({
   const activeSavedPanel = useRef<TransitSavedPanelView | null>(null);
   useEffect(() => { activeSavedPanel.current = savedPanel; }, [savedPanel]);
   useTransitLocationLookup('origin', origin.lookup, dispatch);
-  useTransitLocationLookup('destination', destination.lookup, dispatch);
+  useTransitLocationLookup('destination', destination.lookup, dispatch, !compact);
   useTransitLocationLookup('destination', savedPanel?.kind === 'place' ? shortcutLocation.lookup : idleLookup, editShortcut);
   useRouteRequest(route, dispatch);
 
@@ -564,6 +564,7 @@ function PlannerControls({
         <TransitLocationField
           role="destination"
           {...destination}
+          distanceOrigin={!compact && origin.usesCurrentLocation ? origin.value ?? undefined : undefined}
           locked={destinationLocked}
           allowCurrentLocation={currentLocationButtons.destination}
           savedLocations={compact ? undefined : saved}

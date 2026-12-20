@@ -3,6 +3,13 @@ import type { Coordinate } from './contracts.ts';
 const earthRadiusMeters = 6_371_000;
 export const transitWalkingMetersPerSecond = 1.1;
 
+const meters = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 0 });
+const kilometers = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 1 });
+
+export function formatTransitDistance(distanceMeters: number): string {
+  return distanceMeters < 1_000 ? `${meters.format(distanceMeters)} m` : `${kilometers.format(distanceMeters / 1_000)} km`;
+}
+
 export function haversineDistanceMeters(from: Coordinate, to: Coordinate): number {
   const radians = Math.PI / 180;
   const latitudeDelta = (to[0] - from[0]) * radians;

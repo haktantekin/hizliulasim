@@ -1,8 +1,12 @@
 'use client';
 
-import { useEffect, type Dispatch } from 'react';
+import { useQueries, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useState, type Dispatch } from 'react';
 import { requestCurrentPosition } from '@/lib/browserGeolocation';
+import type { Coordinate } from '@/lib/transit/contracts';
+import { sortByProximity, stationSuggestions, type DistanceSuggestion } from '@/lib/transit/destination-suggestions';
 import type { PlannerAction, PlannerEndpointRole, PlannerLookup, PlannerPrediction } from '@/lib/transit/presentation';
+import type { PlannerLocation } from '@/lib/transit/share-url';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object';
@@ -26,7 +30,45 @@ async function fetchPlaceData(path: 'autocomplete' | 'details', params: URLSearc
   return response.json();
 }
 
-export function useTransitLocationLookup(role: PlannerEndpointRole, lookup: PlannerLookup, dispatch: Dispatch<PlannerAction>) {
+function placeCoordinates(id: string) {
+  return {
+    queryKey: ['transit-place-coordinate', id],
+    staleTime: 5 * 60_000,
+    retry: false,
+    queryFn: async ({ signal }: { signal: AbortSignal }): Promise<Coordinate> => {
+      const payload = await fetchPlaceData('details', new URLSearchParams({ place_id: id }), signal);
+      if (!isRecord(payload) || typeof payload.lat !== 'number' || typeof payload.lng !== 'number') {
+        throw new Error('Invalid place coordinates');
+      }
+      return [payload.lat, payload.lng];
+    },
+  };
+}
+
+export function useNearbyPredictions(lookup: PlannerLookup, origin?: PlannerLocation): DistanceSuggestion[] {
+  const predictions = lookup.kind === 'suggestions' ? lookup.predictions : undefined;
+  const nearby = origin && predictions && predictions.length > 1 ? predictions : undefined;
+  // Don't request place details while typing. Cache only public place IDs and
+  // coordinates, never the rider's position. Local stations need no requests.
+  const [settled, setSettled] = useState<PlannerPrediction[]>();
+  useEffect(() => {
+    if (!nearby?.some(item => !item.coordinate)) return;
+    const timer = setTimeout(() => setSettled(nearby), 400);
+    return () => clearTimeout(timer);
+  }, [nearby]);
+  const places = nearby && nearby === settled ? nearby.filter(item => !item.coordinate).slice(0, 5) : [];
+  const details = useQueries({ queries: places.map(item => placeCoordinates(item.id)) });
+  // Sort once per list, so each network response doesn't move items under the user's finger.
+  if (!origin || !nearby || details.some(result => result.isPending)) return predictions ?? [];
+  const coordinates = new Map<string, Coordinate>();
+  details.forEach(({ data }, index) => { if (data) coordinates.set(places[index].id, data); });
+  return sortByProximity(nearby, origin, coordinates);
+}
+
+export function useTransitLocationLookup(
+  role: PlannerEndpointRole, lookup: PlannerLookup, dispatch: Dispatch<PlannerAction>, includeStations = false,
+) {
+  const client = useQueryClient();
   useEffect(() => {
     if (lookup.kind === 'geolocation') {
       const { id } = lookup;
@@ -60,15 +102,15 @@ export function useTransitLocationLookup(role: PlannerEndpointRole, lookup: Plan
     const timer = setTimeout(async () => {
       try {
         if (lookup.kind === 'search') {
-          const payload = await fetchPlaceData('autocomplete', new URLSearchParams({ input: lookup.query }), signal);
-          if (!signal.aborted) dispatch({ type: 'suggestions', role, id, predictions: readPredictions(payload) });
+          const stations = includeStations ? stationSuggestions(lookup.query) : undefined;
+          const predictions = stations ?? readPredictions(
+            await fetchPlaceData('autocomplete', new URLSearchParams({ input: lookup.query }), signal),
+          );
+          if (!signal.aborted) dispatch({ type: 'suggestions', role, id, predictions });
         } else {
           const { prediction } = lookup;
-          const payload = await fetchPlaceData('details', new URLSearchParams({ place_id: prediction.id }), signal);
-          if (!isRecord(payload) || typeof payload.lat !== 'number' || typeof payload.lng !== 'number') {
-            throw new Error('Invalid place coordinates');
-          }
-          const value = { name: prediction.description, latitude: payload.lat, longitude: payload.lng };
+          const [latitude, longitude] = prediction.coordinate ?? await client.fetchQuery<Coordinate>(placeCoordinates(prediction.id));
+          const value = { name: prediction.description, latitude, longitude };
           if (!signal.aborted) dispatch({ type: 'resolve-location', role, id, value });
         }
       } catch {
@@ -83,5 +125,5 @@ export function useTransitLocationLookup(role: PlannerEndpointRole, lookup: Plan
       clearTimeout(timer);
       controller.abort();
     };
-  }, [dispatch, lookup, role]);
+  }, [client, dispatch, includeStations, lookup, role]);
 }

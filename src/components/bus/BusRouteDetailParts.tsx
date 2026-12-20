@@ -75,20 +75,26 @@ export function BusRouteDaySelector<T extends number | string>({ days, selected,
   );
 }
 
-export function BusRouteTimeGrid({ times }: { times: readonly string[] }) {
+type BusRouteTimeCell = string | { time: string; footnote?: { number: number; id: string } };
+
+export function BusRouteTimeGrid({ times }: { times: readonly BusRouteTimeCell[] }) {
   return (
     <div data-schedule-visible={times.length > 0} className="grid grid-cols-4 gap-1.5 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10">
-      {times.map((time, index) => (
-        <div key={`${time}-${index}`} className="break-words rounded bg-gray-50 px-2 py-1.5 text-center font-mono text-sm text-gray-700">
-          {time}
-        </div>
-      ))}
+      {times.map((cell, index) => {
+        const { time, footnote } = typeof cell === 'string' ? { time: cell } : cell;
+        return (
+          <div key={`${time}-${index}`} aria-describedby={footnote?.id}
+            className="break-words rounded bg-gray-50 px-2 py-1.5 text-center font-mono text-sm text-gray-700">
+            {footnote ? <><span>{time}</span><sup className="ml-0.5 text-[10px] font-semibold text-brand-soft-blue">{footnote.number}</sup></> : time}
+          </div>
+        );
+      })}
     </div>
   );
 }
 
 export function BusRouteStopCard({ code, name, detail, order, href, first, last, selected, passed }: {
-  code: string;
+  code?: string;
   name: string;
   detail?: string;
   order: number;
@@ -105,10 +111,13 @@ export function BusRouteStopCard({ code, name, detail, order, href, first, last,
     <div className="flex items-start justify-between gap-2">
       <div className="min-w-0">
         <div className={`break-words text-sm font-medium transition-colors ${selected ? 'text-brand-orange' : 'text-gray-900 group-hover:text-brand-soft-blue'}`}>{name}</div>
-        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-gray-500">
-          <span className="font-mono">{code}</span>
-          {detail && <><span aria-hidden="true">•</span><span>{detail}</span></>}
-        </div>
+        {(code || detail) && (
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-gray-500">
+            {code && <span className="font-mono">{code}</span>}
+            {code && detail && <span aria-hidden="true">•</span>}
+            {detail && <span>{detail}</span>}
+          </div>
+        )}
         {selected && <span className="mt-1.5 inline-block text-xs font-medium text-brand-orange">📍 Bulunduğunuz durak</span>}
       </div>
       <div className="shrink-0 font-mono text-xs text-gray-400">{order}</div>

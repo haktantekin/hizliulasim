@@ -1,14 +1,18 @@
 import { useEffect, useId, useRef, useState, type Dispatch, type KeyboardEvent, type ReactNode } from 'react';
 import { Briefcase, BusFront, House, Loader2, LocateFixed, LockKeyhole, MapPin, X, type LucideIcon } from 'lucide-react';
-import type { PlannerAction, PlannerEndpoint, PlannerEndpointRole, PlannerPrediction } from '@/lib/transit/presentation';
+import type { DistanceSuggestion } from '@/lib/transit/destination-suggestions';
+import { formatTransitDistance } from '@/lib/transit/distance';
+import type { PlannerAction, PlannerEndpoint, PlannerEndpointRole } from '@/lib/transit/presentation';
 import type { SavedTransit } from '@/lib/transit/saved-transit';
 import type { PlannerLocation } from '@/lib/transit/share-url';
+import { useNearbyPredictions } from './useTransitLocationLookup';
 
 export interface TransitLocationFieldProps extends PlannerEndpoint {
   role: PlannerEndpointRole;
   label?: string;
   hideLabel?: boolean;
   focusOnEntry?: boolean;
+  distanceOrigin?: PlannerLocation;
   allowCurrentLocation: boolean;
   locked?: boolean;
   reserveStatusSpace?: boolean;
@@ -26,7 +30,7 @@ interface SavedLocationSuggestion {
   location: PlannerLocation;
 }
 
-type LocationSuggestion = PlannerPrediction | SavedLocationSuggestion;
+type LocationSuggestion = DistanceSuggestion | SavedLocationSuggestion;
 
 const shortcutOptions = [
   { key: 'home', title: 'Ev', icon: House },
@@ -49,7 +53,7 @@ function getSavedSuggestions({ places, stops }: SavedTransit): SavedLocationSugg
 
 export default function TransitLocationField({
   role, label = role === 'origin' ? 'Başlangıç' : 'Hedef', hideLabel, focusOnEntry, value, query, lookup, allowCurrentLocation,
-  locked, reserveStatusSpace, savedLocations, sideAction, className = '', dispatch,
+  locked, reserveStatusSpace, savedLocations, sideAction, className = '', distanceOrigin, dispatch,
 }: TransitLocationFieldProps) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
@@ -60,12 +64,17 @@ export default function TransitLocationField({
   // and bringing up the mobile keyboard behind the location permission dialog.
   const [visibility, setOpen] = useState<boolean | 'initial'>(lookup.kind === 'search' ? 'initial' : false);
   const open = visibility === 'initial' ? lookup.kind === 'search' || lookup.kind === 'suggestions' : visibility;
-  const [activeIndex, setActiveIndex] = useState(-1);
+  const [activeKey, setActiveKey] = useState<string>();
   const listId = `${id}-suggestions`;
   const statusId = `${id}-status`;
   const canShowSaved = !locked && lookup.kind === 'idle' && (!query.trim() || value !== null);
-  const suggestions: LocationSuggestion[] = lookup.kind === 'suggestions' ? lookup.predictions
+  const predictions = useNearbyPredictions(lookup, open ? distanceOrigin : undefined);
+  const suggestions: LocationSuggestion[] = lookup.kind === 'suggestions' ? predictions
     : canShowSaved && savedLocations ? getSavedSuggestions(savedLocations) : [];
+  const activeIndex = suggestions.findIndex(item => item.id === activeKey);
+  const hasDistances = predictions[0]?.distanceMeters !== undefined;
+  const allMeasured = hasDistances && predictions.every(item => item.distanceMeters !== undefined);
+  const stationList = predictions[0]?.id.startsWith('marmaray:');
   const expanded = !locked && open && suggestions.length > 0;
   const active = expanded && suggestions[activeIndex];
   const activeId = active ? `${listId}-${activeIndex}` : undefined;
@@ -92,7 +101,7 @@ export default function TransitLocationField({
 
   function closeSuggestions() {
     setOpen(false);
-    setActiveIndex(-1);
+    setActiveKey(undefined);
   }
 
   function choosePlace(suggestion: LocationSuggestion) {
@@ -102,7 +111,7 @@ export default function TransitLocationField({
   }
 
   function editLocation(text: string) {
-    setActiveIndex(-1);
+    setActiveKey(undefined);
     setOpen(true);
     dispatch({ type: 'edit-location', role, query: text });
   }
@@ -120,7 +129,7 @@ export default function TransitLocationField({
       const from = active ? activeIndex : (direction === 1 ? -1 : 0);
       const nextIndex = (from + direction + suggestions.length) % suggestions.length;
       setOpen(true);
-      setActiveIndex(nextIndex);
+      setActiveKey(suggestions[nextIndex].id);
     }
   }
 
@@ -198,37 +207,57 @@ export default function TransitLocationField({
               )}
             </div>
             {expanded && (
-              <ul
-                id={listId}
-                role="listbox"
-                aria-label={`${label} konum önerileri`}
-                className="absolute z-30 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border border-gray-200 bg-white shadow-lg"
-              >
-                {suggestions.map((suggestion, index) => (
-                  <li key={suggestion.id} role="presentation">
-                    <button
-                      id={`${listId}-${index}`}
-                      type="button"
-                      role="option"
-                      aria-selected={index === activeIndex}
-                      tabIndex={-1}
-                      onMouseDown={(event) => event.preventDefault()}
-                      onClick={() => choosePlace(suggestion)}
-                      className="w-full border-b border-gray-100 px-3 py-2.5 text-left text-sm text-gray-800 hover:bg-gray-50 aria-selected:bg-brand-light-blue/40"
-                    >
-                      {'location' in suggestion ? (
-                        <span className="flex items-center gap-2 text-brand-dark-blue">
-                          <suggestion.icon aria-hidden="true" className="size-4 shrink-0" />
-                          <span className="grid min-w-0 gap-0.5">
-                            <span className="leading-snug font-semibold wrap-break-word">{suggestion.title}</span>
-                            {suggestion.detail && <span className="text-xs leading-snug text-gray-600 wrap-break-word">{suggestion.detail}</span>}
+              <div className="absolute z-30 mt-1 w-full overflow-hidden rounded-xl border border-gray-200 bg-white shadow-lg">
+                {(hasDistances || stationList) && (
+                  <div className="flex items-center justify-between gap-1 border-b border-gray-100 bg-gray-50 px-3 py-1.5 text-xs text-gray-600">
+                    <span>{hasDistances ? 'Kuş uçuşu mesafe' : 'Marmaray istasyonları'}</span>
+                    {stationList && <span>© OpenStreetMap</span>}
+                  </div>
+                )}
+                <ul
+                  id={listId}
+                  role="listbox"
+                  aria-label={`${label} konum önerileri`}
+                  className="max-h-56 overflow-y-auto overscroll-contain"
+                >
+                  {suggestions.map((suggestion, index) => (
+                    <li key={suggestion.id} role="presentation">
+                      <button
+                        id={`${listId}-${index}`}
+                        type="button"
+                        role="option"
+                        aria-selected={index === activeIndex}
+                        tabIndex={-1}
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={() => choosePlace(suggestion)}
+                        className="w-full border-b border-gray-100 px-3 py-2.5 text-left text-sm text-gray-800 hover:bg-gray-50 aria-selected:bg-brand-light-blue/40"
+                      >
+                        {'location' in suggestion ? (
+                          <span className="flex items-center gap-2 text-brand-dark-blue">
+                            <suggestion.icon aria-hidden="true" className="size-4 shrink-0" />
+                            <span className="grid min-w-0 gap-0.5">
+                              <span className="leading-snug font-semibold wrap-break-word">{suggestion.title}</span>
+                              {suggestion.detail && <span className="text-xs leading-snug text-gray-600 wrap-break-word">{suggestion.detail}</span>}
+                            </span>
                           </span>
-                        </span>
-                      ) : suggestion.description}
-                    </button>
-                  </li>
-                ))}
-              </ul>
+                        ) : suggestion.distanceMeters === undefined ? suggestion.description : (
+                          <span className="flex items-start justify-between gap-2">
+                            <span className="grid min-w-0 gap-1 wrap-break-word">
+                              {index === 0 && allMeasured && (
+                                <span className="w-fit rounded-md bg-emerald-50 px-1.5 py-0.5 text-xs font-semibold text-emerald-800">En yakın</span>
+                              )}
+                              <span className={index === 0 ? 'font-semibold' : undefined}>{suggestion.description}</span>
+                            </span>
+                            <span className="shrink-0 rounded-md bg-blue-50 px-1.5 py-0.5 text-xs font-semibold whitespace-nowrap text-brand-dark-blue tabular-nums">
+                              <span className="sr-only">Kuş uçuşu </span>{formatTransitDistance(suggestion.distanceMeters)}
+                            </span>
+                          </span>
+                        )}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             )}
           </>
         )}

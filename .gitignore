@@ -96,6 +96,7 @@ settings.json
 !src/lib/konyaSnapshot.test.ts
 !src/lib/adanaSnapshot.test.ts
 !src/lib/eskisehirSnapshot.test.ts
+!src/lib/eskisehirPilotMap.test.ts
 !src/lib/analyticsBot.test.ts
 !src/app/api/analytics/traffic-check/route.test.ts
 !src/components/analytics/trafficCheck.test.ts
@@ -108,6 +109,7 @@ settings.json
 !src/app/api/transit/points/handler.test.ts
 !src/lib/maps/walkingDirections.test.ts
 !src/lib/transit/journey.test.ts
+!src/lib/transit/destination-suggestions.test.ts
 !src/components/bus/bus-route-tabs.test.ts
 !src/lib/auth/google.test.ts
 !src/app/api/auth/google/route.test.ts

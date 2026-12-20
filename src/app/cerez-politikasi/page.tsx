@@ -60,7 +60,8 @@ export default function Page() {
         </p>
         <p>
           Günlük ziyaret istatistikleri için bağlantıya göre tahmin edilen ülkenin iki harfli kodu kullanılır.
-          Bu ölçümde IP adresi saklanmaz. Ülke bilgisi panelde ve indirilen raporda günlük oturum toplamı olarak gösterilir.
+          Bu ölçümde IP adresi saklanmaz. Ülke ve trafik kaynağı, günlük ve aylık oturum toplamları olarak gösterilir.
+          Arşivlenen ülke ve kaynak raporları toplu sayılardan oluşur.
         </p>
 
         <h2>Anonim toplu etkileşimler</h2>
