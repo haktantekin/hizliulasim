@@ -110,6 +110,14 @@ class TestAnalyticsWpdb
 
     public function get_var(array $statement): ?string
     {
+        if (str_starts_with($statement[0], "SELECT COUNT(DISTINCT tab_hash) FROM test_hizliulasim_analytics_pages WHERE page_path = '' AND country_code = %s")) {
+            [$code, $first, $last] = $statement[1];
+            $keys = [];
+            foreach ($this->dailyCountries as $day => $countries) {
+                if ($day >= $first && $day <= $last) $keys += array_filter($countries, static fn($c) => $c === $code);
+            }
+            return (string) count($keys);
+        }
         if ($statement[0] === 'SELECT verdict FROM test_hizliulasim_analytics_traffic_checks WHERE view_date = %s AND tab_hash = %s') {
             [$day, $hash] = $statement[1];
             return $this->trafficChecks[$day][$hash] ?? null;
@@ -389,8 +397,19 @@ class TestAnalyticsWpdb
                 }
             }
         }
-        check(str_contains($statement[0], 'excluded.view_date = visit.view_date AND excluded.tab_hash = visit.tab_hash')
-            && str_contains($statement[0], "excluded.verdict IN ('suspicious', 'verified')"), 'filter matches the session and the exact day');
+        if (get_option(HIZLIULASIM_ANALYTICS_TRAFFIC_CHECK_SCHEMA_OPTION) === '1') {
+            check(str_contains($statement[0], 'excluded.view_date = visit.view_date AND excluded.tab_hash = visit.tab_hash')
+                && str_contains($statement[0], "excluded.verdict IN ('suspicious', 'verified')"), 'filter matches the session and the exact day');
+        }
+        if (hizliulasim_analytics_has_country()) {
+            check(str_contains($statement[0], "geo.view_date = visit.view_date AND geo.tab_hash = visit.tab_hash")
+                && str_contains($statement[0], "geo.page_path = '' AND geo.country_code = 'HK'"), 'country filter covers the whole session day');
+            foreach ($copy->dailyCountries as $day => $countries) {
+                foreach ($countries as $hash => $code) {
+                    if ($code === 'HK') unset($copy->uniqueRows[$day][$hash], $copy->dailySources[$day][$hash], $copy->dailyCountries[$day][$hash]);
+                }
+            }
+        }
         $statement[0] = str_replace([hizliulasim_analytics_visitor_pages_sql(), hizliulasim_analytics_visitor_pages_sql(true)],
             hizliulasim_analytics_pages_table(), $statement[0]);
         check(!str_contains($statement[0], 'AS visitors'), 'all filtered sources resolved');

@@ -2,7 +2,7 @@ import type { checkBotId } from 'botid/server';
 import { classifyAnalyticsBot } from '../../../../lib/analyticsBot.ts';
 import { getAnonymousAnalyticsSecret } from '../../../../lib/anonymousAnalyticsSecret.ts';
 import { defaultAnalyticsApi, getAnalyticsUpstream } from '../upstream.ts';
-import { trafficCheckEnabled } from './config.ts';
+import { countryLogOnly, trafficCheckEnabled } from './config.ts';
 
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const UUID_BYTES = 36;
@@ -89,7 +89,8 @@ export function createTrafficCheckPost({
     if (!origin || (origin !== url.origin && origin !== siteOrigin)
       || (fetchSite && fetchSite !== 'same-origin')) return emptyResponse(403);
     if (request.method !== 'POST' || url.search || request.headers.has('content-encoding')) return emptyResponse(400);
-    if (!vercelProduction || !upstream || !secret || classifyAnalyticsBot(request.headers.get('user-agent'))) {
+    if (!vercelProduction || !upstream || !secret || countryLogOnly(request.headers, vercelProduction)
+      || classifyAnalyticsBot(request.headers.get('user-agent'))) {
       return emptyResponse(204);
     }
     const tab = await readTab(request);

@@ -101,19 +101,32 @@ function hizliulasim_analytics_traffic_check_report(string $day): ?array {
 /** Only reporting queries use this source. Keep raw page rows for the BotID drill-down. */
 function hizliulasim_analytics_visitor_pages_sql(bool $keep_periods = false): string {
     $pages = hizliulasim_analytics_pages_table();
-    if (get_option(HIZLIULASIM_ANALYTICS_TRAFFIC_CHECK_SCHEMA_OPTION) !== '1') {
+    $joins = '';
+    $rules = [];
+    if (get_option(HIZLIULASIM_ANALYTICS_TRAFFIC_CHECK_SCHEMA_OPTION) === '1') {
+        $checks = hizliulasim_analytics_traffic_check_table();
+        $joins .= " LEFT JOIN {$checks} AS excluded ON excluded.view_date = visit.view_date AND excluded.tab_hash = visit.tab_hash
+            AND excluded.verdict IN ('suspicious', 'verified')";
+        $rules[] = 'excluded.tab_hash IS NULL';
+    }
+    // Only the site marker has a country code. Match it to all pages of that
+    // day's session, including those counted before the country log was added.
+    if (hizliulasim_analytics_has_country()) {
+        $code = HIZLIULASIM_ANALYTICS_LOG_ONLY;
+        $joins .= " LEFT JOIN {$pages} AS geo ON geo.view_date = visit.view_date AND geo.tab_hash = visit.tab_hash
+            AND geo.page_path = '' AND geo.country_code = '{$code}'";
+        $rules[] = 'geo.tab_hash IS NULL';
+    }
+    if (!$rules) {
         return $pages;
     }
-
-    $checks = hizliulasim_analytics_traffic_check_table();
+    $included = implode(' AND ', $rules);
     // For overall totals, a day/month with only excluded traffic must still have a zero row.
     $columns = $keep_periods
-        ? 'visit.view_date, visit.page_path, CASE WHEN excluded.tab_hash IS NULL THEN visit.tab_hash END AS tab_hash'
+        ? "visit.view_date, visit.page_path, CASE WHEN {$included} THEN visit.tab_hash END AS tab_hash"
         : 'visit.*';
-    $filter = $keep_periods ? '' : ' WHERE excluded.tab_hash IS NULL';
-    return "(SELECT {$columns} FROM {$pages} AS visit
-        LEFT JOIN {$checks} AS excluded ON excluded.view_date = visit.view_date AND excluded.tab_hash = visit.tab_hash
-            AND excluded.verdict IN ('suspicious', 'verified'){$filter}) AS visitors";
+    $filter = $keep_periods ? '' : " WHERE {$included}";
+    return "(SELECT {$columns} FROM {$pages} AS visit{$joins}{$filter}) AS visitors";
 }
 
 /** @return list<array{path: string, suspicious: int, verified: int}>|null */

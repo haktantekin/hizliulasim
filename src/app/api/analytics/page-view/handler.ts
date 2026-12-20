@@ -1,7 +1,7 @@
 import { getAnonymousAnalyticsSecret } from '../../../../lib/anonymousAnalyticsSecret.ts';
 import { classifyAnalyticsBot } from '../../../../lib/analyticsBot.ts';
 import { defaultAnalyticsApi, getAnalyticsUpstream } from '../upstream.ts';
-import { trafficCheckEnabled } from '../traffic-check/config.ts';
+import { countryLogOnly, trafficCheckEnabled } from '../traffic-check/config.ts';
 import { analyticsNetwork } from '../traffic-check/network.ts';
 import { analyticsPlatform } from './platform.ts';
 import { getAnalyticsPublicPath } from './path.ts';
@@ -54,6 +54,12 @@ export function createAnalyticsPost(event: AnalyticsEvent, {
     // Proxy records the original document request, including for non-JS crawlers.
     // A crawler running our client must never start a session or contribute events.
     if (classifyAnalyticsBot(request.headers.get('user-agent'))) return emptyResponse(204);
+    const logOnly = countryLogOnly(request.headers, vercelRuntime);
+    if (logOnly && (event !== 'page-view' || !request.headers.has(TAB_HEADER))) {
+      const response = emptyResponse(204);
+      response.headers.set(EVENTS_HEADER, 'omit');
+      return response;
+    }
 
     if (event !== 'page-view' && event !== 'presence') {
       if (requestUrl.search || request.headers.has('content-encoding')) return emptyResponse(400);
@@ -93,11 +99,11 @@ export function createAnalyticsPost(event: AnalyticsEvent, {
 
     const headers: Record<string, string> = { 'X-Hizliulasim-Analytics-Key': secret };
     if (tabId !== null) headers[TAB_HEADER] = tabId;
-    const path = getAnalyticsPublicPath(request.headers.get(PATH_HEADER));
+    const path = logOnly ? null : getAnalyticsPublicPath(request.headers.get(PATH_HEADER));
     if (path !== null) headers[PATH_HEADER] = path;
-    const sequence = request.headers.get(SEQUENCE_HEADER);
+    const sequence = logOnly ? null : request.headers.get(SEQUENCE_HEADER);
     if (tabId !== null && sequence !== null && PAGE_SEQUENCE.test(sequence)) headers[SEQUENCE_HEADER] = sequence;
-    const source = request.headers.get(analyticsSourceHeader);
+    const source = logOnly ? null : request.headers.get(analyticsSourceHeader);
     if (tabId !== null && isAnalyticsSource(source)) {
       if (source === 'claude' || source === 'gemini' || source === 'perplexity') {
         headers[analyticsSourceHeader] = source === 'gemini' ? 'google' : 'other';
@@ -106,7 +112,7 @@ export function createAnalyticsPost(event: AnalyticsEvent, {
         headers[analyticsSourceHeader] = source;
       }
     }
-    if (event === 'page-view' && tabId !== null) {
+    if (!logOnly && event === 'page-view' && tabId !== null) {
       const platform = analyticsPlatform(request.headers);
       if (platform) headers['X-Hizliulasim-Analytics-Platform'] = platform;
     }
@@ -127,7 +133,7 @@ export function createAnalyticsPost(event: AnalyticsEvent, {
       });
       if (result.status !== 204) return emptyResponse(502);
       const response = emptyResponse(204);
-      if (result.headers.get(EVENTS_HEADER) === 'omit') {
+      if (logOnly || result.headers.get(EVENTS_HEADER) === 'omit') {
         response.headers.set(EVENTS_HEADER, 'omit');
       } else if (observeTraffic && event === 'page-view' && tabId && path) {
         // Only ask for a check once the ordinary visitor record already exists.

@@ -26,6 +26,15 @@ async function assertEmpty(response: Response, status = 204) {
   assert.equal(await response.text(), '');
 }
 
+test('country-log visits do not start a bot check or send a verdict', async t => {
+  const checkBotId = t.mock.fn(async () => clear);
+  const fetchImpl = t.mock.fn<typeof fetch>(async () => new Response(null, { status: 204 }));
+  const post = createTrafficCheckPost({ ...config, checkBotId, fetchImpl });
+  await assertEmpty(await post(request({ 'x-vercel-ip-country': 'HK' })));
+  assert.equal(checkBotId.mock.callCount(), 0);
+  assert.equal(fetchImpl.mock.callCount(), 0);
+});
+
 test('checks Basic only and forwards one bodyless observation with no client-supplied identity or verdict headers', async (t) => {
   const checkBotId = t.mock.fn(async () => clear);
   const fetchImpl = t.mock.fn<typeof fetch>(async () => new Response(null, { status: 204 }));

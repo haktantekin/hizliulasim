@@ -70,7 +70,7 @@ function expect_scan(bool $ok, string $message): void {
     if (!$ok) throw new RuntimeException($message);
 }
 function tab(int $i): string { return sprintf('00000000-0000-4000-8000-%012d', $i); }
-function visit(int $i, int $seq, string $path, string $network, string $source = 'unattributed', string $country = 'HK'): bool {
+function visit(int $i, int $seq, string $path, string $network, string $source = 'unattributed', string $country = 'SG'): bool {
     $response = hizliulasim_analytics_increment(new WP_REST_Request([
         'x-hizliulasim-analytics-tab' => tab($i), 'x-hizliulasim-analytics-path' => $path,
         'x-hizliulasim-analytics-sequence' => (string)$seq, 'x-hizliulasim-analytics-network' => $network,
@@ -108,8 +108,8 @@ foreach ([[9, 'ordinary', 12], [10, $other, 6]] as [$session, $networkKey, $limi
 $live = hizliulasim_analytics_realtime();
 $audit = hizliulasim_analytics_scan_audit($day, substr($day, 0, 8) . '01', $day, time());
 expect_scan(array_values($audit['totals']) === [[10, 3], [10, 3], [10, 3]], 'audit reconciles live, daily and monthly visitors');
-$hk = array_filter($audit['rows'], fn($row) => $row->country_code === 'HK' && str_starts_with($row->page_path, $stop));
-expect_scan(array_sum(array_column($hk, 'suspicious')) === 5 && array_sum(array_column($hk, 'hosted')) === 8, 'Hong Kong stops distinguish hosting and confirmed exclusions');
+$sg = array_filter($audit['rows'], fn($row) => $row->country_code === 'SG' && str_starts_with($row->page_path, $stop));
+expect_scan(array_sum(array_column($sg, 'suspicious')) === 5 && array_sum(array_column($sg, 'hosted')) === 8, 'other countries distinguish hosting and confirmed exclusions');
 expect_scan(!str_contains(json_encode($audit), str_repeat('a', 32)), 'audit never exposes network keys');
 expect_scan($live['presence'] === ['now'=>3, 'last_5'=>3, 'last_30'=>3], 'live visitors');
 expect_scan(array_sum($live['minutes']) === 3 && array_sum(array_column($live['pages'], 'sessions')) === 3, 'graph and last pages');
@@ -134,13 +134,39 @@ for ($n = 1; $n <= 15; $n++) {
 }
 hizliulasim_analytics_cleanup_scans(time() + 601);
 $audit = hizliulasim_analytics_scan_audit($day, substr($day, 0, 8) . '01', $day, time());
-expect_scan(array_sum(array_column($audit['rows'], 'hosted')) === 0 && count(array_filter($audit['rows'], fn($row) => $row->country_code === 'HK')) === 5, 'country audit remains after network expiry');
+expect_scan(array_sum(array_column($audit['rows'], 'hosted')) === 0 && count(array_filter($audit['rows'], fn($row) => $row->country_code === 'SG')) === 5, 'country audit remains after network expiry');
 expect_scan((int)$wpdb->get_var('SELECT COUNT(*) FROM ' . hizliulasim_analytics_scan_table()) === 0, 'expiring samples');
 expect_scan(hizliulasim_analytics_traffic_check_report($day)['suspicious'] === 7, 'exclusions survive sample expiry');
-expect_scan(array_column(hizliulasim_analytics_countries_between($day, $day), 'sessions', 'code') == ['HK'=>3, 'JP'=>1], 'countries before archive');
+// Existing HK sessions leave reports immediately. Subsequent visits write only
+// a country marker, independent of referrer, network ranges and bot checks.
+$first = substr($day, 0, 8) . '01';
+$last = $today->modify('last day of this month')->format('Y-m-d');
+$otherDay = $day === $first ? $last : $first;
+hizliulasim_analytics_track_day(tab(40), $day, $stop . '40', 'google', 'HK', 'web');
+hizliulasim_analytics_track_presence(tab(40), time(), $stop . '40', 1, 'google');
+expect_scan(hizliulasim_analytics_country_log_count('day', $day, $day) === 1, 'legacy HK available before installing log');
+expect_scan(visit(40, 2, $stop . '41', 'ordinary', 'google', 'HK'), 'returning HK session omits events');
+expect_scan(visit(41, 1, $stop . '42', $network, 'unattributed', 'HK'), 'new HK session omits events');
+expect_scan(visit(41, 2, $stop . '43', $network, 'unattributed', 'HK'), 'HK second page');
+hizliulasim_analytics_log_country(tab(41), $otherDay);
+hizliulasim_analytics_log_country(tab(42), $otherDay);
+hizliulasim_analytics_record_presence(new WP_REST_Request(['x-hizliulasim-analytics-tab'=>tab(41), 'x-hizliulasim-analytics-country'=>'HK', 'x-hizliulasim-analytics-path'=>$stop.'42']));
+foreach ([hizliulasim_analytics_pages_table(), hizliulasim_analytics_presence_table(), hizliulasim_analytics_scan_table(), hizliulasim_analytics_traffic_check_table()] as $table) {
+    expect_scan((int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$table} WHERE tab_hash = %s", hash('sha256', tab(41)))) === 0, "no HK entry in {$table}");
+}
+expect_scan(hizliulasim_analytics_country_log_count('day', $day, $day) === 2, 'old and new HK records deduplicated');
+expect_scan(hizliulasim_analytics_country_log_count('month', $first, $last) === 3, 'HK monthly distinct');
+expect_scan(hizliulasim_analytics_realtime()['presence']['last_30'] === 4, 'no old or new HK presence');
+expect_scan(hizliulasim_analytics_realtime(null, true)['excluded']['last_30'] === 7, 'country is not a bot verdict');
+expect_scan(hizliulasim_analytics_history($today)['last_30'] === 4, 'no HK rolling visits');
+expect_scan(hizliulasim_analytics_page_history($stop.'40', $today, $today)[0]['count'] === 0, 'legacy HK URL excluded');
+expect_scan(array_column(hizliulasim_analytics_countries_between($day, $day), 'sessions', 'code') == ['SG'=>3, 'JP'=>1], 'countries before archive');
 hizliulasim_analytics_cleanup_details($today->modify('+3 months'));
 expect_scan((int)$wpdb->get_var('SELECT COUNT(*) FROM ' . hizliulasim_analytics_pages_table()) === 0, 'raw tests have been archived');
-expect_scan(array_column(hizliulasim_analytics_countries_between($day, $day), 'sessions', 'code') == ['HK'=>3, 'JP'=>1], 'countries after archive');
+expect_scan(array_column(hizliulasim_analytics_countries_between($day, $day), 'sessions', 'code') == ['SG'=>3, 'JP'=>1], 'countries after archive');
+expect_scan(hizliulasim_analytics_country_log_count('day', $day, $day) === 2, 'archived HK separate day');
+expect_scan(hizliulasim_analytics_country_log_count('month', $first, $last) === 3, 'archived HK separate month');
+expect_scan((int)$wpdb->get_var("SELECT COUNT(*) FROM ".hizliulasim_analytics_country_log_table()." WHERE tab_hash <> ''") === 0, 'no key left in archive');
 foreach (['day', 'month'] as $period) {
     $start = $period === 'day' ? $today : $today->modify('first day of this month');
     $end = $period === 'day' ? $today : $today->modify('last day of this month');

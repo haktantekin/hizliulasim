@@ -58,12 +58,14 @@ export default function Page() {
           IP adresi kaydedilmez. Ağ kodu ve geçici tarama kayıtları en fazla on dakikalık karşılaştırmalarda kullanılır
           ve süresi dolan kayıtlar saatlik temizlikte silinir.
           Şüpheli oturumlar ve doğrulanmış botlar ayrı raporlanır ve ziyaretçi sayılarına katılmaz.
-          Ülke ve veri merkezi bağlantısı tek başına eleme nedeni değildir. Bu değerlendirme siteye erişimi etkilemez.
+          Ülke ve veri merkezi bağlantısı tek başına bot göstergesi sayılmaz. Bu değerlendirme siteye erişimi etkilemez.
           Kontrol sonucunu, tarihi ve geçici oturum kodunun özetini 30 gün saklarız.
           Sayıma katılmayan oturumların işaretini ilgili ayın arşivlemesi tamamlanana kadar koruruz.
         </p>
         <p>
           Günlük ziyaret istatistikleri için bağlantıya göre tahmin edilen ülkenin iki harfli kodu kullanılır.
+          Hong Kong bağlantıları yalnızca ayrı ülke kaydında sayılır. Tekrarları ayırmak için tarih, ülke kodu ve
+          geçici oturum kodunun özeti tutulur. Bu ziyaretler canlı, günlük ve aylık ziyaretçi toplamlarına katılmaz.
           Bu ölçümde IP adresi saklanmaz. Ülke ve trafik kaynağı, günlük ve aylık oturum toplamları olarak gösterilir.
           Arşivlenen ülke ve kaynak raporları toplu sayılardan oluşur.
         </p>

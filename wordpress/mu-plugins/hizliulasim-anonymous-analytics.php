@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Hızlı Ulaşım Analytics
  * Description: Hızlı Ulaşım için platform bazında canlı oturumlar, günlük ve aylık görüntüleme ve oturum istatistikleri.
- * Version: 1.17.0
+ * Version: 1.17.1
  */
 
 if (!defined('ABSPATH')) {
@@ -10,6 +10,7 @@ if (!defined('ABSPATH')) {
 }
 
 require_once __DIR__ . '/hizliulasim-anonymous-analytics/country-report.php';
+require_once __DIR__ . '/hizliulasim-anonymous-analytics/country-log.php';
 require_once __DIR__ . '/hizliulasim-anonymous-analytics/platform-report.php';
 require_once __DIR__ . '/hizliulasim-anonymous-analytics/attribution-report.php';
 require_once __DIR__ . '/hizliulasim-anonymous-analytics/page-history.php';
@@ -317,6 +318,9 @@ function hizliulasim_analytics_record_presence(WP_REST_Request $request) {
         return new WP_Error('analytics_bot_event', 'Bot bildirimi ziyaretçi sayacına kaydedilemez.', ['status' => 400]);
     }
 
+    if (hizliulasim_analytics_request_country($request) === HIZLIULASIM_ANALYTICS_LOG_ONLY) {
+        return hizliulasim_analytics_log_country(null, '');
+    }
     $token = hizliulasim_analytics_request_tab($request);
     if ($request->get_body() !== '' || $token === null) {
         return new WP_Error('analytics_bad_request', 'Geçersiz sekme bildirimi.', ['status' => 400]);
@@ -438,13 +442,17 @@ function hizliulasim_analytics_increment(WP_REST_Request $request) {
 
     $now = new DateTimeImmutable('now', new DateTimeZone('Europe/Istanbul'));
     $token = hizliulasim_analytics_request_tab($request);
+    $country = hizliulasim_analytics_request_country($request);
+    if ($country === HIZLIULASIM_ANALYTICS_LOG_ONLY) {
+        return hizliulasim_analytics_log_country($token, $now->format('Y-m-d'));
+    }
     if ($token !== null) {
         $path = hizliulasim_analytics_request_path($request);
         $sequence = hizliulasim_analytics_request_sequence($request);
         $source = hizliulasim_analytics_request_source($request);
         $live_saved = hizliulasim_analytics_track_presence($token, $now->getTimestamp(), $path ?? '', $sequence, $source);
         $daily_saved = hizliulasim_analytics_track_day(
-            $token, $now->format('Y-m-d'), $path, $source, hizliulasim_analytics_request_country($request),
+            $token, $now->format('Y-m-d'), $path, $source, $country,
             $request->get_header('x-hizliulasim-analytics-platform')
         );
         if (!$daily_saved || !$live_saved) {
@@ -617,7 +625,7 @@ function hizliulasim_analytics_realtime(?int $now = null, bool $excluded_only = 
         $count = (int) $row->session_count;
         $age = intdiv($now - (int) $row->seen_at, 60);
         $path = hizliulasim_analytics_public_path($row->page_path);
-        if ($path === null) {
+        if ($path === null || (!$excluded_only && ($row->report_country ?? '') === HIZLIULASIM_ANALYTICS_LOG_ONLY)) {
             continue;
         }
         $verdict = $row->report_verdict ?? '';
@@ -747,7 +755,8 @@ function hizliulasim_analytics_cleanup_details(?DateTimeImmutable $today = null)
             }
         }
         if (!hizliulasim_analytics_archive_countries($archive_before) || !hizliulasim_analytics_archive_attribution($archive_before)
-            || !hizliulasim_analytics_archive_platforms($archive_before)) {
+            || !hizliulasim_analytics_archive_platforms($archive_before)
+            || !hizliulasim_analytics_archive_country_log($archive_before)) {
             return;
         }
 
@@ -1483,6 +1492,7 @@ function hizliulasim_analytics_admin_page(): void {
                 <details>
                     <summary><h3 id="hu-analytics-daily-countries-heading">Günlük ülkeler</h3></summary>
                     <?php hizliulasim_analytics_attribution_table($daily_countries, true); ?>
+                    <?php hizliulasim_analytics_render_country_log('day', $selected_day, $selected_day); ?>
                     <p class="description">Ülke, ziyaretçinin bağlantısına göre tahmin edilir. Ülke bilgisi olmayan oturumlar ayrıca gösterilir.</p>
                 </details>
             </section>
@@ -1529,6 +1539,7 @@ function hizliulasim_analytics_admin_page(): void {
                 <details>
                     <summary><h3 id="hu-analytics-monthly-countries-heading">Aylık ülkeler</h3></summary>
                     <?php hizliulasim_analytics_attribution_table($monthly_countries, true); ?>
+                    <?php hizliulasim_analytics_render_country_log('month', $month_first, $month_last); ?>
                 </details>
             </section>
             <section class="hu-analytics-sources" aria-labelledby="hu-analytics-monthly-sources-heading">
