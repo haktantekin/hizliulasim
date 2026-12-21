@@ -33,7 +33,7 @@ export default function TransitDirectionsWidget() {
           <Map aria-hidden="true" className="size-4" /> Haritayı aç
         </Link>
       </div>
-      <div className="[&_input]:min-h-12">
+      <div data-tip="destination" className="[&_input]:min-h-12">
         <TransitLocationField role="destination" label="Nereye gidiyorsun?" {...destination} allowCurrentLocation={false}
           savedLocations={savedTransit.saved} dispatch={dispatch} />
       </div>

@@ -205,7 +205,7 @@ export default function TransitExploreMap({
   }
 
   const layerButtons = (
-    <div role="group" aria-label="Harita filtreleri" className="pointer-events-auto hidden flex-wrap justify-end gap-1 rounded-2xl bg-white p-1 shadow-md ring-1 ring-slate-900/10 md:flex"
+    <div data-tip="filters" role="group" aria-label="Harita filtreleri" className="pointer-events-auto hidden flex-wrap justify-end gap-1 rounded-2xl bg-white p-1 shadow-md ring-1 ring-slate-900/10 md:flex"
       style={{ maxWidth: `calc(100vw - ${mapInsets.left}px - max(0.75rem, env(safe-area-inset-right)))` }}>
       {[...layers, { layer: 'pharmacies' as const, label: TRANSIT_POINT_LAYERS.pharmacies.label, enabled: showPharmacyList, toggle: onTogglePharmacies }].map(({ layer, label, enabled, toggle }) => (
         <button key={layer} ref={layer === 'pharmacies' ? pharmacyButtonRef : undefined} type="button" aria-pressed={enabled} onClick={toggle}

@@ -204,7 +204,7 @@ const BottomBar = () => {
         className={`bottom-[max(.5rem,env(safe-area-inset-bottom))] left-0 w-full transition-opacity duration-300 ${drawerOpen ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}
         style={getBottomBarLayerStyle()}
       >
-        <nav aria-label="Alt gezinme" className="grid grid-cols-5 items-center max-w-md w-[96%] mx-auto py-1 px-1 border border-gray-200 shadow-none bg-white rounded-full [&_:focus-visible]:ring-2 [&_:focus-visible]:ring-inset [&_:focus-visible]:ring-brand-soft-blue">
+        <nav data-tip="tabs" aria-label="Alt gezinme" className="grid grid-cols-5 items-center max-w-md w-[96%] mx-auto py-1 px-1 border border-gray-200 shadow-none bg-white rounded-full [&_:focus-visible]:ring-2 [&_:focus-visible]:ring-inset [&_:focus-visible]:ring-brand-soft-blue">
           {bottomBarItems.map((item) => {
             const Icon = bottomBarIcons[item.icon];
 

@@ -12,7 +12,7 @@ export default function HomeSearchBar({ busOnly = false }: { busOnly?: boolean }
   const Icon = busOnly ? Bus : Search;
 
   return (
-    <form action="/arama" method="get" role="search" aria-label={busOnly ? 'Otobüs hattı araması' : 'Site araması'} className="relative w-full">
+    <form data-tip={busOnly ? undefined : 'search'} action="/arama" method="get" role="search" aria-label={busOnly ? 'Otobüs hattı araması' : 'Site araması'} className="relative w-full">
       {busOnly && <input type="hidden" name="kategori" value={BUS_SEARCH_CATEGORY_SLUG} />}
       <input
         ref={input}

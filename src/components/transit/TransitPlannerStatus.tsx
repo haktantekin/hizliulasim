@@ -29,6 +29,7 @@ export default function TransitPlannerStatus({ route, canCalculate, onCancel, on
       {route.kind === 'idle' && (
         <button
           type="button"
+          data-tip="submit"
           disabled={!canCalculate}
           onClick={onSubmit}
           className="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-orange px-5 text-sm font-bold text-white shadow-sm transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-orange disabled:cursor-not-allowed disabled:opacity-40"

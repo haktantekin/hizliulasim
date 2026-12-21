@@ -31,6 +31,9 @@ import { coordinatesInRouteSearchArea } from '@/lib/transit/route-search-area';
 import { getFavoriteStopId, type SavedTransitStop, type TransitShortcut } from '@/lib/transit/saved-transit';
 import { useAppSelector } from '@/store/hooks';
 import HomeLogoLink from '../ui/HomeLogoLink';
+import ScreenTips from '../ui/ScreenTips';
+import type { TipTarget } from '@/lib/screenTips';
+import { MapFiltersPreview } from './TransitMobileMapMenu';
 import { CookiePreferencesButton, openCookiePreferences, useCookieConsent } from '../ui/CookieBanner';
 import TransitAlternatives from './TransitAlternatives';
 import TransitItinerary from './TransitItinerary';
@@ -208,6 +211,7 @@ function PlannerControls({
   const startWithPharmacies = !compact && !initialShortcut && initialPharmaciesOpen === true;
   const { screenRef, searchRef, resultsRef, insets, navigationOffset } = useMapOverlayInsets(!compact);
   const [mobilePlannerOpen, setMobilePlannerOpen] = useState(() => !initialShortcut && !startWithPharmacies);
+  const [tipPreview, setTipPreview] = useState<TipTarget>();
   const [mobileMenuSlot, setMobileMenuSlot] = useState<HTMLDivElement | null>(null);
   const [hiddenMobileItinerary, setHiddenMobileItinerary] = useState<TransitRouteItinerary | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -550,7 +554,7 @@ function PlannerControls({
 
   const controls = (
     <>
-      <div className={`grid items-start ${fieldLayout}`}>
+      <div data-tip={compact ? undefined : 'locations'} className={`grid items-start ${fieldLayout}`}>
         <TransitLocationField
           role="origin"
           focusOnEntry={Boolean(!compact && initialState?.destination && !initialState.origin && !initialLocateOrigin
@@ -573,6 +577,7 @@ function PlannerControls({
         />
       </div>
       <TransitPlannerOptions
+        preview={tipPreview === 'options'}
         travelMode={travelMode}
         pilotModes={pilotModes}
         onTravelModeChange={(value) => dispatch({ type: 'set-travel-mode', travelMode: value })}
@@ -704,6 +709,7 @@ function PlannerControls({
       )}
       <div className={styles.overlay}>
         <div ref={searchRef} className={styles.search}>
+          {!mapAllowed && tipPreview === 'filters' && <MapFiltersPreview />}
           <div ref={setMobileMenuSlot} className="relative z-10 flex min-h-11 justify-end md:hidden">
             {!mobilePlannerOpen && (
               <HomeLogoLink className="pointer-events-auto absolute left-1/2 -translate-x-1/2 bg-white shadow-md ring-1 ring-slate-900/10" />
@@ -729,8 +735,12 @@ function PlannerControls({
                 <ArrowLeft aria-hidden="true" className="size-5" />
               </Link>
               <h1 className="text-lg leading-tight font-bold whitespace-nowrap text-brand-dark-blue">Yol Tarifi</h1>
+              <div className="ml-auto">
+                <ScreenTips screen="planner" onPreview={setTipPreview} auto={!initialLocateOrigin && !initialShortcut && !startWithPharmacies
+                  && !startWithToilets && !initialState?.destinationQuery && !(initialState?.origin && initialState.destination)} />
+              </div>
               {sourceNotice && (
-                <details className="relative ml-auto">
+                <details className="relative">
                   <summary aria-label="Ulaşım rehberleri ve veri kaynakları" title="Ulaşım rehberleri ve veri kaynakları" className={`${headerButton} list-none [&::-webkit-details-marker]:hidden`}>
                     <Info aria-hidden="true" className="size-5" />
                   </summary>
@@ -738,7 +748,7 @@ function PlannerControls({
                 </details>
               )}
               <button type="button" aria-label="Yol tarifi alanını kapat" onClick={closeMobilePlanner}
-                className={`${headerButton} ${sourceNotice ? '' : 'ml-auto'} md:hidden`}>
+                className={`${headerButton} md:hidden`}>
                 <X aria-hidden="true" className="size-5" />
               </button>
             </div>
@@ -907,6 +917,7 @@ function PlannerControls({
         mapInsets={insets}
         mobileMenu={{
           target: mobileMenuSlot,
+          previewFilters: tipPreview === 'filters',
           triggerRef: mobileMenuButton,
           showPlanner: mobilePlannerOpen,
           onTogglePlanner: toggleMobilePlanner,

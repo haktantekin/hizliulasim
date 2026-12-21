@@ -11,13 +11,15 @@ import Link from 'next/link';
 import Image from 'next/image';
 import AuthModal from './AuthModal';
 import HomeLogoLink from './HomeLogoLink';
+import ScreenTips from './ScreenTips';
 
 // Reset transient account UI when Next.js changes pages. The drawer has its own route handler.
 export default function Header() {
-  return <HeaderControls key={usePathname()} />;
+  const pathname = usePathname();
+  return <HeaderControls key={pathname} home={pathname === '/'} />;
 }
 
-function HeaderControls() {
+function HeaderControls({ home }: { home: boolean }) {
   const { isOpen, toggle } = useDrawer();
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
@@ -60,6 +62,7 @@ function HeaderControls() {
 
           {/* Auth UI */}
           <div className="flex items-center justify-self-end">
+            {home && <ScreenTips screen="home" />}
             {isAuthenticated && user ? (
               <div className="relative" ref={userMenuRef}>
                 <button

@@ -98,7 +98,7 @@ export default function HomeNearbyDepartures() {
   }
 
   return (
-    <section aria-labelledby="home-nearby-heading" className="grid gap-2.5 rounded-2xl border border-gray-200 bg-white p-3 sm:p-4">
+    <section data-tip="nearby" aria-labelledby="home-nearby-heading" className="grid gap-2.5 rounded-2xl border border-gray-200 bg-white p-3 sm:p-4">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <h2 id="home-nearby-heading" className="flex min-w-0 items-center gap-2 text-base font-bold text-brand-dark-blue sm:text-lg">
           <BusFront aria-hidden="true" className="size-5 shrink-0 text-brand-soft-blue" /> Yakındaki Seferler

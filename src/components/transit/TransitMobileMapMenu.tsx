@@ -4,6 +4,7 @@ import { offlineTransitRouteUrl } from '@/lib/transit/offline-route';
 import { TRANSIT_POINT_LAYERS } from './transit-explore-map';
 
 export interface TransitMobileMapMenuProps {
+  previewFilters?: boolean;
   showPlanner: boolean;
   onTogglePlanner: () => void;
   showGuides: boolean;
@@ -35,10 +36,32 @@ interface MapMenuOption {
   disabled?: boolean;
 }
 
+const filterItems = {
+  guides: { label: TRANSIT_POINT_LAYERS.guides.label, icon: MapPinned },
+  toilets: { label: TRANSIT_POINT_LAYERS.toilets.label, icon: Toilet },
+  pharmacies: { label: TRANSIT_POINT_LAYERS.pharmacies.label, icon: Cross },
+  parking: { label: TRANSIT_POINT_LAYERS.parking.label, icon: ParkingCircle, iconColor: TRANSIT_POINT_LAYERS.parking.color },
+  restaurants: { label: TRANSIT_POINT_LAYERS.restaurants.label, icon: Utensils, iconColor: TRANSIT_POINT_LAYERS.restaurants.color },
+} as const;
+
+export function MapFiltersPreview() {
+  return (
+    <div data-tip="filters" className="absolute top-12 right-0 z-20 mt-1 w-56 rounded-2xl bg-white p-1 shadow-lg">
+      <p className="px-2.5 pt-1 pb-0.5 text-xs font-semibold text-slate-600">Harita filtreleri</p>
+      {Object.values(filterItems).map(item => (
+        <div key={item.label} className={itemClass}>
+          <item.icon aria-hidden className="size-4" color={'iconColor' in item ? item.iconColor : undefined} />
+          {item.label}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 const itemClass = 'flex min-h-11 w-full items-center gap-2 rounded-lg px-2.5 text-start text-sm font-semibold text-brand-dark-blue hover:bg-blue-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-soft-blue disabled:opacity-50';
 
 export default function TransitMobileMapMenu({
-  showPlanner, onTogglePlanner, showGuides, showToilets, showPharmacies, showRestaurants, showParking,
+  previewFilters, showPlanner, onTogglePlanner, showGuides, showToilets, showPharmacies, showRestaurants, showParking,
   onToggleGuides, onToggleToilets, onTogglePharmacies, onToggleRestaurants, onToggleParking, hasOfflineRoute,
   showNearby, nearbyDisabled, onToggleNearby, hasRouteResult, showRouteResult, onToggleRouteResult, triggerRef,
 }: TransitMobileMapMenuProps) {
@@ -71,13 +94,11 @@ export default function TransitMobileMapMenu({
   }
 
   const filters: MapMenuOption[] = [
-    { label: 'Nasıl Gidilir', icon: MapPinned, active: showGuides, toggle: onToggleGuides },
-    { label: 'Tuvaletler', icon: Toilet, active: showToilets, toggle: onToggleToilets },
-    { label: 'Nöbetçi Eczaneler', icon: Cross, active: showPharmacies, toggle: onTogglePharmacies },
-    { label: TRANSIT_POINT_LAYERS.parking.label, icon: ParkingCircle, iconColor: TRANSIT_POINT_LAYERS.parking.color,
-      active: showParking, toggle: onToggleParking },
-    { label: TRANSIT_POINT_LAYERS.restaurants.label, icon: Utensils, iconColor: TRANSIT_POINT_LAYERS.restaurants.color,
-      active: showRestaurants, toggle: onToggleRestaurants },
+    { ...filterItems.guides, active: showGuides, toggle: onToggleGuides },
+    { ...filterItems.toilets, active: showToilets, toggle: onToggleToilets },
+    { ...filterItems.pharmacies, active: showPharmacies, toggle: onTogglePharmacies },
+    { ...filterItems.parking, active: showParking, toggle: onToggleParking },
+    { ...filterItems.restaurants, active: showRestaurants, toggle: onToggleRestaurants },
   ];
   const sections = [
     { id: `${menuId}-modules`, label: 'Modüller', options: modules, showOfflineRoute: hasOfflineRoute },
@@ -103,7 +124,7 @@ export default function TransitMobileMapMenu({
         type="button"
         aria-label="Harita menüsü"
         aria-controls={menuId}
-        aria-expanded={open}
+        aria-expanded={open || !!previewFilters}
         title="Harita menüsü"
         onClick={() => setOpen((current) => !current)}
         className="pointer-events-auto grid size-10 place-items-center rounded-xl bg-white text-brand-dark-blue shadow-md ring-1 ring-slate-900/10 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue aria-expanded:bg-blue-50"
@@ -111,9 +132,9 @@ export default function TransitMobileMapMenu({
         <SlidersHorizontal aria-hidden="true" className="size-5" />
       </button>
 
-      <div id={menuId} hidden={!open} className="pointer-events-auto absolute top-full right-0 mt-2 max-h-[min(30rem,calc(100dvh-5rem))] w-56 max-w-[calc(100vw-1.5rem)] divide-y divide-slate-100 overflow-y-auto overscroll-contain rounded-2xl bg-white shadow-lg ring-1 ring-slate-900/10">
+      <div id={menuId} data-tip="filters" hidden={!open && !previewFilters} className="pointer-events-auto absolute top-full right-0 mt-2 max-h-[min(30rem,calc(100dvh-5rem))] w-56 max-w-[calc(100vw-1.5rem)] divide-y divide-slate-100 overflow-y-auto overscroll-contain rounded-2xl bg-white shadow-lg ring-1 ring-slate-900/10">
         {sections.map(({ id, label, options, showOfflineRoute }) => (
-          <section key={id} aria-labelledby={id} className="p-1">
+          <section key={id} hidden={previewFilters && options === modules} aria-labelledby={id} className="p-1">
             <h2 id={id} className="px-2.5 pt-1 pb-0.5 text-xs font-semibold text-slate-600">{label}</h2>
             <ul>
               {options.map(({ label, icon: Icon, iconColor, active, toggle, disabled }) => (
