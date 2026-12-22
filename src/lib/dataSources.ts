@@ -103,7 +103,7 @@ export const DATA_SOURCES = {
     name: 'Metro İstanbul – Ekipman durumu',
     url: 'https://data.ibb.gov.tr/dataset/metro-istanbul-arizali-ekipmanlarin-detay-bilgi-listesi',
     displayUrl: 'data.ibb.gov.tr',
-    description: 'Asansör ve yürüyen merdiven bildirimleri istasyona göre gruplandırılır.',
+    description: 'Asansör ve yürüyen merdiven uyarıları için tarayıcı İBB’ye doğrudan bağlanır. İstasyon seçimi gönderilmez.',
     official: true,
   },
   izban: {

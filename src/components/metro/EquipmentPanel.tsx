@@ -3,21 +3,16 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
-import { equipmentLabels, groups, type Equipment, type EquipmentReport } from '@/lib/equipment';
+import { equipmentLabels, groups, type Equipment } from '@/lib/equipment';
+import { loadEquipment } from '@/lib/equipmentClient';
 
 export function useEquipment() {
   return useQuery({
     queryKey: ['metro-equipment'],
-    queryFn: async ({ signal }): Promise<EquipmentReport> => {
-      const res = await fetch('/api/metro/ekipman', { signal });
-      if (!res.ok) throw Error('Ekipman verisi alınamadı');
-      const report = await res.json();
-      if (Date.now() - Date.parse(report.checked) > 600000) throw Error('Eski kayıt');
-      return report;
-    },
+    queryFn: ({ signal }) => loadEquipment(signal),
     staleTime: 60000,
     refetchInterval: 120000,
-    retry: 1,
+    retry: false,
   });
 }
 

@@ -1,4 +1,5 @@
 import { publicEquipment } from './metroEquipmentPage.ts';
+import { loadEquipment } from './equipmentClient.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseEquipment, equipmentLabels } from './equipment.ts';
@@ -12,6 +13,43 @@ import gaz from '../data/gaziantep-index.json' with { type: 'json' };
 import cards from '../data/gaziantep-card.json' with { type: 'json' };
 import eshot from '../data/eshot-alerts.json' with { type: 'json' };
 import { getGaziantepLine } from '../services/gaziantep.ts';
+
+test('direct equipment requests omit credentials and only recover the unavailable group', async () => {
+  const group = 'Asansör';
+  const first = {
+    LineId: 1,
+    LineName: 'M2',
+    StationId: 24,
+    StationName: 'Taksim',
+    Group: group,
+    Type: 'Revizyon',
+  };
+  let calls = 0;
+  const report = await loadEquipment(new AbortController().signal, async (url, init) => {
+    calls++;
+    if (url === '/api/metro/ekipman')
+      return Response.json({
+        checked: new Date().toISOString(),
+        unavailable: [],
+        items: [{ group }, { group: 'Yürüyen Merdiven', station: 'Haliç' }],
+      });
+    assert.equal(init?.credentials, 'omit');
+    assert.equal(init?.referrerPolicy, 'no-referrer');
+    if (JSON.parse(String(init?.body)).EquipmentGroupName !== group) throw Error('offline');
+    return Response.json({ Success: true, Data: [{ Equipments: [first] }] });
+  });
+  assert.equal(calls, 3);
+  assert.deepEqual(
+    report.items.map((e) => e.station),
+    ['Taksim', 'Haliç'],
+  );
+  assert.deepEqual(report.unavailable, []);
+  await assert.rejects(
+    loadEquipment(new AbortController().signal, async () => {
+      throw Error('offline');
+    }),
+  );
+});
 
 test('fallback uses only published row IDs that match the same line and station', () => {
   const stations = [{ Id: 24, LineId: 1, LineName: 'M2', Description: 'Taksim' }];
