@@ -3,9 +3,10 @@ import { notFound } from 'next/navigation';
 import { fetchPostsPage } from '@/services/wordpress';
 import { CATEGORY_POSTS_PER_PAGE } from '@/app/[mainCategory]/[category]/categoryPagination';
 
-export const loadCategoryPosts = cache(async (categoryId: number, page: number) => {
+export const loadCategoryPosts = cache(async (categoryId: number, page: number, tagId?: number) => {
   const result = await fetchPostsPage({
     categoryId,
+    tagId,
     per_page: CATEGORY_POSTS_PER_PAGE,
     page,
     orderby: 'date',

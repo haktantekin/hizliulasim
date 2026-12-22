@@ -271,7 +271,23 @@ export const fetchCategories = async (): Promise<BlogCategory[]> => {
   }
 };
 
+export async function fetchArchiveTags() {
+  type Term = { id: number; slug: string; name: string };
+  const tags: Term[] = [];
+  for (let page = 1; ; page++) {
+    const batch = await fetchWordPressJsonWithFreshRetry<Term[]>({
+      url: `${API_BASE_URL}/tags?per_page=100&hide_empty=true&_fields=id,name,slug&page=${page}`,
+      revalidateSeconds: WORDPRESS_REVALIDATE_SECONDS,
+      validate: (value): value is Term[] => Array.isArray(value) && value.every(tag =>
+        Number.isSafeInteger(tag?.id) && typeof tag.slug === 'string' && typeof tag.name === 'string'),
+    });
+    tags.push(...batch);
+    if (batch.length < 100) return tags;
+  }
+}
+
 type PostListParams = {
+  tagId?: number;
   categoryId?: number;
   categoryIds?: number[];
   per_page?: number;
@@ -295,6 +311,7 @@ export async function fetchPosts(params?: PostListParams): Promise<BlogPost[]> {
 export async function fetchPostsPage(params?: PostListParams): Promise<{
   posts: BlogPost[];
   totalPages: number | null;
+  total: number | null;
 } | null> {
   const queryParams = new URLSearchParams();
 
@@ -304,6 +321,7 @@ export async function fetchPostsPage(params?: PostListParams): Promise<{
       ? [params.categoryId]
       : [];
   if (categoryIds.length) queryParams.append('categories', categoryIds.join(','));
+  if (params?.tagId) queryParams.set('tags', String(params.tagId));
   if (params?.per_page) queryParams.append('per_page', params.per_page.toString());
   if (params?.page) queryParams.append('page', params.page.toString());
   if (params?.offset !== undefined) queryParams.append('offset', params.offset.toString());
@@ -341,6 +359,7 @@ export async function fetchPostsPage(params?: PostListParams): Promise<{
   }
 
   const posts: WPPostSummary[] = await response.json();
+  const total = Number(response.headers.get('X-WP-Total') ?? NaN);
   const pageCount = Number(response.headers.get('X-WP-TotalPages') ?? NaN);
 
   const mappedPosts = posts.map((post): BlogPost => {
@@ -372,6 +391,7 @@ export async function fetchPostsPage(params?: PostListParams): Promise<{
   });
   return {
     posts: mappedPosts,
+    total: Number.isSafeInteger(total) && total >= 0 ? total : null,
     totalPages: Number.isSafeInteger(pageCount) && pageCount >= 0 ? pageCount : null,
   };
 }

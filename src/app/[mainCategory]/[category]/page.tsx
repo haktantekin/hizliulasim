@@ -3,6 +3,7 @@ import { buildGuideNavigation } from '@/lib/guideQuickLinks';
 import ArticleIntro from '@/components/blog/ArticleIntro';
 import {
   fetchCategoryBySlug,
+  fetchArchiveTags,
   fetchCategories,
   fetchInternalLinkCandidates,
   fetchPostBySlug,
@@ -10,6 +11,8 @@ import {
 } from '@/services/wordpress';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import MainCategoryClient from '../MainCategoryClient';
+import { resolveArchiveFilters } from '@/lib/archiveFilters';
 import SubCategoryClient from './SubCategoryClient';
 import Breadcrumb from '@/components/ui/Breadcrumb';
 import PostLocationMap from '@/components/blog/PostLocationMap';
@@ -34,7 +37,7 @@ const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://hizliulasim.com';
 
 type PageProps = {
   params: Promise<{ mainCategory: string; category: string }>;
-  searchParams: Promise<{ page?: string | string[] }>;
+  searchParams: Promise<{ page?: string | string[]; il?: string | string[] }>;
 };
 
 /* ─────────────────────── Metadata ─────────────────────── */
@@ -60,14 +63,18 @@ export async function generateMetadata({ params, searchParams }: PageProps): Pro
 
     const page = parseCategoryPage((await searchParams).page);
     if (page === null) notFound();
-    const { posts } = await loadCategoryPosts(cat.id, page);
-    const canonical = `${SITE_URL}${categoryPagePath(`/${mainCategory}/${cat.slug}`, page)}`;
+    const il = (await searchParams).il;
+    const filters = mainCategory === 'ulasim-rehberi' && il
+      ? resolveArchiveFilters(mainCat, allCategories, await fetchArchiveTags(), { il, kategori: cat.slug })
+      : null;
+    const { posts } = await loadCategoryPosts(cat.id, page, filters?.tagId);
+    const canonical = `${SITE_URL}${categoryPagePath(`/${mainCategory}/${cat.slug}`, filters?.tagId ? 1 : page)}`;
     const { title, description } = archiveCopy(cat, page, posts);
     return {
       title,
       description,
       alternates: { canonical },
-      ...(walking && posts.length === 0 && { robots: { index: false, follow: true } }),
+      ...((filters?.tagId || (walking && posts.length === 0)) && { robots: { index: false, follow: true } }),
       openGraph: {
         title: `${title} | Hızlı Ulaşım`,
         description,
@@ -167,10 +174,15 @@ export default async function SubCategoryPage({ params, searchParams }: PageProp
   if (category) {
     const page = parseCategoryPage((await searchParams).page);
     if (page === null) notFound();
-    const { posts: initialPosts, totalPages } = await loadCategoryPosts(category.id, page);
+    const filters = mainCategory?.slug === 'ulasim-rehberi'
+      ? resolveArchiveFilters(mainCategory, allCategories, await fetchArchiveTags(), {
+          il: (await searchParams).il, kategori: category.slug,
+        })
+      : null;
+    const { posts: initialPosts, totalPages, total } = await loadCategoryPosts(category.id, page, filters?.tagId);
     const { title, description } = archiveCopy(category, page, initialPosts);
     const categoryPath = `/${mainCategorySlug}/${category.slug}`;
-    const archiveUrl = `${SITE_URL}${categoryPagePath(categoryPath, page)}`;
+    const archiveUrl = `${SITE_URL}${categoryPagePath(categoryPath, filters?.tagId ? 1 : page)}`;
 
     const parentCategory = category.parentId
       ? allCategories.find((c) => c.id === category.parentId)
@@ -245,15 +257,30 @@ export default async function SubCategoryPage({ params, searchParams }: PageProp
               ],
           }}
         />
-        <SubCategoryClient
-          key={`${category.id}-${page}`}
-          category={category}
-          mainCategory={mainCategory ?? category}
-          initialPosts={initialPosts}
-          categoryPath={categoryPath}
-          page={page}
-          totalPages={totalPages ?? Math.ceil(category.postCount / CATEGORY_POSTS_PER_PAGE)}
-        />
+        {filters && mainCategory ? (
+          <MainCategoryClient
+            key={`${category.id}-${page}`}
+            category={mainCategory}
+            selectedChild={category}
+            allCategories={allCategories}
+            subCategories={[]}
+            filters={filters}
+            total={total}
+            initialPosts={initialPosts}
+            page={page}
+            totalPages={totalPages ?? Math.ceil((total ?? category.postCount) / CATEGORY_POSTS_PER_PAGE)}
+          />
+        ) : (
+          <SubCategoryClient
+            key={`${category.id}-${page}`}
+            category={category}
+            mainCategory={mainCategory ?? category}
+            initialPosts={initialPosts}
+            categoryPath={categoryPath}
+            page={page}
+            totalPages={totalPages ?? Math.ceil(category.postCount / CATEGORY_POSTS_PER_PAGE)}
+          />
+        )}
       </>
     );
   }

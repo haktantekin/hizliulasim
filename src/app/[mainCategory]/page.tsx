@@ -1,4 +1,6 @@
-import { fetchCategoryBySlug, fetchCategories } from '@/services/wordpress';
+import { cache } from 'react';
+import { resolveArchiveFilters, supportsArchiveFilters } from '@/lib/archiveFilters';
+import { fetchCategoryBySlug, fetchCategories, fetchArchiveTags } from '@/services/wordpress';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import MainCategoryClient from './MainCategoryClient';
@@ -10,37 +12,49 @@ import { archiveCopy, CATEGORY_POSTS_PER_PAGE, categoryPagePath, parseCategoryPa
 
 type PageProps = {
   params: Promise<{ mainCategory: string }>;
-  searchParams: Promise<{ page?: string | string[] }>;
+  searchParams: Promise<{ page?: string | string[]; il?: string | string[]; kategori?: string | string[] }>;
 };
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://hizliulasim.com';
 
+const loadArchive = cache(async (slug: string, page: number, il: string, kategori: string) => {
+  if (isLegacyContentPath('/' + slug)) notFound();
+  const category = await fetchCategoryBySlug(slug);
+  if (!category || category.slug !== slug) notFound();
+
+  const needsFilters = supportsArchiveFilters(slug) && Boolean(il || kategori);
+  const [allCategories, tags, unfiltered] = await Promise.all([
+    fetchCategories(),
+    supportsArchiveFilters(slug) ? fetchArchiveTags() : [],
+    needsFilters ? null : loadCategoryPosts(category.id, page),
+  ]);
+  const subCategories = allCategories.filter(c => c.parentId === category.id);
+  const filters = resolveArchiveFilters(category, subCategories, tags, { il, kategori });
+  const active = Boolean(filters?.selection.il || filters?.selection.kategori);
+  const results = unfiltered ?? await loadCategoryPosts(filters?.categoryId ?? category.id, page, filters?.tagId);
+  const canonical = SITE_URL + categoryPagePath('/' + slug, active ? 1 : page);
+  return { category, allCategories, subCategories, page, filters, active, canonical, ...results,
+    ...archiveCopy(category, page, results.posts) };
+});
+
+async function readArchive({ params, searchParams }: PageProps) {
+  const [{ mainCategory }, query] = await Promise.all([params, searchParams]);
+  const page = parseCategoryPage(query.page);
+  if (page === null) notFound();
+  return loadArchive(mainCategory, page, typeof query.il === 'string' ? query.il : '',
+    typeof query.kategori === 'string' ? query.kategori : '');
+}
+
 export async function generateMetadata(
   { params, searchParams }: PageProps,
 ): Promise<Metadata> {
-  const { mainCategory } = await params;
-  if (isLegacyContentPath(`/${mainCategory}`)) notFound();
-
-  const category = await fetchCategoryBySlug(mainCategory);
-  if (category && category.slug !== mainCategory) notFound();
-
-  if (!category) {
-    return {
-      title: 'Kategori Bulunamadı',
-      robots: { index: false, follow: false },
-    };
-  }
-
-  const page = parseCategoryPage((await searchParams).page);
-  if (page === null) notFound();
-  const { posts } = await loadCategoryPosts(category.id, page);
-  const { title, description } = archiveCopy(category, page, posts);
-  const canonical = SITE_URL + categoryPagePath(`/${category.slug}`, page);
+  const { title, description, canonical, active } = await readArchive({ params, searchParams });
 
   return {
     title,
     description,
     alternates: { canonical },
+    ...(active && { robots: { index: false, follow: true } }),
     openGraph: {
       title: `${title} | Hızlı Ulaşım`,
       description,
@@ -60,21 +74,8 @@ export async function generateMetadata(
 export default async function MainCategoryPage(
   { params, searchParams }: PageProps,
 ) {
-  const { mainCategory } = await params;
-  if (isLegacyContentPath(`/${mainCategory}`)) notFound();
-
-  const category = await fetchCategoryBySlug(mainCategory);
-  if (!category || category.slug !== mainCategory) notFound();
-
-  const page = parseCategoryPage((await searchParams).page);
-  if (page === null) notFound();
-  const [allCategories, { posts: initialPosts, totalPages }] = await Promise.all([
-    fetchCategories(),
-    loadCategoryPosts(category.id, page),
-  ]);
-  const { title, description } = archiveCopy(category, page, initialPosts);
-  const canonical = SITE_URL + categoryPagePath(`/${category.slug}`, page);
-  const subCategories = allCategories.filter(c => c.parentId === category.id);
+  const { title, description, category, allCategories, subCategories, page, filters, canonical,
+    posts: initialPosts, totalPages, total } = await readArchive({ params, searchParams });
 
   return (
     <>
@@ -129,7 +130,9 @@ export default async function MainCategoryPage(
       <MainCategoryClient
         key={`${category.id}-${page}`}
         page={page}
-        totalPages={totalPages ?? Math.ceil(category.postCount / CATEGORY_POSTS_PER_PAGE)}
+        filters={filters}
+        total={total}
+        totalPages={totalPages ?? Math.ceil((total ?? category.postCount) / CATEGORY_POSTS_PER_PAGE)}
         category={category}
         allCategories={allCategories}
         subCategories={subCategories}

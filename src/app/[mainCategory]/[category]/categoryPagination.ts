@@ -12,7 +12,7 @@ export function parseCategoryPage(value: string | string[] | undefined): number 
 }
 
 export function categoryPagePath(pathname: string, page: number): string {
-  return page === 1 ? pathname : `${pathname}?page=${page}`;
+  return page === 1 ? pathname : `${pathname}${pathname.includes('?') ? '&' : '?'}page=${page}`;
 }
 
 export function archiveCopy(

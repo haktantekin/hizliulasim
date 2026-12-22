@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { BlogCategory, BlogPost } from '../../types/WordPress';
 import PostListItem from '@/components/blog/PostListItem';
+import ArchiveFilterBar from '@/components/blog/ArchiveFilterBar';
+import { archiveFilterPath, type ArchiveFilters } from '@/lib/archiveFilters';
 import CategoryScroller from '@/components/blog/CategoryScroller';
 import { Search as SearchIcon } from 'lucide-react';
 import { fetchPosts } from '@/services/wordpress';
@@ -16,24 +18,33 @@ import { archiveCopy, CATEGORY_POSTS_PER_PAGE } from './[category]/categoryPagin
 interface Props {
   page: number;
   totalPages: number;
+  filters: ArchiveFilters | null;
+  total: number | null;
   category: BlogCategory;
+  selectedChild?: BlogCategory;
   allCategories: BlogCategory[];
   subCategories: BlogCategory[];
   initialPosts: BlogPost[];
 }
 
-export default function MainCategoryClient({ category, allCategories, subCategories, initialPosts, page, totalPages }: Props) {
-  const { title, description } = archiveCopy(category, page, initialPosts);
+export default function MainCategoryClient({
+  category, selectedChild, allCategories, subCategories, initialPosts, page, totalPages, filters, total,
+}: Props) {
+  const categoryId = selectedChild?.id ?? filters?.categoryId ?? category.id;
+  const tagId = filters?.tagId;
+  const filtered = Boolean(filters?.selection.il || filters?.selection.kategori);
+  const { title, description } = archiveCopy(selectedChild ?? category, page, initialPosts);
   const {
     data: infiniteData,
     hasNextPage,
     fetchNextPage,
     isFetchingNextPage,
   } = useInfiniteQuery<BlogPost[], Error>({
-    queryKey: ['posts', 'category', 'infinite', category.id, page],
+    queryKey: ['posts', 'category', 'infinite', category.id, categoryId, tagId, page],
     queryFn: ({ pageParam = 1 }) =>
       fetchPosts({
-        categoryId: category.id,
+        categoryId,
+        tagId,
         per_page: CATEGORY_POSTS_PER_PAGE,
         page: pageParam as number,
         orderby: 'date',
@@ -63,10 +74,11 @@ export default function MainCategoryClient({ category, allCategories, subCategor
     isFetchingNextPage: isFetchingNextSearchPage,
     isLoading: searchLoading,
   } = useInfiniteQuery<BlogPost[], Error>({
-    queryKey: ['posts', 'category', 'search', 'infinite', category.id, activeSearchTerm],
+    queryKey: ['posts', 'category', 'search', 'infinite', category.id, categoryId, tagId, activeSearchTerm],
     queryFn: ({ pageParam = 1 }) =>
       fetchPosts({
-        categoryId: category.id,
+        categoryId,
+        tagId,
         search: activeSearchTerm,
         per_page: CATEGORY_POSTS_PER_PAGE,
         page: pageParam as number,
@@ -96,7 +108,7 @@ export default function MainCategoryClient({ category, allCategories, subCategor
           return;
         }
 
-        if (!searching && hasNextPage && !isFetchingNextPage) {
+        if (!searching && !filtered && hasNextPage && !isFetchingNextPage) {
           fetchNextPage();
         }
       },
@@ -111,6 +123,7 @@ export default function MainCategoryClient({ category, allCategories, subCategor
   }, [
     fetchNextPage,
     fetchNextSearchPage,
+    filtered,
     hasNextPage,
     hasNextSearchPage,
     isFetchingNextPage,
@@ -133,6 +146,7 @@ export default function MainCategoryClient({ category, allCategories, subCategor
   }, []);
 
   function resolvePostCategory(post: BlogPost): BlogCategory | null {
+    if (selectedChild) return selectedChild;
     const postCategoryIds = new Set(post.categoryIds);
     const postCategories = allCategories.filter(item => postCategoryIds.has(item.id));
 
@@ -171,17 +185,21 @@ export default function MainCategoryClient({ category, allCategories, subCategor
       {/* Breadcrumb */}
       <Breadcrumb
         className="mb-4"
-        items={[{ label: 'Kategoriler', href: '/kategoriler' }, { label: title }]}
+        items={[
+          { label: 'Kategoriler', href: '/kategoriler' },
+          ...(selectedChild ? [{ label: category.name, href: '/' + category.slug }] : []),
+          { label: title },
+        ]}
       />
 
       {/* Search Bar scoped to this category */}
-      <div className="mt-3 mb-6">
+      <div className="mt-3 mb-4">
         <form onSubmit={onSubmitSearch} className="relative">
           <input
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder={`${category.name} içinde ara`}
+            placeholder={`${selectedChild?.name ?? category.name} içinde ara`}
             className="w-full border border-brand-light-blue rounded-full px-4 py-3 pr-28 text-gray-700 font-light placeholder-gray-500 transition-colors text-sm"
           />
           {searching && (
@@ -204,8 +222,12 @@ export default function MainCategoryClient({ category, allCategories, subCategor
         </form>
       </div>
 
+      {filters && (
+        <ArchiveFilterBar slug={category.slug} filters={filters} total={searching ? null : total} />
+      )}
+
       {/* Sub-categories scroller */}
-      {subCategories.length > 0 && (
+      {!filters && subCategories.length > 0 && (
         <CategoryScroller
           categories={subCategories}
           allCategories={allCategories}
@@ -253,7 +275,11 @@ export default function MainCategoryClient({ category, allCategories, subCategor
             )}
           </div>
         </div>
-      ) : !categoryPosts || categoryPosts.length === 0 ? (
+      ) : filtered && !categoryPosts.length ? (
+        <p role="status" className="py-10 text-center text-sm text-gray-600">
+          Bu filtrelerle eşleşen yazı bulunamadı.
+        </p>
+      ) : !categoryPosts.length ? (
         <div className="text-center py-12">
           <p className="text-gray-500">Bu kategoride henüz gönderi bulunmuyor.</p>
           <Link
@@ -282,10 +308,16 @@ export default function MainCategoryClient({ category, allCategories, subCategor
             })}
           </div>
 
-          <CategoryPagination path={`/${category.slug}`} page={page} totalPages={totalPages} />
+          <CategoryPagination path={archiveFilterPath(category.slug, filters?.selection)} page={page} totalPages={totalPages} />
 
-          {/* Infinite scroll loading indicator */}
+          {/* On filtered pages, avoid moving pagination links as the user taps them. */}
           <div ref={observerTarget} className="mt-8 flex justify-center">
+            {filtered && hasNextPage && !isFetchingNextPage && (
+              <button type="button" onClick={() => fetchNextPage()}
+                className="min-h-11 rounded-full border border-brand-soft-blue px-5 text-sm font-medium text-brand-dark-blue hover:bg-slate-50 focus-visible:ring-2">
+                Daha fazla yazı göster
+              </button>
+            )}
             {isFetchingNextPage && (
               <div className="flex items-center gap-2">
                 <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-brand-soft-blue"></div>
@@ -293,7 +325,7 @@ export default function MainCategoryClient({ category, allCategories, subCategor
               </div>
             )}
             {!hasNextPage && categoryPosts.length > 0 && (
-              <p className="text-sm text-gray-500">Tüm yazılar yüklendi</p>
+              <p className="text-sm text-gray-500">{page === 1 ? 'Tüm yazılar yüklendi' : 'Son sayfaya ulaştınız'}</p>
             )}
           </div>
         </>
