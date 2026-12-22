@@ -27,7 +27,7 @@ def fetch(url, host):
     if file and file.exists():
         return file.read_bytes()
     time.sleep(0.30)
-    data = subprocess.check_output([CURL,'--compressed','-fsS','--max-time','22','--connect-timeout','7',
+    data = subprocess.check_output([CURL,'--compressed','-fsS','--max-time','32','--connect-timeout','10',
                                    '--max-filesize','16000000','--retry','1','--retry-all-errors',url])
     if file and len(data)>30:
         file.write_bytes(data)
@@ -223,7 +223,233 @@ def run(name):
         return name
 
 
-TASKS={'rize':rize,'nevsehir':nevsehir,'siirt':siirt,'adiyaman':adiyaman}
+
+def malatya():
+    host='motas.com.tr'
+    base='https://'+host+'/ulasim/hatlar'
+    rows=[]
+    def load(r):
+        s=fetch(r['url'],host).decode('utf8').replace('\\"','"')
+        data=json.JSONDecoder().raw_decode(s.split('"route":',1)[1])[0]
+        if data['slug']!=r['url'].split('/')[-1]:
+            raise ValueError('Different route')
+        directions=[]
+        blocks=[]
+        for key,label in [('departure','Gidiş'),('arrival','Dönüş')]:
+            for day in data['schedules']:
+                values=[t['time']+(' · '+t['note'] if t.get('note') else '') for t in day[key] if t.get('time')]
+                if values:
+                    blocks.append(section(label+' · '+day['day'],values))
+            points=[point(p['name'],p['latitude'],p['longitude']) for p in data[key+'Stops']
+                    if p.get('latitude') and p.get('longitude')]
+            if points:
+                directions.append(dict(label=label,points=points,week=[],path=[]))
+        r.update(blocks=blocks,directions=directions)
+    for a in page(base,host).select('a[href^="/ulasim/hatlar/"]'):
+        if not a.h3 or 'Pasif' in text(a):
+            continue
+        rows.append(detail(item(text(a.span)+' · '+text(a.h3),urljoin(base,a['href'])),load))
+    group('malatya','MOTAŞ',base,[('lines','Hatlar',rows,-78)])
+
+
+def samsun():
+    host='samulas.com.tr'
+    base='https://'+host+'/'
+    rows=[]
+    def load(r):
+        raw=fetch(r['url'],host).decode('utf8')
+        soup=BeautifulSoup(raw,'html.parser')
+        blocks=[]
+        for key,day in [('haftaIci','Hafta içi'),('cumartesi','Cumartesi'),('pazar','Pazar')]:
+            name=''
+            for row in soup.select('#'+key+'Content .row.border'):
+                if row.b:
+                    name=text(row.b)
+                else:
+                    values=[text(v) for v in row.select('div') if re.match(r'^\d\d:\d\d',text(v))]
+                    if values:
+                        blocks.append(section(day+' · '+name,values))
+        points=[point(name,lat,lng) for lat,lng,name in re.findall(
+            r'(?m)^\s*var latLng = \[([\d.]+), ([\d.]+)\];[\s\S]{0,260}?title = "<b>[^:]+: ([^<]+)</b>"',raw)]
+        if points:
+            r['directions']=[dict(label='Duraklar',points=points,path=[],week=[])]
+        r['blocks']=blocks
+    number=1
+    while number<=8:
+        listing=json.loads(fetch(base+'api/v1/lines/list_v2?page='+str(number)+'&limit=100&line_id=',host))['data']
+        for line in listing['data']:
+            url=base+'otobus-detay/'+str(int(line['id']))
+            rows.append(detail(item(line['text'],url),load))
+        if number>=listing['pagination']['totalPages']:
+            break
+        number+=1
+    group('samsun','SAMULAŞ',base+'otobusler',[('lines','Otobüs hatları',rows,-60)])
+
+
+def sakarya():
+    host='ulasim.sakarya.bel.tr'
+    base='https://'+host+'/ulasim/belediye?announcement=false'
+    rows=[]
+    def load(r):
+        s=page(r['url'],host)
+        directions=[]
+        blocks=[]
+        day=text(s.select_one('.days-option.active'))
+        for script in s.select('script[type="application/json"]'):
+            state=json.loads(script.string)
+            for response in state.values():
+                data=response.get('b') if isinstance(response,dict) else None
+                if not isinstance(data,dict) or str(data.get('lineId'))!=r['url'].split('?')[0].split('-')[-1]:
+                    continue
+                for route in data.get('routes',[]):
+                    points=[]
+                    for stop in sorted(route['busStops'],key=lambda p:p['order']):
+                        if stop.get('busStopGeometry'):
+                            lng,lat=stop['busStopGeometry']['coordinates'][:2]
+                            points.append(point(stop['name'],lat,lng))
+                    path=[]
+                    geom=route.get('routeGeometry') or {}
+                    segments=geom.get('coordinates') or []
+                    if geom.get('type')=='MultiLineString' and len(segments)==1:
+                        path=[[round(x,5),round(y,5)] for x,y in segments[0]]
+                    if points:
+                        directions.append(dict(label=route['routeName'],points=points,path=path,week=[]))
+                for schedule in data.get('schedules',[]):
+                    departures=schedule['routeDetail']
+                    if day and departures and len({p['dayParameterValueId'] for p in departures})==1:
+                        blocks.append(section(schedule['routeName']+' · '+day,
+                            [p['startTime'][:5]+(' · '+p['description'] if p.get('description') else '') for p in departures]))
+        r.update(blocks=blocks,directions=directions)
+    for a in page(base,host).select('a.card[href^="/ulasim/belediye/"]'):
+        rows.append(detail(item(text(a),urljoin(base,a['href'])),load))
+    group('sakarya','Sakarya Büyükşehir Belediyesi · SAKUS',base,[('lines','Hatlar',rows,-29)])
+
+
+def karabuk():
+    host='www.karabuk.bel.tr'
+    base='https://'+host+'/otobus-saatleri-default.asp'
+    rows=[]
+    files=[]
+    def load(r):
+        s=page(r['url'],host)
+        blocks=[]
+        vehicle=''
+        for td in s.select('td'):
+            if not td.b:
+                continue
+            if not td.a:
+                vehicle=text(td.b)
+            else:
+                hours=[text(a) for a in td.select('a') if re.match(r'\d{1,2}:\d\d',text(a))]
+                if hours:
+                    blocks.append(section('Hafta içi · '+vehicle+' · '+text(td.b),hours))
+        r['blocks']=blocks
+    for a in page(base,host).select('a[href*="gid="]'):
+        soup=page(urljoin(base,a['href']),host)
+        for link in soup.select('a[href*="tasima-araclari"][href$=".pdf"]'):
+            url=link['href'].replace('http://','https://')
+            if urlsplit(url).netloc in (host,'karabuk.bel.tr'):
+                files.append(item(text(link).split('İçin')[0].strip(),url,'PDF'))
+        for link in soup.select('a[href*="hid="]'):
+            if 'gid=1' in link['href']:
+                rows.append(detail(item(text(link),urljoin(base,link['href'])),load))
+    group('karabuk','Karabük Belediyesi',base,[('lines','Hafta içi',rows,-20),('docs','Günlük tarifeler',files,3)])
+
+
+
+def gumushane():
+    host='gumushane.bel.tr'
+    base='https://'+host+'/sayfa/ulasim-hatlari'
+    blocks=tables(page(base,host))
+    rows=[item(b['title'],base,blocks=[b]) for b in blocks]
+    group('gumushane','Gümüşhane Belediyesi',base,[('services','Seferler',rows,-3)])
+
+
+def aksaray():
+    host='saglik.bel.tr'
+    base='https://'+host+'/Kurumsal/otobus-hareket-saatleri.html'
+    blocks=tables(page(base,host))
+    for b in blocks:
+        b['title']='Sağlık kasabası ve Aksaray arası'
+    group('aksaray','Sağlık Belediyesi',base,[('routes','Kasaba hattı',
+        [item('Sağlık – Aksaray',base,blocks=blocks)],-1)])
+
+
+def kilis():
+    host='www.kilis.bel.tr'
+    base='https://'+host+'/index.php/2022/03/01/dolmus-guzergahlari/'
+    rows=[item(text(el),base,'2022 · Belediye arşivi') for el in page(base,host).select('h6') if 'GÜZERGAH' in text(el)]
+    group('kilis','Kilis Belediyesi',base,[('routes','Güzergâh arşivi',rows,4)])
+
+
+def pdf(url,host):
+    from io import BytesIO
+    from pypdf import PdfReader
+    reader=PdfReader(BytesIO(fetch(url,host)))
+    if len(reader.pages)>80:
+        raise ValueError('Too many pages')
+    return reader.pages
+
+
+def karaman():
+    host='karaman.bel.tr'
+    url='https://karaman.bel.tr/upload/Dokumanlar/Otobus-Guzerg-hlari/HAREKET.pdf'
+    rows=[]
+    for p in pdf(url,host):
+        for line in p.extract_text().splitlines():
+            m=re.fullmatch(r'(\d+(?:-[A-Z])?) NOLU HAT ((?:\d\d:\d\d\s*)+)',line.strip())
+            if m:
+                rows.append(item(m[1]+' · Belediye otobüsü',url,blocks=[section('Hareket saatleri',m[2].split())]))
+    group('karaman','Karaman Belediyesi',url,[('lines','Hatlar',rows,-10)])
+
+
+def bilecik():
+    host='bilecik.bel.tr'
+    url='https://bilecik.bel.tr/sources/upload/minibus_saatleri.pdf'
+    rows=[]
+    for n,p in enumerate(pdf(url,host),1):
+        raw=p.extract_text(extraction_mode='layout')
+        if len(re.findall(r'\d\d:\d\d',raw))<4:
+            continue
+        label=' '.join(raw.split('DURAK HAREKET')[0].split())[:400]
+        codes=list(dict.fromkeys(re.findall(r'\bH\d+\b',label)))
+        title=' / '.join(codes[:3]) or 'Hareket saatleri'
+        if len(codes)>1:
+            title+=' · Günlere göre tarifeler'
+        elif 'HAFTA SONU' in label:
+            title+=' · '+('Hafta içi ve hafta sonu' if 'HAFTA İÇİ' in label else 'Hafta sonu')
+        elif 'HAFTA İÇİ' in label:
+            title+=' · Hafta içi'
+        elif 'PAZARTESİ' in label:
+            title+=' · Pazartesi'
+        rows.append(item(title+' · Sayfa '+str(n),url+'#page='+str(n),'Belediyenin saat tablosu · PDF'))
+    group('bilecik','Bilecik Belediyesi',url,[('docs','Minibüs tarifeleri',rows,9)])
+
+
+def maras():
+    host='www.kahramanmaras.bel.tr'
+    url='https://'+host+'/toplu-tasima-guzergah-ve-saatleri'
+    rows=[]
+    for a in page(url,host).select('a[href*="toplu_tasima/"]'):
+        link=urljoin(url,a['href'])
+        if urlsplit(link).netloc==host and link.endswith('.pdf'):
+            rows.append(item(text(a),link,'Sefer saatleri · PDF'))
+    group('kahramanmaras','Kahramanmaraş Büyükşehir Belediyesi',url,[('docs','Sefer saatleri',rows,5)])
+
+
+def edirne():
+    host='ulasim.edirne.bel.tr'
+    url='https://'+host+'/'
+    rows=[]
+    for a in page(url,host).select('a[href*="adminulasim.edirne.bel.tr/Upload/"]'):
+        link=a['href']
+        if urlsplit(link).netloc=='adminulasim.edirne.bel.tr' and link.endswith('.pdf') and 'Toplu Taşıma' in text(a):
+            rows.append(item(text(a),link,'Ulaşım rehberi · PDF'))
+    group('edirne','Edirne Belediyesi',url,[('docs','Güzergâhlar',rows,2)])
+
+
+TASKS={'karaman':karaman,'bilecik':bilecik,'kahramanmaras':maras,'edirne':edirne,
+       'gumushane':gumushane,'aksaray':aksaray,'kilis':kilis,'malatya':malatya,'samsun':samsun,'sakarya':sakarya,'karabuk':karabuk,'rize':rize,'nevsehir':nevsehir,'siirt':siirt,'adiyaman':adiyaman}
 if __name__=='__main__':
     with ThreadPoolExecutor(5) as pool:
         failed=list(filter(None,pool.map(run,sys.argv[1:] or list(TASKS)+['usak','bolu','isparta','aydin'])))
