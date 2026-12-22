@@ -37,6 +37,7 @@ export default function TransitDirectionsWidget() {
         <TransitLocationField role="destination" label="Nereye gidiyorsun?" {...destination} allowCurrentLocation={false}
           savedLocations={savedTransit.saved} dispatch={dispatch} />
       </div>
+      <hr className="border-slate-300" />
       <HomeTransitShortcuts {...savedTransit} hasOfflineRoute={hasOfflineRoute} />
       <details>
         <summary className="flex min-h-9 w-fit cursor-pointer list-none items-center gap-1.5 rounded-lg px-1 text-sm font-semibold text-brand-soft-blue hover:underline focus-visible:outline-2 focus-visible:outline-brand-soft-blue [&::-webkit-details-marker]:hidden">

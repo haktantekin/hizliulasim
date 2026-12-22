@@ -42,7 +42,7 @@ export default function Home() {
       <div className="grid grid-cols-1 gap-3 sm:gap-4">
         <HomeSearchBar />
         <section aria-labelledby="home-transport-tools" className="space-y-3">
-          <h2 id="home-transport-tools" className="text-lg font-bold text-brand-dark-blue">Ulaşım araçları</h2>
+          <h2 id="home-transport-tools" className="text-lg font-bold text-brand-dark-blue">Hızlı Ulaşım - Ulaşım Araçları</h2>
           <HomeActionLinks group="guide" />
           <HomeActionLinks group="services" />
           <HomeActionLinks group="accessibility" />
