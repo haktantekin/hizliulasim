@@ -1,6 +1,7 @@
+import { cityRestaurantsPath } from './city-restaurants.ts';
 import { transitFarePath, transitFareTitle } from './transit/fare-contract.ts';
 
-export type HomeActionIconKey = 'guide' | 'bus' | 'minibus' | 'ship' | 'train' | 'parking' | 'charging' | 'navigation' | 'calculator' | 'toilets' | 'pharmacy' | 'mail' | 'pin' | 'accessibility';
+export type HomeActionIconKey = 'guide' | 'bus' | 'minibus' | 'ship' | 'train' | 'parking' | 'charging' | 'restaurants' | 'navigation' | 'calculator' | 'toilets' | 'pharmacy' | 'mail' | 'pin' | 'accessibility';
 
 export type HomeActionItem = {
   href: string;
@@ -54,26 +55,32 @@ export const homeGuideItems = [
     label: 'Raylı Sistemler',
     gradient: 'from-blue-600 to-blue-800',
   },
-] as const satisfies readonly HomeActionItem[];
-
-export const homeServiceItems = [
   {
     href: transitFarePath,
     icon: 'calculator',
     label: transitFareTitle,
     gradient: 'from-emerald-700 to-teal-800',
   },
-  {
-    href: '/otopark-ucretleri',
-    icon: 'parking',
-    label: 'İSPARK OTOPARK',
-    gradient: 'from-brand-soft-blue to-brand-dark-blue',
-  },
+] as const satisfies readonly HomeActionItem[];
+
+export const homeServiceItems = [
   {
     href: '/sarj-istasyonlari',
     icon: 'charging',
     label: 'Şarj İstasyonları',
     gradient: 'from-green-600 to-emerald-700',
+  },
+  {
+    href: cityRestaurantsPath,
+    icon: 'restaurants',
+    label: 'Kent Lokantaları',
+    gradient: 'from-amber-700 to-orange-800',
+  },
+  {
+    href: '/otopark-ucretleri',
+    icon: 'parking',
+    label: 'İSPARK OTOPARK',
+    gradient: 'from-brand-soft-blue to-brand-dark-blue',
   },
   {
     href: '/tuvaletler',

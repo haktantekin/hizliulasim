@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Accessibility, BookOpenText, Bus, BusFront, Calculator, Cross, Mail, MapPin, Navigation, ParkingCircle, Ship, Toilet, TrainFront, Zap } from 'lucide-react';
+import { Accessibility, BookOpenText, Bus, BusFront, Calculator, Cross, Mail, MapPin, Navigation, ParkingCircle, Ship, Toilet, TrainFront, UtensilsCrossed, Zap } from 'lucide-react';
 
 import {
   homeAccessibilityItems,
@@ -16,6 +16,7 @@ const icons: Record<HomeActionIconKey, typeof BookOpenText> = {
   train: TrainFront,
   parking: ParkingCircle,
   charging: Zap,
+  restaurants: UtensilsCrossed,
   navigation: Navigation,
   calculator: Calculator,
   toilets: Toilet,
@@ -36,7 +37,7 @@ export default function HomeActionLinks({ group }: { group: keyof typeof groups 
 
   return (
     <nav aria-label={label}>
-      <div className={`grid grid-cols-2 gap-3 ${group === 'accessibility' ? 'sm:grid-cols-3' : ''} ${group === 'guide' ? '[&>a:last-child:nth-child(odd)]:col-span-full' : ''}`}>
+      <div className="grid grid-cols-2 gap-3">
         {items.map((item) => {
           const Icon = icons[item.icon];
           return (

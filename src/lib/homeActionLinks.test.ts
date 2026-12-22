@@ -3,7 +3,7 @@ import test from 'node:test';
 
 import { homeAccessibilityItems, homeGuideItems, homeServiceItems } from './homeActionLinks.ts';
 
-test('ana sayfa rehber bağlantılarını üstte, günlük servis bağlantılarını içerik akışında gruplar', () => {
+test('ana sayfa ulaşım kartlarını rehber, günlük hizmetler ve engelsiz erişim sırasıyla gösterir', () => {
   assert.deepEqual(homeGuideItems.map((item) => item.href), [
     '/ulasim-rehberi',
     '/yol-tarifi',
@@ -12,11 +12,12 @@ test('ana sayfa rehber bağlantılarını üstte, günlük servis bağlantılar�
     '/minibus-hatlari',
     '/vapur-hatlari',
     '/rayli-sistemler',
+    '/ulasim-ucreti-hesaplama',
   ]);
   assert.deepEqual(homeServiceItems.map((item) => item.href), [
-    '/ulasim-ucreti-hesaplama',
-    '/otopark-ucretleri',
     '/sarj-istasyonlari',
+    '/kent-lokantalari',
+    '/otopark-ucretleri',
     '/tuvaletler',
     '#yakindaki-eczaneler',
     '/iletisim',
