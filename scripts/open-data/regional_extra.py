@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 from urllib.parse import urljoin, urlparse
 
 from regional import download, point, publish
+from regional_details import sivas_lines, manulas
 
 TODAY = datetime.now(timezone(timedelta(hours=3))).date().isoformat()
 
@@ -77,6 +78,7 @@ def sivas():
              for code, name, path in re.findall(
                  r'<h4 class="fw-bold text-primary">([^<]+)</h4>.*?<div class="fw-semibold">([^<]+)</div>.*?href="(/hat/[^"]+)"',
                  get(base, 'sivas.html'), re.S)]
+
     raw = get(base+'Akilli-Duraklar-Harita', 'sivmap.html')
     data, _ = json.JSONDecoder().raw_decode(raw[raw.index('[{"durakID"'):])
     stops = []
@@ -86,6 +88,7 @@ def sivas():
             continue
         stops.append(dict(**point(row['durakAd'], row['durakLat'], row['durakLng'], 'Durak '+code),
                           url=base+'Akilli-Durak/'+code))
+    sivas_lines(lines, get, clean, stops)
     cards = []
     for card in get(base+'Kentkart-Bayiler', 'sivkart.html').split('eczane-card h-100')[1:]:
         title = re.search(r'fw-bold text-danger">([^<]+)', card)
@@ -125,7 +128,7 @@ def manisa():
             if re.fullmatch(r'/upload/teskilat/dosya/[\w.-]+\.(xlsx?|ods|pdf)', urlparse(url).path, re.I):
                 files.append(item('Hat '+name if name.isdigit() else name, url,
                                   group+' · '+url.rsplit('.', 1)[-1].upper()))
-    save('manisa', 'Manisa Büyükşehir Belediyesi', source, [
+    save('manisa', 'Manisa Büyükşehir Belediyesi', source, manulas(get, item) + [
         ('lines', 'Merkez hatları', lines, 12), ('files', 'Sefer belgeleri', files, 115)])
 
 
