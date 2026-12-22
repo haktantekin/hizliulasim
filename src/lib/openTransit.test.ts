@@ -1,3 +1,4 @@
+import { publicEquipment } from './metroEquipmentPage.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseEquipment, equipmentLabels } from './equipment.ts';
@@ -11,6 +12,15 @@ import gaz from '../data/gaziantep-index.json' with { type: 'json' };
 import cards from '../data/gaziantep-card.json' with { type: 'json' };
 import eshot from '../data/eshot-alerts.json' with { type: 'json' };
 import { getGaziantepLine } from '../services/gaziantep.ts';
+
+test('fallback uses only published row IDs that match the same line and station', () => {
+  const stations = [{ Id: 24, LineId: 1, LineName: 'M2', Description: 'Taksim' }];
+  const html =
+    '<table id="ariza_ASANSOR"><tr data-hatid="M2" data-istasyonid="24" data-arizaneden="Ariza" data-refekipman="ASANSOR"><td>Taksim</td></tr></table>';
+  assert.equal(publicEquipment(html, stations, 'Asansör')[0].station, 'Taksim');
+  assert.throws(() => publicEquipment(html.replace('M2', 'F1'), stations, 'Asansör'));
+  assert.throws(() => publicEquipment(html, stations, 'Yürüyen Merdiven'));
+});
 
 test('keeps distinct equipment reasons and refuses upstream error envelopes', () => {
   const row = {

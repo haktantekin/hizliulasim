@@ -9,6 +9,14 @@
     { "source": "/api/cron/cms", "destination": "https://cms.hizliulasim.com/wp-cron.php" }
   ],
   "functions": {
+    "src/app/api/metro/ekipman/route.ts": {
+      "regions": ["fra1"],
+      "maxDuration": 20
+    },
+    "src/app/api/izmir/sefer/route.ts": {
+      "regions": ["fra1"],
+      "maxDuration": 15
+    },
     "src/app/api/cron/stop-hours/route.ts": {
       "regions": ["fra1"],
       "maxDuration": 60
