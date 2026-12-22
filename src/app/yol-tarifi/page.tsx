@@ -1,9 +1,5 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { headers } from 'next/headers';
-import { mobileAgents, mobilePlatform } from '@/lib/mobileDownload';
-import { after } from 'next/server';
-import { loadGuidePoints } from '@/services/guide-points-cache';
 import StructuredData from '@/components/seo/StructuredData';
 import plannerSchema from '@/lib/transit/planner-schema.json';
 import TransitPlanner from '@/components/transit/TransitPlanner';
@@ -22,29 +18,9 @@ type YolTarifiPageProps = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
-async function initialGuidePoints() {
-  const userAgent = (await headers()).get('user-agent') ?? '';
-  if (mobileAgents.app.test(userAgent) || mobilePlatform({ userAgent, maxTouchPoints: 0 })) return;
-
-  // The normal client loader remains available on a slow or unavailable CMS.
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const pending = loadGuidePoints().catch(() => undefined);
-    const guides = await Promise.race([
-      pending,
-      new Promise<undefined>((resolve) => { timer = setTimeout(() => resolve(undefined), 500); }),
-    ]);
-    // Keep the in-flight cache fill alive when a cold serverless request ends.
-    if (!guides) after(async () => { await pending; });
-    return guides;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 export default async function YolTarifiPage({ searchParams }: YolTarifiPageProps) {
-  const [params, pilotModes, guides] = await Promise.all([
-    searchParams, getAvailableTransitPilotModes(new Date()), initialGuidePoints(),
+  const [params, pilotModes] = await Promise.all([
+    searchParams, getAvailableTransitPilotModes(new Date()),
   ]);
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
@@ -67,7 +43,6 @@ export default async function YolTarifiPage({ searchParams }: YolTarifiPageProps
     <main data-transit-map-screen className="relative isolate h-dvh w-full overflow-hidden bg-gray-100">
       <StructuredData id="schema-route-planner" data={plannerSchema} />
       <TransitPlanner
-        initialGuides={guides}
         key={JSON.stringify([initialState, initialShortcut, layer, locateOrigin])}
         variant="full"
         initialState={autoStartWalking ? { ...initialState, departureAt: new Date().toISOString() } : initialState}

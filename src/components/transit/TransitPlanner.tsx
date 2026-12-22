@@ -78,7 +78,6 @@ const offlineSaveMessages = {
 };
 
 export interface TransitPlannerProps {
-  initialGuides?: import('@/lib/transit/points').TransitMapPoint[];
   variant: 'full' | 'home' | 'detail';
   fixedDestination?: PlannerLocation;
   initialState?: InitialPlannerState;
@@ -187,7 +186,7 @@ function useMapOverlayInsets(enabled: boolean) {
 
 function PlannerControls({
   variant, fixedDestination, initialState, initialLocateOrigin, initialShortcut, initialPharmaciesOpen,
-  initialToiletsOpen, mapboxAccessToken, pilotModes, sourceNotice, initialGuides,
+  initialToiletsOpen, mapboxAccessToken, pilotModes, sourceNotice,
 }: TransitPlannerProps) {
   const compact = variant !== 'full';
   const startWithToilets = !compact && !initialShortcut && initialToiletsOpen === true;
@@ -584,14 +583,6 @@ function PlannerControls({
         preference={preference}
         onPreferenceChange={(value) => dispatch({ type: 'set-preference', preference: value })}
       />
-      {!compact && (
-        <div ref={shortcutControls}>
-          <TransitSavedShortcuts saved={saved} ready={ready} authLoading={authLoading} onShortcut={useShortcut} onShowSaved={() => {
-            savedTrigger.current = 'stops';
-            openSavedPanel({ kind: 'stops' });
-          }} />
-        </div>
-      )}
       <TransitPlannerStatus
         route={route}
         canCalculate={canCalculate}
@@ -758,6 +749,13 @@ function PlannerControls({
             }}>
               {controls}
             </form>
+            <hr className="my-1 border-slate-300" />
+            <div ref={shortcutControls}>
+              <TransitSavedShortcuts saved={saved} ready={ready} authLoading={authLoading} onShortcut={useShortcut} onShowSaved={() => {
+                savedTrigger.current = 'stops';
+                openSavedPanel({ kind: 'stops' });
+              }} />
+            </div>
           </section>
           {hasOfflineRoute && (
             <a href={offlineTransitRouteUrl} className="pointer-events-auto mt-2 hidden min-h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 text-sm font-semibold text-brand-dark-blue shadow-sm hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue md:inline-flex">
@@ -897,14 +895,12 @@ function PlannerControls({
         </section>
       </div>
       {mapAllowed && <TransitExploreMap
-        initialGuides={initialGuides}
         accessToken={mapboxAccessToken}
         itinerary={googleWalking ? null : (journey.itinerary ?? activeItinerary)}
         selectedStep={journeyStep ? journeyStep.stepIndex : route.kind === 'success' ? route.selectedStep : null}
         journeyPosition={journey.position}
         pharmacyPoints={pharmacyPoints}
         showPharmacyList={showPharmacyList}
-        startWithPharmacies={startWithPharmacies}
         startWithToilets={startWithToilets}
         sharedWalkingEndpoints={sharedWalkingEndpoints}
         pharmacyButtonRef={pharmacyButton}

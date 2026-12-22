@@ -2,10 +2,9 @@
 
 import dynamic from 'next/dynamic';
 import { BusFront, LocateFixed, LoaderCircle, Minus, Plus, Utensils } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { emitTransitActivity } from '@/lib/activityEvent';
-import { mobileAgents, mobilePlatform } from '@/lib/mobileDownload';
 import { supportsTransitWebGL } from '@/lib/maps/webgl';
 import { requestCurrentPosition } from '@/lib/browserGeolocation';
 import type { TransitItinerary } from '@/lib/transit/contracts';
@@ -14,7 +13,7 @@ import type { PlannerLocation } from '@/lib/transit/share-url';
 import type { TransitCmsPointLayer } from '@/lib/transit/points';
 import TransitMobileMapMenu, { type TransitMobileMapMenuProps } from './TransitMobileMapMenu';
 import {
-  EMPTY_TRANSIT_MAP_INSETS, readTransitExplorePoints, TRANSIT_MAP_DESKTOP_QUERY, TRANSIT_POINT_LAYERS,
+  EMPTY_TRANSIT_MAP_INSETS, readTransitExplorePoints, TRANSIT_POINT_LAYERS,
   type TransitExploreMapViewProps, type TransitExplorePoint, type TransitMapControls,
   type TransitMapInsets, type TransitMapPosition,
 } from './transit-explore-map';
@@ -43,21 +42,9 @@ const LeafletView = dynamic(
 const emptyPoints: TransitExplorePoint[] = [];
 type PointLayerStatus = { kind: 'loading' | 'error' } | { kind: 'ready'; points: TransitExplorePoint[] };
 
-function subscribeToMapWidth(listener: () => void) {
-  const query = window.matchMedia(TRANSIT_MAP_DESKTOP_QUERY);
-  query.addEventListener('change', listener);
-  return () => query.removeEventListener('change', listener);
-}
-
-function mapIsWide() {
-  return window.matchMedia(TRANSIT_MAP_DESKTOP_QUERY).matches;
-}
-
-function usePointLayer(layer: TransitCmsPointLayer, enabledByDefault: boolean, initialPoints?: TransitExplorePoint[]) {
-  const [override, setOverride] = useState<boolean>();
-  const enabled = override ?? enabledByDefault;
-  const [status, setStatus] = useState<PointLayerStatus>(() => initialPoints?.length
-    ? { kind: 'ready', points: initialPoints } : { kind: 'loading' });
+function usePointLayer(layer: TransitCmsPointLayer, initiallyEnabled = false) {
+  const [enabled, setEnabled] = useState(initiallyEnabled);
+  const [status, setStatus] = useState<PointLayerStatus>({ kind: 'loading' });
 
   useEffect(() => {
     if (!enabled || status.kind !== 'loading') return;
@@ -82,13 +69,12 @@ function usePointLayer(layer: TransitCmsPointLayer, enabledByDefault: boolean, i
     label: TRANSIT_POINT_LAYERS[layer].label,
     status: status.kind,
     points: enabled && status.kind === 'ready' ? status.points : emptyPoints,
-    toggle: () => setOverride((current) => !(current ?? enabledByDefault)),
+    toggle: () => setEnabled((current) => !current),
     retry: () => setStatus({ kind: 'loading' }),
   };
 }
 
 interface TransitExploreMapProps {
-  initialGuides?: TransitExplorePoint[];
   accessToken?: string;
   itinerary: TransitItinerary | null;
   selectedStep: number | null;
@@ -104,7 +90,6 @@ interface TransitExploreMapProps {
   pharmacyButtonRef: RefObject<HTMLButtonElement | null>;
   pharmacyPoints: TransitExplorePoint[];
   showPharmacyList: boolean;
-  startWithPharmacies: boolean;
   startWithToilets: boolean;
   sharedWalkingEndpoints?: { origin: PlannerLocation; destination: PlannerLocation };
   pharmacyFocus: TransitMapPosition | null;
@@ -115,18 +100,15 @@ interface TransitExploreMapProps {
 const toolButton = 'grid size-10 shrink-0 place-items-center rounded-xl bg-white text-brand-dark-blue shadow-md ring-1 ring-slate-900/10 transition-colors hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue disabled:cursor-wait disabled:text-gray-400';
 
 export default function TransitExploreMap({
-  initialGuides, accessToken, itinerary, selectedStep, journeyPosition, onSelectDestination, onOpenNearby, nearbyButtonRef,
+  accessToken, itinerary, selectedStep, journeyPosition, onSelectDestination, onOpenNearby, nearbyButtonRef,
   mapInsets = EMPTY_TRANSIT_MAP_INSETS, mobileMenu, pharmacyPoints, showPharmacyList, pharmacyFocus,
-  pharmacyButtonRef, onTogglePharmacies, onClearPharmacyFocus, startWithPharmacies,
+  pharmacyButtonRef, onTogglePharmacies, onClearPharmacyFocus,
   startWithToilets, sharedWalkingEndpoints,
 }: TransitExploreMapProps) {
-  const wide = useSyncExternalStore(subscribeToMapWidth, mapIsWide);
-  // A phone in landscape and an iPad can both use the wide layout.
-  const desktop = wide && !mobilePlatform(navigator) && !mobileAgents.app.test(navigator.userAgent);
-  const guides = usePointLayer('guides', desktop && !startWithPharmacies, initialGuides);
-  const toilets = usePointLayer('toilets', startWithToilets || (wide && !startWithPharmacies));
-  const restaurants = usePointLayer('restaurants', false);
-  const parking = usePointLayer('parking', false);
+  const guides = usePointLayer('guides');
+  const toilets = usePointLayer('toilets', startWithToilets);
+  const restaurants = usePointLayer('restaurants');
+  const parking = usePointLayer('parking');
   const layers = [guides, toilets, parking, restaurants];
   const points = useMemo(() => ({ guides: guides.points, toilets: toilets.points, restaurants: restaurants.points, parking: parking.points, pharmacies: pharmacyPoints }),
     [guides.points, toilets.points, restaurants.points, parking.points, pharmacyPoints]);
