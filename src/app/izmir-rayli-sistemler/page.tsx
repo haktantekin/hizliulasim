@@ -2,7 +2,7 @@ import Link from 'next/link';
 import Breadcrumb from '@/components/ui/Breadcrumb';
 import DataSourceNotice from '@/components/ui/DataSourceNotice';
 import IzmirRail from '@/components/metro/IzmirRail';
-import rail from '@/data/izmir-rail.json';
+import { getIzmirCatalog } from '@/services/open-transit';
 
 export const metadata = {
   title: 'İzmir Raylı Sistemler – İZBAN, Metro ve Tramvay',
@@ -10,7 +10,10 @@ export const metadata = {
     'İZBAN kalkış ve varış saatleri, İzmir metro ve tramvay sefer sıklıkları ve istasyon haritaları.',
   alternates: { canonical: '/izmir-rayli-sistemler' },
 };
-export default function Page() {
+export const revalidate = 900;
+
+export default async function Page() {
+  const { data: rail, notice } = await getIzmirCatalog();
   return (
     <main className="container mx-auto px-4 py-6">
       <h1 className="text-xl font-bold text-gray-900 md:text-2xl">İzmir Raylı Sistemler</h1>
@@ -22,14 +25,10 @@ export default function Page() {
         <Link href="/vapur-hatlari/izmir">İzmir vapur saatleri</Link>
         <Link href="/otobus-hatlari/izmir">ESHOT hatları</Link>
       </nav>
-      <IzmirRail />
+      <IzmirRail rail={rail} />
       <DataSourceNotice
         sources={['izban', 'izmirMetro', 'izmirTram', 'izmirOpenDataLicense', 'openStreetMap']}
-        note={
-          'İstasyon ve sefer sıklığı verileri ' +
-          rail.date +
-          ' tarihinde alındı. Saatler ve sıklıklar özel günlerde değişebilir.'
-        }
+        note={notice + ' Saatler ve sıklıklar özel günlerde değişebilir.'}
       />
     </main>
   );

@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import rail from '@/data/izmir-rail.json';
+import type { IzmirCatalog } from '@/lib/openTransitCatalogs';
 import IzmirSchedule, { control } from './IzmirSchedule';
 import { useServiceClock } from '@/components/bus/PlannedDepartures';
 import TransitMap from '@/components/maps/TransitMap';
@@ -8,7 +8,7 @@ import TransitMap from '@/components/maps/TransitMap';
 const tabs = ['İZBAN', 'Metro', 'Tramvay'];
 const tariffs = ['Hafta içi', 'Cumartesi', 'Pazar'];
 
-export default function IzmirRail() {
+export default function IzmirRail({ rail }: { rail: IzmirCatalog }) {
   const [tab, setTab] = useState(0);
   const [tram, setTram] = useState(0);
   const [day, setDay] = useState(0);
@@ -40,7 +40,7 @@ export default function IzmirRail() {
         ))}
       </div>
       {tab === 0 ? (
-        <IzmirSchedule train />
+        <IzmirSchedule train rail={rail} />
       ) : (
         <section className="rounded-xl border border-gray-200 bg-white p-4">
           <h2 className="font-bold text-brand-dark-blue">{tabs[tab]} sefer sıklığı</h2>

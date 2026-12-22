@@ -4,7 +4,9 @@ import { groups, parseEquipment, readCmsEquipment, type EquipmentReport } from '
 
 async function cachedGroups() {
   try {
-    const res = await fetch('https://cms.hizliulasim.com/wp-json/hizliulasim/v1/open-transit/equipment', {
+    // The CMS edge can retain a REST response even when it carries no-store.
+    const url = 'https://cms.hizliulasim.com/wp-json/hizliulasim/v1/open-transit/equipment';
+    const res = await fetch(url + '?window=' + Math.floor(Date.now() / 60_000), {
       headers: { Accept: 'application/json' },
       cache: 'no-store',
       signal: AbortSignal.timeout(8200),

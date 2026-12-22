@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRightLeft } from 'lucide-react';
-import rail from '@/data/izmir-rail.json';
+import type { IzmirCatalog } from '@/lib/openTransitCatalogs';
 import type { Schedule } from '@/lib/izmirServices';
 import { PlannedDepartures, useServiceClock } from '@/components/bus/PlannedDepartures';
 
@@ -11,11 +11,19 @@ const days = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartes
 export const control =
   'block mt-1 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-base font-normal text-slate-900 sm:text-sm';
 
-export default function IzmirSchedule({ train = false }: { train?: boolean }) {
+export default function IzmirSchedule({ train = false, rail }: { train?: boolean; rail: Pick<IzmirCatalog, 'izban' | 'piers'> }) {
   const clock = useServiceClock();
   const today = clock ? new Date(clock.date + 'T12:00Z').getUTCDay() || 7 : 0;
-  const [from, setFrom] = useState(train ? 34 : 1);
-  const [to, setTo] = useState(train ? 31 : 0);
+  const [from, setFrom] = useState(() => {
+    const ids = train ? rail.izban.map(s => s.IstasyonId) : rail.piers.map(s => s.IskeleId);
+    const preferred = train ? 34 : 1;
+    return ids.includes(preferred) ? preferred : ids[0];
+  });
+  const [to, setTo] = useState(() => {
+    if (!train) return 0;
+    const ids = rail.izban.map(s => s.IstasyonId).filter(id => id !== from);
+    return ids.includes(31) ? 31 : ids[0];
+  });
   const [port, setPort] = useState('');
   const [car, setCar] = useState(false);
   const target = to || today;

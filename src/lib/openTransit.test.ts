@@ -1,3 +1,4 @@
+import { readFerryCatalog, readIzmirCatalog } from './openTransitCatalogs.ts';
 import { publicEquipment } from './metroEquipmentPage.ts';
 import { loadEquipment } from './equipmentClient.ts';
 import test from 'node:test';
@@ -111,6 +112,22 @@ test('rejects incorrect directions, keeps cancelled sailings and after-midnight 
   assert.ok(ferries.lines.every((s) => s.path.length > 1));
   assert.equal(new Set(ferries.piers.map((p) => p.name)).size, ferries.piers.length);
 });
+test('rail and ferry refreshes reject incomplete snapshots, wrong cities and invalid locations', () => {
+  const stamp = { schema: 1, checked: new Date().toISOString() };
+  const tr = { ...rail, ...stamp, city: 'izmir' };
+  const sea = { ...structuredClone(ferries), ...stamp, city: 'istanbul' };
+  assert.equal(readIzmirCatalog(tr).trams.length, rail.trams.length);
+  assert.equal(readFerryCatalog(sea).piers.length, ferries.piers.length);
+  assert.throws(() => readIzmirCatalog({ ...tr, city: 'istanbul' }));
+  assert.throws(() => readIzmirCatalog({ ...tr, piers: tr.piers.slice(1) }));
+  assert.throws(() => readIzmirCatalog({ ...tr, izban: [...tr.izban, tr.izban[0]] }));
+  assert.throws(() => readIzmirCatalog({ ...tr, metro: [] }));
+  assert.throws(() => readIzmirCatalog({ ...tr, service: [{}, {}, {}] }));
+  assert.throws(() => readFerryCatalog({ ...sea, lines: [] }));
+  sea.lines[0].path[0] = [0, 0];
+  assert.throws(() => readFerryCatalog(sea));
+});
+
 test('respects Istanbul alert windows, BOM and quoted semicolons', () => {
   const csv =
     '\uFEFFHAT_NO;BASLIK;BASLAMA_TARIHI;BITIS_TARIHI\r\n10;"A; B";2026-12-01 00:00:00;2026-12-02 00:00:00';

@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import rail from '@/data/izmir-rail.json';
+import { getIzmirCatalog } from '@/services/open-transit';
 import IzmirSchedule from '@/components/metro/IzmirSchedule';
 import TransitMap from '@/components/maps/TransitMap';
 import Breadcrumb from '@/components/ui/Breadcrumb';
@@ -11,7 +11,10 @@ export const metadata = {
   alternates: { canonical: '/vapur-hatlari/izmir' },
 };
 
-export default function Page() {
+export const revalidate = 900;
+
+export default async function Page() {
+  const { data: rail, notice } = await getIzmirCatalog();
   return (
     <main className="container mx-auto px-4 py-6">
       <h1 className="text-xl font-bold text-gray-900 md:text-2xl">İzmir Vapur Saatleri</h1>
@@ -19,7 +22,7 @@ export default function Page() {
         className="my-4"
         items={[{ label: 'Vapur Hatları', href: '/vapur-hatlari' }, { label: 'İzmir' }]}
       />
-      <IzmirSchedule />
+      <IzmirSchedule rail={rail} />
       <h2 className="mb-3 mt-6 font-bold text-brand-dark-blue">İZDENİZ iskeleleri</h2>
       <TransitMap
         label="İzmir iskele haritası"
@@ -33,7 +36,7 @@ export default function Page() {
       </Link>
       <DataSourceNotice
         sources={['izdeniz', 'izmirOpenDataLicense', 'openStreetMap']}
-        note="İZDENİZ verileri kalkış iskelesine göre düzenlenir. İptal bilgileri eksik olabilir."
+        note={notice + ' İZDENİZ verileri kalkış iskelesine göre düzenlenir. İptal bilgileri eksik olabilir.'}
       />
     </main>
   );
