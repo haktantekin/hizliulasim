@@ -37,6 +37,29 @@ export function parseEquipment(raw: unknown, group: EquipmentGroup): Equipment[]
   });
 }
 
+// A failed group must stay distinguishable from an empty list of failures.
+export function readCmsEquipment(input: unknown, now = Date.now()): EquipmentReport {
+  const data = input as Partial<EquipmentReport> | null;
+  const checked = data?.checked;
+  const age = typeof checked === 'string' ? now - Date.parse(checked) : NaN;
+  if (!checked || !Number.isFinite(age) || age < -60000 || age >= 360000 ||
+      !Array.isArray(data?.items) || !Array.isArray(data.unavailable) ||
+      !data.unavailable.every(g => groups.includes(g))) {
+    throw Error('Ekipman yedeği geçersiz veya eski.');
+  }
+  const unavailable = data.unavailable;
+  const items = data.items.map(({ group, line, lineId, station, stationId, reason }) => {
+    if (!groups.includes(group) || unavailable.includes(group) ||
+        !Number.isSafeInteger(lineId) || lineId < 1 || !Number.isSafeInteger(stationId) || stationId < 1 ||
+        typeof line !== 'string' || !/^[A-Z0-9-]+$/.test(line) ||
+        typeof station !== 'string' || !station.trim() || typeof reason !== 'string' || !reason.trim()) {
+      throw Error('Ekipman kaydı geçersiz.');
+    }
+    return { group, line, lineId, station, stationId, reason };
+  });
+  return { checked, items, unavailable };
+}
+
 export function equipmentLabels(items: Equipment[]) {
   return [...new Set(items.map((item) => item.group + ' · ' + item.reason))];
 }

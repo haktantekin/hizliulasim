@@ -2,7 +2,7 @@ import { publicEquipment } from './metroEquipmentPage.ts';
 import { loadEquipment } from './equipmentClient.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseEquipment, equipmentLabels } from './equipment.ts';
+import { parseEquipment, equipmentLabels, readCmsEquipment } from './equipment.ts';
 import { readSchedule, savedSchedule } from './izmirServices.ts';
 import { activeEshotAlerts, parseEshotAlerts } from './eshotAlerts.ts';
 import { kioskPoints, cardFares } from './gaziantepCard.ts';
@@ -13,6 +13,17 @@ import gaz from '../data/gaziantep-index.json' with { type: 'json' };
 import cards from '../data/gaziantep-card.json' with { type: 'json' };
 import eshot from '../data/eshot-alerts.json' with { type: 'json' };
 import { getBundledGaziantepLine } from './gaziantepFallback.ts';
+
+test('CMS equipment cannot conceal a missing group, expose extra fields or refresh an old timestamp', () => {
+  const now = Date.now();
+  const row = { group: 'Asansör', line: 'M2', lineId: 2, station: 'Taksim', stationId: 24, reason: 'Arıza' };
+  const data = { checked: new Date(now).toISOString(), items: [{ ...row, asset: 5 }], unavailable: ['Yürüyen Merdiven'] };
+  assert.deepEqual(readCmsEquipment(data, now), { ...data, items: [row] });
+  assert.throws(() => readCmsEquipment(data, now + 360000));
+  assert.throws(() => readCmsEquipment({ ...data, unavailable: ['Asansör'] }));
+  assert.throws(() => readCmsEquipment({ ...data, items: [{ ...row, stationId: 0 }] }));
+  assert.deepEqual(readCmsEquipment({ ...data, items: [] }).items, []);
+});
 
 test('direct equipment requests omit credentials and only recover the unavailable group', async () => {
   const group = 'Asansör';
