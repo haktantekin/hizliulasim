@@ -71,16 +71,16 @@ export const homeServiceItems = [
     gradient: 'from-green-600 to-emerald-700',
   },
   {
-    href: cityRestaurantsPath,
-    icon: 'restaurants',
-    label: 'Kent Lokantaları',
-    gradient: 'from-amber-700 to-orange-800',
-  },
-  {
     href: '/otopark-ucretleri',
     icon: 'parking',
     label: 'İSPARK OTOPARK',
     gradient: 'from-brand-soft-blue to-brand-dark-blue',
+  },
+  {
+    href: cityRestaurantsPath,
+    icon: 'restaurants',
+    label: 'Kent Lokantaları',
+    gradient: 'from-amber-700 to-orange-800',
   },
   {
     href: '/tuvaletler',
