@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import * as minibusDataModule from './minibusData.ts';
-import { loadMinibusDetailWithFallback } from './minibusDetailFallback.ts';
-import type { MinibusCachedData } from './minibusData.ts';
+import { createMinibusFallbackReader, loadMinibusDetailWithFallback } from './minibusDetailFallback.ts';
+import type { MinibusCachedData, MinibusLine } from './minibusData.ts';
 import { fetchVerifiedOfficialMinibusStops } from './minibusOfficialClient.ts';
 import { loadOfficialMinibusLineData } from './minibusOfficialFallback.ts';
 
@@ -81,6 +81,46 @@ test('loads official API detail data when CMS has no saved detail', async () => 
   assert.equal(result, officialDetail);
   assert.equal(result?.details.routeName, 'İBB Güzergâhı');
   assert.deepEqual(result?.stops, [{ id: 2, name: 'İBB Durağı' }]);
+});
+
+const missingLine: MinibusLine = {
+  code: 'C88', slug: 'c88-pendik-harmandere', name: 'Pendik–Harmandere',
+  sourceIds: [officialDetail.sourceId], vehicleType: 'minibus', vehicleTypeLabel: 'Minibüs',
+};
+
+test('shares pending official reads, but a CMS sync takes effect immediately', async () => {
+  let calls = 0;
+  let time = 0;
+  const read = createMinibusFallbackReader(async () => {
+    calls++;
+    return officialDetail;
+  }, () => time);
+  const first = read(missingLine);
+  assert.equal(read(missingLine), first);
+  assert.equal(await first, officialDetail);
+  time += 60_000;
+  assert.equal(await read(missingLine), officialDetail);
+  assert.equal(await read({ ...missingLine, cachedData: cmsDetail }), cmsDetail);
+  assert.equal(calls, 1);
+  await read({ ...missingLine, sourceIds: [cmsDetail.sourceId] });
+  await read({ ...missingLine, slug: 'c88-alternatif' });
+  assert.equal(calls, 3);
+  time += 240_000;
+  await read(missingLine);
+  assert.equal(calls, 4);
+});
+
+test('backs off briefly after a failed İBB lookup and retries without caching a missing line', async () => {
+  let calls = 0;
+  let time = 0;
+  const read = createMinibusFallbackReader(async () => ++calls === 1 ? null : officialDetail, () => time);
+  assert.equal(await read(missingLine), null);
+  time += 29_000;
+  assert.equal(await read(missingLine), null);
+  assert.equal(calls, 1);
+  time += 1_000;
+  assert.equal(await read(missingLine), officialDetail);
+  assert.equal(calls, 2);
 });
 
 test('returns no detail instead of crashing the page when the official fallback also fails', async () => {

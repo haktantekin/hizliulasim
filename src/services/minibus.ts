@@ -5,7 +5,7 @@ import {
   type MinibusCachedData,
   type MinibusLine,
 } from '@/lib/minibusData';
-import { loadMinibusDetailWithFallback } from '@/lib/minibusDetailFallback';
+import { createMinibusFallbackReader, loadMinibusDetailWithFallback } from '@/lib/minibusDetailFallback';
 import {
   mergeMinibusDistrictCatalogs,
   findMinibusDistrict,
@@ -219,11 +219,10 @@ export async function fetchOfficialMinibusLineData(
   });
 }
 
-export async function fetchMinibusLineDetail(
+async function readMinibusLineDetail(
   line: MinibusLine,
   fetchImpl: MinibusFetch = fetch,
 ): Promise<MinibusCachedData | null> {
-  // Route resolution already read and validated the fresh per-line CMS response.
   return loadMinibusDetailWithFallback(
     line.cachedData ?? null,
     () => fetchOfficialMinibusLineData(line, fetchImpl),
@@ -231,6 +230,12 @@ export async function fetchMinibusLineDetail(
       console.warn(line.code + ' minibüs detayı CMS ve resmî API üzerinden alınamadı.', error);
     },
   );
+}
+
+const readWithSharedFallback = createMinibusFallbackReader(readMinibusLineDetail);
+
+export function fetchMinibusLineDetail(line: MinibusLine, fetchImpl?: MinibusFetch) {
+  return fetchImpl ? readMinibusLineDetail(line, fetchImpl) : readWithSharedFallback(line);
 }
 
 export async function fetchMinibusCategoryInfoHtml(

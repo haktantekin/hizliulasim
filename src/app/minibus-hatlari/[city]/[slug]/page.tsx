@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { cache, Suspense } from 'react';
+import { cache } from 'react';
 import { notFound } from 'next/navigation';
 
 import StructuredData from '@/components/seo/StructuredData';
@@ -9,6 +9,7 @@ import Breadcrumb from '@/components/ui/Breadcrumb';
 import DataSourceNotice from '@/components/ui/DataSourceNotice';
 import {
   getSupportedMinibusCity,
+  type MinibusCachedData,
   type MinibusLine,
 } from '@/lib/minibusData';
 import { minibusLineHeading } from '@/lib/minibusDetailHeadings';
@@ -271,15 +272,7 @@ export default async function MinibusLineDetailPage({ params }: PageProps) {
             fareSourceUrl={DATA_SOURCES.ankaraMinibusFare.url}
           />
         </>
-      ) : line.cachedData ? <LineDetails line={line} /> : (
-        <Suspense fallback={(
-          <div role="status" className="mt-6 min-h-80 rounded-xl bg-gray-50 p-5 text-sm text-gray-700">
-            Hat bilgileri İBB kaynağından alınıyor…
-          </div>
-        )}>
-          <LineDetails line={line} />
-        </Suspense>
-      )}
+      ) : <LineDetails line={line} />}
 
       {izmir ? (
         <DataSourceNotice
@@ -301,21 +294,22 @@ export default async function MinibusLineDetailPage({ params }: PageProps) {
   );
 }
 
+// Only send public panel fields to the browser, never source errors or session data.
+function panelData(data: MinibusCachedData | null) {
+  if (!data) return null;
+  const { details, outboundRoute, returnRoute, schedule, stops, stopsVerified } = data;
+  return { details, outboundRoute, returnRoute, schedule, stops, stopsVerified };
+}
+
 async function LineDetails({ line }: { line: MinibusLine }) {
-  const [cachedData, fareTariff] = await Promise.all([
-    fetchMinibusLineDetail(line),
-    fetchMinibusFareTariff(line.code),
-  ]);
+  const pending = line.cachedData ? undefined : fetchMinibusLineDetail(line).then(panelData);
   return (
     <MinibusDetailTabs
+      key={line.slug}
       lineName={line.name}
-      details={cachedData?.details ?? null}
-      outboundRoute={cachedData?.outboundRoute ?? []}
-      returnRoute={cachedData?.returnRoute ?? []}
-      schedule={cachedData?.schedule ?? null}
-      stops={cachedData?.stops ?? []}
-      stopsVerified={cachedData?.stopsVerified ?? false}
-      fareTariff={fareTariff}
+      data={panelData(line.cachedData ?? null)}
+      pending={pending}
+      fareTariff={await fetchMinibusFareTariff(line.code)}
       fareSourceUrl={MINIBUS_FARE_SOURCE_URL}
       infoHtml={line.infoHtml ?? ''}
     />

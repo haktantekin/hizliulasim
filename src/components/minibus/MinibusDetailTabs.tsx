@@ -4,7 +4,7 @@ import { PlannedDepartures, useServiceClock } from '@/components/bus/PlannedDepa
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import type { ankaraMinibusDetail } from '@/lib/ankaraMinibus';
-import { useMemo, useState, type KeyboardEvent } from 'react';
+import { Suspense, use, useState, type KeyboardEvent } from 'react';
 import {
   ArrowLeftRight,
   Banknote,
@@ -17,12 +17,7 @@ import {
   Timer,
 } from 'lucide-react';
 
-import type {
-  MinibusLineDetails,
-  MinibusRoutePoint,
-  MinibusSchedule,
-  MinibusStop,
-} from '@/lib/minibusData';
+import type { MinibusCachedData } from '@/lib/minibusData';
 import { buildMinibusDetailHeadings } from '@/lib/minibusDetailHeadings';
 import { hasMeaningfulMinibusInfo } from '@/lib/minibusDirectory';
 import type { MinibusFareTariff } from '@/lib/minibusFare';
@@ -79,14 +74,14 @@ function ScheduleTimes({ title, times }: { title: string; times: string[] }) {
   );
 }
 
+type PanelData = Pick<MinibusCachedData,
+  'details' | 'outboundRoute' | 'returnRoute' | 'schedule' | 'stops' | 'stopsVerified'
+>;
+
 type IstanbulProps = {
   lineName: string;
-  details: MinibusLineDetails | null;
-  outboundRoute: MinibusRoutePoint[];
-  returnRoute: MinibusRoutePoint[];
-  schedule: MinibusSchedule | null;
-  stops: MinibusStop[];
-  stopsVerified: boolean;
+  data: PanelData | null;
+  pending?: Promise<PanelData | null>;
   fareTariff: MinibusFareTariff | null;
   fareSourceUrl: string;
   infoHtml?: string;
@@ -101,7 +96,8 @@ type AnkaraProps = {
 export default function MinibusDetailTabs(props: IstanbulProps | AnkaraProps | IzmirProps) {
   const [activeTab, setActiveTab] = useState<TabKey>(
     'izmir' in props && !props.izmir.routes.length ? 'fare'
-      : 'schedule' in props && props.schedule ? 'schedule' : 'route',
+      : 'data' in props && props.data?.schedule ? 'schedule'
+      : 'pending' in props && props.pending && props.fareTariff ? 'fare' : 'route',
   );
   const tabs = 'izmir' in props
     ? BASE_TABS.filter(tab => tab.key !== 'schedule'
@@ -170,7 +166,15 @@ export default function MinibusDetailTabs(props: IstanbulProps | AnkaraProps | I
           ? <IzmirMinibusPanels {...props} activeTab={activeTab} />
           : 'ankara' in props
           ? <AnkaraPanels {...props} activeTab={activeTab} />
-          : <IstanbulPanels {...props} activeTab={activeTab} />}
+          : props.pending ? (
+            <Suspense fallback={(
+              <div role="status" className="min-h-80 rounded-xl bg-gray-50 p-5 text-sm text-gray-700">
+                Hat bilgileri İBB kaynağından alınıyor…
+              </div>
+            )}>
+              <IstanbulPanels {...props} activeTab={activeTab} />
+            </Suspense>
+          ) : <IstanbulPanels {...props} activeTab={activeTab} />}
       </div>
     </section>
   );
@@ -230,19 +234,21 @@ function AnkaraPanels({ ankara, lineName, activeTab, fareSourceUrl }: AnkaraProp
 }
 
 function IstanbulPanels({
-  activeTab, lineName, details, outboundRoute, returnRoute, schedule, stops,
-  stopsVerified, fareTariff, fareSourceUrl, infoHtml = '',
+  activeTab, lineName, data, pending, fareTariff, fareSourceUrl, infoHtml = '',
 }: IstanbulProps & { activeTab: TabKey }) {
-  const [direction, setDirection] = useState<DirectionKey>(outboundRoute.length > 0 ? 'outbound' : 'return');
+  // The local fare table and CMS description never depend on the İBB request.
+  const result = pending && activeTab !== 'fare' && activeTab !== 'info' ? use(pending) : data;
+  const { details, outboundRoute = [], returnRoute = [], schedule, stops = [], stopsVerified } = result ?? {};
+  const [direction, setDirection] = useState<DirectionKey>('outbound');
   const clock = useServiceClock();
   const [selectedDay, setDay] = useState<DayKey>();
   const today = clock && clock.day !== 'C' ? 'weekend' : 'weekday';
   const day = selectedDay ?? today;
   const sectionHeadings = buildMinibusDetailHeadings(lineName);
-  const directions = useMemo(() => [
+  const directions = [
     ...(outboundRoute.length > 0 ? [{ key: 'outbound' as const, label: 'Gidiş', points: outboundRoute, color: '#304269' }] : []),
     ...(returnRoute.length > 0 ? [{ key: 'return' as const, label: 'Dönüş', points: returnRoute, color: '#e87924' }] : []),
-  ], [outboundRoute, returnRoute]);
+  ];
   const selectedDirection = directions.find((item) => item.key === direction) ?? directions[0];
 
   return (

@@ -1,7 +1,8 @@
 import Link from 'next/link';
-import { BusFront, ChevronRight } from 'lucide-react';
+import { BusFront } from 'lucide-react';
 
 import type { MinibusLine, MinibusVehicleType } from '@/lib/minibusData';
+import MinibusLinkStatus from './MinibusLinkStatus';
 
 const GROUPS: Array<{ type: MinibusVehicleType; title: string }> = [
   { type: 'minibus', title: 'Minibüs hatları' },
@@ -55,7 +56,7 @@ export default function MinibusLineList({
                   <span className="min-w-0 flex-1 text-sm text-gray-800 group-hover:text-brand-soft-blue">
                     {line.name}
                   </span>
-                  <ChevronRight size={17} className="shrink-0 text-gray-300 group-hover:text-brand-soft-blue" />
+                  <MinibusLinkStatus />
                 </Link>
               ))}
             </div>
