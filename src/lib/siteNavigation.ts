@@ -11,6 +11,7 @@ export type DrawerIconKey =
   | 'navigation'
   | 'calculator'
   | 'train'
+  | 'ship'
   | 'charging'
   | 'parking'
   | 'accessibility'
@@ -59,6 +60,8 @@ export const headerDrawerItems = [
   { href: '/minibus-hatlari', icon: 'minibus', label: 'Minibüs Hatları' },
   { href: '/yol-tarifi', icon: 'navigation', label: 'Yol Tarifi' },
   transitFareDrawerItem,
+  { href: '/rayli-sistemler', icon: 'train', label: 'Raylı Sistemler' },
+  { href: '/vapur-hatlari', icon: 'ship', label: 'Vapur Hatları' },
   { href: '/sarj-istasyonlari', icon: 'charging', label: 'Şarj İstasyonları' },
   { href: '/otopark-ucretleri', icon: 'parking', label: 'Otopark Ücretleri' },
   { href: '/tuvaletler', icon: 'toilets', label: 'Yakınımdaki Tuvaletler' },
@@ -78,6 +81,7 @@ export const bottomDrawerItems = [
   { href: '/yol-tarifi', icon: 'navigation', label: 'Yol Tarifi' },
   transitFareDrawerItem,
   { href: '/rayli-sistemler', icon: 'train', label: 'Raylı Sistemler' },
+  { href: '/vapur-hatlari', icon: 'ship', label: 'Vapur Hatları' },
   { href: '/sarj-istasyonlari', icon: 'charging', label: 'Şarj İstasyonları' },
   { href: '/otopark-ucretleri', icon: 'parking', label: 'Otopark Ücretleri' },
   { href: '/tuvaletler', icon: 'toilets', label: 'Yakınımdaki Tuvaletler' },

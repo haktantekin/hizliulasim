@@ -148,6 +148,7 @@ export function buildSitemapGroups({
   ankaraBusCodes = [],
   izmirBusCodes = [],
   eskisehirBusSlugs = [],
+  gaziantepBusCodes = [],
   konyaBusCodes = [],
   adanaBusCodes = [],
   metroLineCodes,
@@ -161,6 +162,7 @@ export function buildSitemapGroups({
   ankaraBusCodes?: string[];
   izmirBusCodes?: string[];
   eskisehirBusSlugs?: string[];
+  gaziantepBusCodes?: string[];
   konyaBusCodes?: string[];
   adanaBusCodes?: string[];
   metroLineCodes?: string[];
@@ -188,6 +190,12 @@ export function buildSitemapGroups({
     if (isEskisehirLineSlug(slug)) {
       busPaths.add(ESKISEHIR_BUS_PATH);
       busPaths.add(eskisehirBusLinePath(slug));
+    }
+  }
+  for (const code of gaziantepBusCodes) {
+    if (/^[a-z0-9-]+$/i.test(code)) {
+      busPaths.add('/otobus-hatlari/gaziantep');
+      busPaths.add('/otobus-hatlari/gaziantep/' + code.toLowerCase());
     }
   }
   for (const code of konyaBusCodes) {

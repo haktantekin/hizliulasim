@@ -43,6 +43,11 @@ export default async function RayliSistemlerPage() {
         items={[{ label: 'Raylı Sistemler' }]}
       />
 
+      <nav className="mb-4 flex flex-wrap gap-3 text-sm font-semibold text-brand-dark-blue underline">
+        <Link href="/izmir-rayli-sistemler">İzmir İZBAN, metro ve tramvay</Link>
+        <Link href="/otobus-hatlari/gaziantep">Gaziantep tramvay ve Gaziray</Link>
+        <Link href="/vapur-hatlari">Vapur hatları</Link>
+      </nav>
       {codes.length > 0 && (
         <nav aria-label="Hat koduna göre raylı sistemler" className="mb-5 flex flex-wrap gap-2">
           {codes.map((code) => (

@@ -2,7 +2,7 @@
 export const publicOrigin = 'https://hizliulasim.com';
 export const guideRoots = ['ulasim-rehberi', 'saat-bilgileri', 'yuruyus-rotalari', 'ne-kadar-yakar'];
 const segment = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const cities = new Set(['istanbul', 'ankara', 'izmir', 'konya', 'adana', 'eskisehir']);
+const cities = new Set(['istanbul', 'ankara', 'izmir', 'konya', 'gaziantep', 'adana', 'eskisehir']);
 
 export function isAgentPage(path: string): boolean {
   if (!path.startsWith('/') || path.length > 237 || path.includes('.')) return false;

@@ -84,7 +84,7 @@ export default async function MetroHatDetailPage({
       <MetroHatDetailClient hatKodu={code} />
 
       <DataSourceNotice
-        sources={['metroIstanbul']}
+        sources={['metroIstanbul', 'metroEquipment', 'ibbOpenDataLicense']}
         note="Hat, istasyon, sefer ve hizmet durumu bilgileri Metro İstanbul kaynağından sağlanır."
       />
     </div>

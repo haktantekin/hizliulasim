@@ -6,6 +6,7 @@ import {
   type SitemapFallbackPost,
   type SitemapGroup,
 } from './sitemapEngine.ts';
+import gaziantep from '../data/gaziantep-index.json' with { type: 'json' };
 import { fetchAllWordPressCategories } from './wordpressCategories.ts';
 import { dutyPharmacyFinderUrl } from './transit/duty-pharmacies.ts';
 import { cityRestaurantsPath, istanbulCityRestaurantsPath } from './city-restaurants.ts';
@@ -30,6 +31,11 @@ const STATIC_PATHS = [
   dutyPharmacyFinderUrl,
   cityRestaurantsPath,
   istanbulCityRestaurantsPath,
+  '/izmir-rayli-sistemler',
+  '/vapur-hatlari',
+  '/vapur-hatlari/izmir',
+  '/vapur-hatlari/istanbul',
+  '/gaziantep-kart',
   '/otopark-ucretleri',
   '/otopark-ucretleri/istanbul',
   '/iletisim',
@@ -144,6 +150,7 @@ export async function loadSitemapGroups({
     baseUrl,
     staticPaths: STATIC_PATHS,
     includeStopDirectory: true,
+    gaziantepBusCodes: gaziantep.lines.map(line=>line.code),
     categories,
     cmsItems,
     busCodes,

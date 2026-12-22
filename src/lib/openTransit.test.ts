@@ -1,0 +1,94 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { parseEquipment, equipmentLabels } from './equipment.ts';
+import { readSchedule, savedSchedule } from './izmirServices.ts';
+import { activeEshotAlerts, parseEshotAlerts } from './eshotAlerts.ts';
+import { kioskPoints, cardFares } from './gaziantepCard.ts';
+import rail from '../data/izmir-rail.json' with { type: 'json' };
+import saved from '../data/izmir-service.json' with { type: 'json' };
+import ferries from '../data/istanbul-ferries.json' with { type: 'json' };
+import gaz from '../data/gaziantep-index.json' with { type: 'json' };
+import cards from '../data/gaziantep-card.json' with { type: 'json' };
+import eshot from '../data/eshot-alerts.json' with { type: 'json' };
+import { getGaziantepLine } from '../services/gaziantep.ts';
+
+test('keeps distinct equipment reasons and refuses upstream error envelopes', () => {
+  const row = {
+    LineId: 1,
+    LineName: 'M2',
+    StationId: 10,
+    StationName: 'Taksim',
+    Group: 'Asansör',
+    Type: 'Revizyon',
+  };
+  const items = parseEquipment(
+    { Success: true, Data: [{ Equipments: [row, row, { ...row, Type: 'Arıza' }] }] },
+    'Asansör',
+  );
+  assert.deepEqual(equipmentLabels(items), ['Asansör · Revizyon', 'Asansör · Arıza']);
+  assert.throws(() => parseEquipment({ Success: false }, 'Asansör'));
+});
+test('rejects incorrect directions, keeps cancelled sailings and after-midnight arrivals', () => {
+  const trip = {
+    HareketIstasyonId: 34,
+    VarisIstasyonId: 31,
+    HareketSaati: '23:46:00',
+    VarisSaati: '00:17:00',
+  };
+  assert.equal(readSchedule([trip], true, 34, 31)[0].arrival, '00:17');
+  assert.throws(() => readSchedule([trip], true, 31, 34));
+  const boat = {
+    iskeleId: 1,
+    gunId: 3,
+    seferler: [{ KalkisSaati: '08:05:00', VarisYerleri: [{ iskeleAdi: 'Konak' }], IptalMi: true }],
+  };
+  assert.ok(readSchedule(boat, false, 1, 3)[0].cancelled);
+  assert.throws(() => readSchedule(boat, false, 1, 2));
+  for (const [key, rows] of Object.entries(saved.journeys)) {
+    assert.ok(savedSchedule(rows, key.startsWith('izban/')).length, key);
+  }
+  assert.ok(rail.trams.every((t) => t.stops.length > 1));
+  assert.ok(rail.izban.some((s) => s.IstasyonId === 31 && s.IstasyonAdi.includes('Havalimanı')));
+  assert.ok(ferries.lines.every((s) => s.path.length > 1));
+  assert.equal(new Set(ferries.piers.map((p) => p.name)).size, ferries.piers.length);
+});
+test('respects Istanbul alert windows, BOM and quoted semicolons', () => {
+  const csv =
+    '\uFEFFHAT_NO;BASLIK;BASLAMA_TARIHI;BITIS_TARIHI\r\n10;"A; B";2026-12-01 00:00:00;2026-12-02 00:00:00';
+  const alerts = parseEshotAlerts(csv);
+  assert.equal(alerts[0].title, 'A; B');
+  assert.equal(activeEshotAlerts(alerts, Date.parse('2026-11-30T21:00:00Z')).length, 1);
+  assert.equal(activeEshotAlerts(alerts, Date.parse('2026-12-01T21:00:00Z')).length, 0);
+  assert.throws(() => parseEshotAlerts('<html>'));
+  assert.ok(eshot.items.length > 0);
+});
+test('validates nested Gaziantep responses and groups identical coordinates', () => {
+  const point = { lat: '37.1', lng: '37.3', title: 'Bayi', address: 'Sokak' };
+  assert.equal(
+    kioskPoints({ success: true, data: JSON.stringify({ result: { code: 0 }, kioskList: [point, point] }) })
+      .length,
+    1,
+  );
+  assert.throws(() => kioskPoints({ success: true, data: '{"result":{"code":34}}' }));
+  assert.throws(() => cardFares({ success: true, data: [] }));
+  assert.ok(cards.fares.every((f) => f.category && f.prices.length === 3));
+});
+test('all Gaziantep route variants have a path, ordered stops and a weekly timetable', () => {
+  assert.equal(getGaziantepLine('no-such-line'), null);
+  for (const { code } of gaz.lines) {
+    const line = getGaziantepLine(code.toLowerCase());
+    assert.ok(line && line.directions.length, code);
+    for (const d of line.directions) {
+      assert.ok(d.stops.length > 1 && d.shape.length > 1, code);
+      assert.ok(
+        d.stops.every((p, i) => p.order === i + 1 && p.latitude > 36 && p.longitude > 36),
+        code,
+      );
+      assert.equal(d.week.length, 3);
+      assert.ok(
+        d.week.flat().every((t) => /^\d\d:\d\d$/.test(t)),
+        code,
+      );
+    }
+  }
+});

@@ -56,16 +56,18 @@ test('only normalizes actual vehicle positions and omits plate data', () => {
   assert.throws(() => parseEgoVehicles({ status: 'FALSE', table: [] }, '442'));
 });
 
-test('sitemap keeps İstanbul and Ankara line URLs and lists both Eskişehir 11 variants', () => {
+test('sitemap keeps İstanbul, Ankara, Eskişehir and Gaziantep bus URLs', () => {
   const groups = buildSitemapGroups({
     baseUrl: 'https://hizliulasim.com', staticPaths: [], categories: [], cmsItems: [],
     busCodes: ['12C', '442'], ankaraBusCodes: ['442', '104-2', '442', '../12c'],
+    gaziantepBusCodes: ['B06', 'b06', 'M15-1', '../bad'],
     eskisehirBusSlugs: ['11-kirmizi', '11-siyah', '11-siyah', '../11'],
   });
-  assert.deepEqual(groups[0].entries.map(({ url }) => new URL(url).pathname), [
+  assert.deepEqual(groups.find(group => group.name === 'otobus-hatlari')?.entries.map(({ url }) => new URL(url).pathname), [
     '/otobus-hatlari', '/otobus-hatlari/12c', '/otobus-hatlari/442',
     '/otobus-hatlari/ankara', '/otobus-hatlari/ankara/104-2', '/otobus-hatlari/ankara/442',
     '/otobus-hatlari/eskisehir', '/otobus-hatlari/eskisehir/11-kirmizi', '/otobus-hatlari/eskisehir/11-siyah',
+    '/otobus-hatlari/gaziantep', '/otobus-hatlari/gaziantep/b06', '/otobus-hatlari/gaziantep/m15-1',
     '/otobus-hatlari/istanbul', '/otobus-hatlari/izmir',
   ]);
 });

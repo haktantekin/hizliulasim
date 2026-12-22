@@ -1,3 +1,4 @@
+import EquipmentPanel from '@/components/metro/EquipmentPanel';
 import Link from 'next/link';
 import Breadcrumb from '@/components/ui/Breadcrumb';
 import DataSourceNotice from '@/components/ui/DataSourceNotice';
@@ -62,8 +63,9 @@ export default function EngelsizErisimPage() {
         })}
       </div>
 
+      <EquipmentPanel />
       <DataSourceNotice
-        sources={['iett', 'ispark', 'googleMaps']}
+        sources={['iett', 'ispark', 'googleMaps', 'metroEquipment', 'ibbOpenDataLicense']}
         note="Erişilebilirlik bilgileri değişebilir; ziyaret veya yolculuk öncesinde ilgili kurum ya da mekândan teyit almanızı öneririz."
       />
     </div>

@@ -13,6 +13,7 @@ import { KONYA_BUS_PATH } from '@/lib/konyaBus';
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://hizliulasim.com';
 const PATH = '/otobus-hatlari';
 const OTHER_CITIES = [
+  { name: 'Gaziantep', href: '/otobus-hatlari/gaziantep', detail: 'GAZİULAŞ, tramvay ve Gaziray' },
   { name: 'Adana', href: ADANA_BUS_PATH, detail: 'Adana Büyükşehir Belediyesi otobüs hatları' },
   { name: 'Eskişehir', href: ESKISEHIR_BUS_PATH, detail: 'Eskişehir Büyükşehir Belediyesi otobüs hatları' },
   { name: 'Konya', href: KONYA_BUS_PATH, detail: 'Konya Büyükşehir Belediyesi otobüs hatları' },
@@ -72,7 +73,7 @@ export default function OtobusHatlariPage() {
         İstanbul otobüs durakları
         <ChevronRight size={16} aria-hidden="true" />
       </Link>
-      <DataSourceNotice sources={['iett', 'ibbOpenData', 'egoTimetables', 'eshotGtfs', 'adanaBusTimetables', 'eskisehirBusTimetables', 'konyaGtfs']} />
+      <DataSourceNotice sources={['iett', 'ibbOpenData', 'egoTimetables', 'eshotGtfs', 'adanaBusTimetables', 'eskisehirBusTimetables', 'konyaGtfs', 'gaziantepGtfs']} />
     </main>
   );
 }

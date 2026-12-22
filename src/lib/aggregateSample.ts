@@ -35,7 +35,7 @@ export function aggregateGroup(pathname: string | null, minibusDistrict = false)
   const [, family, section, line] = path.split('/');
   if (family === 'minibus-hatlari' && (!line || minibusDistrict)) return 'directories';
   if (family === 'rayli-sistemler' && !section) return 'directories';
-  if (family === 'otobus-hatlari' && (!section || (!line && /^(?:adana|ankara|eskisehir|istanbul|izmir|konya)$/u.test(section)))) {
+  if (family === 'otobus-hatlari' && (!section || (!line && /^(?:adana|ankara|eskisehir|gaziantep|istanbul|izmir|konya)$/u.test(section)))) {
     return 'directories';
   }
   return Object.hasOwn(families, family) ? families[family as keyof typeof families] : 'other';

@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic';
 import type { MetroLine, MetroStation, MetroAnnouncement } from '@/types/metro';
 import { fetchMetroClientList } from '@/lib/metroClient';
 import { buildMetroDetailHeadings } from '@/lib/metroRoutes';
+import { EquipmentBadges, EquipmentNotice, useEquipment } from './EquipmentPanel';
 import MetroAnnouncementList from './MetroAnnouncementList';
 import {
   Loader2, Clock, CircleDot, Megaphone,
@@ -31,6 +32,7 @@ interface Props {
 }
 
 export default function MetroHatDetailClient({ hatKodu }: Props) {
+  const equipment = useEquipment();
   const [line, setLine] = useState<MetroLine | null>(null);
   const [stations, setStations] = useState<MetroStation[]>([]);
   const [announcements, setAnnouncements] = useState<MetroAnnouncement[]>([]);
@@ -184,6 +186,7 @@ export default function MetroHatDetailClient({ hatKodu }: Props) {
       {/* Tab content */}
       {activeTab === 'stations' && (
         <div className="space-y-1">
+          <EquipmentNotice query={equipment}/>
           {stations.map((station, i) => (
             <div
               key={station.Id}
@@ -203,6 +206,7 @@ export default function MetroHatDetailClient({ hatKodu }: Props) {
               </div>
               <div className="flex-1">
                 <span className="text-sm font-medium text-gray-800">{station.Description || station.Name}</span>
+                <EquipmentBadges items={equipment.isError ? [] : equipment.data?.items.filter(item => item.lineId === line.Id && item.stationId === station.Id) ?? []}/>
               </div>
               <span className="text-xs text-gray-400">{i + 1}</span>
             </div>

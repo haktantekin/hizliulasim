@@ -26,6 +26,10 @@ export default function UlasimDurumuPage() {
         </p>
       </div>
 
+      <nav className="mb-4 flex flex-wrap gap-4 text-sm font-semibold text-brand-dark-blue underline">
+        <Link href="/engelsiz-erisim">Asansör ve yürüyen merdiven uyarıları</Link>
+        <Link href="/otobus-hatlari/izmir#eshot-duyurular">İzmir ESHOT duyuruları</Link>
+      </nav>
       <UlasimDurumuClient />
 
       <DataSourceNotice

@@ -7,6 +7,7 @@ import { buildCityBusDetailHeadings } from '@/lib/cityBusDetailHeadings';
 import { IZMIR_BUS_PATH, izmirBusLinePath } from '@/lib/eshotBus';
 import { formatIstanbulTimeInput } from '@/lib/transit/planner-time';
 import { getEshotBusLine } from '@/services/eshot-bus';
+import EshotAlerts from '@/components/bus/EshotAlerts';
 import IzmirBusDetailClient from './IzmirBusDetailClient';
 
 type Props = { params: Promise<{ hatKodu: string }> };
@@ -45,9 +46,10 @@ export default async function IzmirBusDetailPage({ params }: Props) {
         { label: 'İzmir', href: IZMIR_BUS_PATH },
         { label: line.code },
       ]} />
+      <EshotAlerts code={line.code}/>
       <IzmirBusDetailClient key={line.code + '-' + today} line={line} today={today} />
       <DataSourceNotice
-        sources={['eshotGtfs', 'eshotLive', 'izmirOpenDataLicense']}
+        sources={['eshotGtfs', 'eshotLive', 'eshotAlerts', 'izmirOpenDataLicense']}
         note="Planlanan kalkışlar ESHOT’un yayımladığı sefer takviminden, canlı konumlar İzmir Büyükşehir Belediyesi’nin araç servisinden alınır."
       />
     </main>
