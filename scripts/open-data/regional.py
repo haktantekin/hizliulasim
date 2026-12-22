@@ -32,7 +32,9 @@ def download(url, name, host):
     if CACHE:
         return (CACHE / name).read_bytes()
     def fetch(target, attempts=1):
-        return subprocess.check_output([CURL, '-fsS', '--compressed', '--connect-timeout', '7',
+        # curl does not normally retry TLS handshakes and connection resets.
+        retry = ['--retry-all-errors', '--retry-delay', '3'] if attempts else []
+        return subprocess.check_output([CURL, '-fsS', '--compressed', *retry, '--connect-timeout', '9',
             '--max-time', '155', '--retry', str(attempts), '--max-filesize', '150000000', target])
 
     # Some municipal hosts serve only requests from Turkey. The CMS implements
@@ -47,7 +49,8 @@ def download(url, name, host):
             return result
         except (subprocess.CalledProcessError,OSError,EOFError):
             print(name, 'CMS cache miss, checking municipality')
-    return fetch(url,0 if host=='ulasav.csb.gov.tr' else 1)
+    attempts = 3 if host in ('www.burulas.com.tr','acikveri.canakkale.bel.tr') else 1
+    return fetch(url,0 if host=='ulasav.csb.gov.tr' else attempts)
 
 
 def publish(key, record, counts, minima):
