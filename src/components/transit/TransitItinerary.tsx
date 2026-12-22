@@ -31,6 +31,15 @@ export default function TransitItinerary({
 
   return (
     <div className="grid gap-2">
+      {itinerary.metadata.dataVersion.startsWith('google-') && (
+        <div className="grid gap-1 rounded-lg bg-slate-50 p-2 text-xs text-slate-700">
+          <strong translate="no">Google Maps</strong>
+          {itinerary.metadata.agencies?.map(({ name, url }) => url && /^https?:\/\//i.test(url)
+            ? <a key={name} href={url} rel="noopener noreferrer" target="_blank" className="underline">{name}</a>
+            : <span key={name}>{name}</span>)}
+          {itinerary.metadata.notices?.map((text, i) => <span key={i}>{text}</span>)}
+        </div>
+      )}
       <ol
         role="list"
         aria-label="Rota adımları"

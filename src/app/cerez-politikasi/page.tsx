@@ -28,7 +28,7 @@ export default function Page() {
         <h2>Yol Tarifi haritası</h2>
         <p>
           <Link href="/yol-tarifi" prefetch={false}>Yol Tarifi</Link> sayfasındaki etkileşimli harita yalnızca
-          “Yol Tarifi haritası” seçeneğini açtığınızda yüklenir. Haritayı görüntülemek için tarayıcınız Mapbox veya OpenStreetMap
+          “Yol Tarifi haritası” seçeneğini açtığınızda yüklenir. Haritayı görüntülemek için tarayıcınız Google Maps, Mapbox veya OpenStreetMap
           sunucularına bağlanır. Haritayı kullanmak için hareket ölçümünü kabul etmeniz gerekmez.
           Başlangıç ve varış noktalarını yazarak rota arayabilir, yolculuk adımlarını okuyabilirsiniz.
         </p>

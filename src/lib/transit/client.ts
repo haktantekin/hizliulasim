@@ -202,7 +202,7 @@ function getErrorCode(value: unknown): TransitRouteErrorCode {
 
 async function fetchTransitRoutes(
   body: string,
-  { arrivalAt, nightDepartureMs, signal }: { arrivalAt?: Date; nightDepartureMs?: number; signal?: AbortSignal },
+  { arrivalAt, nightDepartureMs, signal, googleMap }: { googleMap?: boolean; arrivalAt?: Date; nightDepartureMs?: number; signal?: AbortSignal },
 ): Promise<TransitRouteResponse> {
   signal?.throwIfAborted();
   const endpoint = nightDepartureMs === undefined ? '/api/transit/route' : '/api/transit/night-route';
@@ -211,7 +211,7 @@ async function fetchTransitRoutes(
   try {
     response = await fetch(endpoint, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...(googleMap && { 'X-HU-Map': 'google' }) },
       body,
       signal,
       cache: 'no-store',
@@ -270,16 +270,17 @@ export async function requestNightRoutes(
 export async function requestTransitRoutes(
   input: TransitRouteRequest,
   signal?: AbortSignal,
+  googleMap = false,
 ): Promise<TransitRouteResponse> {
   signal?.throwIfAborted();
   const body = routeRequestBody(input);
   const { arrivalAt } = input;
   try {
-    return await fetchTransitRoutes(body, { arrivalAt, signal });
+    return await fetchTransitRoutes(body, { arrivalAt, signal, googleMap });
   } catch (error) {
     if (arrivalAt !== undefined || !(error instanceof TransitRouteError) || error.code !== 'DATA_UNAVAILABLE') {
       throw error;
     }
-    return fetchTransitRoutes(body, { arrivalAt, signal });
+    return fetchTransitRoutes(body, { arrivalAt, signal, googleMap });
   }
 }

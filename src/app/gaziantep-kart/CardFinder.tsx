@@ -1,5 +1,6 @@
 'use client';
 
+import { roadUrl } from '@/lib/maps/road-url';
 import { useMemo, useState } from 'react';
 import TransitMap from '@/components/maps/TransitMap';
 import type { CardPoint } from '@/lib/gaziantepCard';
@@ -51,9 +52,7 @@ export default function CardFinder({ points }: { points: CardPoint[] }) {
                 {focus === p && (
                   <a
                     className="inline-block px-3 py-2 text-sm font-semibold text-brand-dark-blue underline"
-                    href={'https://www.google.com/maps/dir/?api=1&destination=' + p.lat + ',' + p.lng}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                    href={roadUrl(p.lat, p.lng, p.name)}
                   >
                     Yol tarifi al
                   </a>

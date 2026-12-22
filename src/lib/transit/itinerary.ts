@@ -1,3 +1,4 @@
+import { repairTurkishMojibake } from '../textEncoding.ts';
 import { createHash } from 'node:crypto';
 import { BROKEN_DURAK_SLUGS } from '../../broken-redirects.ts';
 import {
@@ -497,7 +498,7 @@ export function mergeLegGeometry(segments: JourneySegment[], { stops, shapes }: 
 
 function boardingPoint(role: 'board' | 'alight' | 'transfer', stop: TransitStop, links: ContentLinkIndex): TransitBoardingPoint {
   const contentLink = attachContentLink(stop.stopId, links);
-  return { role, stopId: stop.stopId, name: stop.name, coordinate: stopCoordinate(stop),
+  return { role, stopId: stop.stopId, name: repairTurkishMojibake(stop.name), coordinate: stopCoordinate(stop),
     ...(stop.stopCode === null ? {} : { code: stop.stopCode }), ...(contentLink ? { contentLink } : {}) };
 }
 
@@ -555,17 +556,17 @@ export async function buildItinerary(journey: JourneySegment[], snapshot: Loaded
     rideLegs++;
     const route = getRequired(assets.routes, leg.routeId);
     const mode = rideModes[route.routeType] ?? invalidShard();
-    const headsign = typeof leg.headsign === 'string' ? leg.headsign.trim() : '';
+    const headsign = typeof leg.headsign === 'string' ? repairTurkishMojibake(leg.headsign.trim()) : '';
     const alightingOptions = buildAlightingOptions(leg, assets);
     return {
-      kind: 'ride', mode, color: rideColors[mode], lineCode: route.shortName || route.longName || route.routeId,
+      kind: 'ride', mode, color: rideColors[mode], lineCode: repairTurkishMojibake(route.shortName || route.longName || route.routeId),
       ...(headsign ? { headsign } : {}),
       board: boardingPoint('board', getRequired(assets.stops, leg.fromStopId), assets.links),
       alight: boardingPoint('alight', getRequired(assets.stops, leg.toStopId), assets.links),
       stopCount: leg.stopIds.length - 1,
       stops: leg.stopIds.map((stopId) => {
         const stop = getRequired(assets.stops, stopId);
-        return { stopId, name: stop.name, coordinate: stopCoordinate(stop) };
+        return { stopId, name: repairTurkishMojibake(stop.name), coordinate: stopCoordinate(stop) };
       }),
       ...(alightingOptions && { alightingOptions }),
       ...(leg.durationSecondsEstimated !== undefined && { estimatedDuration: leg.durationSecondsEstimated }),

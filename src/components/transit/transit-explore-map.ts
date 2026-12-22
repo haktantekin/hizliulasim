@@ -35,6 +35,8 @@ export interface TransitExploreMapViewProps {
   mapInsets: TransitMapInsets;
   currentPosition: TransitMapPosition | null;
   focusPosition: TransitMapPosition | null;
+  onGoogleReady?: () => void;
+  onPickOrigin?: (coordinate: Coordinate) => void;
   onControlsReady: (controls: TransitMapControls | null) => void;
 }
 

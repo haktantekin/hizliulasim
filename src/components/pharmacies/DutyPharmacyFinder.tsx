@@ -12,8 +12,7 @@ import {
   formatDutyPharmacyDistance, formatDutyPharmacyHours, hasDutyPharmacyCoordinates, nearestDutyPharmacies, type DutyPharmacy,
 } from '@/lib/transit/duty-pharmacies';
 import { dutyPharmaciesQueryKey, fetchDutyPharmacies } from '@/lib/transit/duty-pharmacies-client';
-import { coordinatesInRouteSearchArea } from '@/lib/transit/route-search-area';
-import { buildTransitPlannerDestinationUrl } from '@/lib/transit/share-url';
+import { placeRoute } from '@/lib/maps/road-url';
 
 const DutyPharmacyMap = dynamic(() => import('./DutyPharmacyMap'), {
   ssr: false,
@@ -180,11 +179,9 @@ export default function DutyPharmacyFinder() {
                 )}
                 {mapped && (
                   <div className="mt-2 flex flex-wrap items-center gap-x-4">
-                    {coordinatesInRouteSearchArea(pharmacy.latitude, pharmacy.longitude) && (
-                      <Link href={buildTransitPlannerDestinationUrl(pharmacy)} prefetch={false} aria-label={`${name} için yol tarifi al`} className={cardActionClass}>
+                    <Link href={placeRoute(pharmacy)} prefetch={false} aria-label={`${name} için yol tarifi al`} className={cardActionClass}>
                         <Route aria-hidden="true" className="size-4" /> Yol Tarifi Al
                       </Link>
-                    )}
                     <button type="button" onClick={() => { selectPin(id); mapContainer.current?.scrollIntoView({ block: 'center' }); }}
                       aria-label={`${name} konumunu haritada göster`} aria-pressed={selected} className={cardActionClass}>
                       <MapPin aria-hidden="true" className="size-4 text-red-700" /> Haritada göster

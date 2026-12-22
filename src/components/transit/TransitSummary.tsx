@@ -35,6 +35,8 @@ export default function TransitSummary({ itinerary }: { itinerary: TransitItiner
           {usedModes.map((usedMode) => {
             const mode = getModePresentation(usedMode);
             const Icon = modeIcons[mode.icon];
+            const codes = [...new Set(itinerary.steps.flatMap(step =>
+              step.kind === 'ride' && step.mode === usedMode ? [step.lineCode] : []))];
             return (
               <span
                 key={usedMode}
@@ -42,7 +44,7 @@ export default function TransitSummary({ itinerary }: { itinerary: TransitItiner
                 style={{ borderColor: mode.color, color: mode.color }}
               >
                 <Icon aria-hidden="true" className="size-3" />
-                {mode.label}
+                {mode.label}{codes.length > 0 && ' · ' + codes.join(' → ')}
               </span>
             );
           })}

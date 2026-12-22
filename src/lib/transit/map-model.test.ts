@@ -47,7 +47,7 @@ test('colors each leg by transit mode and dashes only approximate geometry', () 
   });
 
   assert.deepEqual(model.segments.map(({ mode, color, dashed }) => [mode, color, dashed]), [
-    ['walking', '#6b7280', true],
+    ['walking', '#2467c4', true],
     ['bus', '#f59e0b', false],
     ['metro', '#dc2626', false],
     ['tram', '#e11d48', false],

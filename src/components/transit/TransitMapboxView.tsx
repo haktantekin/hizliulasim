@@ -322,7 +322,7 @@ type MapView = { map: MapboxMap; popup: mapboxgl.Popup };
 type Props = TransitExploreMapViewProps & { accessToken: string };
 
 export default function TransitMapboxView({
-  accessToken, model, onUnavailable, points, onSelectDestination, onOpenNearby, mapInsets, currentPosition, focusPosition, onControlsReady,
+  accessToken, model, onPickOrigin, onUnavailable, points, onSelectDestination, onOpenNearby, mapInsets, currentPosition, focusPosition, onControlsReady,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const currentMap = useRef<MapboxMap | null>(null);
@@ -331,6 +331,13 @@ export default function TransitMapboxView({
   const fittedInsets = useRef(EMPTY_TRANSIT_MAP_INSETS);
   const cameraMode = useRef<'initial' | 'route' | 'location' | 'manual'>('initial');
   const [view, setView] = useState<MapView | null>(null);
+
+  useEffect(() => {
+    if (!view || !onPickOrigin) return;
+    const pick = ({lngLat}: MapMouseEvent) => onPickOrigin([lngLat.lat, lngLat.lng]);
+    view.map.on('click', pick);
+    return () => { view.map.off('click', pick); };
+  }, [view, onPickOrigin]);
 
   useEffect(() => { unavailable.current = onUnavailable; }, [onUnavailable]);
   useEffect(() => { latestInsets.current = mapInsets; }, [mapInsets]);

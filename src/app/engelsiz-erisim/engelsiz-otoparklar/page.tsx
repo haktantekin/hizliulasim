@@ -1,5 +1,6 @@
 'use client';
 
+import { roadUrl } from '@/lib/maps/road-url';
 import { useEffect, useState, useRef } from 'react';
 import Breadcrumb from '@/components/ui/Breadcrumb';
 import DataSourceNotice from '@/components/ui/DataSourceNotice';
@@ -265,9 +266,7 @@ export default function EngelsizOtoparklarPage() {
                   </div>
                 </div>
                 <a
-                  href={`https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}&travelmode=driving`}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                  href={roadUrl(Number(p.lat), Number(p.lng), p.parkName, 'driving')}
                   className="px-3 py-1.5 text-xs bg-brand-dark-blue text-white rounded-full hover:opacity-90 shrink-0"
                 >
                   Yol Tarifi

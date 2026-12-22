@@ -30,3 +30,13 @@ export function sortByProximity(
     };
   }).sort((a, b) => (a.distanceMeters ?? Infinity) - (b.distanceMeters ?? Infinity));
 }
+
+export function prioritizeExactPlace(query: string, predictions: PlannerPrediction[]) {
+  const normalize = (text: string) => text.trim().toLocaleLowerCase('tr-TR').replaceAll('ı', 'i');
+  const term = normalize(query);
+  const score = ({ description }: PlannerPrediction) => {
+    const [name, city] = description.split(/[,/]/u).map(normalize);
+    return name === term ? (city === 'istanbul' ? 2 : 1) : 0;
+  };
+  return [...predictions].sort((a, b) => score(b) - score(a));
+}

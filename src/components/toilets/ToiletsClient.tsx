@@ -3,7 +3,7 @@
 import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Accessibility, Baby, Clock3, ExternalLink, Loader2, LocateFixed, MapPin, Navigation, RefreshCw, Search, Toilet as ToiletIcon } from 'lucide-react';
-import { walkingDirectionsLink } from '@/lib/maps/walkingDirections';
+import { roadUrl } from '@/lib/maps/road-url';
 import { requestCurrentPosition } from '@/lib/browserGeolocation';
 import type { ToiletEnvelope } from '@/lib/toilets/contracts';
 import { decodeToiletEnvelope } from '@/lib/toilets/wire';
@@ -257,7 +257,7 @@ export default function ToiletsClient() {
                   )}
                   {toilet.openingHours && <p className="mt-2 flex items-start gap-1.5 break-words text-xs text-gray-600"><Clock3 aria-hidden className="mt-0.5 size-3.5 shrink-0" /><span>Kayıtlı çalışma saatleri: {toilet.openingHours}</span></p>}
                   <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs font-medium text-brand-soft-blue">
-                    <a {...walkingDirectionsLink({ latitude: toilet.lat, longitude: toilet.lng })} className="inline-flex min-h-10 items-center gap-1 hover:underline"><Navigation aria-hidden className="size-3.5" /> Yol tarifi</a>
+                    <a href={roadUrl(toilet.lat, toilet.lng, toilet.name)} className="inline-flex min-h-10 items-center gap-1 hover:underline"><Navigation aria-hidden className="size-3.5" /> Yol tarifi</a>
                     <button type="button" onClick={() => { setSelectedId(toilet.id); mapContainerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }} aria-pressed={selectedId === toilet.id} className="inline-flex items-center gap-1 hover:underline"><MapPin aria-hidden className="size-3.5" /> Haritada göster</button>
                     {toilet.source !== 'osm' && (
                       <a href={toilet.sourceUrl} target="_blank" rel="noopener noreferrer" className="ml-auto inline-flex items-center gap-1 text-gray-500 hover:underline">

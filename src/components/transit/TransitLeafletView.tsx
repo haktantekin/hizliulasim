@@ -205,7 +205,7 @@ export default function TransitLeafletView({
   mapInsets,
   currentPosition,
   focusPosition,
-  onControlsReady,
+  onControlsReady, onPickOrigin,
 }: TransitExploreMapViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<LeafletMap | null>(null);
@@ -248,6 +248,13 @@ export default function TransitLeafletView({
       map?.remove();
     };
   }, [onUnavailable]);
+
+  useEffect(() => {
+    if (!mapState || !onPickOrigin) return;
+    const pick = ({latlng}: import('leaflet').LeafletMouseEvent) => onPickOrigin([latlng.lat, latlng.lng]);
+    mapState.map.on('click', pick);
+    return () => { mapState.map.off('click', pick); };
+  }, [mapState, onPickOrigin]);
 
   usePointLayer(mapState, 'guides', points.guides, onSelectDestination, onOpenNearby, insetsRef);
   usePointLayer(mapState, 'toilets', points.toilets, onSelectDestination, onOpenNearby, insetsRef);

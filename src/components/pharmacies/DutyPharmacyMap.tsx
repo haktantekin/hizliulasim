@@ -11,8 +11,7 @@ import {
 import { compactLeafletAttribution, OPENSTREETMAP_ATTRIBUTION, OPENSTREETMAP_TILE_URL } from '@/lib/maps/leafletAttribution';
 import type { Coordinate } from '@/lib/transit/contracts';
 import { formatDutyPharmacyHours, hasDutyPharmacyCoordinates, type DutyPharmacy } from '@/lib/transit/duty-pharmacies';
-import { coordinatesInRouteSearchArea } from '@/lib/transit/route-search-area';
-import { buildTransitPlannerDestinationUrl } from '@/lib/transit/share-url';
+import { placeRoute } from '@/lib/maps/road-url';
 
 type Leaflet = typeof import('leaflet');
 type MapState = { leaflet: Leaflet; map: LeafletMap };
@@ -46,9 +45,9 @@ function createPopup(pharmacy: MappedPharmacy) {
     popup.append(line);
   }
 
-  if (coordinatesInRouteSearchArea(latitude, longitude)) {
+  {
     const directions = document.createElement('a');
-    directions.href = buildTransitPlannerDestinationUrl({ name, latitude, longitude });
+    directions.href = placeRoute({ name, latitude, longitude });
     directions.textContent = 'Yol Tarifi Al';
     directions.className = 'inline-flex min-h-10 items-center font-semibold underline underline-offset-2';
     popup.append(directions);

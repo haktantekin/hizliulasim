@@ -4,7 +4,7 @@ import { useQueries, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type Dispatch } from 'react';
 import { requestCurrentPosition } from '@/lib/browserGeolocation';
 import type { Coordinate } from '@/lib/transit/contracts';
-import { sortByProximity, stationSuggestions, type DistanceSuggestion } from '@/lib/transit/destination-suggestions';
+import { prioritizeExactPlace, sortByProximity, stationSuggestions, type DistanceSuggestion } from '@/lib/transit/destination-suggestions';
 import type { PlannerAction, PlannerEndpointRole, PlannerLookup, PlannerPrediction } from '@/lib/transit/presentation';
 import type { PlannerLocation } from '@/lib/transit/share-url';
 
@@ -103,9 +103,9 @@ export function useTransitLocationLookup(
       try {
         if (lookup.kind === 'search') {
           const stations = includeStations ? stationSuggestions(lookup.query) : undefined;
-          const predictions = stations ?? readPredictions(
+          const predictions = stations ?? prioritizeExactPlace(lookup.query, readPredictions(
             await fetchPlaceData('autocomplete', new URLSearchParams({ input: lookup.query }), signal),
-          );
+          ));
           if (!signal.aborted) dispatch({ type: 'suggestions', role, id, predictions });
         } else {
           const { prediction } = lookup;

@@ -45,7 +45,8 @@ import TransitPharmacyPanel from './TransitPharmacyPanel';
 import TransitPlannerOptions from './TransitPlannerOptions';
 import TransitPlannerStatus from './TransitPlannerStatus';
 import TransitRouteFare from './TransitRouteFare';
-import TransitRouteMapLoader from './TransitRouteMapLoader';
+import { buildTransitMapModel } from '@/lib/transit/map-model';
+const SimpleDirectionsMap = dynamic(() => import('./DirectionsMap').then(m => m.SimpleDirectionsMap), {ssr: false});
 import TransitSavedShortcuts, { TransitSavedPanel, type TransitSavedPanelView } from './TransitSavedShortcuts';
 import TransitSummary from './TransitSummary';
 import { useHasOfflineTransitRoute } from './useHasOfflineTransitRoute';
@@ -90,10 +91,10 @@ export interface TransitPlannerProps {
   sourceNotice?: ReactNode;
 }
 
-function useRouteRequest(route: PlannerRoute, dispatch: Dispatch<PlannerAction>) {
+function useRouteRequest(route: PlannerRoute, dispatch: Dispatch<PlannerAction>, googleMap: boolean | undefined, onFallback: () => void) {
   const request = route.kind === 'loading' ? route : null;
   useEffect(() => {
-    if (!request) return;
+    if (!request || googleMap === undefined) return;
     const controller = new AbortController();
     const { signal } = controller;
     const { id, origin, destination, preference, travelMode } = request;
@@ -110,8 +111,10 @@ function useRouteRequest(route: PlannerRoute, dispatch: Dispatch<PlannerAction>)
           departureAt,
           preference,
           travelMode,
-        }, signal);
-        if (!signal.aborted) dispatch({
+        }, signal, googleMap);
+        if (signal.aborted) return;
+        if (metadata.dataVersion === 'mapbox-directions') onFallback();
+        dispatch({
           type: 'route-succeeded', id, departureAt: departureAt.toISOString(), alternatives: itineraries,
           providerCoverage: metadata.providerCoverage,
         });
@@ -124,7 +127,7 @@ function useRouteRequest(route: PlannerRoute, dispatch: Dispatch<PlannerAction>)
       }
     });
     return () => controller.abort();
-  }, [dispatch, request]);
+  }, [dispatch, request, googleMap, onFallback]);
 
   useEffect(() => {
     if (route.kind === 'success') emitTransitActivity('route_result');
@@ -190,19 +193,19 @@ function PlannerControls({
 }: TransitPlannerProps) {
   const compact = variant !== 'full';
   const startWithToilets = !compact && !initialShortcut && initialToiletsOpen === true;
-  const sharedWalkingDepartureAt = startWithToilets && initialState?.travelMode === 'walking'
+  const initialRouteDepartureAt = !compact && !initialShortcut && initialState?.origin && initialState.destination
     ? initialState.departureAt : undefined;
   const [state, dispatch] = useReducer(
-    reducePlanner, { initialState, fixedDestination, sharedWalkingDepartureAt },
-    ({ initialState, fixedDestination, sharedWalkingDepartureAt }) => {
+    reducePlanner, { initialState, fixedDestination, initialRouteDepartureAt },
+    ({ initialState, fixedDestination, initialRouteDepartureAt }) => {
       const planner = createPlannerState({ ...initialState, arrivalAt: undefined }, fixedDestination);
-      return sharedWalkingDepartureAt
-        ? reducePlanner(planner, { type: 'submit-route', departureAt: sharedWalkingDepartureAt })
+      return initialRouteDepartureAt
+        ? reducePlanner(planner, { type: 'submit-route', departureAt: initialRouteDepartureAt })
         : planner;
     },
   );
   const { origin, destination, destinationLocked, preference, travelMode, route } = state;
-  const sharedWalkingEndpoints = sharedWalkingDepartureAt && travelMode === 'walking'
+  const sharedWalkingEndpoints = initialRouteDepartureAt && travelMode === 'walking'
     && origin.value && destination.value && origin.value === initialState?.origin && destination.value === initialState.destination
     ? { origin: origin.value, destination: destination.value } : undefined;
   const consent = useCookieConsent();
@@ -267,13 +270,33 @@ function PlannerControls({
   useTransitLocationLookup('origin', origin.lookup, dispatch);
   useTransitLocationLookup('destination', destination.lookup, dispatch, !compact);
   useTransitLocationLookup('destination', savedPanel?.kind === 'place' ? shortcutLocation.lookup : idleLookup, editShortcut);
-  useRouteRequest(route, dispatch);
+  const [fallback, setFallback] = useState(false);
+  const [hasGoogle, setHasGoogle] = useState(false);
+  const onGoogleUnavailable = useCallback(() => setFallback(true), []);
+  const onGoogleReady = useCallback(() => setHasGoogle(true), []);
+  const useGoogle = mapAllowed && !fallback;
+  const waitingForMap = useGoogle && !hasGoogle;
+  useEffect(() => {
+    if (!waitingForMap || route.kind !== 'loading') return;
+    // Slow or blocked tiles must not hold up a submitted route indefinitely.
+    const timer = window.setTimeout(onGoogleUnavailable, 4500);
+    return () => window.clearTimeout(timer);
+  }, [waitingForMap, route.kind, onGoogleUnavailable]);
+  useRouteRequest(route, dispatch, consent === undefined || waitingForMap ? undefined : useGoogle, onGoogleUnavailable);
 
   const currentLocationButtons = getCurrentLocationButtonVisibility(variant, origin, destination);
   const canCalculate = Boolean(origin.value && destination.value);
   const activeItinerary = route.kind === 'success' ? route.alternatives[route.selectedAlternative] : null;
   const routeFare = activeItinerary?.steps.some((step) => step.kind === 'ride') ? activeItinerary.fare : undefined;
-  const googleWalking = !compact && activeItinerary?.metadata.dataVersion === 'google-directions';
+  const googleRoute = activeItinerary?.metadata.dataVersion.startsWith('google-') ?? false;
+  const mapboxRoute = activeItinerary?.metadata.dataVersion === 'mapbox-directions';
+  const compactModel = useMemo(() => compact && route.kind === 'success' && activeItinerary
+    ? buildTransitMapModel(activeItinerary, route.selectedStep) : null, [compact, route, activeItinerary]);
+  useEffect(() => {
+    if (!googleRoute || useGoogle || route.kind !== 'success') return;
+    // Recalculate instead of drawing a Google result on a different provider.
+    dispatch({ type: 'submit-route', departureAt: getCurrentDepartureAt() });
+  }, [googleRoute, useGoogle, route.kind]);
   const requestRemainingRoute = useCallback(async (remainingOrigin: Coordinate, signal: AbortSignal) => {
     if (!destination.value) throw new TransitRouteError('INVALID_REQUEST');
     const { itineraries } = await requestTransitRoutes({
@@ -287,17 +310,17 @@ function PlannerControls({
     if (!remaining) throw new TransitRouteError('NO_ROUTE');
     return remaining;
   }, [destination.value, preference, travelMode]);
-  const journey = useTransitJourney(compact || googleWalking ? null : activeItinerary, requestRemainingRoute);
+  const journey = useTransitJourney(compact || googleRoute || mapboxRoute ? null : activeItinerary, requestRemainingRoute);
   const journeyShare = useTransitLiveJourneyShare(journey.shareSource, journey.getShareSnapshot);
   const journeyStep = journey.description;
   const showRouteResult = !nearbyAnchor && !journeyStep && !savedPanel && !showPharmacyList;
   const showMobileRouteResult = Boolean(showRouteResult && activeItinerary && hiddenMobileItinerary !== activeItinerary);
-  const canStartJourney = Boolean(!googleWalking && activeItinerary?.steps.length);
-  const canSaveOffline = Boolean(activeItinerary?.steps.length && origin.value && destination.value);
+  const canStartJourney = Boolean(!googleRoute && !mapboxRoute && activeItinerary?.steps.length);
+  const canSaveOffline = Boolean(!googleRoute && !mapboxRoute && activeItinerary?.steps.length && origin.value && destination.value);
   const offlineSaveStatus = offlineSave?.itinerary === activeItinerary && (offlineSave.status !== 'saved' || hasOfflineRoute)
     ? offlineSave.status
     : undefined;
-  const googleWalkingLink = googleWalking && origin.value && destination.value
+  const googleWalkingLink = travelMode === 'walking' && origin.value && destination.value
     ? walkingDirectionsLink(destination.value, origin.value)
     : null;
   const fieldLayout = !compact ? 'gap-1.5'
@@ -329,12 +352,13 @@ function PlannerControls({
       routeToPharmacy(pharmacy);
       return;
     }
-    dispatch({ type: 'select-map-point', role: 'destination', value: { name, latitude, longitude } });
+    if (origin.value) dispatch({ type: 'route-to-saved', destination: { name, latitude, longitude }, departureAt: getCurrentDepartureAt() });
+    else dispatch({ type: 'select-map-point', role: 'destination', value: { name, latitude, longitude } });
     setNearbyAnchor(null);
     setSavedPanel(null);
     setPharmacyView((current) => current === 'list' ? 'map' : current);
     setMobilePlannerOpen(true);
-  }, [routeToPharmacy]);
+  }, [routeToPharmacy, origin.value]);
 
   const openNearby = useCallback((anchor: PlannerLocation) => {
     setSavedPanel(null);
@@ -645,20 +669,13 @@ function PlannerControls({
         itinerary={activeItinerary}
         compact={compact}
         selectedStep={route.selectedStep}
-        onSelectStep={googleWalking || (!compact && !mapAllowed) ? undefined : (index) => {
+        onSelectStep={!mapAllowed ? undefined : (index) => {
           dispatch({ type: 'select-step', index });
           collapseMobileDetails();
         }}
         providerCoverage={route.providerCoverage}
       />
-      {compact && (
-        <TransitRouteMapLoader
-          itinerary={activeItinerary}
-          size="compact"
-          selectedAlternative={route.selectedAlternative}
-          selectedStep={route.selectedStep}
-        />
-      )}
+      {compact && !mapAllowed && <CookiePreferencesButton>Rota haritasını aç</CookiePreferencesButton>}
       {googleWalkingLink && (
         <a {...googleWalkingLink} className="inline-flex min-h-10 items-center justify-self-start rounded text-sm font-semibold text-brand-soft-blue underline underline-offset-2">
           <span>Yürüyüş rotasını <span translate="no">Google Maps</span>’te aç</span>
@@ -684,7 +701,18 @@ function PlannerControls({
     </div>
   );
 
-  if (compact) return <div className="grid gap-4">{controls}{result}</div>;
+  if (compact) return (
+    <div className="grid gap-4">
+      {controls}
+      {result}
+      {mapAllowed && (route.kind === 'loading' || route.kind === 'success') && (
+        <div className="h-60 min-w-0 sm:h-72">
+          <SimpleDirectionsMap model={compactModel} accessToken={mapboxAccessToken} google={useGoogle && !mapboxRoute}
+            googleGeometry={googleRoute} onGoogleReady={onGoogleReady} onGoogleUnavailable={onGoogleUnavailable} />
+        </div>
+      )}
+    </div>
+  );
 
   const summary = activeItinerary && getItinerarySummary(activeItinerary);
   const hasRouteActions = canStartJourney || canSaveOffline;
@@ -896,7 +924,10 @@ function PlannerControls({
       </div>
       {mapAllowed && <TransitExploreMap
         accessToken={mapboxAccessToken}
-        itinerary={googleWalking ? null : (journey.itinerary ?? activeItinerary)}
+        google={useGoogle && !mapboxRoute}
+        onGoogleReady={onGoogleReady}
+        onGoogleUnavailable={onGoogleUnavailable}
+        itinerary={journey.itinerary ?? activeItinerary}
         selectedStep={journeyStep ? journeyStep.stepIndex : route.kind === 'success' ? route.selectedStep : null}
         journeyPosition={journey.position}
         pharmacyPoints={pharmacyPoints}

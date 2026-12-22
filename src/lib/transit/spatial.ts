@@ -127,6 +127,11 @@ export function findNearbyStops(point: Coordinate, grid: StopGrid, options: Near
     Math.min(maxCandidates, maxNearbyCandidates), include);
 }
 
+// A second, direct-service pass can use the existing 3x3 grid without extra shard reads.
+export function findDirectRouteStops(point: Coordinate, grid: StopGrid): NearbyStop[] {
+  return collectNearbyStops(point, grid, departuresRadiusMeters, 48, () => true);
+}
+
 export function findNearbyDepartureStops(point: Coordinate, grid: StopGrid, schemaVersion: TransitManifest['schemaVersion'], stopCode?: string): NearbyStop[] {
   // At Istanbul's latitude, a 0.01° grid cell is over 800 m wide and tall.
   return collectNearbyStops(point, grid, departuresRadiusMeters, stopCode ? 1 : maxDepartureStops,

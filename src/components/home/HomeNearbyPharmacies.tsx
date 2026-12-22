@@ -11,8 +11,7 @@ import {
   dutyPharmacyFinderUrl, formatDutyPharmacyDistance, formatDutyPharmacyHours, nearestDutyPharmacies,
 } from '@/lib/transit/duty-pharmacies';
 import { dutyPharmaciesQueryKey, fetchDutyPharmacies } from '@/lib/transit/duty-pharmacies-client';
-import { coordinatesInRouteSearchArea } from '@/lib/transit/route-search-area';
-import { buildTransitPlannerDestinationUrl } from '@/lib/transit/share-url';
+import { placeRoute } from '@/lib/maps/road-url';
 
 type LocationState =
   | { kind: 'idle' | 'locating' }
@@ -114,12 +113,10 @@ export default function HomeNearbyPharmacies() {
                         {phone && <span className="inline-flex items-center gap-1"><Phone aria-hidden="true" className="size-3 shrink-0" /> {phone}</span>}
                       </div>
                     )}
-                    {coordinatesInRouteSearchArea(latitude, longitude) && (
-                      <Link href={buildTransitPlannerDestinationUrl({ name, latitude, longitude })} prefetch={false}
+                    <Link href={placeRoute({ name, latitude, longitude })} prefetch={false}
                         aria-label={`${name} için yol tarifi al`} className={linkClass}>
                         <Route aria-hidden="true" className="size-4 shrink-0" /> Yol Tarifi Al
                       </Link>
-                    )}
                   </li>
                 );
               })}

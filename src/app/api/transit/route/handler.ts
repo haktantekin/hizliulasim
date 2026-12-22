@@ -6,9 +6,11 @@ import { isNightDeparture, nightHorizonMs } from '../../../../lib/transit/night-
 import { DEFAULT_ROUTER_LIMITS, getAllowedTransitModes, getArriveByConnectionPaths, getTopologyConnectionPaths,
   getStartupConnectionPaths, routeTransitSnapshot, routeTransitArriveBy, routeTransitTopology, type RouterLimits, type StopWalk } from '../../../../lib/transit/router.ts';
 import { loadActiveSnapshotWithPreflight, loadSnapshotWithRoutingPilot, TransitSnapshotError } from '../../../../lib/transit/snapshot-source.ts';
-import { estimateWalk, findNearbyStops, getNearbyStopGridPaths, loadNearbyStopGrid,
+import { estimateWalk, findDirectRouteStops, findNearbyStops, getNearbyStopGridPaths, loadNearbyStopGrid,
   type NearbyStop } from '../../../../lib/transit/spatial.ts';
-import { requestGoogleWalkingItinerary, WalkingRouteError } from '../../../../lib/transit/walking-route.ts';
+import { googleTransit, needsTransitHelp } from '../../../../lib/maps/google-transit.ts';
+import { walkingItinerary } from '../../../../lib/maps/road.ts';
+import { WalkingRouteError } from '../../../../lib/transit/walking-route.ts';
 import { fallbackIstanbulkartTariff, type IstanbulkartTariff } from '../../../../data/transit/istanbul-fares.ts';
 
 const errors = {
@@ -53,7 +55,7 @@ export function createTransitRouteHandler({
   night = false,
   limits: overrides = {},
   log = (entry) => { process.stdout.write(`${JSON.stringify(entry)}\n`); },
-  walkingRoute = (query, signal) => requestGoogleWalkingItinerary(query, { signal }),
+  walkingRoute,
   loadFareTariff,
 }: RouteHandlerOptions = {}) {
   const limits: Partial<RouterLimits> = night
@@ -89,6 +91,9 @@ export function createTransitRouteHandler({
       return errorResponse(code, arriveBy);
     }
 
+    let googleQuery: ReturnType<typeof parseRouteRequest> | undefined;
+    let localOptions: TransitItinerary[] = [];
+    const googleMap = request.headers.get('x-hu-map') === 'google';
     async function run() {
       const requestedAt = now();
       let query: ReturnType<typeof parseRouteRequest>;
@@ -118,7 +123,8 @@ export function createTransitRouteHandler({
 
       checkTime();
       if (query.travelMode === 'walking') {
-        const itinerary = await walkingRoute(query, abort.signal);
+        const itinerary = walkingRoute ? await walkingRoute(query, abort.signal)
+          : await walkingItinerary(query, googleMap, abort.signal);
         checkTime();
         version = itinerary.metadata.dataVersion;
         alternatives = 1;
@@ -126,6 +132,7 @@ export function createTransitRouteHandler({
           diagnostics: { ...diagnostics, originCandidates: 0, destinationCandidates: 0 } });
       }
 
+      if (googleMap && !night && !arrivalAt && query.travelMode === 'transit') googleQuery = query;
       const fareRequest = loadFareTariff?.().catch(() => ({ table: fallbackIstanbulkartTariff, fallback: true }));
       const points = [query.origin, query.destination];
       const baseSnapshot = await loadActiveSnapshotWithPreflight((manifest) => [
@@ -163,7 +170,8 @@ export function createTransitRouteHandler({
       originCandidates = access.length;
       destinationCandidates = egress.length;
       checkTime();
-      if (!access.length || !egress.length) return fail('NO_ROUTE');
+      const expand = !night && !arrivalAt && (query.travelMode === 'transit' || query.travelMode === 'bus');
+      if ((!access.length || !egress.length) && !expand) return fail('NO_ROUTE');
 
       const routingQuery = {
         ...query, access, egress, limits, allowedModes: getAllowedTransitModes(query.travelMode),
@@ -175,11 +183,24 @@ export function createTransitRouteHandler({
         : await routeTransitTopology(snapshot, routingQuery, routingOptions);
       checkTime();
       if (result.status === 'budget-exceeded') return fail('ROUTE_TIMEOUT', result.budget);
-      if (result.status === 'no-route') return fail('NO_ROUTE');
+      const journeys = result.status === 'ok' ? [...result.journeys] : [];
+      const hasDirect = journeys.some(journey => new Set(journey.flatMap(step => step.kind === 'ride' ? [step.routeId] : [])).size === 1);
+      if (expand && !hasDirect && maxAlternatives > 0) {
+        const wider = await routeTransitTopology(snapshot, { ...routingQuery,
+          access: findDirectRouteStops(query.origin, grid).map(stopWalk),
+          egress: findDirectRouteStops(query.destination, grid).map(stopWalk),
+          limits: { ...limits, maxBoardings: 1 },
+        }, routingOptions);
+        if (wider.status === 'ok') {
+          if (query.preference === 'fewer-transfers' || !journeys.length) journeys.unshift(...wider.journeys);
+          else if (maxAlternatives > 1) journeys.splice(1, 0, ...wider.journeys);
+        }
+      }
+      if (!journeys.length) return fail('NO_ROUTE');
 
       const fareTariff = await fareRequest;
       const itineraries: TransitItinerary[] = [];
-      for (const journey of result.journeys.slice(0, maxAlternatives)) {
+      for (const journey of journeys.slice(0, maxAlternatives)) {
         checkTime();
         const itinerary = await buildItinerary(journey, snapshot, { now });
         if (arrivalAt || night) {
@@ -195,16 +216,37 @@ export function createTransitRouteHandler({
       }
       checkTime();
       if (!itineraries.length) return fail('NO_ROUTE');
+      const score = (route: TransitItinerary) => query.preference === 'fewer-transfers' ? route.transferCount
+        : query.preference === 'less-walking' ? route.walkingMinutes : route.durationMinutes;
+      itineraries.sort((a,b) => score(a) - score(b) || a.durationMinutes - b.durationMinutes || a.transferCount - b.transferCount);
       const response = json({ itineraries, metadata: { dataVersion: version, usedFallback,
         ...(snapshot.manifest.schemaVersion === 2 && { providerCoverage: snapshot.manifest.providerCoverage }) },
         diagnostics: { ...diagnostics, originCandidates, destinationCandidates } });
       checkTime();
+      localOptions = itineraries;
       alternatives = itineraries.length;
       return response;
     }
 
     try {
-      if (wallTimeMs === null) return await run();
+      if (wallTimeMs === null) {
+        const local = await run().catch(error => {
+          if (googleQuery && error instanceof TransitSnapshotError) return fail('DATA_UNAVAILABLE', error.code);
+          throw error;
+        });
+        if (googleQuery && (local.status === 404 || local.status >= 500 || needsTransitHelp(localOptions))) {
+          const extra = await googleTransit(googleQuery, request.signal).catch(() => []);
+          if (extra.length) {
+            version = 'google-transit';
+            outcome = 'ok';
+            usedFallback = true;
+            alternatives = extra.length;
+            return json({ itineraries: extra, metadata: {dataVersion: version, usedFallback},
+              diagnostics: { ...diagnostics, originCandidates, destinationCandidates } });
+          }
+        }
+        return local;
+      }
       const timeout = new Promise<never>((_, reject) => {
         timer = setTimeout(() => {
           abort.abort();

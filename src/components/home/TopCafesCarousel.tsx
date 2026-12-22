@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { useAppSelector } from '../../store/hooks';
 import PlaceCarouselCard from './PlaceCarouselCard';
@@ -26,6 +27,7 @@ function getLocalStorageCache(key: string): CafeItem[] | undefined {
 }
 
 const TopCafesCarousel = () => {
+  const router = useRouter();
   const city = useAppSelector((s) => s.city.name);
   const district = useAppSelector((s) => s.location.district);
 
@@ -50,8 +52,7 @@ const TopCafesCarousel = () => {
   const openDirections = (name?: string) => {
     if (!name) return;
     const destination = district ? `${name} ${district} ${city}` : `${name} ${city}`;
-    const url = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent('My Location')}&destination=${encodeURIComponent(destination)}&travelmode=driving`;
-    window.open(url, '_blank', 'noopener,noreferrer');
+    router.push('/harita?hedef=' + encodeURIComponent(destination));
   };
 
   const openOnMaps = (name?: string) => {

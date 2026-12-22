@@ -1534,8 +1534,10 @@ export async function routeTransitTopology(snapshot: LoadedSnapshot, input: Rout
     const queue = new TopologyQueue(compare);
     const best = new Map<string, TopologyState>();
     const destinations = new Map(input.egress.map((walk) => [walk.stopId, walk]));
-    let choice: TopologyDestination | null = null;
-    let choiceCost: TopologyState | null = null;
+    const choices = new Map<string, { destination: TopologyDestination; cost: TopologyState }>();
+    let cutoff: TopologyState | undefined;
+    let extraStates = 0;
+    const ranked = () => [...choices.values()].sort((a, b) => compare(a.cost, b.cost));
 
     for (const access of input.access) {
       assertStopWalk(access);
@@ -1556,14 +1558,25 @@ export async function routeTransitTopology(snapshot: LoadedSnapshot, input: Rout
       const state = queue.pop()!;
       if (best.get(state.key) !== state) continue;
       // Every continuation adds nonnegative cost, so the queue is a lower bound on remaining journeys.
-      if (choiceCost && compareTopologyCost(state, choiceCost, preference) > 0) break;
+      if (cutoff && compareTopologyCost(state, cutoff, preference) > 0) break;
+      // Bound the extra work on sparse networks and retain the successful route.
+      if (choices.size && (++extraStates > 8000 || best.size >= limits.maxTotalLabels - 128)) break;
       const egress = destinations.get(state.stopId);
       if (egress && state.boardings > 0 && state.canAlight) {
         const cost = { ...state, elapsedSeconds: state.elapsedSeconds + egress.walkingSeconds,
           walkingSeconds: state.walkingSeconds + egress.walkingSeconds };
-        if (!choiceCost || compare(cost, choiceCost) < 0) {
-          choice = { state, egress };
-          choiceCost = cost;
+        // Different alighting stops on the same sequence of lines aren't alternatives.
+        const lines: string[] = [];
+        for (let cursor = state; cursor.transition; cursor = cursor.transition.previous) {
+          if (cursor.transition.kind !== 'ride') continue;
+          const { routeId } = cursor.transition.edge.connection;
+          if (routeId !== lines.at(-1)) lines.push(routeId);
+        }
+        const signature = JSON.stringify(lines);
+        const prior = choices.get(signature);
+        if (!prior || compare(cost, prior.cost) < 0) {
+          choices.set(signature, { destination: { state, egress }, cost });
+          cutoff = ranked()[limits.maxAlternatives - 1]?.cost;
         }
       }
 
@@ -1621,9 +1634,11 @@ export async function routeTransitTopology(snapshot: LoadedSnapshot, input: Rout
       }
     }
 
-    if (!choice) return { status: 'no-route', diagnostics };
+    if (!choices.size) return { status: 'no-route', diagnostics };
     const serviceDate = buckets[0].day.serviceDate;
-    return { status: 'ok', journeys: [topologyJourney(choice, input, topology, serviceDate)], diagnostics };
+    const journeys = ranked().slice(0, limits.maxAlternatives)
+      .map(({ destination }) => topologyJourney(destination, input, topology, serviceDate));
+    return { status: 'ok', journeys, diagnostics };
   } catch (error) {
     return { ...budgetResult(error), diagnostics };
   }

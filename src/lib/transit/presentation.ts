@@ -9,7 +9,7 @@ import type { TransitPilotMode } from './pilot-data.ts';
 import type { InitialPlannerState, PlannerLocation, ShareablePlannerState } from './share-url.ts';
 
 const modes = {
-  walking: { label: 'Yürüme', color: '#6b7280', icon: 'footprints' },
+  walking: { label: 'Yürüme', color: '#2467c4', icon: 'footprints' },
   bus: { label: 'Otobüs', color: '#f59e0b', icon: 'bus' },
   metro: { label: 'Metro', color: '#dc2626', icon: 'train-front' },
   tram: { label: 'Tramvay', color: '#e11d48', icon: 'tram-front' },

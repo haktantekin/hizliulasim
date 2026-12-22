@@ -262,6 +262,8 @@ export interface TransitItinerary {
   keyPoints: TransitBoardingPoint[];
   metadata: {
     dataVersion: string;
+    notices?: string[];
+    agencies?: {name: string; url: string}[];
     generatedAt: string;
     serviceDate: string;
     approximateWalking: boolean;

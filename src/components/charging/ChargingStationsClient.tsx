@@ -1,5 +1,6 @@
 'use client';
 
+import { roadUrl } from '@/lib/maps/road-url';
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { Search, X, Loader2, MapPin, Zap, ExternalLink, Navigation, Battery, BatteryCharging } from 'lucide-react';
 import { requestCurrentPosition } from '@/lib/browserGeolocation';
@@ -338,9 +339,7 @@ export default function ChargingStationsClient() {
                     </span>
                   )}
                   <a
-                    href={`https://www.google.com/maps/dir/?api=1&destination=${station.AddressInfo.Latitude},${station.AddressInfo.Longitude}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                    href={roadUrl(station.AddressInfo.Latitude, station.AddressInfo.Longitude, station.AddressInfo.Title || 'Şarj istasyonu', 'driving')}
                     className="text-brand-soft-blue hover:text-brand-dark-blue"
                     title="Yol tarifi al"
                   >

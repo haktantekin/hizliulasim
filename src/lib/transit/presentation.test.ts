@@ -12,7 +12,7 @@ const {
 } = presentation;
 
 const modes = [
-  ['walking', 'Yürüme', '#6b7280', 'footprints'],
+  ['walking', 'Yürüme', '#2467c4', 'footprints'],
   ['bus', 'Otobüs', '#f59e0b', 'bus'],
   ['metro', 'Metro', '#dc2626', 'train-front'],
   ['tram', 'Tramvay', '#e11d48', 'tram-front'],

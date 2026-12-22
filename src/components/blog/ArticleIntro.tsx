@@ -38,7 +38,8 @@ export default function ArticleIntro({ post, category, summary, content, heading
       <div className="order-3 min-w-0">
         {trains.length > 0 && <TrainDepartures groups={trains} />}
         <AnswerSummary html={summary} />
-        {post.location && coordinatesInRouteSearchArea(post.location.latitude, post.location.longitude) && (
+        {post.location && (coordinatesInRouteSearchArea(post.location.latitude, post.location.longitude)
+          || (isGuide && post.location.latitude >= 35 && post.location.latitude <= 43 && post.location.longitude >= 25 && post.location.longitude <= 46)) && (
           <PostTransitWidget postTitle={post.title} destination={post.location} useDirectionsLink={isGuide} />
         )}
       </div>

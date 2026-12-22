@@ -21,10 +21,7 @@ export default function AutocompleteInput({
   const timer = useRef<number | null>(null);
 
   useEffect(() => {
-    if (!value) {
-      setDebouncedValue('');
-      return;
-    }
+    if (!value || !open) return;
     if (timer.current) window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => {
       setDebouncedValue(value);
@@ -32,7 +29,7 @@ export default function AutocompleteInput({
     return () => {
       if (timer.current) window.clearTimeout(timer.current);
     };
-  }, [value]);
+  }, [value, open]);
 
   const { data: suggestions = [] } = useQuery<Prediction[]>({
     queryKey: ['autocomplete', debouncedValue],
@@ -41,15 +38,9 @@ export default function AutocompleteInput({
       const data = await res.json();
       return data.predictions || [];
     },
-    enabled: !!debouncedValue,
+    enabled: open && !!debouncedValue && value === debouncedValue,
     staleTime: 1000 * 60 * 5,
   });
-
-  useEffect(() => {
-    if (suggestions.length > 0 && debouncedValue) {
-      setOpen(true);
-    }
-  }, [suggestions, debouncedValue]);
 
   return (
     <div className="relative">
@@ -57,11 +48,11 @@ export default function AutocompleteInput({
         className="w-full border border-brand-light-blue rounded-lg px-3 py-2"
         placeholder={placeholder}
         value={value}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => { onChange(e.target.value); setOpen(true); }}
         onFocus={() => value && setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
       />
-      {open && suggestions.length > 0 && (
+      {open && value === debouncedValue && suggestions.length > 0 && (
         <div className="absolute z-10 mt-1 w-full bg-white border border-brand-light-blue rounded-lg shadow">
           {suggestions.map((s: Prediction) => (
             <button

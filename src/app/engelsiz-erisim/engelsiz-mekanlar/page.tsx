@@ -1,5 +1,6 @@
 'use client';
 
+import { roadUrl } from '@/lib/maps/road-url';
 import { useState, useCallback } from 'react';
 import { useAppSelector } from '@/store/hooks';
 import Image from 'next/image';
@@ -193,9 +194,7 @@ export default function EngelsizMekanlarPage() {
 
                 <div className="mt-3 flex gap-2">
                   <a
-                    href={`https://www.google.com/maps/dir/?api=1&destination=${place.location.lat},${place.location.lng}&travelmode=walking`}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                    href={roadUrl(place.location.lat, place.location.lng, place.name)}
                     className="px-3 py-1.5 text-xs bg-brand-dark-blue text-white rounded-full hover:opacity-90"
                   >
                     Yol Tarifi

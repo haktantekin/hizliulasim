@@ -96,6 +96,11 @@ export function buildWalkingItineraryFromGoogle(
 
   const durationSeconds = readNumber(leg.duration);
   const distanceMeters = readNumber(leg.distance);
+  return buildWalkingItinerary(query, generatedAt, decodeGooglePolyline(polyline), durationSeconds, distanceMeters, 'google-directions');
+}
+
+export function buildWalkingItinerary(query: TransitRouteRequest, generatedAt: Date, geometry: Coordinate[],
+  durationSeconds: number, distanceMeters: number, dataVersion: string, notices?: string[]): TransitItinerary {
   const durationMinutes = Math.max(1, Math.round(durationSeconds / 60));
   const durationMs = durationSeconds * 1000;
   const departure = query.arrivalAt ? new Date(query.arrivalAt.getTime() - durationMs) : query.departureAt;
@@ -115,14 +120,14 @@ export function buildWalkingItineraryFromGoogle(
     ...(query.arrivalAt && { departureAt: departure.toISOString(), arrivalAt: arrival.toISOString() }),
     steps: [{
       kind: 'walk', mode: 'walking', durationMinutes, distanceMeters: Math.round(distanceMeters),
-      departureTime, arrivalTime, geometryQuality: 'exact', geometry: decodeGooglePolyline(polyline),
+      departureTime, arrivalTime, geometryQuality: 'exact', geometry,
     }],
     keyPoints: [
       { role: 'origin', name: 'Başlangıç', coordinate: query.origin },
       { role: 'destination', name: 'Hedef', coordinate: query.destination },
     ],
     metadata: {
-      dataVersion: 'google-directions', generatedAt: generatedAt.toISOString(),
+      dataVersion, ...(notices?.length && { notices }), generatedAt: generatedAt.toISOString(),
       serviceDate: istanbulDate(departure), approximateWalking: false, geometryQuality: 'exact',
     },
   };

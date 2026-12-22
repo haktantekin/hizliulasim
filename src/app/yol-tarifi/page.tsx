@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import StructuredData from '@/components/seo/StructuredData';
 import plannerSchema from '@/lib/transit/planner-schema.json';
+import RoadDirections from '@/components/transit/RoadDirections';
+import { readRoadTarget } from '@/lib/maps/road-url';
 import TransitPlanner from '@/components/transit/TransitPlanner';
 import DataSourceNotice from '@/components/ui/DataSourceNotice';
 import { parseTransitPlannerUrl } from '@/lib/transit/share-url';
@@ -19,13 +21,16 @@ type YolTarifiPageProps = {
 };
 
 export default async function YolTarifiPage({ searchParams }: YolTarifiPageProps) {
-  const [params, pilotModes] = await Promise.all([
-    searchParams, getAvailableTransitPilotModes(new Date()),
-  ]);
+  const params = await searchParams;
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
     if (typeof value === 'string') query.set(key, value);
   }
+  const mapboxToken = process.env.MAPBOX_PUBLIC_ACCESS_TOKEN?.trim();
+  const direct = readRoadTarget(query);
+  if (direct) return <RoadDirections key={JSON.stringify(direct)} {...direct}
+    accessToken={mapboxToken?.startsWith('pk.') ? mapboxToken : undefined} />;
+  const pilotModes = await getAvailableTransitPilotModes(new Date());
   const { locateOrigin, ...initialState } = parseTransitPlannerUrl(query);
   const shortcut = query.get('shortcut');
   const initialShortcut = shortcut === 'home' || shortcut === 'work' ? shortcut : undefined;
@@ -33,11 +38,10 @@ export default async function YolTarifiPage({ searchParams }: YolTarifiPageProps
   const initialPharmaciesOpen = layer === 'eczaneler';
   const initialToiletsOpen = layer === 'tuvaletler';
   if (initialShortcut || initialPharmaciesOpen || initialToiletsOpen) delete initialState.destinationQuery;
-  const autoStartWalking = initialToiletsOpen && !initialShortcut && initialState.travelMode === 'walking'
+  const autoStart = !initialShortcut && !initialPharmaciesOpen && !initialState.arrivalAt
     && initialState.origin && initialState.destination;
   if ((initialState.travelMode === 'metro' || initialState.travelMode === 'minibus')
     && !pilotModes.includes(initialState.travelMode)) initialState.travelMode = 'transit';
-  const mapboxToken = process.env.MAPBOX_PUBLIC_ACCESS_TOKEN?.trim();
 
   return (
     <main data-transit-map-screen className="relative isolate h-dvh w-full overflow-hidden bg-gray-100">
@@ -45,7 +49,7 @@ export default async function YolTarifiPage({ searchParams }: YolTarifiPageProps
       <TransitPlanner
         key={JSON.stringify([initialState, initialShortcut, layer, locateOrigin])}
         variant="full"
-        initialState={autoStartWalking ? { ...initialState, departureAt: new Date().toISOString() } : initialState}
+        initialState={autoStart ? { ...initialState, departureAt: new Date().toISOString() } : initialState}
         initialLocateOrigin={locateOrigin && !initialShortcut && !initialPharmaciesOpen && !initialToiletsOpen}
         initialShortcut={initialShortcut}
         initialPharmaciesOpen={initialPharmaciesOpen}
@@ -64,11 +68,11 @@ export default async function YolTarifiPage({ searchParams }: YolTarifiPageProps
             </nav>
           <DataSourceNotice
             sources={[
-              'ibbOpenData', 'openStreetMap', 'ispark',
+              'ibbOpenData', 'openStreetMap', 'ispark', 'googleMaps',
               ...(pilotModes.includes('metro') ? ['metroIstanbul' as const] : []),
               ...(pilotModes.includes('minibus') ? ['ibbMinibus' as const] : []),
             ]}
-            note={`Toplu taşıma rotaları İETT GTFS verisi kullanılarak hesaplanır.${pilotModes.length ? ' Pilot hatların kapsamı sınırlıdır ve süreleri tahminidir.' : ''} Tuvalet noktaları İBB ve OpenStreetMap kaynaklarından gelir. AVM, cami ve benzin istasyonu pinleri mekânın konumunu gösterebilir.`}
+            note={`Toplu taşıma rotaları İETT GTFS verisiyle hesaplanır. Gerektiğinde Google Maps üzerinden ek rota aranır.${pilotModes.length ? ' Pilot hatların kapsamı sınırlıdır ve süreleri tahminidir.' : ''} Tuvalet noktaları İBB ve OpenStreetMap kaynaklarından gelir. AVM, cami ve benzin istasyonu pinleri mekânın konumunu gösterebilir.`}
             className="mt-2! border-gray-200 bg-white shadow-lg"
           />
           </div>

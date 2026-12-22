@@ -1,5 +1,6 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
 import { useCallback } from 'react';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -8,6 +9,7 @@ import { useAppDispatch, useAppSelector } from '../../store/hooks';
 import { setDistrict } from '../../store/slices/locationSlice';
 
 const SearchBar = () => {
+  const router = useRouter();
   const [q, setQ] = useState('');
   const selectedDistrict = useAppSelector((s) => s.location.district);
   const city = useAppSelector((s) => s.city.name);
@@ -34,9 +36,8 @@ const SearchBar = () => {
     if (selectedDistrict) parts.push(selectedDistrict);
     if (city) parts.push(city);
     const destination = parts.join(' ');
-    const url = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent('My Location')}&destination=${encodeURIComponent(destination)}&travelmode=driving`;
-    window.open(url, '_blank', 'noopener,noreferrer');
-  }, [q, selectedDistrict, city]);
+    router.push('/harita?hedef=' + encodeURIComponent(destination));
+  }, [q, selectedDistrict, city, router]);
 
   return (
     <div className="flex flex-row gap-2">
@@ -54,7 +55,7 @@ const SearchBar = () => {
         <button
           type="button"
           onClick={doSearch}
-          aria-label="Google Haritalar'da ara"
+          aria-label="Yol tarifi al"
           className="absolute right-1.5 top-1.5 h-9 w-9 text-white flex items-center justify-center hover:opacity-90"
         >
           <Search size={18} color='#121212' />

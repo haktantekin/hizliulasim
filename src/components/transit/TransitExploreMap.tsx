@@ -1,11 +1,10 @@
 'use client';
 
-import dynamic from 'next/dynamic';
+import DirectionsMap from './DirectionsMap';
 import { BusFront, LocateFixed, LoaderCircle, Minus, Plus, Utensils } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { emitTransitActivity } from '@/lib/activityEvent';
-import { supportsTransitWebGL } from '@/lib/maps/webgl';
 import { requestCurrentPosition } from '@/lib/browserGeolocation';
 import type { TransitItinerary } from '@/lib/transit/contracts';
 import { buildTransitMapModel, buildWalkingEndpointMapModel } from '@/lib/transit/map-model';
@@ -17,27 +16,6 @@ import {
   type TransitExploreMapViewProps, type TransitExplorePoint, type TransitMapControls,
   type TransitMapInsets, type TransitMapPosition,
 } from './transit-explore-map';
-
-function LoadingMap() {
-  return <p role="status" className="grid h-full place-items-center text-sm text-gray-600">Harita yükleniyor…</p>;
-}
-
-function UnavailableMap({ onUnavailable }: Pick<TransitExploreMapViewProps, 'onUnavailable'>) {
-  useEffect(onUnavailable, [onUnavailable]);
-  return null;
-}
-
-const MapboxView = dynamic<TransitExploreMapViewProps & { accessToken: string }>(
-  async () => {
-    if (!supportsTransitWebGL()) return UnavailableMap;
-    return import('./TransitMapboxView').then(({ default: View }) => View).catch(() => UnavailableMap);
-  },
-  { ssr: false, loading: LoadingMap },
-);
-const LeafletView = dynamic(
-  () => import('./TransitLeafletView').catch(() => ({ default: UnavailableMap })),
-  { ssr: false, loading: LoadingMap },
-);
 
 const emptyPoints: TransitExplorePoint[] = [];
 type PointLayerStatus = { kind: 'loading' | 'error' } | { kind: 'ready'; points: TransitExplorePoint[] };
@@ -75,6 +53,9 @@ function usePointLayer(layer: TransitCmsPointLayer, initiallyEnabled = false) {
 }
 
 interface TransitExploreMapProps {
+  onGoogleReady: () => void;
+  google: boolean;
+  onGoogleUnavailable: () => void;
   accessToken?: string;
   itinerary: TransitItinerary | null;
   selectedStep: number | null;
@@ -100,7 +81,7 @@ interface TransitExploreMapProps {
 const toolButton = 'grid size-10 shrink-0 place-items-center rounded-xl bg-white text-brand-dark-blue shadow-md ring-1 ring-slate-900/10 transition-colors hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue disabled:cursor-wait disabled:text-gray-400';
 
 export default function TransitExploreMap({
-  accessToken, itinerary, selectedStep, journeyPosition, onSelectDestination, onOpenNearby, nearbyButtonRef,
+  google, onGoogleReady, onGoogleUnavailable, accessToken, itinerary, selectedStep, journeyPosition, onSelectDestination, onOpenNearby, nearbyButtonRef,
   mapInsets = EMPTY_TRANSIT_MAP_INSETS, mobileMenu, pharmacyPoints, showPharmacyList, pharmacyFocus,
   pharmacyButtonRef, onTogglePharmacies, onClearPharmacyFocus,
   startWithToilets, sharedWalkingEndpoints,
@@ -115,10 +96,9 @@ export default function TransitExploreMap({
   const { origin, destination } = sharedWalkingEndpoints ?? {};
   const model = useMemo(() => {
     if (itinerary) return buildTransitMapModel(itinerary, selectedStep);
-    // Keep shared walking endpoints visible without drawing Google route geometry on this map.
+    // Keep both endpoints visible while a shared route is loading.
     return origin && destination ? buildWalkingEndpointMapModel(origin, destination) : null;
   }, [itinerary, selectedStep, origin, destination]);
-  const [mapboxUnavailable, setMapboxUnavailable] = useState(false);
   const [leafletUnavailable, setLeafletUnavailable] = useState(false);
   const [controls, setControls] = useState<TransitMapControls | null>(null);
   const mapOpened = useRef(false);
@@ -126,7 +106,6 @@ export default function TransitExploreMap({
   const [locating, setLocating] = useState(false);
   const [locationMessage, setLocationMessage] = useState('');
   const locationRequest = useRef(0);
-  const handleMapboxUnavailable = useCallback(() => setMapboxUnavailable(true), []);
   const handleLeafletUnavailable = useCallback(() => setLeafletUnavailable(true), []);
   const openNearbyFromPin = useCallback<TransitExploreMapViewProps['onOpenNearby']>((anchor) => {
     locationRequest.current++;
@@ -134,7 +113,6 @@ export default function TransitExploreMap({
     setLocationMessage('');
     onOpenNearby(anchor);
   }, [onOpenNearby]);
-  const showingMapbox = accessToken && !mapboxUnavailable;
   const cameraInsets = useMemo(() => ({
     ...mapInsets,
     bottom: mapInsets.bottom + 36,
@@ -230,9 +208,8 @@ export default function TransitExploreMap({
         </p>
       ) : (
         <div className="absolute inset-0 isolate">
-          {showingMapbox
-            ? <MapboxView {...view} accessToken={accessToken} onUnavailable={handleMapboxUnavailable} />
-            : <LeafletView {...view} onUnavailable={handleLeafletUnavailable} />}
+          <DirectionsMap {...view} accessToken={accessToken} google={google} onGoogleReady={onGoogleReady} onGoogleUnavailable={onGoogleUnavailable}
+            googleGeometry={itinerary?.metadata.dataVersion.startsWith('google-') ?? false} onUnavailable={handleLeafletUnavailable} />
         </div>
       )}
       {leafletUnavailable && (

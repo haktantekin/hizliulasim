@@ -275,7 +275,7 @@ function SiteCookieBanner({ children, activityEnabled }: BannerProps) {
           </p>
           <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-3 text-sm">
             <input name="map" type="checkbox" defaultChecked={consent === 'accepted'} className="mt-0.5 size-5 shrink-0 accent-blue-700" />
-            <span><strong className="block">Yol Tarifi haritası</strong>Haritayı yüklemek için Mapbox veya OpenStreetMap’e bağlanılmasına izin veriyorum.</span>
+            <span><strong className="block">Yol Tarifi haritası</strong>Haritayı yüklemek için Google Maps, Mapbox veya OpenStreetMap’e bağlanılmasına izin veriyorum.</span>
           </label>
           {activityEnabled && (
             <label className="mt-2 flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-3 text-sm">

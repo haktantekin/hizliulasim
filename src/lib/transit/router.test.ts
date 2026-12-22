@@ -1139,3 +1139,19 @@ test('arrive by caps the backwards search at six hours, including the origin boa
   assert.deepEqual(trips(result.journeys[0]), ['boundary']);
   assert.equal(result.journeys[0][0].departureEpochMs, +departureAt + 300_000);
 });
+
+test('topology offers different lines and deduplicates variants of the same line', async t => {
+  const storage = publishedStorage(t);
+  const manifest = publishedManifest();
+  const patterns = ['1'.repeat(64), '2'.repeat(64), '3'.repeat(64)];
+  for (const id of patterns) manifest.indexes.patterns[id] = manifest.indexes.patterns[patternId];
+  for (const id of ['141M', '92S']) manifest.indexes.routes[id] = manifest.indexes.routes['0'];
+  storage.publish(manifest, 'topology_alternatives', {
+    [bucket(serviceClass, 10)]: { connections: patterns.map((id, i) =>
+      connection('L' + i, 'A', 'Z', 10 * hour + 10, 10 * hour + 100 + i,
+        { patternId: id, routeId: i === 2 ? '92S' : '141M' })) },
+  });
+  const result = await routeTransitTopology(await loadActiveSnapshot(), query());
+  assert.equal(result.status, 'ok');
+  if (result.status === 'ok') assert.deepEqual(result.journeys.map(journey => trips(journey)), [['L0'], ['L2']]);
+});
