@@ -4,10 +4,12 @@ import { Ship } from 'lucide-react';
 
 export const metadata = {
   title: 'Vapur Hatları ve İskeleler',
-  description: 'İstanbul ve İzmir vapur hatları, iskele haritaları ve İZDENİZ sefer saatleri.',
+  description: 'İstanbul, İzmir, Kocaeli ve Çanakkale vapur hatları, iskele haritaları ve İZDENİZ sefer saatleri.',
   alternates: { canonical: '/vapur-hatlari' },
 };
 const cities = [
+  ['kocaeli','Kocaeli','Körfez vapur hatları, iskeleler ve planlı seferler'],
+  ['canakkale','Çanakkale','GESTAŞ sefer tarifeleri ve duyurular'],
   ['istanbul', 'İstanbul', 'Vapur güzergâhları ve iskele haritası'],
   ['izmir', 'İzmir', 'İZDENİZ sefer saatleri, arabalı vapur ve iskeleler'],
 ];
@@ -20,7 +22,7 @@ export default function Page() {
         {cities.map(([slug, city, detail]) => (
           <Link
             key={slug}
-            href={'/vapur-hatlari/' + slug}
+            href={slug==='canakkale'?'/otobus-hatlari/canakkale#vapur':'/vapur-hatlari/' + slug}
             className="flex items-center gap-4 rounded-xl border border-gray-200 bg-white p-5 hover:shadow-sm"
           >
             <Ship aria-hidden="true" className="shrink-0 text-brand-soft-blue" />

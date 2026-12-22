@@ -1,3 +1,4 @@
+import { regions } from './regional.ts';
 import { istanbulLineSlug, type StopGroup } from './busDirectory.ts';
 import { ADANA_BUS_PATH, adanaBusLinePath, isAdanaBusCode } from './adanaBus.ts';
 import { ANKARA_BUS_PATH, ankaraBusLinePath, isEgoLineCode } from './egoBus.ts';
@@ -148,6 +149,7 @@ export function buildSitemapGroups({
   ankaraBusCodes = [],
   izmirBusCodes = [],
   eskisehirBusSlugs = [],
+  regionalSlugs = [],
   gaziantepBusCodes = [],
   konyaBusCodes = [],
   adanaBusCodes = [],
@@ -162,6 +164,7 @@ export function buildSitemapGroups({
   ankaraBusCodes?: string[];
   izmirBusCodes?: string[];
   eskisehirBusSlugs?: string[];
+  regionalSlugs?: string[];
   gaziantepBusCodes?: string[];
   konyaBusCodes?: string[];
   adanaBusCodes?: string[];
@@ -192,6 +195,8 @@ export function buildSitemapGroups({
       busPaths.add(eskisehirBusLinePath(slug));
     }
   }
+  for(const city of regions) busPaths.add(city.href);
+  for(const slug of regionalSlugs) if(/^[a-z0-9-]+$/.test(slug)) busPaths.add('/otobus-hatlari/kocaeli/'+slug);
   for (const code of gaziantepBusCodes) {
     if (/^[a-z0-9-]+$/i.test(code)) {
       busPaths.add('/otobus-hatlari/gaziantep');

@@ -28,6 +28,11 @@ const nextConfig: NextConfig = {
     '/api/transit/nearby-departures(?!/)': stopAssets,
     '/otobus-duraklari/\\[durakSlug\\]': stopAssets,
     '/api/cron/stop-hours': stopAssets,
+    '/api/bolgesel/*': ['./src/data/regional/*.json.gz'],
+    '/otobus-hatlari/kocaeli*': ['./src/data/regional/kocaeli.json.gz'],
+    '/otobus-hatlari/kocaeli/*': ['./src/data/regional/kocaeli.json.gz'],
+    '/vapur-hatlari/kocaeli': ['./src/data/regional/kocaeli.json.gz'],
+    '/sitemaps/*': ['./src/data/regional/kocaeli.json.gz'],
   },
   images: {
     remotePatterns: [

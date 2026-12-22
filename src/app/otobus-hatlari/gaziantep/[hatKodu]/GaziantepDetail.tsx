@@ -17,10 +17,12 @@ export default function GaziantepDetail({
   code,
   directions,
   bus,
+  city = 'Gaziantep',
 }: {
   code: string;
   directions: GaziantepDirection[];
   bus: boolean;
+  city?: string;
 }) {
   const [dir, setDir] = useState(0);
   const [day, setDay] = useState<number | null>(null);
@@ -45,7 +47,7 @@ export default function GaziantepDetail({
           <select className={control} value={dir} onChange={(e) => setDir(Number(e.target.value))}>
             {directions.map((v, i) => (
               <option key={i} value={i}>
-                {i ? 'Dönüş' : 'Gidiş'} · {v.stops[0].name} → {v.stops.at(-1)?.name}
+                {directions.length > 2 ? (i+1)+'. yön' : i ? 'Dönüş' : 'Gidiş'} · {v.stops[0].name} → {v.stops.at(-1)?.name}
               </option>
             ))}
           </select>
@@ -76,7 +78,7 @@ export default function GaziantepDetail({
         <section>
           <h2 className="mb-3 font-semibold">Güzergâh ve duraklar · {stops.length}</h2>
           <RouteMap
-            label="Gaziantep güzergâh haritası"
+            label={city + " güzergâh haritası"}
             center={center}
             paths={[shape]}
             stops={stops}
@@ -94,7 +96,7 @@ export default function GaziantepDetail({
                   selected={false}
                   passed={false}
                 />
-                {bus && (
+                {bus && city === 'Gaziantep' && (
                   <a
                     className="ml-9 inline-block pb-3 text-xs text-brand-dark-blue underline"
                     target="_blank"

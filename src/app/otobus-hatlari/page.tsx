@@ -1,3 +1,4 @@
+import { regions } from '@/lib/regional';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ChevronRight, MapPinned } from 'lucide-react';
@@ -13,6 +14,7 @@ import { KONYA_BUS_PATH } from '@/lib/konyaBus';
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://hizliulasim.com';
 const PATH = '/otobus-hatlari';
 const OTHER_CITIES = [
+  ...regions,
   { name: 'Gaziantep', href: '/otobus-hatlari/gaziantep', detail: 'GAZİULAŞ, tramvay ve Gaziray' },
   { name: 'Adana', href: ADANA_BUS_PATH, detail: 'Adana Büyükşehir Belediyesi otobüs hatları' },
   { name: 'Eskişehir', href: ESKISEHIR_BUS_PATH, detail: 'Eskişehir Büyükşehir Belediyesi otobüs hatları' },
@@ -24,7 +26,7 @@ const CITIES = [
   { name: 'İzmir', href: IZMIR_BUS_PATH, detail: 'ESHOT otobüs hatları' },
   ...OTHER_CITIES.toSorted((a, b) => a.name.localeCompare(b.name, 'tr')),
 ];
-const CITY_NAMES = new Intl.ListFormat('tr').format(CITIES.map(({ name }) => name));
+const CITY_NAMES = 'İstanbul, Ankara, İzmir, Kocaeli ve diğer şehirlerde';
 const DESCRIPTION = `${CITY_NAMES} otobüs hatlarını, güzergâhlarını ve hareket saatlerini inceleyin.`;
 
 export const metadata: Metadata = {
@@ -51,7 +53,7 @@ export default function OtobusHatlariPage() {
         },
       }} />
       <h1 className="text-xl font-bold text-brand-soft-blue">Otobüs Hatları</h1>
-      <p className="mt-1 text-sm text-gray-600">Otobüs hatlarını ve hareket saatlerini görmek için bir il seçin.</p>
+      <p className="mt-1 text-sm text-gray-600">Hatları, durakları, sefer saatlerini ve kart hizmetlerini görmek için bir şehir seçin.</p>
       <Breadcrumb className="my-5" items={[{ label: 'Otobüs Hatları' }]} />
 
       <section aria-labelledby="bus-cities-heading">

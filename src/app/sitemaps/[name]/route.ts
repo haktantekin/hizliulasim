@@ -2,6 +2,7 @@ import { getIstanbulLines, getStopGroups } from '@/services/bus-directory';
 import { getEgoBusLines } from '@/services/ego-bus';
 import { getEshotBusLines } from '@/services/eshot-bus';
 import { getEskisehirBusLines } from '@/services/eskisehir-bus';
+import { catalog } from '@/services/regional';
 import { getGaziantepSitemapCodes } from '@/services/gaziantep';
 import { getKonyaBusSitemapCodes } from '@/services/konya-bus';
 import { getAdanaBusSitemapCodes } from '@/services/adana-bus';
@@ -38,6 +39,7 @@ export async function GET(
           getAnkaraBusCodes: async () => requireCodes((await getEgoBusLines()).map(({ code }) => code)),
           getIzmirBusCodes: async () => requireCodes((await getEshotBusLines()).map(({ code }) => code)),
           getEskisehirBusSlugs: async () => requireCodes((await getEskisehirBusLines()).map(({ slug }) => slug)),
+          getRegionalSlugs: async ()=>(await catalog('kocaeli')).lines.map(l=>l.slug),
           getGaziantepBusCodes: getGaziantepSitemapCodes,
           getKonyaBusCodes: getKonyaBusSitemapCodes,
           getAdanaBusCodes: getAdanaBusSitemapCodes,

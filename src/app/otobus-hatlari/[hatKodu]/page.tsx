@@ -1,3 +1,5 @@
+import RegionalPage,{regionMeta} from '@/components/bus/RegionalPage';
+import { regions } from '@/lib/regional';
 import type { Metadata } from 'next';
 import { connection } from 'next/server';
 import { fetchPostBySlug } from '@/services/wordpress';
@@ -26,6 +28,9 @@ async function lineDetails({ params }: Props) {
 }
 
 export async function generateMetadata(props: Props): Promise<Metadata> {
+  const slug=(await props.params).hatKodu;
+  const city=regions.find(item=>item.slug===slug);
+  if(city)return regionMeta(city);
   const { code, routeName, canonical, title, isHospitalVariant } = await lineDetails(props);
   const description = `İETT ${code}${routeName ? ' ' + routeName : ''} hattının planlanan hareket saatleri, güzergâhı ve yönlere göre sıralı durakları.`
     + (isHospitalVariant ? '' : ' Canlı araç konumlarını da inceleyin.');
@@ -54,6 +59,9 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
 export default async function BusRouteDetailPage(props: Props) {
   // useSearchParams in the interactive tabs needs request-time rendering, including on direct visits.
   await connection();
+  const slug=(await props.params).hatKodu;
+  const city=regions.find(item=>item.slug===slug);
+  if(city)return <RegionalPage city={city}/>;
   const { code, data, routeName, isHospitalVariant, canonical, title } = await lineDetails(props);
   const [wpPost, journeys] = await Promise.all([
     fetchPostBySlug(code.toLocaleLowerCase('tr-TR')).catch(() => null),

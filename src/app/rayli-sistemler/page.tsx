@@ -46,6 +46,7 @@ export default async function RayliSistemlerPage() {
       <nav className="mb-4 flex flex-wrap gap-3 text-sm font-semibold text-brand-dark-blue underline">
         <Link href="/izmir-rayli-sistemler">İzmir İZBAN, metro ve tramvay</Link>
         <Link href="/otobus-hatlari/gaziantep">Gaziantep tramvay ve Gaziray</Link>
+        <Link href="/otobus-hatlari/kocaeli?tur=tramvay">Kocaeli tramvay ve teleferik</Link>
         <Link href="/vapur-hatlari">Vapur hatları</Link>
       </nav>
       {codes.length > 0 && (

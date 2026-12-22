@@ -35,6 +35,7 @@ const STATIC_PATHS = [
   '/vapur-hatlari/izmir',
   '/vapur-hatlari/istanbul',
   '/gaziantep-kart',
+  '/vapur-hatlari/kocaeli',
   '/otopark-ucretleri',
   '/otopark-ucretleri/istanbul',
   '/iletisim',
@@ -110,6 +111,7 @@ export async function loadSitemapGroups({
   getAnkaraBusCodes = async () => [],
   getIzmirBusCodes = async () => [],
   getEskisehirBusSlugs = async () => [],
+  getRegionalSlugs,
   getGaziantepBusCodes = async () => [],
   getKonyaBusCodes = async () => [],
   getAdanaBusCodes = async () => [],
@@ -123,6 +125,7 @@ export async function loadSitemapGroups({
   getAnkaraBusCodes?: () => Promise<string[]>;
   getIzmirBusCodes?: () => Promise<string[]>;
   getEskisehirBusSlugs?: () => Promise<string[]>;
+  getRegionalSlugs?: () => Promise<string[]>;
   getGaziantepBusCodes?: () => Promise<string[]>;
   getKonyaBusCodes?: () => Promise<string[]>;
   getAdanaBusCodes?: () => Promise<string[]>;
@@ -154,6 +157,7 @@ export async function loadSitemapGroups({
   return buildSitemapGroups({
     baseUrl,
     staticPaths: STATIC_PATHS,
+    regionalSlugs: await getRegionalSlugs?.(),
     includeStopDirectory: true,
     gaziantepBusCodes,
     categories,
