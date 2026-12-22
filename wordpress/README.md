@@ -94,6 +94,20 @@ Kontrolde ret sonrasında sekme geçmişine kayıt düşmediğini, özetin 204 a
 
 CMS, [İBB’nin tesis dizinini](https://tesislerimiz.ibb.istanbul/kentlokantalari) WP-Cron ile günde iki kez kontrol eder. Aktarım başarısız olursa son başarılı liste saklanır ve panelde hata görünür. CMS’ten geçerli bir liste alınamazsa web depodaki doğrulanmış ilk listeyi gösterir.
 
+## Haftalık otobüs güncellemesi ve İstanbul
+
+**Araçlar → Haftalık Otobüs Verisi** ekranı, pazar 00.00’da (Türkiye saati) başlayan ortak görevi ve her ilin son aktarımını gösterir. **Yalnız İstanbul’u güncelle** seçeneği aynı İETT sürecini diğer illeri sıraya almadan çalıştırır. Panelden başlatılan görevler haftalık çalışma saatini değiştirmez.
+
+Eklenti ZIP’inin `hizliulasim-bus-weekly/` kökünde `mu-plugins/hizliulasim-bus-weekly.php` ve aynı isimli alt dizindeki `iett.php`, `iett-source.php` ve `iett-storage.php` birlikte bulunur. İstanbul için ayrıca CMS temasındaki `transit-data/` modülleri, özel çalışma dizini ve PHP CLI gerekir.
+
+Aktarım yazma denetimi yapar. İBB’nin seçili GTFS dosyalarının her biri tekrar indirilir. Dosya kümesi, kaynak kimlikleri, boyutlar ve SHA-256 özetleri etkin paketle aynıysa ve tarife geçerliyse İETT durak kataloğu yeniden alınır ve otobüs paketi mevcut ağdan oluşturulur. GTFS değişirse tam ağ aktarımı çalışır. İndirme hatası eşleşme sayılmaz. İlk başlatma hataları 30 dakika arayla en fazla iki kez tekrar denenir.
+
+**Ulaşım Verisi** ekranında son eşitleme zamanını ve otobüs paketini birlikte kontrol edin. GTFS aynı kaldığında otobüs kaynak tarihi korunur ve değişen resmi durak kataloğu paket kimliğindeki `_stops_` bölümünü değiştirir.
+
+Kota için yalnızca kullanım dışı, en az 48 saatlik İstanbul paketleri arşivlenir. Etkin ve önceki paketlerin yanı sıra bunların bağlı olduğu ağ sürümleri korunur. Yayın kilidi altında, her ZIP parçasındaki dosya içeriği ve boyutu sürüm bildirimine göre doğrulanır. Sadece doğrulanmış dosyalar arşive taşınır. İlk ve son görev adımları bu bakımı yapar. Bakım zaman sınırına ulaşırsa aynı İstanbul görevi kaldığı yerden devam eder.
+
+Geri yükleme gerektiğinde ilgili veri dizinindeki `archives/<sürüm>/` altındaki numaralı ZIP parçalarını boş bir çalışma dizinine açın. İlk parça `manifest.json` dosyasını içerir. Dosyaları doğruladıktan sonra temanın yayın sürecini kullanın. Arşivler aynı sunucuda yer tutar. Barındırma kotasını izlemeye devam edin.
+
 ## İzmir Otobüs Hatları
 
 1. Canlı CMS’te modül **Eklentiler** ekranından kurulur. WordPress ZIP paketinin `hizliulasim-eshot/` klasörüne `mu-plugins/hizliulasim-eshot.php` dosyasını ve yanındaki `hizliulasim-eshot/` alt dizinini koyup paketi yükleyin ve etkinleştirin. Alternatif olarak bu iki öğeyi `wp-content/mu-plugins/` altına yerleştirebilirsiniz. Kurulum yöntemlerinden birini kullanın. Aktarım PHP `ZipArchive` uzantısını kullanır.

@@ -26,6 +26,32 @@ $filters = [];
 $actions = [];
 $sourceResult = true;
 $publishedVersion = null;
+$activePointer = null;
+const HIZLIULASIM_TRANSIT_DOWNLOAD_MAX_BYTES = 1048576;
+function hizliulasim_transit_read_pointer(string $root, string $file): ?array { return $GLOBALS['activePointer']; }
+function hizliulasim_transit_validate_pointer(array $value): array { return $value; }
+function hizliulasim_iett_static_worker_transit_snapshot(string $id): array
+{
+    return ['manifest' => [
+        'source' => ['provenanceVersion' => 2, 'resources' => $GLOBALS['known']],
+        'serviceDateRange' => ['start' => '2020-01-01', 'end' => $GLOBALS['serviceEnd']],
+    ]];
+}
+function hizliulasim_transit_fetch_package_metadata(float $deadline): array { return ['metadata_modified' => '2026-04-21']; }
+function hizliulasim_transit_discover_gtfs_resources(array $package): array { return ['calendar' => $GLOBALS['source']]; }
+function hizliulasim_transit_request_source(string $url, array $options, float $deadline): array|WP_Error
+{
+    if ($GLOBALS['reply'] instanceof WP_Error) return $GLOBALS['reply'];
+    return ['receivedBytes' => file_put_contents($options['filename'], $GLOBALS['reply'])];
+}
+function hizliulasim_transit_sync_worker_command(): array { return ['php']; }
+function hizliulasim_transit_sync_same_device(string $root): bool { return true; }
+function hizliulasim_iett_static_sync_begin(string $directory, array &$job): bool
+{
+    $job['phase'] = 'iett_static';
+    $job['iettStaticPhase'] = 'derive_catalog';
+    return true;
+}
 $startCount = 0;
 
 function add_action(string $hook, callable $callback): void { $GLOBALS['actions'][$hook] = $callback; }
@@ -112,6 +138,16 @@ function tick_iett_batch(): void
 require __DIR__ . '/../mu-plugins/hizliulasim-bus-weekly/iett.php';
 
 try {
+    $source = ['resourceId' => '123', 'resourceUrl' => 'https://data.ibb.gov.tr/calendar.csv'];
+    $known = ['calendar' => $source + ['bytes' => 4, 'sha256' => hash('sha256', '2026')]];
+    $same = static fn() => $known['calendar'];
+    test_expect(hu_bus_weekly_iett_sources_match($known, ['calendar' => $source], $same), 'An identical source can reuse the published network.');
+    test_expect(!hu_bus_weekly_iett_sources_match($known, ['calendar' => $source],
+        static fn() => ['bytes' => 4, 'sha256' => hash('sha256', '2027')]), 'Changed bytes at the same URL require a full build.');
+    test_expect(!hu_bus_weekly_iett_sources_match($known, ['calendar' => $source, 'shapes' => $source], $same), 'New optional tables trigger a rebuild.');
+    test_expect(!hu_bus_weekly_iett_sources_match($known, [], $same), 'Missing tables cannot validate an old network.');
+    test_expect(!hu_bus_weekly_iett_sources_match($known, ['calendar' => $source], static fn() => []), 'Oversized input must not be reused.');
+
     $job = ['id' => 'manual-job', 'phase' => 'discover'];
     try {
         hu_bus_weekly_iett_start();
@@ -146,6 +182,30 @@ try {
     test_expect(hu_bus_weekly_iett_status()['state'] === 'complete', 'A matching IETT package completes the job.');
     tick_iett_batch();
     test_expect($events === [], 'A terminal job schedules no further polls.');
+    $activePointer = ['version' => 'job-3'];
+    $serviceEnd = '2000-01-01';
+    $reply = '2026';
+    test_expect(hu_bus_weekly_iett_reusable_network($root) === null, 'Expired schedules cannot be reused.');
+    $serviceEnd = '2100-01-01';
+    $reply = '2027';
+    test_expect(hu_bus_weekly_iett_reusable_network($root) === null, 'New schedules force a complete rebuild.');
+    $reply = new WP_Error('download_failed', 'Offline');
+    try {
+        hu_bus_weekly_iett_reusable_network($root);
+        throw new LogicException('A failed comparison must report the outage.');
+    } catch (RuntimeException $error) {
+        test_expect($error->getMessage() === 'Offline', 'Download failure is visible to the retry queue.');
+    }
+    test_expect(glob($root . '/.compare-*') === [], 'Comparison files are removed on error.');
+    $reply = '2026';
+    hu_bus_weekly_iett_start();
+    test_expect($startCount === 2 && $job['id'] === 'job-3' && $job['phase'] === 'iett_static'
+        && $job['busWeekly'] && $job['verifiedNetwork']['files'] === 1, 'Exact match starts a new stop catalogue without reprocessing the full GTFS.');
+    $publishedVersion = 'job-3_stops_official';
+    tick_iett_batch();
+    tick_iett_batch();
+    test_expect(hu_bus_weekly_iett_status()['state'] === 'complete', 'The reused network still needs the completed stop worker.');
+    rmdir($root . '/work/job-3');
     echo "IETT weekly cron tests passed.\n";
 } finally {
     foreach ($moduleNames as $module) {

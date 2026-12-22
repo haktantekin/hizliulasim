@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Hızlı Ulaşım – Haftalık Otobüs Verisi
  * Description: Otobüs hatlarını, tarifeleri ve güzergâhları her pazar Türkiye saatiyle 00.00'da eşitleme sırasına alır.
- * Version: 1.0.1
+ * Version: 1.3.1
  */
 
 declare(strict_types=1);
@@ -17,6 +17,7 @@ const HU_BUS_WEEKLY_ADMIN = 'hizliulasim-bus-weekly';
 const HU_BUS_WEEKLY_MANUAL = 'hu_bus_weekly_manual';
 
 require_once __DIR__ . '/hizliulasim-bus-weekly/iett.php';
+require_once __DIR__ . '/hizliulasim-bus-weekly/iett-storage.php';
 
 /** Each new bus feed registers its name, start callback, and optional status reader on this filter. */
 function hu_bus_weekly_sources(): array
@@ -129,7 +130,23 @@ function hu_bus_weekly_run_now(): void
     check_admin_referer(HU_BUS_WEEKLY_MANUAL);
 
     // Replaying the same form in the same minute must not enqueue a second copy.
-    hu_bus_weekly_dispatch(intdiv(time(), MINUTE_IN_SECONDS) * MINUTE_IN_SECONDS);
+    $cycle = intdiv(time(), MINUTE_IN_SECONDS) * MINUTE_IN_SECONDS;
+    $only = $_POST['city'] ?? '';
+    if ($only === 'istanbul') {
+        $key = hu_bus_weekly_city_key('istanbul');
+        $last = get_option($key, []);
+        if (($last['cycle'] ?? 0) < $cycle) {
+            $queued = hu_bus_weekly_enqueue('istanbul', $cycle, 1, time());
+            update_option($key, [
+                'cycle' => $cycle, 'time' => time(), 'state' => $queued ? 'queued' : 'failed',
+                'error' => $queued ? '' : 'İstanbul görevi zamanlanamadı.',
+            ], false);
+        }
+    } elseif ($only === '') {
+        hu_bus_weekly_dispatch($cycle);
+    } else {
+        wp_die('Geçersiz il.', '', ['response' => 400]);
+    }
     spawn_cron();
     wp_safe_redirect(add_query_arg('page', HU_BUS_WEEKLY_ADMIN, admin_url('tools.php')));
     exit;
@@ -154,7 +171,8 @@ function hu_bus_weekly_admin_page(): void
         <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
             <input type="hidden" name="action" value="<?php echo esc_attr(HU_BUS_WEEKLY_MANUAL); ?>">
             <?php wp_nonce_field(HU_BUS_WEEKLY_MANUAL); ?>
-            <?php submit_button('Tüm illeri şimdi güncelle'); ?>
+            <?php submit_button('Tüm illeri şimdi güncelle', 'primary', 'submit', false); ?>
+            <button class="button" name="city" type="submit" value="istanbul">Yalnız İstanbul’u güncelle</button>
         </form>
         <table class="widefat striped">
             <thead><tr><th>İl</th><th>Son toplu görev</th><th>Görev durumu</th><th>Aktarıcının son durumu</th></tr></thead>
@@ -172,12 +190,17 @@ function hu_bus_weekly_admin_page(): void
                             <?php if (!empty($entry['error'])): ?><br><?php echo esc_html($entry['error']); ?><?php endif; ?>
                         </td>
                         <td><?php echo esc_html($available ? ($labels[$state] ?? '—') : 'Modül yüklenmemiş'); ?>
+                            <?php if (!empty($status['verifiedNetwork']['checkedAt'])): ?>
+                                <br><?php echo esc_html(sprintf('%s · %d GTFS dosyası aynı. Durak kataloğu ayrıca işlenir.',
+                                    $format((int) $status['verifiedNetwork']['checkedAt']), $status['verifiedNetwork']['files'])); ?>
+                            <?php endif; ?>
                             <?php if (!empty($status['error'])): ?><br><?php echo esc_html($status['error']); ?><?php endif; ?>
                         </td>
                     </tr>
                 <?php endforeach; ?>
             </tbody>
         </table>
+        <?php hu_bus_weekly_storage_panel(); ?>
     </div>
     <?php
 }

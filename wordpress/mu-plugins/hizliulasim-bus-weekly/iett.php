@@ -6,6 +6,8 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
+require_once __DIR__ . '/iett-source.php';
+
 const HU_BUS_WEEKLY_IETT_BATCH = 'hu_bus_weekly_iett_batch';
 // The existing full GTFS producer measured about 8.3 GB of staging space with the municipal feed.
 const HU_BUS_WEEKLY_IETT_MIN_FREE_BYTES = 8_300_000_000;
@@ -104,11 +106,6 @@ function hu_bus_weekly_iett_start(): void
             return;
         }
 
-        $freeBytes = @disk_free_space($root);
-        if ($freeBytes !== false && $freeBytes < HU_BUS_WEEKLY_IETT_MIN_FREE_BYTES) {
-            throw new RuntimeException('İETT verisinin hazırlanması için sunucuda en az 8,3 GB boş alan gerekiyor.');
-        }
-
         // Confirm an event is durably queued before creating a job which depends on it.
         hu_bus_weekly_iett_queue();
         if (in_array($job['phase'] ?? '', ['complete', 'failed', 'cancelled'], true) && is_dir($root . '/' . $job['id'])) {
@@ -117,7 +114,39 @@ function hu_bus_weekly_iett_start(): void
             return;
         }
 
-        // The separate bus-only CMS button reuses the current GTFS snapshot. Discover the new feed instead.
+        if (function_exists('wp_raise_memory_limit')) {
+            wp_raise_memory_limit('cron');
+        }
+        if (function_exists('set_time_limit')) {
+            @set_time_limit(120);
+        }
+        // Check that the actual shard writer can install a file on the private work volume.
+        if (function_exists('hizliulasim_transit_write_gzip_json')) {
+            $probe = $root . '/.write-check-' . bin2hex(random_bytes(12)) . '.json.gz';
+            try {
+                $written = hizliulasim_transit_write_gzip_json($probe, ['ok' => true]);
+                if ($written instanceof WP_Error || !is_file($probe) || hash_file('sha256', $probe) !== $written['sha256']) {
+                    throw new RuntimeException($written instanceof WP_Error ? $written->get_error_message() : 'İETT yazma denetimi başarısız.');
+                }
+            } finally {
+                if (is_file($probe)) {
+                    @unlink($probe);
+                }
+            }
+        }
+        // Only superseded versions can be archived. Maintenance never changes a live pointer.
+        hu_bus_weekly_iett_maintenance();
+        $network = hu_bus_weekly_iett_reusable_network($root);
+        if ($network !== null) {
+            hu_bus_weekly_iett_begin_bus($root, $network);
+            return;
+        }
+        $freeBytes = @disk_free_space($root);
+        if ($freeBytes !== false && $freeBytes < HU_BUS_WEEKLY_IETT_MIN_FREE_BYTES) {
+            throw new RuntimeException('İETT verisinin hazırlanması için sunucuda en az 8,3 GB boş alan gerekiyor.');
+        }
+
+        // A changed resource still requires discovery and the full network builder.
         $error = hu_bus_weekly_iett_own_new_job(static fn() => hizliulasim_transit_sync_begin($root));
         if ($error instanceof WP_Error) {
             throw new RuntimeException($error->get_error_message());
@@ -128,13 +157,37 @@ function hu_bus_weekly_iett_start(): void
     }
 }
 
+/** Give slow storage several small windows. Never block a publication on optional archival. */
+function hu_bus_weekly_iett_maintenance(): bool
+{
+    if (!function_exists('hu_bus_weekly_archive')) {
+        return false;
+    }
+    try {
+        $pending = hu_bus_weekly_archive(12);
+        update_option(HU_BUS_STORAGE_ACTION . '_error', '', false);
+        return $pending;
+    } catch (Throwable $error) {
+        update_option(HU_BUS_STORAGE_ACTION . '_error', $error->getMessage(), false);
+        return false;
+    }
+}
+
 function hu_bus_weekly_iett_run_batch(): void
 {
     try {
         hu_bus_weekly_iett_load();
         $deadline = hizliulasim_transit_sync_deadline();
         $locked = hu_bus_weekly_iett_with_lock(static function (string $root, array $job) use ($deadline): void {
-            if (($job['busWeekly'] ?? false) !== true || !hizliulasim_transit_sync_active($job)) {
+            if (($job['busWeekly'] ?? false) !== true) {
+                return;
+            }
+            if (!hizliulasim_transit_sync_active($job)) {
+                // The final poll after a successful publication can compact the newly retired version.
+                if (($job['phase'] ?? '') === 'complete' && (int) ($job['finishedAt'] ?? 0) > time() - 3600
+                    && hu_bus_weekly_iett_maintenance()) {
+                    hu_bus_weekly_iett_queue();
+                }
                 return;
             }
             // A PHP timeout or worker interruption still leaves the next poll scheduled.
@@ -205,6 +258,7 @@ function hu_bus_weekly_iett_status(): array
             'error' => $job['error']['message'] ?? null,
             'version' => $package['iettStaticVersion'] ?? null,
             'counts' => $package['iettStaticCounts'] ?? null,
+            'verifiedNetwork' => $job['verifiedNetwork'] ?? null,
         ];
     } catch (Throwable $error) {
         return ['state' => 'failed', 'error' => $error->getMessage()];
