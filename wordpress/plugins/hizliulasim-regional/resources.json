@@ -1,4 +1,7 @@
 {
+  "bursa-news": "https://www.burulas.com.tr/",
+  "bursa-rail": "https://www.burulas.com.tr/hizmetler/bursaray/bursaray/hareket-saatleri",
+  "bursa-tram": "https://www.burulas.com.tr/hizmetler/bursaray/burtram/hareket-saatleri/burtram-t1",
   "koGT-calendar.txt": "https://veri.kocaeli.bel.tr/api/public/OpenDataPublic/attachments/8e8ac8ce-3360-4eda-93d4-de7ee044c493/download/calendar.txt",
   "koGT-routes.txt": "https://veri.kocaeli.bel.tr/api/public/OpenDataPublic/attachments/530dbd19-7a00-4551-a445-8fb84694e619/download/routes.txt",
   "koGT-stops.txt": "https://veri.kocaeli.bel.tr/api/public/OpenDataPublic/attachments/f767ade4-85f7-4398-9268-f08101e0a9a4/download/stops.txt",

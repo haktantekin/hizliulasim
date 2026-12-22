@@ -9,6 +9,7 @@ on:
       - 'scripts/open-data/regional*'
       - '.github/workflows/regional.yml'
       - 'src/data/regional/**'
+      - 'wordpress/plugins/hizliulasim-regional/**'
 permissions:
   contents: write
 concurrency:

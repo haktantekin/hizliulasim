@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Hızlı Ulaşım – Bölgesel Açık Veri Önbelleği
  * Description: Sabit belediye veri dosyalarını günlük içe aktarma işlemi için sıkıştırarak önbelleğe alır.
- * Version: 1.0.2
+ * Version: 1.0.3
  */
 namespace HizliUlasim\Regional;
 
@@ -65,6 +65,28 @@ function serve(\WP_REST_Request $request) {
                 return new \WP_Error('upstream', 'Kaynak kullanılamıyor', ['status'=>502,'reason'=>$reason]);
             }
             clearstatcache(true,$tmp);
+            // For the three fixed BURULAS pages retain only the public text
+            // links and rail options required by the directory parser.
+            if (str_starts_with($url, 'https://www.burulas.com.tr/')) {
+                if (filesize($tmp) >= 2000000) {
+                    return new \WP_Error('too_large', 'Beklenmeyen boyut', ['status'=>502]);
+                }
+                $page = file_get_contents($tmp);
+                $pattern = '~<a\b[^>]*href="(https://www\.burulas\.com\.tr/(?:duyuru-detay/|hizmetler/bursaray/burtram/hareket-saatleri/)[^"]+)"[^>]*>(.*?)</a>|<option value="(\d+)">(\(\d+\)[^<]+)</option>~is';
+                preg_match_all($pattern, $page, $matches, PREG_SET_ORDER);
+                $rows = [];
+                foreach ($matches as $match) {
+                    if (!empty($match[3])) {
+                        $rows[] = '<option value="'.$match[3].'">'.esc_html($match[4]).'</option>';
+                    } else {
+                        $rows[] = '<a href="'.esc_url($match[1]).'">'.esc_html(wp_strip_all_tags($match[2])).'</a>';
+                    }
+                }
+                if (!$rows || !file_put_contents($tmp, implode("\n", array_unique($rows)))) {
+                    return new \WP_Error('empty', 'BURULAŞ verisi alınamadı', ['status'=>502]);
+                }
+                clearstatcache(true,$tmp);
+            }
             $prefix = file_get_contents($tmp,false,null,0,260);
             if (filesize($tmp)>=$limit || filesize($tmp)<80 || preg_match('~<(?:!DOCTYPE\s+html|html)\b~i',$prefix)) {
                 return new \WP_Error('bad_data','Beklenmeyen veri', ['status'=>502]);
