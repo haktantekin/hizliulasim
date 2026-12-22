@@ -39,7 +39,11 @@ jobs:
       - name: Download and validate each source
         id: import
         continue-on-error: true
-        run: python -u scripts/open-data/regional.py
+        run: |
+          status=0
+          python -B -u scripts/open-data/regional_extra.py || status=1
+          python -B -u scripts/open-data/regional.py || status=1
+          exit "$status"
       - name: Publish only validated files
         run: |
           cp src/data/regional/*.json.gz src/data/regional/calendars.json ../catalog/
