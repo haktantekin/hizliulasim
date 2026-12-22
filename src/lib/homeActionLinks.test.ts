@@ -15,6 +15,7 @@ test('ana sayfa ulaşım kartlarını rehber, günlük hizmetler ve engelsiz eri
     '/ulasim-ucreti-hesaplama',
   ]);
   assert.deepEqual(homeServiceItems.map((item) => item.href), [
+    '/ulasim-durumu',
     '/sarj-istasyonlari',
     '/otopark-ucretleri',
     '/kent-lokantalari',

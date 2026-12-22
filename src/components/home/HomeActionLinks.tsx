@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Accessibility, BookOpenText, Bus, BusFront, Calculator, Cross, Mail, MapPin, Navigation, ParkingCircle, Ship, Toilet, TrainFront, UtensilsCrossed, Zap } from 'lucide-react';
+import { Accessibility, Activity, BookOpenText, Bus, BusFront, Calculator, Cross, Mail, MapPin, Navigation, ParkingCircle, Ship, Toilet, TrainFront, UtensilsCrossed, Zap } from 'lucide-react';
 
 import {
   homeAccessibilityItems,
@@ -19,6 +19,7 @@ const icons: Record<HomeActionIconKey, typeof BookOpenText> = {
   restaurants: UtensilsCrossed,
   navigation: Navigation,
   calculator: Calculator,
+  status: Activity,
   toilets: Toilet,
   pharmacy: Cross,
   mail: Mail,
@@ -28,8 +29,10 @@ const icons: Record<HomeActionIconKey, typeof BookOpenText> = {
 
 const groups = {
   guide: { label: 'Ulaşım rehberi bağlantıları', items: homeGuideItems },
-  services: { label: 'Günlük ulaşım araçları', items: homeServiceItems },
-  accessibility: { label: 'Engelsiz Erişim', items: homeAccessibilityItems },
+  services: {
+    label: 'Günlük ulaşım araçları ve engelsiz erişim',
+    items: [...homeServiceItems, ...homeAccessibilityItems],
+  },
 };
 
 export default function HomeActionLinks({ group }: { group: keyof typeof groups }) {

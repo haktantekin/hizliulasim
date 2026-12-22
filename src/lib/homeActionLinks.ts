@@ -1,7 +1,7 @@
 import { cityRestaurantsPath } from './city-restaurants.ts';
 import { transitFarePath, transitFareTitle } from './transit/fare-contract.ts';
 
-export type HomeActionIconKey = 'guide' | 'bus' | 'minibus' | 'ship' | 'train' | 'parking' | 'charging' | 'restaurants' | 'navigation' | 'calculator' | 'toilets' | 'pharmacy' | 'mail' | 'pin' | 'accessibility';
+export type HomeActionIconKey = 'guide' | 'bus' | 'minibus' | 'ship' | 'train' | 'parking' | 'charging' | 'restaurants' | 'navigation' | 'calculator' | 'status' | 'toilets' | 'pharmacy' | 'mail' | 'pin' | 'accessibility';
 
 export type HomeActionItem = {
   href: string;
@@ -64,6 +64,12 @@ export const homeGuideItems = [
 ] as const satisfies readonly HomeActionItem[];
 
 export const homeServiceItems = [
+  {
+    href: '/ulasim-durumu',
+    icon: 'status',
+    label: 'İstanbul Ulaşım Durumu',
+    gradient: 'from-rose-700 to-pink-800',
+  },
   {
     href: '/sarj-istasyonlari',
     icon: 'charging',
