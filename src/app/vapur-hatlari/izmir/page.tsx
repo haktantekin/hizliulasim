@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { getIzmirCatalog } from '@/services/open-transit';
 import IzmirSchedule from '@/components/metro/IzmirSchedule';
 import TransitMap from '@/components/maps/TransitMap';
+import { connection } from 'next/server';
 import Breadcrumb from '@/components/ui/Breadcrumb';
 import DataSourceNotice from '@/components/ui/DataSourceNotice';
 
@@ -11,9 +12,8 @@ export const metadata = {
   alternates: { canonical: '/vapur-hatlari/izmir' },
 };
 
-export const revalidate = 900;
-
 export default async function Page() {
+  await connection();
   const { data: rail, notice } = await getIzmirCatalog();
   return (
     <main className="container mx-auto px-4 py-6">

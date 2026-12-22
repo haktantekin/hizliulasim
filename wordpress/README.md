@@ -94,6 +94,19 @@ Kontrolde ret sonrasında sekme geçmişine kayıt düşmediğini, özetin 204 a
 
 CMS, [İBB’nin tesis dizinini](https://tesislerimiz.ibb.istanbul/kentlokantalari) WP-Cron ile günde iki kez kontrol eder. Aktarım başarısız olursa son başarılı liste saklanır ve panelde hata görünür. CMS’ten geçerli bir liste alınamazsa web depodaki doğrulanmış ilk listeyi gösterir.
 
+## Metro İstanbul ekipmanları, İzmir raylı sistemleri ve vapur katalogları
+
+WordPress'teki **Hızlı Ulaşım – Açık Ulaşım Verileri** eklentisi İzmir ve İstanbul kataloglarını birbirinden bağımsız olarak 12 saatte bir yeniler. **Araçlar → Açık Ulaşım Verileri** ekranında son başarılı aktarım, sonraki görev ve hata bilgisi görünür. Bir hata olursa 30 dakika sonra bir kez daha dener. Eksik paketlerde önceki katalog korunur. Elle güncelleme haftalık otobüs işini tetiklemez.
+
+Eklenti kaynağı `wordpress/mu-plugins/hizliulasim-open-transit.php`. WordPress eklentisi olarak kurulumda ZIP içindeki yol `hizliulasim-open-transit/hizliulasim-open-transit.php` olmalıdır. Görevler WordPress zamanlayıcısına bağlıdır.
+
+* İzmir, İZBAN ve metro istasyonlarını, metro sıklıklarını, tramvay yön, durak ve sıklıklarını, aktif İZDENİZ iskelelerini kapsar. İZBAN ve vapur seferleri ayrıca /api/izmir/sefer üzerinden sorgulanır.
+* İstanbul, İBB'nin deniz hatları ve iskele GeoJSON dosyalarını birlikte okur. Güzergâh sayısı ile farklı hat adı sayısı ayrı tutulur.
+* Web uygulaması `/wp-json/hizliulasim/v1/open-transit/{izmir,istanbul}` yanıtını doğrular. Sayfa derlemesinde bir yedeğin kalıcı olarak sunulmasını önlemek için sayfalar istekte oluşturulur. Sunucu veri önbelleği 15 dakikada bir yenilenebilir. Kaynak zamanı ve yedek kullanımı sayfanın veri kaynakları bölümünde gösterilir. CMS önbellek anahtarındaki zaman dilimi, eski REST sonuçlarının dönmesini sınırlar.
+* Metro İstanbul ekipmanları tarayıcıdan doğrudan sorgulanır. /api/metro/ekipman eksik grupları tamamlamak için CMS üzerindeki `/open-transit/equipment` yedeğini kullanır. Yedek ihtiyaç olduğunda 120 saniyede bir kontrol edilir. Altı dakikayı dolduran veriler yeni bir kontrol gibi sunulmaz. Eksik gruplar için İBB servisi ve Metro İstanbul arıza tablosu sırayla denenir.
+
+Testler için `php wordpress/tests/open-transit.test.php` ve `node --experimental-strip-types --test src/lib/openTransit.test.ts` çalıştırın.
+
 ## Haftalık otobüs güncellemesi ve İstanbul
 
 **Araçlar → Haftalık Otobüs Verisi** ekranı, pazar 00.00’da (Türkiye saati) başlayan ortak görevi ve her ilin son aktarımını gösterir. **Yalnız İstanbul’u güncelle** seçeneği aynı İETT sürecini diğer illeri sıraya almadan çalıştırır. Panelden başlatılan görevler haftalık çalışma saatini değiştirmez.

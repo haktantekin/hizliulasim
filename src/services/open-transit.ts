@@ -22,7 +22,8 @@ function catalog<T extends { date: string }>(city: string, read: (value: unknown
     try {
       const data = await load();
       return { data, notice: 'Katalog son kontrolü ' + clock.format(new Date(data.checked)) + ' (TSİ).' };
-    } catch {
+    } catch (error) {
+      console.error('Ulaşım kataloğu alınamadı', city, error instanceof Error ? error.message : 'CMS');
       return { data: backup, notice: backup.date + ' tarihli yedek katalog gösteriliyor.' };
     }
   };

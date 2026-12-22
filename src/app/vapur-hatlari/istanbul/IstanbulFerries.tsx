@@ -1,23 +1,26 @@
 'use client';
 
-import { useState } from 'react';
-import data from '@/data/istanbul-ferries.json';
+import { useMemo, useState } from 'react';
+import type { FerryCatalog } from '@/lib/openTransitCatalogs';
 import TransitMap from '@/components/maps/TransitMap';
 
-const pathsByRoute = new Map(data.lines.map((line) => [line, [line.path]]));
-const names = [...new Set(data.lines.map((l) => l.name))];
+const preferredLine = 'Kadıköy-Karaköy-Beşiktaş';
 const field =
   'mt-1 w-full min-h-11 rounded-lg border border-gray-300 bg-white px-3 text-base font-normal sm:text-sm';
 const normalize = (value: string) =>
   value.toLocaleLowerCase('tr').normalize('NFD').replace(/\p{M}/gu, '').replaceAll('ı', 'i').trim();
 
-export default function IstanbulFerries() {
-  const [name, setName] = useState('Kadıköy-Karaköy-Beşiktaş');
+export default function IstanbulFerries({ data }: { data: FerryCatalog }) {
+  const names = useMemo(() => [...new Set(data.lines.map(l => l.name))], [data.lines]);
+  const [requested, setName] = useState(preferredLine);
+  const name = names.includes(requested) ? requested : names[0];
   const [route, setRoute] = useState(0);
   const [pier, setPier] = useState('');
   const [search, setSearch] = useState('');
   const options = data.lines.filter((l) => l.name === name);
-  const selected = options[route];
+  const selectedIndex = options[route] ? route : 0;
+  const selected = options[selectedIndex];
+  const pathsByRoute = useMemo(() => new Map(data.lines.map(line => [line, [line.path]])), [data.lines]);
   const paths = pathsByRoute.get(selected);
   const focus = data.piers.find((p) => p.name === pier);
   const matches = data.piers.filter((p) => normalize(p.name).includes(normalize(search)));
@@ -50,7 +53,7 @@ export default function IstanbulFerries() {
           Güzergâh
           <select
             className={field}
-            value={route}
+            value={selectedIndex}
             onChange={(e) => {
               setRoute(Number(e.target.value));
               setPier('');
