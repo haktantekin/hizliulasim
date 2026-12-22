@@ -10,10 +10,11 @@ test('ana sayfa rehber bağlantılarını üstte, günlük servis bağlantılar�
     '/otobus-hatlari',
     '/otobus-duraklari',
     '/minibus-hatlari',
-    '/ulasim-ucreti-hesaplama',
+    '/vapur-hatlari',
+    '/rayli-sistemler',
   ]);
   assert.deepEqual(homeServiceItems.map((item) => item.href), [
-    '/rayli-sistemler',
+    '/ulasim-ucreti-hesaplama',
     '/otopark-ucretleri',
     '/sarj-istasyonlari',
     '/tuvaletler',

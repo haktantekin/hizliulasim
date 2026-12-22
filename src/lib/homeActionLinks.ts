@@ -1,6 +1,6 @@
 import { transitFarePath, transitFareTitle } from './transit/fare-contract.ts';
 
-export type HomeActionIconKey = 'guide' | 'bus' | 'minibus' | 'train' | 'parking' | 'charging' | 'navigation' | 'calculator' | 'toilets' | 'pharmacy' | 'mail' | 'pin' | 'accessibility';
+export type HomeActionIconKey = 'guide' | 'bus' | 'minibus' | 'ship' | 'train' | 'parking' | 'charging' | 'navigation' | 'calculator' | 'toilets' | 'pharmacy' | 'mail' | 'pin' | 'accessibility';
 
 export type HomeActionItem = {
   href: string;
@@ -43,19 +43,25 @@ export const homeGuideItems = [
     gradient: 'from-cyan-600 to-teal-700',
   },
   {
-    href: transitFarePath,
-    icon: 'calculator',
-    label: transitFareTitle,
-    gradient: 'from-emerald-700 to-teal-800',
+    href: '/vapur-hatlari',
+    icon: 'ship',
+    label: 'Vapur Hatları',
+    gradient: 'from-sky-700 to-indigo-800',
   },
-] as const satisfies readonly HomeActionItem[];
-
-export const homeServiceItems = [
   {
     href: '/rayli-sistemler',
     icon: 'train',
     label: 'Raylı Sistemler',
     gradient: 'from-blue-600 to-blue-800',
+  },
+] as const satisfies readonly HomeActionItem[];
+
+export const homeServiceItems = [
+  {
+    href: transitFarePath,
+    icon: 'calculator',
+    label: transitFareTitle,
+    gradient: 'from-emerald-700 to-teal-800',
   },
   {
     href: '/otopark-ucretleri',
