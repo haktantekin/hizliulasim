@@ -1,4 +1,25 @@
+export const operators = {
+  trabzon: ['Trabzon', 'Otobüs hatları, duraklar, sefer saatleri ve kart dolumu'],
+  tekirdag: ['Tekirdağ', 'TEKULAŞ hatları, sefer saatleri ve duraklar'],
+  sivas: ['Sivas', 'Otobüs hatları, duraklar, Kentkart, havalimanı ve tren saatleri'],
+  manisa: ['Manisa', 'Merkez hatları ve ilçe sefer belgeleri'],
+  kayseri: ['Kayseri', 'Hat arama, sefer değişiklikleri, Kart38 ve otoparklar'],
+  bursa: ['Bursa', 'BURULAŞ duyuruları, BursaRay ve BurTram'],
+};
+export type Operator = keyof typeof operators;
+export function isOperator(slug: string): slug is Operator {
+  return Object.hasOwn(operators, slug);
+}
+export type Entry = { name: string; url: string; detail: string; id?: string };
+export type Directory = {
+  publisher: string;
+  source: string;
+  checked: string;
+  groups: { label: string; items?: Entry[]; points?: Place[] }[];
+};
+export type OperatorDirection = { label: string; week: string[][]; points: Place[]; path: number[][] };
 export const regions = [
+  ...Object.entries(operators).map(([key, value]) => [key, ...value]),
   ['kocaeli', 'Kocaeli', 'Otobüs, tramvay, vapur, teleferik ve KOBİS'],
   ['canakkale', 'Çanakkale', 'Duraklar, Kent Kart, otobüs ve vapur seferleri'],
   ['balikesir', 'Balıkesir', 'Güzergâhlar, duraklar, Balkart ve otoparklar'],
@@ -27,7 +48,7 @@ export const regions = [
 }));
 
 export type Period = { start: string; end: string; sharedWeekend?: boolean; daily?: boolean };
-export type Place = { name: string; lat: number; lng: number; detail?: string };
+export type Place = { name: string; lat: number; lng: number; detail?: string; url?: string };
 export type PathRow = { name: string; path: number[][] };
 export type Section = {
   label: string;

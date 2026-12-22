@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { cache } from 'react';
-import type { Place, Section, Line, PathRow, Period } from '@/lib/regional';
+import type { Directory, Operator, Place, Section, Line, PathRow, Period } from '@/lib/regional';
 import periods from '@/data/regional/calendars.json';
 
 const base = 'https://raw.githubusercontent.com/haktantekin/hizliulasim/regional-data/';
@@ -12,7 +12,7 @@ type Kocaeli = {
   shapes: Record<string, [number, number][]>;
   lines: (Line & { directions: { direction: string; shape: string; ids: string[]; week: string[][] }[] })[];
 };
-type Catalogs = {
+type Catalogs = Record<Operator, Directory> & {
   kocaeli: Kocaeli;
   iskele: { date: string; bikeDate: string; piers: Place[]; bikes: Place[] };
   canakkale: { date: string; cardDate: string; stops: Place[]; cards: Place[] };
@@ -42,11 +42,13 @@ function readGraph(name: string): Promise<Kocaeli> {
   const previous = graph;
   const entry = {
     until: Date.now() + 3600000,
-    data: remote(name).then(decode).catch(async () => {
-      entry.until = Date.now() + 60000;
-      if (previous) return previous.data;
-      return decode(await readFile(join(process.cwd(), 'src/data/regional', name)));
-    }),
+    data: remote(name)
+      .then(decode)
+      .catch(async () => {
+        entry.until = Date.now() + 60000;
+        if (previous) return previous.data;
+        return decode(await readFile(join(process.cwd(), 'src/data/regional', name)));
+      }),
   };
   graph = entry;
   entry.data.catch(() => {

@@ -8,7 +8,7 @@ import Community from './RegionalCommunity';
 
 const field =
   'w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-base text-gray-900 sm:max-w-lg';
-function Places({ section }: { section: Section }) {
+export function Places({ section }: { section: Section }) {
   const [query, setQuery] = useState('');
   const [focus, setFocus] = useState<number>();
   const { points, paths, addresses } = section;
@@ -40,7 +40,7 @@ function Places({ section }: { section: Section }) {
         }}
       />
       <p role="status" className="my-3 text-sm text-slate-600">
-        {matches.length} sonuç · Kaynak tarihi {displayDate(section.date)}
+        {matches.length} sonuç {section.date && ' · Kaynak tarihi ' + displayDate(section.date)}
         {points && matches.length > mapPoints.length ? ' · Haritada ilk ' + mapPoints.length + ' sonuç' : ''}
       </p>
       {selected && (
@@ -77,6 +77,16 @@ function Places({ section }: { section: Section }) {
                     >
                       {text}
                     </button>
+                  )}
+                  {active && marker?.url && (
+                    <a
+                      className="inline-block px-3 pb-3 text-sm font-semibold text-brand-dark-blue underline"
+                      href={marker.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Durağa gelen araçlar
+                    </a>
                   )}
                   {active && marker && (
                     <a

@@ -1,19 +1,26 @@
 import Breadcrumb from '@/components/ui/Breadcrumb';
 import { calendar, catalog } from '@/services/regional';
-import { displayDate, regions } from '@/lib/regional';
+import OperatorExplorer from './OperatorExplorer';
+import { isOperator, displayDate, regions } from '@/lib/regional';
 import RegionalExplorer from './RegionalExplorer';
 import { connection } from 'next/server';
 import Link from 'next/link';
 
 type Region = (typeof regions)[number];
 export function regionMeta(city: Region) {
-  const title =
-    city.name +
-    (city.slug === 'denizli'
-      ? ' Kart Dolum Noktaları'
-      : city.slug === 'balikesir' || city.slug === 'kutahya'
-        ? ' Otobüs Güzergâhları ve Durakları'
-        : ' Otobüs Hatları ve Durakları');
+  const titles: Record<string, string> = {
+    bursa: 'BURULAŞ Duyuruları ve Raylı Sistemler',
+    kayseri: 'Ulaşım Hat Arama ve Sefer Değişiklikleri',
+    manisa: 'Otobüs Hatları ve Sefer Belgeleri',
+  };
+  const title = titles[city.slug]
+    ? city.name + ' ' + titles[city.slug]
+    : city.name +
+      (city.slug === 'denizli'
+        ? ' Kart Dolum Noktaları'
+        : city.slug === 'balikesir' || city.slug === 'kutahya'
+          ? ' Otobüs Güzergâhları ve Durakları'
+          : ' Otobüs Hatları ve Durakları');
   return {
     title,
     description: city.name + ' ulaşımı · ' + city.detail,
@@ -42,6 +49,26 @@ export default async function RegionalPage({
 }) {
   await connection();
   const { slug, name } = city;
+  if (isOperator(slug)) {
+    const directory = await catalog(slug);
+    return (
+      <main className="container mx-auto px-4 py-6">
+        <h1 className="text-xl font-bold text-gray-900 md:text-2xl">{regionMeta(city).title}</h1>
+        <p className="mt-2 text-sm text-slate-600">{city.detail}</p>
+        <Breadcrumb
+          className="my-4"
+          items={[{ label: 'Otobüs Hatları', href: '/otobus-hatlari' }, { label: name }]}
+        />
+        <OperatorExplorer key={slug} city={slug} directory={directory} />
+        <footer className="mt-5 text-sm text-slate-600">
+          <a className="text-brand-dark-blue underline" href={directory.source}>
+            {directory.publisher}
+          </a>{' '}
+          · Son kontrol {displayDate(directory.checked)}
+        </footer>
+      </main>
+    );
+  }
   const isKo = slug === 'kocaeli';
   const a = isKo ? await catalog('kocaeli') : null;
   const period = !isKo && (!sources[slug] || slug === 'canakkale') ? await calendar(slug) : undefined;
