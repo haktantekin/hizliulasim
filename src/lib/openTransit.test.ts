@@ -12,7 +12,7 @@ import ferries from '../data/istanbul-ferries.json' with { type: 'json' };
 import gaz from '../data/gaziantep-index.json' with { type: 'json' };
 import cards from '../data/gaziantep-card.json' with { type: 'json' };
 import eshot from '../data/eshot-alerts.json' with { type: 'json' };
-import { getGaziantepLine } from '../services/gaziantep.ts';
+import { getBundledGaziantepLine } from './gaziantepFallback.ts';
 
 test('direct equipment requests omit credentials and only recover the unavailable group', async () => {
   const group = 'Asansör';
@@ -122,9 +122,9 @@ test('validates nested Gaziantep responses and groups identical coordinates', ()
   assert.ok(cards.fares.every((f) => f.category && f.prices.length === 3));
 });
 test('all Gaziantep route variants have a path, ordered stops and a weekly timetable', () => {
-  assert.equal(getGaziantepLine('no-such-line'), null);
+  assert.equal(getBundledGaziantepLine('no-such-line'), null);
   for (const { code } of gaz.lines) {
-    const line = getGaziantepLine(code.toLowerCase());
+    const line = getBundledGaziantepLine(code.toLowerCase());
     assert.ok(line && line.directions.length, code);
     for (const d of line.directions) {
       assert.ok(d.stops.length > 1 && d.shape.length > 1, code);

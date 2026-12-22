@@ -4,13 +4,14 @@ import Breadcrumb from '@/components/ui/Breadcrumb';
 import DataSourceNotice from '@/components/ui/DataSourceNotice';
 import { gaziantepRoot, gaziantepPath } from '@/lib/gaziantep';
 import { getGaziantepLine } from '@/services/gaziantep';
-import index from '@/data/gaziantep-index.json';
+import { connection } from 'next/server';
+import GaziantepSourceDate from '../GaziantepSourceDate';
 import GaziantepDetail from './GaziantepDetail';
 
 type Props = { params: Promise<{ hatKodu: string }> };
 
 export async function generateMetadata({ params }: Props) {
-  const line = getGaziantepLine((await params).hatKodu);
+  const line = await getGaziantepLine((await params).hatKodu);
   if (!line) notFound();
   return {
     title: 'Gaziantep ' + line.code + ' ' + line.mode + ' Hattı – Sefer Saatleri ve Duraklar',
@@ -20,8 +21,9 @@ export async function generateMetadata({ params }: Props) {
 }
 
 export default async function Page({ params }: Props) {
+  await connection();
   const { hatKodu } = await params;
-  const line = getGaziantepLine(hatKodu);
+  const line = await getGaziantepLine(hatKodu);
   if (!line) notFound();
   if (hatKodu !== line.code.toLowerCase()) permanentRedirect(gaziantepPath(line.code));
   return (
@@ -41,7 +43,8 @@ export default async function Page({ params }: Props) {
         ]}
       />
       <p className="mb-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-950">
-        {index.date} tarihli haftalık plan. Güncel saatler ve özel gün seferleri değişebilir.{' '}
+        <GaziantepSourceDate value={line.sourceUpdatedAt} /> tarihli haftalık plan. Güncel saatler ve özel gün
+        seferleri değişebilir.{' '}
         <a
           href="https://online.gaziantepkart.com.tr/"
           target="_blank"

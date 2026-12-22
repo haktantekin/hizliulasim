@@ -120,6 +120,13 @@ Duraklar ve güzergâh çizimleri [belediyenin yolcu haritasından](https://nimb
 
 [Konya Açık Veri kataloğundaki GTFS paketinden](https://acikveri.konya.bel.tr/tr/dataset/toplu-tasima-gtfs-verileri) 14 günlük planlı tarife, duraklar ve güzergâh hazırlanır. Aktarım hatasında son doğrulanmış paket kullanılır. Daha yeni hat değişiklikleri [ATUS](https://atus.konya.bel.tr/atus/line-and-route) üzerinden görülebilir.
 
+## Gaziantep Otobüs Hatları
+
+1. WordPress eklenti ZIP’inin `hizliulasim-gaziantep/` köküne `mu-plugins/hizliulasim-gaziantep.php` dosyasını ve yanındaki `hizliulasim-gaziantep/` alt klasörünü koyun. İzmir ve Konya ile ortak olan `mu-plugins/hizliulasim-eshot/import.php` dosyasını bu alt klasöre kopyalayın. PHP ZipArchive ve **Haftalık Otobüs Verisi** etkin olmalıdır.
+2. İlk aktarım için **Gaziantep Otobüs Hatları → Gaziantep verisini güncelle** düğmesini kullanın. Sonraki aktarımlar her pazar Türkiye saatiyle 00.00’da başlayan ortak kuyruğa girer. **Araçlar → Haftalık Otobüs Verisi** ekranı görev durumunu gösterir. Kaynak ve son deneme tarihleri Gaziantep panelinde ayrı görünür.
+3. [Belediyenin GTFS paketindeki](https://acikveri.gaziantep.bel.tr/dataset/toplu-ulasim-gtfs-verileri) otobüs, tramvay ve Gaziray hatları, durakları, güzergâhları ve haftalık kalkış saatleri doğrulanır. Geçersiz takvim, eksik paket veya daha eski bir yayın mevcut veriyi değiştirmez. Aynı veri ve yayın tarihi için yeni sürüm oluşturulmaz.
+4. Web, Markdown ve site haritası `/wp-content/uploads/hizliulasim-gaziantep/current.json` üzerinden aynı kaynağı okur. Erişim veya doğrulama hatasında önce `previous.json`, ardından uygulamanın içindeki yedek kullanılır. Yerel geliştirmede `GAZIANTEP_STATIC_STORAGE_PATH` ile eşdeğer klasör denenebilir. `scripts/open-data/gaziantep.py` yalnızca uygulamaya gömülü yedeği yeniler.
+
 ## Adana Otobüs Hatları
 
 1. `mu-plugins/hizliulasim-adana.php` dosyasını ve yanındaki `mu-plugins/hizliulasim-adana/` dizinini CMS’te `wp-content/mu-plugins/` içine birlikte yerleştirin. WordPress Eklentiler ekranından kurmak için aynı dosyayı ve dizini `hizliulasim-adana/` köklü tek bir ZIP’e alın ve etkinleştirin.

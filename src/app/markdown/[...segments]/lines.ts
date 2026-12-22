@@ -2,7 +2,6 @@ import { getEgoBusLine } from '@/services/ego-bus';
 import { getAdanaBusLine } from '@/services/adana-bus';
 import { getEshotBusLine } from '@/services/eshot-bus';
 import {getGaziantepLine} from '@/services/gaziantep';
-import gaziantepIndex from '@/data/gaziantep-index.json';
 import { getKonyaBusLine } from '@/services/konya-bus';
 import { getEskisehirBusLine } from '@/services/eskisehir-bus';
 import { getMetroSnapshot } from '@/services/metro';
@@ -61,9 +60,9 @@ async function istanbul(slug: string) {
 export async function bus(city: string, slug?: string) {
   if (!slug) return istanbul(city);
   if (city === 'gaziantep') {
-    const line = getGaziantepLine(slug);
+    const line = await getGaziantepLine(slug);
     if (!line) return null;
-    return section('# Gaziantep '+line.code+' · '+line.name, 'GAZİULAŞ haftalık planı · '+gaziantepIndex.date,
+    return section('# Gaziantep '+line.code+' · '+line.name, 'GAZİULAŞ haftalık planı · '+line.sourceUpdatedAt.slice(0, 10),
       ...line.directions.map(d=>section('## '+d.stops[0].name+' → '+d.stops.at(-1)?.name,
         ...d.week.map((times,i)=>timetable(['Hafta içi','Cumartesi','Pazar'][i],times)),
         stops(d.stops.map(s=>s.name)))));

@@ -6,7 +6,6 @@ import {
   type SitemapFallbackPost,
   type SitemapGroup,
 } from './sitemapEngine.ts';
-import gaziantep from '../data/gaziantep-index.json' with { type: 'json' };
 import { fetchAllWordPressCategories } from './wordpressCategories.ts';
 import { dutyPharmacyFinderUrl } from './transit/duty-pharmacies.ts';
 import { cityRestaurantsPath, istanbulCityRestaurantsPath } from './city-restaurants.ts';
@@ -111,6 +110,7 @@ export async function loadSitemapGroups({
   getAnkaraBusCodes = async () => [],
   getIzmirBusCodes = async () => [],
   getEskisehirBusSlugs = async () => [],
+  getGaziantepBusCodes = async () => [],
   getKonyaBusCodes = async () => [],
   getAdanaBusCodes = async () => [],
   getMetroLineCodes,
@@ -123,18 +123,23 @@ export async function loadSitemapGroups({
   getAnkaraBusCodes?: () => Promise<string[]>;
   getIzmirBusCodes?: () => Promise<string[]>;
   getEskisehirBusSlugs?: () => Promise<string[]>;
+  getGaziantepBusCodes?: () => Promise<string[]>;
   getKonyaBusCodes?: () => Promise<string[]>;
   getAdanaBusCodes?: () => Promise<string[]>;
   getMetroLineCodes?: () => Promise<string[]>;
 }): Promise<SitemapGroup[]> {
   const normalizedApiBaseUrl = apiBaseUrl.replace(/\/+$/, '');
-  const [categories, cmsFeedItems, busCodes, ankaraBusCodes, izmirBusCodes, eskisehirBusSlugs, konyaBusCodes, adanaBusCodes, metroLineCodes] = await Promise.all([
+  const [
+    categories, cmsFeedItems, busCodes, ankaraBusCodes, izmirBusCodes, eskisehirBusSlugs,
+    gaziantepBusCodes, konyaBusCodes, adanaBusCodes, metroLineCodes,
+  ] = await Promise.all([
     fetchCategories(fetchImpl, normalizedApiBaseUrl),
     fetchCmsItems(fetchImpl, cmsFeedUrl),
     getBusCodes(),
     getAnkaraBusCodes(),
     getIzmirBusCodes(),
     getEskisehirBusSlugs(),
+    getGaziantepBusCodes(),
     getKonyaBusCodes(),
     getAdanaBusCodes(),
     getMetroLineCodes?.().catch(() => undefined),
@@ -150,7 +155,7 @@ export async function loadSitemapGroups({
     baseUrl,
     staticPaths: STATIC_PATHS,
     includeStopDirectory: true,
-    gaziantepBusCodes: gaziantep.lines.map(line=>line.code),
+    gaziantepBusCodes,
     categories,
     cmsItems,
     busCodes,
