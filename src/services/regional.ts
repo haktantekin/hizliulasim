@@ -23,7 +23,9 @@ type Catalogs = {
   balpark: { parkingDate: string; taxiDate: string; parking: Place[]; taxi: Place[] };
 };
 async function remote(name: string) {
-  const res = await fetch(base + name, { next: { revalidate: 3600 }, signal: AbortSignal.timeout(4200) });
+  // Kocaeli exceeds the Next data cache limit after base64 encoding.
+  const policy = name === 'kocaeli.json.gz' ? { cache: 'no-store' as const } : { next: { revalidate: 3600 } };
+  const res = await fetch(base + name, { ...policy, signal: AbortSignal.timeout(4200) });
   if (!res.ok) throw Error('Regional source unavailable');
   return Buffer.from(await res.arrayBuffer());
 }
@@ -32,7 +34,28 @@ function decode(body: Buffer) {
   if (!record?.counts || !Object.keys(record.counts).length) throw Error('Regional file incomplete');
   return record;
 }
+// Share the decoded route graph and any pending refresh across requests in
+// this instance. Keep serving the last successful graph during upstream errors.
+let graph: { until: number; data: Promise<Kocaeli> } | undefined;
+function readGraph(name: string): Promise<Kocaeli> {
+  if (graph && graph.until > Date.now()) return graph.data;
+  const previous = graph;
+  const entry = {
+    until: Date.now() + 3600000,
+    data: remote(name).then(decode).catch(async () => {
+      entry.until = Date.now() + 60000;
+      if (previous) return previous.data;
+      return decode(await readFile(join(process.cwd(), 'src/data/regional', name)));
+    }),
+  };
+  graph = entry;
+  entry.data.catch(() => {
+    if (graph === entry) graph = undefined;
+  });
+  return entry.data;
+}
 const readCatalog = cache(async (key: keyof Catalogs) => {
+  if (key === 'kocaeli') return readGraph('kocaeli.json.gz');
   const name = key + '.json.gz';
   try {
     return decode(await remote(name));
