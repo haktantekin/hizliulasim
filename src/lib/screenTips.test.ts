@@ -1,6 +1,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { placeTip, seenKey, tours } from './screenTips.ts';
+import { homeTipBounds, placeTip, seenKey, tipSteps, tours } from './screenTips.ts';
+
+test('scrolling to directions starts there while help still includes search', () => {
+  assert.deepEqual(tipSteps('home', true).map(step => step.target), ['destination', 'nearby', 'tabs']);
+  assert.equal(tipSteps('home', false), tours.home.steps);
+  assert.equal(tipSteps('planner', true), tours.planner.steps);
+  assert.equal(tipSteps('planner', false), tours.planner.steps);
+});
+
+test('home tips leave the download banner and bottom navigation clear', () => {
+  assert.deepEqual(homeTipBounds(667, 52), { top: 66, bottom: 579 });
+  assert.deepEqual(homeTipBounds(844, 0), { top: 14, bottom: 756 });
+});
 
 test('home and planner have independent first visits and replay from their first target', () => {
   assert.notEqual(seenKey('home'), seenKey('planner'));

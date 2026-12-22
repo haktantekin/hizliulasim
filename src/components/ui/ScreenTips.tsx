@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import dynamic from 'next/dynamic';
 import { CircleHelp } from 'lucide-react';
 import { mobileAgents, mobilePlatform } from '@/lib/mobileDownload';
-import { seenKey, type TipScreen, type TipTarget } from '@/lib/screenTips';
+import { homeDestinationVisible, seenKey, type TipScreen, type TipTarget } from '@/lib/screenTips';
 
 const TipDialog = dynamic(() => import('./TipDialog'), { ssr: false });
 const shown = new Set<TipScreen>();
@@ -50,21 +50,36 @@ function TipsButton({ screen, auto = true, onPreview }: Props) {
   const [mode, setMode] = useState<'manual' | 'auto'>();
   const dismiss = useCallback(() => setMode(undefined), []);
   const trigger = useRef<HTMLButtonElement>(null);
+  const homeTourOpen = screen === 'home' && !!mode;
   const label = screen === 'home' ? 'Ana sayfa ipuçlarını aç' : 'Yol Tarifi ipuçlarını aç';
 
   useEffect(() => {
-    if (!auto || hasSeen(screen)) return;
+    if (!auto || homeTourOpen || hasSeen(screen)) return;
     const start = () => {
       if (document.hidden || !trigger.current?.getClientRects().length || hasSeen(screen)) return;
+      if (screen === 'home' && !homeDestinationVisible()) return;
       setMode(current => current ?? 'auto');
     };
+    if (screen === 'home') {
+      // Wait for scrolling to settle so passing the widget doesn't interrupt a swipe.
+      let timer: number;
+      const onScroll = () => {
+        window.clearTimeout(timer);
+        timer = window.setTimeout(start, 120);
+      };
+      window.addEventListener('scroll', onScroll, { passive: true });
+      return () => {
+        window.removeEventListener('scroll', onScroll);
+        window.clearTimeout(timer);
+      };
+    }
     if (document.hidden) {
       document.addEventListener('visibilitychange', start, { once: true });
       return () => document.removeEventListener('visibilitychange', start);
     }
     const frame = requestAnimationFrame(start);
     return () => cancelAnimationFrame(frame);
-  }, [auto, screen]);
+  }, [auto, screen, homeTourOpen]);
 
   return (
     <>

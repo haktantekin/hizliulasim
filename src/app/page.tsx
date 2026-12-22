@@ -39,8 +39,15 @@ export default function Home() {
         id="schema-site-entities"
         data={buildSiteEntitySchema(process.env.NEXT_PUBLIC_SITE_URL)}
       />
-      <div className="grid gap-3 sm:gap-4">
+      <div className="grid grid-cols-1 gap-3 sm:gap-4">
         <HomeSearchBar />
+        <section aria-labelledby="home-transport-tools" className="space-y-3">
+          <h2 id="home-transport-tools" className="text-lg font-bold text-brand-dark-blue">Ulaşım araçları</h2>
+          <HomeActionLinks group="guide" />
+          <HomeActionLinks group="services" />
+          <HomeActionLinks group="accessibility" />
+          <DistrictIsparkWidget />
+        </section>
         <TransitDirectionsWidget />
       </div>
       <div className="mt-4 grid items-start gap-4 lg:grid-cols-3">
@@ -52,14 +59,6 @@ export default function Home() {
       <div className="mt-6">
         <TransitFareCalculator home />
       </div>
-
-      <section aria-labelledby="home-transport-tools" className="mt-6 space-y-3">
-        <h2 id="home-transport-tools" className="text-lg font-bold text-brand-dark-blue">Ulaşım araçları</h2>
-        <HomeActionLinks group="guide" />
-        <HomeActionLinks group="services" />
-        <HomeActionLinks group="accessibility" />
-        <DistrictIsparkWidget />
-      </section>
 
       <section aria-label="Rehber ve saat bilgileri" className="mt-7 min-w-0 space-y-6">
         <Suspense fallback={null}>

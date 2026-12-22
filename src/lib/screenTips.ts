@@ -58,6 +58,24 @@ export function seenKey(screen: TipScreen) {
   return `hu_tips_${screen}_v1`;
 }
 
+export function tipSteps(screen: TipScreen, automatic: boolean) {
+  // A scroll-triggered tour must not send the visitor back to the search bar.
+  return screen === 'home' && automatic
+    ? tours.home.steps.filter(step => step.target !== 'search')
+    : tours[screen].steps;
+}
+
+export function homeTipBounds(height: number, bannerHeight: number) {
+  return { top: bannerHeight + 14, bottom: height - 88 };
+}
+
+export function homeDestinationVisible() {
+  const rect = document.querySelector('[data-tip="destination"]')?.getBoundingClientRect();
+  if (!rect?.height || window.scrollY <= 0) return false;
+  const bounds = homeTipBounds(window.innerHeight, document.querySelector('[data-mobile-download-banner]')?.clientHeight ?? 0);
+  return rect.top >= bounds.top && rect.bottom <= bounds.bottom;
+}
+
 // Keep the card next to the control. On short screens, leave room to scroll the card.
 export function placeTip(top: number, bottom: number, height: number, cardHeight: number) {
   const margin = 12;

@@ -4,7 +4,7 @@ import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useCookieConsent } from './CookieBanner';
 import { ArrowLeft, ArrowRight, BusFront, Check, MapPin, Navigation, Route, Search, SlidersHorizontal, X } from 'lucide-react';
-import { placeTip, tours, type TipScreen, type TipTarget } from '@/lib/screenTips';
+import { homeDestinationVisible, homeTipBounds, placeTip, tipSteps, tours, type TipScreen, type TipTarget } from '@/lib/screenTips';
 
 const icons = {
   search: Search, destination: MapPin, nearby: BusFront, tabs: Navigation,
@@ -28,7 +28,8 @@ export default function TipDialog({ screen, automatic, onPreview, onShown, onDis
   const [index, setIndex] = useState(0);
   const id = useId();
   const mapAllowed = useCookieConsent() === 'accepted';
-  const { label, steps } = tours[screen];
+  const { label } = tours[screen];
+  const steps = tipSteps(screen, automatic);
   const step = steps[index];
   const Icon = icons[step.target];
   const last = index === steps.length - 1;
@@ -36,7 +37,9 @@ export default function TipDialog({ screen, automatic, onPreview, onShown, onDis
   useLayoutEffect(() => {
     const element = dialog.current!;
     // The dialog chunk may have arrived after another interaction.
-    if (automatic && (document.querySelector('dialog[open], [aria-modal="true"]') ||
+    if (automatic && ((screen === 'home' && (!homeDestinationVisible() || document.hidden ||
+      document.activeElement?.matches('input, textarea, select'))) ||
+      document.querySelector('dialog[open], [aria-modal="true"]') ||
       document.activeElement?.matches('input:not(:placeholder-shown), textarea'))) {
       onDismiss();
       return;
@@ -74,8 +77,7 @@ export default function TipDialog({ screen, automatic, onPreview, onShown, onDis
       const target = Array.from(document.querySelectorAll<HTMLElement>(selector)).find(node => node.offsetHeight > 0);
       let rect = target?.getBoundingClientRect();
       if (rect && screen === 'home' && step.target !== 'tabs') {
-        const top = (document.querySelector('[data-mobile-download-banner]')?.clientHeight ?? 0) + 14;
-        const bottom = height - 88;
+        const { top, bottom } = homeTipBounds(height, document.querySelector('[data-mobile-download-banner]')?.clientHeight ?? 0);
         if (rect.bottom > bottom || rect.top < top) {
           window.scrollBy({ top: rect.top - top, behavior: 'instant' });
           rect = target?.getBoundingClientRect();
