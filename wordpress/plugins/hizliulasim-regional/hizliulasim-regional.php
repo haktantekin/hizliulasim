@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Hızlı Ulaşım – Bölgesel Açık Veri Önbelleği
  * Description: Sabit belediye veri dosyalarını günlük içe aktarma işlemi için sıkıştırarak önbelleğe alır.
- * Version: 1.0.1
+ * Version: 1.0.2
  */
 namespace HizliUlasim\Regional;
 
@@ -33,7 +33,7 @@ function serve(\WP_REST_Request $request) {
     }
     $file = $dir.$id.'.gz';
     if (!is_file($file) || time()-filemtime($file)>18*HOUR_IN_SECONDS) {
-        $key = 'hu_reg_file_'.substr($id,0,24);
+        $key = 'hu_region_sync_'.substr($id,0,24);
         if (get_transient($key)) {
             return new \WP_Error('retry', 'Daha sonra tekrar deneyin', ['status'=>503]);
         }
@@ -45,12 +45,23 @@ function serve(\WP_REST_Request $request) {
         }
         $limit = str_ends_with($url,'/stop_times.txt') ? 145000000 : 18000000;
         try {
-            $response = wp_safe_remote_get($url, [
+            $options = [
                 'stream'=>true, 'filename'=>$tmp, 'timeout'=>75, 'redirection'=>0,
                 'headers'=>['Accept-Encoding'=>'identity'], 'limit_response_size'=>$limit,
-            ]);
+            ];
+            $start = time();
+            for ($attempt = 0; $attempt < 3; $attempt++) {
+                $response = wp_safe_remote_get($url, $options);
+                if (!is_wp_error($response) || time() - $start > 10) {
+                    break;
+                }
+                usleep(600000 * ($attempt+1));
+            }
             if (is_wp_error($response) || wp_remote_retrieve_response_code($response)!==200) {
                 $reason = is_wp_error($response) ? $response->get_error_code() : wp_remote_retrieve_response_code($response);
+                if (is_wp_error($response) && preg_match('/cURL error (\d+)/', $response->get_error_message(), $match)) {
+                    $reason = 'curl_'.$match[1];
+                }
                 return new \WP_Error('upstream', 'Kaynak kullanılamıyor', ['status'=>502,'reason'=>$reason]);
             }
             clearstatcache(true,$tmp);

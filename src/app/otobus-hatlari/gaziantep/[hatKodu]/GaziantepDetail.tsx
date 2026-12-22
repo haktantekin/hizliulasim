@@ -24,11 +24,15 @@ export default function GaziantepDetail({
   bus: boolean;
   city?: string;
 }) {
-  const [dir, setDir] = useState(0);
+  const [dir, setDir] = useState(() =>
+    directions[0].stops.length < 2 && directions[1]?.stops.length > 1 ? 1 : 0,
+  );
   const [day, setDay] = useState<number | null>(null);
   const clock = useServiceClock();
   const slot = day ?? (clock?.day === 'I' ? 1 : clock?.day === 'P' ? 2 : 0);
-  const [tab, setTab] = useState<BusRouteTabId>('schedule');
+  const [tab, setTab] = useState<BusRouteTabId>(() =>
+    directions.some((d) => d.week.some((day) => day.length)) ? 'schedule' : 'route',
+  );
   const { stops, week, shape } = directions[dir];
   const times = [...new Set(week[slot])].map(formatDeparture);
   const tabs = buildBusRouteTabs({
@@ -47,7 +51,8 @@ export default function GaziantepDetail({
           <select className={control} value={dir} onChange={(e) => setDir(Number(e.target.value))}>
             {directions.map((v, i) => (
               <option key={i} value={i}>
-                {directions.length > 2 ? (i+1)+'. yön' : i ? 'Dönüş' : 'Gidiş'} · {v.stops[0].name} → {v.stops.at(-1)?.name}
+                {directions.length > 2 ? i + 1 + '. yön' : i ? 'Dönüş' : 'Gidiş'} · {v.stops[0].name} →{' '}
+                {v.stops.at(-1)?.name}
               </option>
             ))}
           </select>
@@ -78,7 +83,7 @@ export default function GaziantepDetail({
         <section>
           <h2 className="mb-3 font-semibold">Güzergâh ve duraklar · {stops.length}</h2>
           <RouteMap
-            label={city + " güzergâh haritası"}
+            label={city + ' güzergâh haritası'}
             center={center}
             paths={[shape]}
             stops={stops}

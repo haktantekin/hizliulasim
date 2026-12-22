@@ -1,66 +1,98 @@
 {
   "antalya": {
+    "daily": false,
     "end": "20261231",
+    "sharedWeekend": false,
     "start": "20261101"
   },
   "burdur": {
+    "daily": false,
     "end": "20261231",
+    "sharedWeekend": true,
     "start": "20261101"
   },
   "canakkale": {
+    "daily": false,
     "end": "20261231",
+    "sharedWeekend": true,
     "start": "20261101"
   },
   "civril": {
+    "daily": true,
     "end": "20261231",
+    "sharedWeekend": true,
     "start": "20261101"
   },
   "duzce": {
+    "daily": false,
     "end": "20261231",
+    "sharedWeekend": false,
     "start": "20261101"
   },
   "eregli": {
+    "daily": false,
     "end": "20261231",
+    "sharedWeekend": true,
     "start": "20261101"
   },
   "erzurum": {
+    "daily": false,
     "end": "20261231",
+    "sharedWeekend": false,
     "start": "20261101"
   },
   "kastamonu": {
+    "daily": false,
     "end": "20261231",
+    "sharedWeekend": false,
     "start": "20261101"
   },
   "kirklareli": {
+    "daily": false,
     "end": "20261231",
+    "sharedWeekend": false,
     "start": "20261101"
   },
   "mardin": {
+    "daily": false,
     "end": "20261231",
+    "sharedWeekend": false,
     "start": "20261101"
   },
   "mugla": {
+    "daily": false,
     "end": "20261231",
+    "sharedWeekend": false,
     "start": "20261101"
   },
   "nigde": {
+    "daily": false,
     "end": "20261231",
+    "sharedWeekend": false,
     "start": "20261101"
   },
   "ordu": {
+    "daily": false,
     "end": "20261231",
+    "sharedWeekend": false,
     "start": "20261101"
   },
   "osmaniye": {
+    "daily": false,
     "end": "20261231",
+    "sharedWeekend": false,
     "start": "20261101"
   },
   "safranbolu": {
+    "daily": false,
     "end": "20261231",
+    "sharedWeekend": false,
     "start": "20261101"
   },
   "tokat": {
+    "daily": false,
     "end": "20261231",
+    "sharedWeekend": false,
     "start": "20261101"
   }
 }

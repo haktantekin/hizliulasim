@@ -290,7 +290,13 @@ def calendars():
                 end=min(i['end_date'] for i in rows)
                 if not re.fullmatch(r'\d{16}',start+end) or end<start or end<calendar.get(city,{}).get('end',''):
                     raise ValueError('invalid validity dates')
-                calendar[city]=dict(start=start,end=end)
+                # A single weekend/all-week service is exported by the viewer
+                # under just one day. Share it only for identical service sets.
+                days = ['monday','tuesday','wednesday','thursday','friday','saturday','sunday']
+                ids = [{r['service_id'] for r in rows if r[day]=='1'} for day in days]
+                if not all(ids) or any(s != ids[0] for s in ids[1:5]):
+                    raise ValueError('unsupported weekday split')
+                calendar[city]=dict(start=start,end=end,sharedWeekend=ids[5]==ids[6],daily=ids[0]==ids[5]==ids[6])
         except Exception as ex:
             print('::warning::'+city+': '+str(ex))
             FAILURES.append(city)
