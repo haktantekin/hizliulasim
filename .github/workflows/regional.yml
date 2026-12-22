@@ -17,16 +17,21 @@ concurrency:
 jobs:
   refresh:
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONUTF8: "1"
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Start with the last validated data
         run: |
           if git ls-remote --exit-code --heads origin regional-data; then
             git fetch origin refs/heads/regional-data:refs/remotes/origin/regional-data
             git worktree add -b regional-data ../catalog origin/regional-data
-            cp ../catalog/*.json* src/data/regional/
+            cp ../catalog/*.json.gz ../catalog/calendars.json src/data/regional/
           else
             git worktree add --orphan -b regional-data ../catalog
             echo '{"ignoreCommand":"exit 0"}' > ../catalog/vercel.json
@@ -34,10 +39,10 @@ jobs:
       - name: Download and validate each source
         id: import
         continue-on-error: true
-        run: python3 scripts/open-data/regional.py
+        run: python -u scripts/open-data/regional.py
       - name: Publish only validated files
         run: |
-          cp src/data/regional/*.json* ../catalog/
+          cp src/data/regional/*.json.gz src/data/regional/calendars.json ../catalog/
           cd ../catalog
           git add -- *.json *.json.gz
           if ! git diff --cached --quiet; then

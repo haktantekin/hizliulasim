@@ -1,7 +1,7 @@
 """Rebuild each municipality independently. A bad or partial source keeps the previous file."""
 import csv
 import gzip
-import html
+import hashlib
 import io
 import json
 import os
@@ -10,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 import zipfile
-from collections import defaultdict, Counter
+from collections import defaultdict
 from pathlib import Path
 from urllib.parse import urlparse
 from xml.etree import ElementTree as ET
@@ -21,6 +21,9 @@ COMMUNITY = 'antalya mugla mardin erzurum duzce ordu kastamonu burdur osmaniye s
 ROOT = 'https://ulasav.csb.gov.tr/dataset/'
 KBB = 'veri.kocaeli.bel.tr'
 FAILURES = []
+MIRRORS = set(json.loads((Path(__file__).resolve().parents[2] /
+    'wordpress/plugins/hizliulasim-regional/resources.json').read_bytes()).values())
+CURL = str(Path(os.environ['SystemRoot']) / 'System32/curl.exe') if os.name=='nt' else 'curl'
 
 
 def download(url, name, host):
@@ -28,8 +31,23 @@ def download(url, name, host):
         raise ValueError('unexpected download host')
     if CACHE:
         return (CACHE / name).read_bytes()
-    return subprocess.check_output(['curl', '-fsS', '--compressed', '--connect-timeout', '10',
-                                    '--max-time', '155', '--retry', '2', '--max-filesize', '150000000', url])
+    def fetch(target, attempts=1):
+        return subprocess.check_output([CURL, '-fsS', '--compressed', '--connect-timeout', '7',
+            '--max-time', '155', '--retry', str(attempts), '--max-filesize', '150000000', target])
+
+    # Some municipal hosts serve only requests from Turkey. The CMS implements
+    # a closed list of public resources and verifies TLS on every download.
+    if url in MIRRORS and host != 'acikveri.denizli.bel.tr':
+        key = hashlib.sha256(url.encode()).hexdigest()
+        try:
+            raw = fetch('https://cms.hizliulasim.com/wp-json/hizliulasim/v1/regional-file/'+key,0)
+            result = gzip.decompress(raw)
+            if result.startswith(b'\x1f\x8b'):
+                result = gzip.decompress(result)
+            return result
+        except (subprocess.CalledProcessError,OSError,EOFError):
+            print(name, 'CMS cache miss, checking municipality')
+    return fetch(url,0 if host=='ulasav.csb.gov.tr' else 1)
 
 
 def publish(key, record, counts, minima):

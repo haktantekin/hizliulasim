@@ -1,0 +1,96 @@
+<?php
+/**
+ * Plugin Name: Hızlı Ulaşım – Bölgesel Açık Veri Önbelleği
+ * Description: Sabit belediye veri dosyalarını günlük içe aktarma işlemi için sıkıştırarak önbelleğe alır.
+ * Version: 1.0.1
+ */
+namespace HizliUlasim\Regional;
+
+if (!defined('ABSPATH')) {
+    exit;
+}
+
+// The request can only select a published resource, never supply a destination.
+function resolve_resource(string $id): ?string {
+    $resources = json_decode(file_get_contents(__DIR__.'/resources.json'), true);
+    foreach ($resources as $url) {
+        if (hash('sha256', $url) === $id) {
+            return $url;
+        }
+    }
+    return null;
+}
+
+function serve(\WP_REST_Request $request) {
+    $id = $request->get_url_params()['id'];
+    $url = resolve_resource($id);
+    if (!$url) {
+        return new \WP_Error('unknown_resource', 'Bilinmeyen kaynak', ['status'=>404]);
+    }
+    $dir = wp_upload_dir()['basedir'].'/hu-regional/';
+    if (!wp_mkdir_p($dir)) {
+        return new \WP_Error('cache_error', 'Önbellek kullanılamıyor', ['status'=>503]);
+    }
+    $file = $dir.$id.'.gz';
+    if (!is_file($file) || time()-filemtime($file)>18*HOUR_IN_SECONDS) {
+        $key = 'hu_reg_file_'.substr($id,0,24);
+        if (get_transient($key)) {
+            return new \WP_Error('retry', 'Daha sonra tekrar deneyin', ['status'=>503]);
+        }
+        set_transient($key, 1, 300);
+        require_once ABSPATH.'wp-admin/includes/file.php';
+        $tmp = wp_tempnam('regional.bin');
+        if (!$tmp) {
+            return new \WP_Error('tempfile', 'Geçici dosya oluşturulamadı', ['status'=>503]);
+        }
+        $limit = str_ends_with($url,'/stop_times.txt') ? 145000000 : 18000000;
+        try {
+            $response = wp_safe_remote_get($url, [
+                'stream'=>true, 'filename'=>$tmp, 'timeout'=>75, 'redirection'=>0,
+                'headers'=>['Accept-Encoding'=>'identity'], 'limit_response_size'=>$limit,
+            ]);
+            if (is_wp_error($response) || wp_remote_retrieve_response_code($response)!==200) {
+                $reason = is_wp_error($response) ? $response->get_error_code() : wp_remote_retrieve_response_code($response);
+                return new \WP_Error('upstream', 'Kaynak kullanılamıyor', ['status'=>502,'reason'=>$reason]);
+            }
+            clearstatcache(true,$tmp);
+            $prefix = file_get_contents($tmp,false,null,0,260);
+            if (filesize($tmp)>=$limit || filesize($tmp)<80 || preg_match('~<(?:!DOCTYPE\s+html|html)\b~i',$prefix)) {
+                return new \WP_Error('bad_data','Beklenmeyen veri', ['status'=>502]);
+            }
+            $in = fopen($tmp,'rb');
+            $out = gzopen($file.'.part','wb3');
+            if (!$in || !$out) {
+                return new \WP_Error('io_error','Dosya açılamadı', ['status'=>503]);
+            }
+            while (!feof($in)) {
+                $block = fread($in,131072);
+                if ($block === false || gzwrite($out,$block)!==strlen($block)) {
+                    return new \WP_Error('io_error','Yazma hatası', ['status'=>503]);
+                }
+            }
+            fclose($in);
+            gzclose($out);
+            if (!rename($file.'.part',$file)) {
+                return new \WP_Error('cache_error','Önbellek kullanılamıyor', ['status'=>503]);
+            }
+            delete_transient($key);
+        } finally {
+            if ($tmp && is_file($tmp)) {
+                unlink($tmp);
+            }
+        }
+    }
+    header('Content-Type: application/gzip');
+    header('Content-Disposition: attachment; filename="transport.gz"');
+    header('X-Content-Type-Options: nosniff');
+    header('Cache-Control: public, max-age=3600');
+    header('Content-Length: '.filesize($file));
+    readfile($file);
+    exit;
+}
+add_action('rest_api_init', static function () {
+    register_rest_route('hizliulasim/v1','/regional-file/(?P<id>[a-f0-9]{64})',[
+        'methods'=>'GET','permission_callback'=>'__return_true','callback'=>__NAMESPACE__.'\\serve'
+    ]);
+});
