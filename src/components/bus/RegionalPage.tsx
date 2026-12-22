@@ -107,7 +107,8 @@ export default async function RegionalPage({
       ) : (
         sources[slug] && (
           <footer className="mt-5 flex flex-wrap gap-3 text-sm text-brand-dark-blue">
-            {name} Belediyesi açık verileri
+            {name} {['balikesir', 'denizli'].includes(slug) ? 'Büyükşehir Belediyesi' : 'Belediyesi'} açık
+            verileri
             {sources[slug].map((s, i) => (
               <a key={s} href={site + '/dataset/' + s} className="underline">
                 {
@@ -122,6 +123,16 @@ export default async function RegionalPage({
                 }
               </a>
             ))}
+            {slug === 'balikesir' && (
+              <a href={site + '/dataset/balikesir-toplu-tasima-a-s-hat-tarifeleri'} className="underline">
+                BTT ücret arşivi (2025)
+              </a>
+            )}
+            {slug === 'kutahya' && (
+              <a href={site + '/dataset/?q=guzergah'} className="underline">
+                Belediyenin güzergâh ve saat arşivi
+              </a>
+            )}
             <a href={site + '/license'} className="underline">
               Açık veri lisansı
             </a>

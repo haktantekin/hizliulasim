@@ -44,11 +44,21 @@ export function catalog<K extends keyof Catalogs>(key: K): Promise<Catalogs[K]> 
   return readCatalog(key);
 }
 export async function calendar(city: string): Promise<Period | undefined> {
+  const bundled = periods[city as keyof typeof periods];
+  if (!bundled) return;
   try {
-    const period = JSON.parse((await remote('calendars.json')).toString('utf8'))[city];
-    if (/^\d{8}$/.test(period?.start) && /^\d{8}$/.test(period?.end)) return period;
+    const period = JSON.parse((await remote('calendars.json?schema=2')).toString('utf8'))[city];
+    if (
+      /^\d{8}$/.test(period?.start) &&
+      /^\d{8}$/.test(period?.end) &&
+      period.end >= bundled.end &&
+      period.start <= period.end &&
+      typeof period.daily === 'boolean' &&
+      typeof period.sharedWeekend === 'boolean'
+    )
+      return period;
   } catch {}
-  return periods[city as keyof typeof periods];
+  return bundled;
 }
 export async function getSections(city: string): Promise<Section[]> {
   switch (city) {
