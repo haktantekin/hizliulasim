@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 from urllib.parse import urljoin, urlparse
 
 from regional import download, point, publish
-from regional_details import sivas_lines, manulas
+from regional_details import sivas_lines, manulas, manisa_documents
 
 TODAY = datetime.now(timezone(timedelta(hours=3))).date().isoformat()
 
@@ -128,6 +128,7 @@ def manisa():
             if re.fullmatch(r'/upload/teskilat/dosya/[\w.-]+\.(xlsx?|ods|pdf)', urlparse(url).path, re.I):
                 files.append(item('Hat '+name if name.isdigit() else name, url,
                                   group+' · '+url.rsplit('.', 1)[-1].upper()))
+    manisa_documents(files)
     save('manisa', 'Manisa Büyükşehir Belediyesi', source, manulas(get, item) + [
         ('lines', 'Merkez hatları', lines, 12), ('files', 'Sefer belgeleri', files, 115)])
 

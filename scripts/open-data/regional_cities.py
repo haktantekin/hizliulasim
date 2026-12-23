@@ -1,4 +1,5 @@
 """Public passenger pages. One job per operator, daily and sequential per host."""
+import gzip
 import hashlib
 import json
 import os
@@ -13,7 +14,7 @@ from pathlib import Path
 from urllib.parse import quote, urljoin, urlsplit
 
 from bs4 import BeautifulSoup
-from regional import CURL, point, publish
+from regional import CURL, point, publish, download, MIRRORS, OUT
 from regional_extra import TODAY, item
 
 CACHE = Path(os.environ['PASSENGER_CACHE']) if os.getenv('PASSENGER_CACHE') else None
@@ -26,6 +27,9 @@ def fetch(url, host):
     file = CACHE / hashlib.sha256(url.encode()).hexdigest() if CACHE else None
     if file and file.exists():
         return file.read_bytes()
+    if host=='aydin.bel.tr' and url in MIRRORS:
+        time.sleep(0.35)
+        return download(url,'aydin-'+url.rsplit('/',1)[-1],host)
     time.sleep(0.30)
     data = subprocess.check_output([CURL,'--compressed','-fsS','--max-time','32','--connect-timeout','10',
                                    '--max-filesize','16000000','--retry','1','--retry-all-errors',url])
@@ -67,14 +71,29 @@ def tables(soup):
 
 def group(city,publisher,source,groups):
     sections,counts,limits = [],{},{}
+    path = OUT / (city+'.json.gz')
+    prior = json.loads(gzip.decompress(path.read_bytes())) if path.exists() else {}
+    known = {r['id']: r for g in prior.get('groups', []) for r in g['items'] if 'id' in r}
     for key,label,rows,minimum in groups:
         if not rows:
             raise ValueError('Empty '+key)
         counts[key] = len(rows)
         limits[key] = minimum
-        for i,r in enumerate(rows):
+        errors = 0
+        for r in rows:
+            uid = hashlib.sha256((key+r['url']+r['name']).encode()).hexdigest()[:16]
+            if r.pop('_failed',False):
+                errors += 1
+                if uid in known:
+                    old = known[uid]
+                    for field in ('blocks','directions'):
+                        if old.get(field):
+                            r[field] = old[field]
+                    r['previousCheck'] = old.get('previousCheck') or prior['checked']
             if r.get('blocks') or r.get('directions'):
-                r['id'] = hashlib.sha256((key+r['url']+r['name']).encode()).hexdigest()[:16]
+                r['id'] = uid
+        if errors > len(rows)*0.2:
+            raise ValueError('Too many failed details for '+key)
         total = sum('id' in r for r in rows)
         if total or minimum < 0:
             counts[key+'Details'] = total
@@ -89,6 +108,7 @@ def detail(row,loader):
     try:
         loader(row)
     except (subprocess.CalledProcessError,KeyError,ValueError,TypeError,AttributeError,IndexError) as ex:
+        row['_failed'] = True
         print('Skipped detail',row['name'][:45],str(ex)[:95],flush=True)
     return row
 
@@ -319,6 +339,11 @@ def sakarya():
                     if day and departures and len({p['dayParameterValueId'] for p in departures})==1:
                         blocks.append(section(schedule['routeName']+' · '+day,
                             [p['startTime'][:5]+(' · '+p['description'] if p.get('description') else '') for p in departures]))
+        if day and not blocks:
+            headers=[text(h) for h in s.select('p.title') if 'KALKIŞ' in text(h)]
+            departures=re.findall(r'\b\d\d:\d\d\b',' '.join(text(t) for t in s.select('table')))
+            if len(headers)==1 and departures:
+                blocks=[section(headers[0]+' · '+day,departures)]
         r.update(blocks=blocks,directions=directions)
     for a in page(base,host).select('a.card[href^="/ulasim/belediye/"]'):
         rows.append(detail(item(text(a),urljoin(base,a['href'])),load))

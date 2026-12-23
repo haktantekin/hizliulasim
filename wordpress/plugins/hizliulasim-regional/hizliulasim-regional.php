@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Hızlı Ulaşım – Bölgesel Açık Veri Önbelleği
  * Description: Sabit belediye veri dosyalarını günlük içe aktarma işlemi için sıkıştırarak önbelleğe alır.
- * Version: 1.0.3
+ * Version: 1.0.4
  */
 namespace HizliUlasim\Regional;
 
@@ -65,6 +65,23 @@ function serve(\WP_REST_Request $request) {
                 return new \WP_Error('upstream', 'Kaynak kullanılamıyor', ['status'=>502,'reason'=>$reason]);
             }
             clearstatcache(true,$tmp);
+            // Keep Aydin's public route table and timetable cells, never whole pages.
+            if (str_starts_with($url, 'https://aydin.bel.tr/detail/')) {
+                $markup = file_get_contents($tmp,false,null,0,2000000);
+                preg_match_all('~<table\b[^>]*>.*?</table>~is', $markup, $tables);
+                $cells = ['colspan'=>true, 'rowspan'=>true];
+                $body = wp_kses(implode("\n", $tables[0]), [
+                    'table'=>[], 'tr'=>[], 'thead'=>[], 'tbody'=>[], 'th'=>$cells,
+                    'td'=>$cells, 'br'=>[], 'a'=>['href'=>true], 'p'=>[], 'strong'=>[],
+                ], ['https','http']);
+                if (!$body && str_contains($markup, 'ring atmak')) {
+                    $body = '<p>Ring seferlerinde saat bilgisi için belediyenin ilgili hat sayfasını kontrol edin.</p>';
+                }
+                if (!$body || !file_put_contents($tmp,$body)) {
+                    return new \WP_Error('empty', 'Aydın tablosu alınamadı', ['status'=>502]);
+                }
+                clearstatcache(true,$tmp);
+            }
             // For the three fixed BURULAS pages retain only the public text
             // links and rail options required by the directory parser.
             if (str_starts_with($url, 'https://www.burulas.com.tr/')) {

@@ -4,7 +4,47 @@ import re
 from collections import defaultdict
 from urllib.parse import urlsplit
 
-from regional import point
+from regional import point, download
+
+
+def manisa_documents(files):
+    """Only the municipality's own published bus schedules, never duty rosters."""
+    import datetime
+    import io
+    import zipfile
+    from openpyxl import load_workbook
+
+    for entry in files:
+        match = re.fullmatch(r'(\d+)\.HAT MANİSA BELEDİYESİNE AİT ARAÇLAR', entry['name'])
+        if not match or not entry['url'].endswith('.xlsx'):
+            continue
+        code = match[1]
+        stream = io.BytesIO(download(entry['url'], 'manisa-'+code+'.xlsx', 'manisa.bel.tr'))
+        with zipfile.ZipFile(stream) as archive:
+            if sum(f.file_size for f in archive.infolist()) > 10_000_000:
+                raise ValueError('Oversize Manisa workbook')
+        book = load_workbook(stream, read_only=True, data_only=True, keep_links=False)
+        try:
+            sheet = book.worksheets[0]
+            if not (1 <= sheet.max_column <= 12 and 3 <= sheet.max_row <= 350):
+                continue
+            values = list(sheet.values)
+            if 'TOPLU TAŞIMA OTOBÜSLERİ' not in str(values[1][0]):
+                continue
+            table = []
+            for row in values[2:]:
+                cells = [v.strftime('%H:%M') if isinstance(v,datetime.time) else
+                         ' '.join(str(v).split()) if v is not None else '' for v in row]
+                if not any(cells) or (cells[0].isdigit() and not any(cells[1:])):
+                    continue
+                if not any(cells[1:]):
+                    table.append([dict(value=cells[0],col=len(cells),row=1)])
+                else:
+                    table.append([dict(value=v,col=1,row=1) for v in cells])
+            if any(re.match(r'\d\d:\d\d',c['value']) for line in table for c in line):
+                entry.update(id='belge-'+code,blocks=[dict(title='Belediyenin sefer tablosu',table=table,rows=[])])
+        finally:
+            book.close()
 
 
 def sivas_lines(lines, get, clean, stops):
