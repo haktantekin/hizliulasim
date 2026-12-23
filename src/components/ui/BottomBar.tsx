@@ -1,10 +1,10 @@
 'use client';
 
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
-import { Home, Bus, BusFront, Map, Clock, ParkingCircle, Menu, X, User, UserPlus, LogIn, LogOut, Mail, Ship, TrainFront, Zap, Navigation, Accessibility, Trash2, Toilet, Cross, ShieldCheck, UtensilsCrossed, Calculator, Footprints } from 'lucide-react';
+import { Home, Bus, BusFront, Map, Clock, ParkingCircle, Menu, X, User, UserPlus, LogIn, LogOut, Mail, Ship, TrainFront, Zap, Navigation, Accessibility, Trash2, Toilet, Cross, ShieldCheck, UtensilsCrossed, Calculator, Footprints, Route, BookOpenText, LayoutGrid, ChevronDown } from 'lucide-react';
 import { useDrawer } from '../providers/DrawerProvider';
 import { useAppSelector } from '../../store/hooks';
 import { useLogout } from '../../hooks/useAuth';
@@ -13,7 +13,7 @@ import AuthModal from './AuthModal';
 import { CookiePreferencesButton } from './CookieBanner';
 import DrawerSearchForm from './DrawerSearchForm';
 import { bottomBarItems } from '../../lib/bottomBarNavigation';
-import { bottomDrawerItems, getDrawerLegalLinks } from '../../lib/siteNavigation';
+import { drawerContact, drawerGroups, drawerHome, getDrawerLegalLinks, type DrawerNavigationItem } from '../../lib/siteNavigation';
 import { getBottomBarLayerStyle } from '../../lib/uiLayers';
 
 const drawerIcons = {
@@ -35,6 +35,12 @@ const drawerIcons = {
   walking: Footprints,
   mail: Mail,
 } as const;
+
+const groupIcons = {
+  lines: { Icon: Route, color: 'bg-blue-50 text-blue-600' },
+  blog: { Icon: BookOpenText, color: 'bg-violet-50 text-violet-600' },
+  tools: { Icon: LayoutGrid, color: 'bg-teal-50 text-teal-700' },
+};
 
 const BottomBar = () => {
   const pathname = usePathname();
@@ -72,6 +78,28 @@ const BottomBar = () => {
 
   const isSection = (href: string) => pathname === href || (href !== '/' && pathname?.startsWith(`${href}/`));
 
+  const renderDrawerLink = (item: DrawerNavigationItem, nested = false) => {
+    const active = isSection(item.href);
+    const Icon = drawerIcons[item.icon];
+    return (
+      <Link
+        key={item.href}
+        href={item.href}
+        aria-current={active ? (pathname === item.href ? 'page' : 'location') : undefined}
+        prefetch={item.href === '/yol-tarifi' ? false : undefined}
+        onClick={close}
+        className={`flex min-h-11 items-center gap-3 rounded-xl text-sm transition-colors ${
+          nested ? 'px-3' : 'px-2 py-2 font-semibold'
+        } ${active ? 'bg-orange-50 font-semibold text-orange-700' : 'text-brand-dark-blue hover:bg-slate-50'}`}
+      >
+        <span className={nested ? '' : 'grid size-8 place-items-center'}>
+          <Icon size={nested ? 17 : 20} strokeWidth={1.8} aria-hidden />
+        </span>
+        {item.label}
+      </Link>
+    );
+  };
+
   const bottomBarIcons = {
     map: Map,
     bus: Bus,
@@ -101,32 +129,38 @@ const BottomBar = () => {
             <X size={20} />
           </button>
         </div>
-        <div className="flex-1 overflow-y-auto py-2 flex flex-col">
-          {bottomDrawerItems.map(item => {
-            const isActive = isSection(item.href);
-            const Icon = drawerIcons[item.icon];
-            return (
-              <Fragment key={item.href}>
-                {item.href === '/' && <DrawerSearchForm />}
-                <Link
-                  href={item.href}
-                  aria-current={isActive ? (pathname === item.href ? 'page' : 'location') : undefined}
-                  prefetch={item.href === '/yol-tarifi' ? false : undefined}
-                  onClick={close}
-                  className={`flex items-center gap-3 px-5 py-3.5 text-sm transition-colors ${
-                    isActive
-                      ? 'text-brand-orange bg-orange-50 font-semibold border-r-2 border-brand-orange'
-                      : 'text-gray-700 hover:bg-gray-50 hover:text-brand-soft-blue'
-                  }`}
+        <div className="flex-1 overflow-y-auto overscroll-contain py-2 pb-6">
+          <DrawerSearchForm />
+          <div className="space-y-1 px-3 pt-1">
+            {renderDrawerLink(drawerHome)}
+            {drawerGroups.map(group => {
+              const { Icon, color } = groupIcons[group.id];
+              return (
+                <details
+                  key={group.id}
+                  name="drawer-sections"
+                  open={group.items.some(item => isSection(item.href))}
+                  className="group"
                 >
-                  <Icon size={20} strokeWidth={1.5} />
-                  <span>{item.label}</span>
-                </Link>
-              </Fragment>
-            );
-          })}
-          <CookiePreferencesButton className="flex w-full shrink-0 items-center gap-3 px-5 py-3.5 text-left text-sm text-gray-700 transition-colors hover:bg-gray-50 hover:text-brand-soft-blue focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-soft-blue">
-            <ShieldCheck size={20} strokeWidth={1.5} aria-hidden="true" />
+                  <summary className="flex min-h-13 cursor-pointer list-none items-center gap-3 rounded-xl px-2 text-sm font-semibold text-brand-dark-blue hover:bg-slate-50 group-open:bg-slate-50 [&::-webkit-details-marker]:hidden">
+                    <span className={`grid size-8 place-items-center rounded-lg ${color}`}>
+                      <Icon size={19} aria-hidden />
+                    </span>
+                    {group.label}
+                    <ChevronDown size={16} aria-hidden className="ml-auto text-slate-500 transition-transform group-open:rotate-180" />
+                  </summary>
+                  <div className="my-1 ml-6 border-l border-slate-200 pl-1">
+                    {group.items.map(item => renderDrawerLink(item, true))}
+                  </div>
+                </details>
+              );
+            })}
+            <div className="mt-3 border-y border-slate-100 py-1">
+              {renderDrawerLink(drawerContact)}
+            </div>
+          </div>
+          <CookiePreferencesButton className="flex w-full items-center gap-3 px-6 py-3 text-left text-xs font-medium text-slate-600 transition-colors hover:bg-gray-50 hover:text-brand-soft-blue focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-soft-blue">
+            <ShieldCheck size={16} strokeWidth={1.5} aria-hidden="true" />
             <span>Çerez Tercihleri</span>
           </CookiePreferencesButton>
           <div className="border-t border-gray-100 mx-5 my-2" />
@@ -136,7 +170,7 @@ const BottomBar = () => {
                 key={item.href}
                 href={item.href}
                 onClick={close}
-                className="text-xs text-gray-400 hover:text-gray-600 transition-colors py-1"
+                className="text-xs text-slate-500 hover:text-gray-700 transition-colors py-1"
               >
                 {item.label}
               </Link>

@@ -22,75 +22,57 @@ export type DrawerIconKey =
   | 'walking'
   | 'mail';
 
-type DrawerNavigationItem = {
+export type DrawerNavigationItem = {
   href: string;
   icon: DrawerIconKey;
   label: string;
 };
 
-const pharmacyDrawerItem = {
-  href: dutyPharmacyFinderUrl,
-  icon: 'pharmacy',
-  label: 'Nöbetçi Eczaneler',
-} as const satisfies DrawerNavigationItem;
+export const drawerHome = { href: '/', icon: 'home', label: 'Ana Sayfa' } as const;
+export const drawerContact = { href: '/iletisim', icon: 'mail', label: 'İletişim' } as const;
 
-const cityRestaurantsDrawerItem = {
-  href: cityRestaurantsPath,
-  icon: 'restaurants',
-  label: 'Kent Lokantaları',
-} as const satisfies DrawerNavigationItem;
+export const drawerGroups = [
+  {
+    id: 'lines',
+    label: 'Ulaşım Hatları',
+    items: [
+      { href: '/otobus-hatlari', icon: 'bus', label: 'Otobüs Hatları' },
+      { href: '/minibus-hatlari', icon: 'minibus', label: 'Minibüs Hatları' },
+      { href: '/rayli-sistemler', icon: 'train', label: 'Raylı Sistemler' },
+      { href: '/vapur-hatlari', icon: 'ship', label: 'Vapur Hatları' },
+    ],
+  },
+  {
+    id: 'blog',
+    label: 'Blog Yazıları',
+    items: [
+      { href: '/ulasim-rehberi', icon: 'map', label: 'Ulaşım Rehberi' },
+      { href: '/saat-bilgileri', icon: 'clock', label: 'Saat Bilgileri' },
+      { href: walkingRoutesPath, icon: 'walking', label: walkingRoutesTitle },
+    ],
+  },
+  {
+    id: 'tools',
+    label: 'Yardımcı Araçlar',
+    items: [
+      { href: '/yol-tarifi', icon: 'navigation', label: 'Yol Tarifi' },
+      { href: transitFarePath, icon: 'calculator', label: transitFareTitle },
+      { href: '/engelsiz-erisim', icon: 'accessibility', label: 'Engelsiz Erişim' },
+      { href: '/otopark-ucretleri', icon: 'parking', label: 'Otopark Ücretleri' },
+      { href: '/sarj-istasyonlari', icon: 'charging', label: 'Şarj İstasyonları' },
+      { href: dutyPharmacyFinderUrl, icon: 'pharmacy', label: 'Nöbetçi Eczaneler' },
+      { href: cityRestaurantsPath, icon: 'restaurants', label: 'Kent Lokantaları' },
+      { href: '/tuvaletler', icon: 'toilets', label: 'Yakınımdaki Tuvaletler' },
+    ],
+  },
+] as const satisfies readonly { id: string; label: string; items: readonly DrawerNavigationItem[] }[];
 
-const transitFareDrawerItem = {
-  href: transitFarePath,
-  icon: 'calculator',
-  label: transitFareTitle,
-} as const satisfies DrawerNavigationItem;
-
-const walkingRoutesDrawerItem = {
-  href: walkingRoutesPath,
-  icon: 'walking',
-  label: walkingRoutesTitle,
-} as const satisfies DrawerNavigationItem;
-
-export const headerDrawerItems = [
-  { href: '/', icon: 'home', label: 'Ana Sayfa' },
-  { href: '/ulasim-rehberi', icon: 'map', label: 'Ulaşım Rehberi' },
-  { href: '/saat-bilgileri', icon: 'clock', label: 'Saat Bilgileri' },
-  { href: '/otobus-hatlari', icon: 'bus', label: 'Otobüs Hatları' },
-  { href: '/minibus-hatlari', icon: 'minibus', label: 'Minibüs Hatları' },
-  { href: '/yol-tarifi', icon: 'navigation', label: 'Yol Tarifi' },
-  transitFareDrawerItem,
-  { href: '/rayli-sistemler', icon: 'train', label: 'Raylı Sistemler' },
-  { href: '/vapur-hatlari', icon: 'ship', label: 'Vapur Hatları' },
-  walkingRoutesDrawerItem,
-  { href: '/sarj-istasyonlari', icon: 'charging', label: 'Şarj İstasyonları' },
-  { href: '/otopark-ucretleri', icon: 'parking', label: 'Otopark Ücretleri' },
-  { href: '/tuvaletler', icon: 'toilets', label: 'Yakınımdaki Tuvaletler' },
-  pharmacyDrawerItem,
-  cityRestaurantsDrawerItem,
-  { href: '/engelsiz-erisim', icon: 'accessibility', label: 'Engelsiz Erişim' },
-  { href: '/iletisim', icon: 'mail', label: 'İletişim' },
-] as const satisfies readonly DrawerNavigationItem[];
-
-export const bottomDrawerItems = [
-  { href: '/', icon: 'home', label: 'Ana Sayfa' },
-  { href: '/ulasim-rehberi', icon: 'map', label: 'Ulaşım Rehberi' },
-  { href: '/saat-bilgileri', icon: 'clock', label: 'Saat Bilgileri' },
-  { href: '/otobus-hatlari', icon: 'bus', label: 'Otobüs Hatları' },
-  { href: '/minibus-hatlari', icon: 'minibus', label: 'Minibüs Hatları' },
-  { href: '/yol-tarifi', icon: 'navigation', label: 'Yol Tarifi' },
-  transitFareDrawerItem,
-  { href: '/rayli-sistemler', icon: 'train', label: 'Raylı Sistemler' },
-  { href: '/vapur-hatlari', icon: 'ship', label: 'Vapur Hatları' },
-  walkingRoutesDrawerItem,
-  { href: '/sarj-istasyonlari', icon: 'charging', label: 'Şarj İstasyonları' },
-  { href: '/otopark-ucretleri', icon: 'parking', label: 'Otopark Ücretleri' },
-  { href: '/tuvaletler', icon: 'toilets', label: 'Yakınımdaki Tuvaletler' },
-  pharmacyDrawerItem,
-  cityRestaurantsDrawerItem,
-  { href: '/engelsiz-erisim', icon: 'accessibility', label: 'Engelsiz Erişim' },
-  { href: '/iletisim', icon: 'mail', label: 'İletişim' },
-] as const satisfies readonly DrawerNavigationItem[];
+export const headerDrawerItems: readonly DrawerNavigationItem[] = [
+  drawerHome,
+  ...drawerGroups.flatMap<DrawerNavigationItem>(group => group.items),
+  drawerContact,
+];
+export const bottomDrawerItems = headerDrawerItems;
 
 const publicDrawerLegalLinks = [
   { href: '/kunye', label: 'Hakkımızda ve Künye' },

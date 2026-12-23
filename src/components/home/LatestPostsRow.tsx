@@ -62,11 +62,11 @@ export default async function LatestPostsRow() {
 
     return (
       <section>
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="text-lg font-bold text-brand-soft-blue">Nasıl Gidilir Rehberi</h2>
+        <div className="mb-1 flex flex-wrap items-center justify-between gap-x-2 sm:mb-3">
+          <h2 className="text-sm font-bold text-brand-soft-blue sm:text-lg">Nasıl Gidilir Rehberi</h2>
           <Link
             href="/ulasim-rehberi"
-            className="text-sm font-medium text-brand-orange hover:opacity-80 transition-opacity"
+            className="inline-flex min-h-9 items-center text-xs font-medium text-brand-orange transition-opacity hover:opacity-80 sm:min-h-0 sm:text-sm"
           >
             Tüm ulaşım rehberleri
           </Link>
