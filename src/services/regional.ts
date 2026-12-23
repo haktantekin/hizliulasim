@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { cache } from 'react';
 import type { Directory, Operator, Place, Section, Line, PathRow, Period } from '@/lib/regional';
+import { isOperator } from '@/lib/regional';
 import periods from '@/data/regional/calendars.json';
 
 const base = 'https://raw.githubusercontent.com/haktantekin/hizliulasim/regional-data/';
@@ -61,9 +62,10 @@ const readCatalog = cache(async (key: keyof Catalogs) => {
   const name = key + '.json.gz';
   try {
     const upgrade = key === 'manisa' || key === 'sivas';
-    const result = decode(
-      await remote(name + (upgrade || key === 'sakarya' || key === 'mersin' ? '?schema=5' : '')),
-    );
+    // Keep the hourly refresh but give the morning import a fresh cache key.
+    // The daily job starts at 01:37 UTC and normally finishes before 02:00.
+    const batch = new Date(Date.now() - 2 * 3600000).toISOString().slice(0, 10);
+    const result = decode(await remote(isOperator(key) ? name + '?schema=5&batch=' + batch : name));
     if (upgrade && !result.groups?.[0]?.items?.some((e: { id?: string }) => e.id))
       throw Error('Outdated directory');
     if (key === 'mersin' && !result.counts.linesDetails) throw Error('Missing timetable data');
