@@ -87,6 +87,7 @@ export interface TransitPlannerProps {
   initialPharmaciesOpen?: boolean;
   initialToiletsOpen?: boolean;
   initialFuelOpen?: boolean;
+  initialParkingOpen?: boolean;
   mapboxAccessToken?: string;
   pilotModes?: readonly TransitPilotMode[];
   sourceNotice?: ReactNode;
@@ -190,9 +191,10 @@ function useMapOverlayInsets(enabled: boolean) {
 
 function PlannerControls({
   variant, fixedDestination, initialState, initialLocateOrigin, initialShortcut, initialPharmaciesOpen,
-  initialToiletsOpen, initialFuelOpen, mapboxAccessToken, pilotModes, sourceNotice,
+  initialToiletsOpen, initialFuelOpen, initialParkingOpen, mapboxAccessToken, pilotModes, sourceNotice,
 }: TransitPlannerProps) {
   const compact = variant !== 'full';
+  const startWithParking = !compact && !initialShortcut && initialParkingOpen === true;
   const startWithFuel = !compact && !initialShortcut && initialFuelOpen === true;
   const startWithToilets = !compact && !initialShortcut && initialToiletsOpen === true;
   const initialRouteDepartureAt = !compact && !initialShortcut && initialState?.origin && initialState.destination
@@ -583,7 +585,7 @@ function PlannerControls({
         <TransitLocationField
           role="origin"
           focusOnEntry={Boolean(!compact && initialState?.destination && !initialState.origin && !initialLocateOrigin
-            && !initialShortcut && !initialPharmaciesOpen && !initialToiletsOpen && !initialFuelOpen)}
+            && !initialShortcut && !initialPharmaciesOpen && !initialToiletsOpen && !initialFuelOpen && !initialParkingOpen)}
           {...origin}
           allowCurrentLocation={currentLocationButtons.origin}
           savedLocations={compact ? undefined : saved}
@@ -758,7 +760,7 @@ function PlannerControls({
               <h1 className="text-lg leading-tight font-bold whitespace-nowrap text-brand-dark-blue">Yol Tarifi</h1>
               <div className="ml-auto">
                 <ScreenTips screen="planner" onPreview={setTipPreview} auto={!initialLocateOrigin && !initialShortcut && !startWithPharmacies
-                  && !startWithToilets && !startWithFuel && !initialState?.destinationQuery && !(initialState?.origin && initialState.destination)} />
+                  && !startWithToilets && !startWithFuel && !startWithParking && !initialState?.destinationQuery && !(initialState?.origin && initialState.destination)} />
               </div>
               {sourceNotice && (
                 <details className="relative">
@@ -936,6 +938,7 @@ function PlannerControls({
         showPharmacyList={showPharmacyList}
         startWithToilets={startWithToilets}
         startWithFuel={startWithFuel}
+        startWithParking={startWithParking}
         sharedWalkingEndpoints={sharedWalkingEndpoints}
         pharmacyButtonRef={pharmacyButton}
         pharmacyFocus={pharmacyFocus}

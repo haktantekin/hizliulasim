@@ -1,40 +1,45 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { ChevronRight, MapPinned } from 'lucide-react';
+import { Route, SquareParking } from 'lucide-react';
+import ParkingFinder from '@/components/parking/ParkingFinder';
 import Breadcrumb from '@/components/ui/Breadcrumb';
+import DataSourceNotice from '@/components/ui/DataSourceNotice';
+import { canonicalMetadata } from '@/lib/seoMetadata';
 
-const CITIES = [
-  { name: 'İstanbul', href: '/otopark-ucretleri/istanbul', detail: 'İSPARK otoparkları ve ücret tarifeleri' },
-];
+const title = 'Yakınımdaki Otoparklar';
+const description = 'Türkiye’nin 81 ilindeki otoparkları haritada bul. İl, ilçe, tür ve ücrete göre filtrele, İSPARK tarifelerini incele ve araçla yol tarifi al.';
+const path = '/otopark-ucretleri';
 
 export const metadata: Metadata = {
-  title: 'Otopark Ücretleri',
-  description: 'Otoparkları ve ücret tarifelerini illere göre inceleyin.',
-  alternates: { canonical: '/otopark-ucretleri' },
+  ...canonicalMetadata(path), title, description,
+  openGraph: { title: title + ' | Hızlı Ulaşım', description, url: path, type: 'website' },
 };
+
+const linkClass = 'inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 px-3 text-sm font-semibold text-brand-dark-blue hover:bg-blue-50';
 
 export default function OtoparkUcretleriPage() {
   return (
-    <main className="container mx-auto px-4 py-8">
-      <h1 className="text-xl font-bold text-brand-soft-blue">Otopark Ücretleri</h1>
-      <p className="mt-1 text-sm text-gray-600">Otoparkları ve ücret tarifelerini görmek için bir il seçin.</p>
-      <Breadcrumb className="my-5" items={[{ label: 'Otopark Ücretleri' }]} />
-
-      <section aria-labelledby="parking-cities-heading">
-        <h2 id="parking-cities-heading" className="mb-3 text-lg font-semibold text-gray-900">İller</h2>
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {CITIES.map((city) => (
-            <Link key={city.href} href={city.href} className="group flex items-center gap-4 rounded-xl border border-gray-200 bg-white p-5 transition hover:border-brand-light-blue hover:shadow-sm">
-              <span className="rounded-full bg-blue-50 p-3 text-brand-soft-blue"><MapPinned size={24} aria-hidden="true" /></span>
-              <span className="min-w-0 flex-1">
-                <span className="block font-semibold text-gray-900 group-hover:text-brand-soft-blue">{city.name}</span>
-                <span className="mt-1 block text-xs text-gray-500">{city.detail}</span>
-              </span>
-              <ChevronRight size={18} aria-hidden="true" className="text-gray-300 group-hover:text-brand-soft-blue" />
-            </Link>
-          ))}
+    <div className="container mx-auto px-4 py-8">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-xl font-bold text-gray-900">{title}</h1>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/otopark-ucretleri/istanbul" prefetch={false} className={linkClass}>
+            <SquareParking aria-hidden="true" className="size-4" /> İstanbul İSPARK Tarifeleri
+          </Link>
+          <Link href="/yol-tarifi?katman=otoparklar" prefetch={false} className={linkClass}>
+            <Route aria-hidden="true" className="size-4" /> Yol Tarifi
+          </Link>
         </div>
-      </section>
-    </main>
+      </div>
+      <Breadcrumb className="mb-5" items={[{ label: 'Otoparklar' }]} />
+      <ParkingFinder />
+      <DataSourceNotice sources={['openStreetMap','ispark']}
+        note="Otoparklar ve ilçe sınırları © OpenStreetMap katkıcıları. İSPARK tarifeleri ve doluluk bilgileri son alınan kaydı gösterir. Girişteki ücret ve kullanım koşullarını kontrol edin." />
+      <div className="mt-2 flex flex-wrap gap-3 text-xs text-brand-soft-blue underline">
+        <a href="https://cms.hizliulasim.com/wp-json/hizliulasim/v1/parking">Otopark verileri (JSON)</a>
+        <a href="https://github.com/topografya/veri">İlçe sınırları</a>
+        <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL 1.0</a>
+      </div>
+    </div>
   );
 }

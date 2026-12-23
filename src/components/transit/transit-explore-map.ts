@@ -154,7 +154,7 @@ export function createTransitPointPopup(
   const category = document.createElement('span');
   category.className = 'text-xs font-medium';
   category.style.color = TRANSIT_POINT_LAYERS[layer].color;
-  category.textContent = isParking ? 'İSPARK' : isRestaurant ? 'Kent Lokantası'
+  category.textContent = isParking ? (point.id.startsWith('i') ? 'İSPARK' : 'Otopark') : isRestaurant ? 'Kent Lokantası'
     : layer === 'toilets' ? 'Tuvalet' : TRANSIT_POINT_LAYERS[layer].label;
   const title = document.createElement('strong');
   title.textContent = point.name;
@@ -167,13 +167,13 @@ export function createTransitPointPopup(
     content.append(address);
   }
 
-  if (layer === 'fuel') {
+  if (layer === 'fuel' || isParking) {
     const driving = document.createElement('a');
     driving.href = roadUrl(point.latitude, point.longitude, point.name, 'driving');
     driving.textContent = 'Araçla Yol Tarifi Al';
     driving.className = 'mt-1 inline-flex min-h-10 items-center justify-center rounded-md bg-brand-soft-blue px-3 text-xs font-semibold !text-white hover:bg-brand-dark-blue';
     content.append(driving);
-    return content;
+    if (layer === 'fuel' || point.drivingOnly || !coordinatesInRouteSearchArea(point.latitude, point.longitude)) return content;
   }
 
   if (isPharmacy) {
@@ -200,7 +200,7 @@ export function createTransitPointPopup(
   select.type = 'button';
   select.className = 'mt-1 min-h-10 rounded-md bg-brand-soft-blue px-3 text-xs font-semibold text-white hover:bg-brand-dark-blue';
   const useRouteLabel = isPharmacy || isRestaurant || isParking;
-  select.textContent = useRouteLabel ? 'Yol Tarifi Al' : 'Hedef olarak seç';
+  select.textContent = isParking ? 'Toplu taşımayla git' : useRouteLabel ? 'Yol Tarifi Al' : 'Hedef olarak seç';
   select.addEventListener('click', () => {
     if (!useRouteLabel) select.textContent = 'Hedef seçildi';
     onSelectDestination(point);

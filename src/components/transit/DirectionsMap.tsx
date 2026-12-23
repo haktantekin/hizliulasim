@@ -2,7 +2,8 @@
 
 import dynamic from 'next/dynamic';
 import MapFullscreenFrame from '../maps/MapFullscreenFrame';
-import { Fuel } from 'lucide-react';
+import { useParkingLayer } from './useParkingLayer';
+import { Fuel, SquareParking } from 'lucide-react';
 import { useFuelLayer } from './useFuelLayer';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supportsTransitWebGL } from '@/lib/maps/webgl';
@@ -62,7 +63,8 @@ export function SimpleDirectionsMap({model, accessToken, google, onGoogleUnavail
   onGoogleUnavailable: () => void; onGoogleReady?: () => void; onPickOrigin?: (coordinates: Coordinate) => void;
 }) {
   const fuel = useFuelLayer();
-  const points = useMemo(() => ({ ...empty, fuel: fuel.points }), [fuel.points]);
+  const parking = useParkingLayer(false, true);
+  const points = useMemo(() => ({ ...empty, fuel: fuel.points, parking: parking.points }), [fuel.points, parking.points]);
   const [failed, setFailed] = useState(false);
   const [controls, setControls] = useState<TransitMapControls | null>(null);
   const unavailable = useCallback(() => setFailed(true), []);
@@ -71,13 +73,20 @@ export function SimpleDirectionsMap({model, accessToken, google, onGoogleUnavail
     <DirectionsMap {...{model, accessToken, google, onGoogleUnavailable, googleGeometry, onPickOrigin, onGoogleReady}}
       points={points} mapInsets={EMPTY_TRANSIT_MAP_INSETS} currentPosition={null} focusPosition={null}
       onSelectDestination={noop} onOpenNearby={noop} onUnavailable={unavailable} onControlsReady={setControls} />
-    {controls && <div className="absolute top-3 left-1/2 z-[500] grid max-w-[calc(100%-7rem)] -translate-x-1/2 justify-items-center gap-1">
-      <button type="button" aria-pressed={fuel.enabled} aria-label={fuel.label} title={fuel.label} onClick={fuel.toggle}
-        className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl bg-white px-2 text-xs font-semibold text-brand-dark-blue shadow aria-pressed:bg-orange-100 aria-pressed:ring-2 aria-pressed:ring-orange-600">
-        <Fuel aria-hidden className="size-4 shrink-0 text-orange-700" />{fuel.label}
-      </button>
-      {fuel.enabled && fuel.status === 'loading' && <span role="status" className="rounded-lg bg-white p-1 text-xs">İstasyonlar yükleniyor…</span>}
-      {fuel.enabled && fuel.status === 'error' && <button type="button" onClick={fuel.retry} className="rounded-lg bg-white p-2 text-xs">İstasyonlar yüklenemedi. Tekrar dene</button>}
+    {controls && <div className="absolute top-3 left-1/2 z-[500] flex w-max max-w-[calc(100%-7rem)] -translate-x-1/2 flex-wrap justify-center gap-1">
+      {[fuel,parking].map(layer => {
+        const parkingButton = layer.layer === 'parking';
+        const Icon = parkingButton ? SquareParking : Fuel;
+        return <button key={layer.layer} type="button" aria-pressed={layer.enabled} aria-label={layer.label} title={layer.label}
+          onClick={layer.enabled && layer.status === 'error' ? layer.retry : layer.toggle}
+          className="inline-flex min-h-10 items-center justify-center gap-1 rounded-xl bg-white px-2 text-xs font-semibold text-brand-dark-blue shadow aria-pressed:bg-blue-50 aria-pressed:ring-2 aria-pressed:ring-brand-soft-blue">
+          <Icon aria-hidden className={parkingButton ? 'size-4 text-blue-700' : 'size-4 text-orange-700'} />
+          <span className="hidden sm:inline">{layer.label}</span>
+          <span className="sm:hidden">{parkingButton ? 'Otoparklar' : 'Benzin'}</span>
+          {layer.enabled && layer.status === 'loading' && <span role="status">…</span>}
+          {layer.enabled && layer.status === 'error' && <span role="status">Tekrar dene</span>}
+        </button>;
+      })}
     </div>}
     {controls && <div className="absolute top-3 left-3 z-[500] grid divide-y divide-gray-200 rounded-xl bg-white text-xl text-brand-dark-blue shadow">
       <button type="button" className="size-10" aria-label="Yakınlaştır" onClick={controls.zoomIn}>+</button>

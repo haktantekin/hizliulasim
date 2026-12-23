@@ -59,7 +59,7 @@ export const drawerGroups = [
       { href: '/yol-tarifi', icon: 'navigation', label: 'Yol Tarifi' },
       { href: transitFarePath, icon: 'calculator', label: transitFareTitle },
       { href: '/engelsiz-erisim', icon: 'accessibility', label: 'Engelsiz Erişim' },
-      { href: '/otopark-ucretleri', icon: 'parking', label: 'Otopark Ücretleri' },
+      { href: '/otopark-ucretleri', icon: 'parking', label: 'Otoparklar' },
       { href: '/sarj-istasyonlari', icon: 'charging', label: 'Şarj İstasyonları' },
       { href: '/benzin-istasyonlari', icon: 'fuel', label: 'Benzin İstasyonları' },
       { href: dutyPharmacyFinderUrl, icon: 'pharmacy', label: 'Nöbetçi Eczaneler' },

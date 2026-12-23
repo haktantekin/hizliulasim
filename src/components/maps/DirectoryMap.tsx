@@ -1,0 +1,133 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import type { Map as LeafletMap, LatLngTuple } from 'leaflet';
+import Supercluster from 'supercluster';
+import MapFullscreenFrame from '@/components/maps/MapFullscreenFrame';
+import { compactLeafletAttribution, OPENSTREETMAP_ATTRIBUTION, OPENSTREETMAP_TILE_URL } from '@/lib/maps/leafletAttribution';
+import { roadUrl } from '@/lib/maps/road-url';
+type DirectoryPoint = {
+  id: string; name: string; latitude: number; longitude: number; province: string; district: string;
+  address: string; hours: string; kind?: string; fee?: string; access?: string;
+};
+import type { Coordinate } from '@/lib/transit/contracts';
+
+type Props = {
+  category: 'parking' | 'fuel';
+  points: DirectoryPoint[];
+  position: Coordinate | null;
+  selected?: DirectoryPoint;
+  onSelect: (id: string | null) => void;
+};
+type MapState = { leaflet: typeof import('leaflet'); map: LeafletMap };
+
+function popup(s: DirectoryPoint) {
+  const box = document.createElement('div');
+  box.className = 'grid min-w-36 max-w-60 gap-1 text-xs text-gray-800';
+  for (const text of [s.name, s.district + ' / ' + s.province, s.address, [s.kind,s.fee,s.access].filter(Boolean).join(' · '), s.hours === '24/7' ? '24 saat açık' : s.hours]) {
+    if (!text) continue;
+    const line = document.createElement(box.childElementCount ? 'span' : 'strong');
+    line.textContent = text;
+    box.append(line);
+  }
+  const link = document.createElement('a');
+  link.href = roadUrl(s.latitude, s.longitude, s.name, 'driving');
+  link.textContent = 'Yol Tarifi Al';
+  link.className = 'inline-flex min-h-10 items-center font-semibold underline';
+  box.append(link);
+  return box;
+}
+
+const pump = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M2 22h14M4 22V4a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v18M4 10h10m0 3h1a2 2 0 0 1 2 2v3a2 2 0 0 0 4 0V8l-4-4M19 6v3h2"/></svg>';
+
+export default function DirectoryMap({ category, points, position, selected, onSelect }: Props) {
+  const parking = category === 'parking';
+  const container = useRef<HTMLDivElement>(null);
+  const [state, setState] = useState<MapState | 'error' | null>(null);
+
+  useEffect(() => {
+    const element = container.current;
+    if (!element) return;
+    let cancelled = false;
+    let map: LeafletMap | undefined;
+    Promise.all([import('leaflet'), import('leaflet/dist/leaflet.css')]).then(([leaflet]) => {
+      if (cancelled) return;
+      map = leaflet.map(element, { scrollWheelZoom: false, zoomSnap: 0.25 }).setView([39, 35], 5);
+      compactLeafletAttribution(map);
+      leaflet.tileLayer(OPENSTREETMAP_TILE_URL, {
+        maxZoom: 19, attribution: OPENSTREETMAP_ATTRIBUTION,
+        className: 'saturate-[0.15] contrast-[0.78] brightness-[1.12]',
+      }).addTo(map);
+      setState({ map, leaflet });
+    }).catch(() => { if (!cancelled) setState('error'); });
+    return () => { cancelled = true; map?.remove(); };
+  }, []);
+
+  useEffect(() => {
+    if (!state || state === 'error') return;
+    const { map, leaflet } = state;
+    const index = new Supercluster<DirectoryPoint>({ radius: 38, extent: 256, maxZoom: 16 });
+    index.load(points.map(s => ({
+      type: 'Feature', geometry: { type: 'Point', coordinates: [s.longitude, s.latitude] }, properties: s,
+    })));
+    const group = leaflet.layerGroup().addTo(map);
+    const user = position ? leaflet.circleMarker([position[0], position[1]], {
+      radius: 8, color: '#fff', fillColor: '#2563eb', fillOpacity: 1, weight: 3,
+    }).bindTooltip('Konumun').addTo(map) : null;
+
+    function draw() {
+      group.clearLayers();
+      const box = map.getBounds().pad(0.12);
+      const features = index.getClusters([box.getWest(),box.getSouth(),box.getEast(),box.getNorth()], Math.floor(map.getZoom()));
+      for (const { geometry, properties: p } of features) {
+        const point: LatLngTuple = [geometry.coordinates[1], geometry.coordinates[0]];
+        const cluster = 'cluster_id' in p;
+        const size = cluster ? 40 : 30;
+        const icon = leaflet.divIcon({
+          className: 'rounded-full border-2 border-white text-xs font-bold text-white shadow-md ' + (cluster ? 'bg-brand-dark-blue' : parking ? 'bg-blue-700' : 'bg-orange-600'),
+          iconSize: [size, size], html: '<span class="grid h-full w-full place-items-center">' + (cluster ? String(p.point_count) : parking ? 'P' : pump) + '</span>',
+        });
+        const marker = leaflet.marker(point, { icon, title: cluster ? p.point_count + (parking ? ' otopark, yakınlaştır' : ' istasyon, yakınlaştır') : p.name }).addTo(group);
+        marker.on('click', () => {
+          if (cluster) map.setView(point, index.getClusterExpansionZoom(p.cluster_id));
+          else onSelect(p.id);
+        });
+      }
+    }
+    const bounds = leaflet.latLngBounds(points.map(s => [s.latitude, s.longitude] as LatLngTuple));
+    if (position && points[0]) {
+      const closest = points[0];
+      map.fitBounds([[position[0], position[1]], [closest.latitude, closest.longitude]], { padding: [42,42], maxZoom: 15, animate: false });
+    } else {
+      map.fitBounds(bounds, { padding: [20,20], maxZoom: 15, animate: false });
+    }
+    draw();
+    map.on('moveend', draw);
+    return () => {
+      map.off('moveend', draw);
+      group.remove();
+      user?.remove();
+    };
+  }, [state, points, position, onSelect, parking]);
+
+  useEffect(() => {
+    if (!state || state === 'error' || !selected) return;
+    const { map, leaflet } = state;
+    const point: LatLngTuple = [selected.latitude, selected.longitude];
+    map.setView(point, Math.max(map.getZoom(), 17), { animate: false });
+    const info = leaflet.popup({ offset: [0,-14], maxWidth: 176, autoPanPaddingTopLeft: [8,56] }).setLatLng(point).setContent(popup(selected)).openOn(map);
+    const clear = () => onSelect(null);
+    info.on('remove', clear);
+    return () => { info.off('remove', clear); info.remove(); };
+  }, [state, selected, onSelect]);
+
+  return (
+    <MapFullscreenFrame className="h-full overflow-hidden rounded-xl border border-gray-200 bg-gray-100"
+      onFullscreenChange={() => { if (state && state !== 'error') state.map.invalidateSize({ pan: false }); }}>
+      <div ref={container} role="region" aria-label={parking ? 'Otopark haritası' : 'Benzin istasyonları haritası'} className="map-fullscreen-canvas h-full bg-[#f4f6f7]" />
+      {(!state || state === 'error') && <p role="status" className="absolute inset-0 z-[500] grid place-items-center bg-gray-100 px-4 text-center text-sm text-gray-600">
+        {state === 'error' ? 'Harita yüklenemedi. Kayıtları listeden inceleyebilirsin.' : 'Harita yükleniyor…'}
+      </p>}
+    </MapFullscreenFrame>
+  );
+}

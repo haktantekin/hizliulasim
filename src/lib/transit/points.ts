@@ -11,4 +11,5 @@ export type TransitMapPoint = {
   address?: string;
   href?: string;
   pharmacy?: DutyPharmacy;
+  drivingOnly?: boolean;
 };

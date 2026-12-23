@@ -1,5 +1,6 @@
 'use client';
 
+import { useParkingLayer } from './useParkingLayer';
 import { useFuelLayer } from './useFuelLayer';
 import DirectionsMap from './DirectionsMap';
 import { BusFront, Fuel, LocateFixed, LoaderCircle, Minus, Plus, Utensils } from 'lucide-react';
@@ -74,6 +75,7 @@ interface TransitExploreMapProps {
   showPharmacyList: boolean;
   startWithToilets: boolean;
   startWithFuel: boolean;
+  startWithParking: boolean;
   sharedWalkingEndpoints?: { origin: PlannerLocation; destination: PlannerLocation };
   pharmacyFocus: TransitMapPosition | null;
   onTogglePharmacies: () => void;
@@ -86,12 +88,12 @@ export default function TransitExploreMap({
   google, onGoogleReady, onGoogleUnavailable, accessToken, itinerary, selectedStep, journeyPosition, onSelectDestination, onOpenNearby, nearbyButtonRef,
   mapInsets = EMPTY_TRANSIT_MAP_INSETS, mobileMenu, pharmacyPoints, showPharmacyList, pharmacyFocus,
   pharmacyButtonRef, onTogglePharmacies, onClearPharmacyFocus,
-  startWithToilets, startWithFuel, sharedWalkingEndpoints,
+  startWithToilets, startWithFuel, startWithParking, sharedWalkingEndpoints,
 }: TransitExploreMapProps) {
   const guides = usePointLayer('guides');
   const toilets = usePointLayer('toilets', startWithToilets);
   const restaurants = usePointLayer('restaurants');
-  const parking = usePointLayer('parking');
+  const parking = useParkingLayer(startWithParking);
   const fuel = useFuelLayer(startWithFuel);
   const layers = [guides, toilets, parking, fuel, restaurants];
   const points = useMemo(() => ({ guides: guides.points, toilets: toilets.points, restaurants: restaurants.points, parking: parking.points, fuel: fuel.points, pharmacies: pharmacyPoints }),
