@@ -113,6 +113,7 @@ export async function loadSitemapGroups({
   getIzmirBusCodes = async () => [],
   getEskisehirBusSlugs = async () => [],
   getRegionalSlugs,
+  minibusPaths,
   getGaziantepBusCodes = async () => [],
   getKonyaBusCodes = async () => [],
   getAdanaBusCodes = async () => [],
@@ -126,6 +127,7 @@ export async function loadSitemapGroups({
   getAnkaraBusCodes?: () => Promise<string[]>;
   getIzmirBusCodes?: () => Promise<string[]>;
   getEskisehirBusSlugs?: () => Promise<string[]>;
+  minibusPaths?: string[];
   getRegionalSlugs?: () => Promise<string[]>;
   getGaziantepBusCodes?: () => Promise<string[]>;
   getKonyaBusCodes?: () => Promise<string[]>;
@@ -158,6 +160,7 @@ export async function loadSitemapGroups({
   return buildSitemapGroups({
     baseUrl,
     staticPaths: STATIC_PATHS,
+    minibusPaths,
     regionalSlugs: await getRegionalSlugs?.(),
     includeStopDirectory: true,
     gaziantepBusCodes,

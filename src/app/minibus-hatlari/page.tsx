@@ -1,3 +1,4 @@
+import { minibusProvinces, cityMinibuses } from '@/services/cityMinibuses';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ChevronRight, MapPinned } from 'lucide-react';
@@ -16,11 +17,11 @@ export const revalidate = 3600;
 
 export const metadata: Metadata = {
   title: 'Minibüs Hatları',
-  description: 'İstanbul, Ankara ve İzmir minibüs hatlarını, taksi dolmuşları ve güzergâhlarını ilçelere göre inceleyin.',
+  description: 'İllere göre minibüs, dolmuş ve taksi dolmuş hatlarını inceleyin. Güzergâhlara, duraklara ve yayımlanan sefer saatlerine ulaşın.',
   alternates: { canonical: `${SITE_URL}/minibus-hatlari` },
   openGraph: {
     title: 'Minibüs Hatları | Hızlı Ulaşım',
-    description: 'İstanbul, Ankara ve İzmir minibüs hatlarını, taksi dolmuşları ve güzergâhlarını ilçelere göre inceleyin.',
+    description: 'İllere göre minibüs, dolmuş ve taksi dolmuş hatlarını inceleyin. Güzergâhlara, duraklara ve yayımlanan sefer saatlerine ulaşın.',
     url: `${SITE_URL}/minibus-hatlari`,
     type: 'website',
     siteName: 'Hızlı Ulaşım',
@@ -29,6 +30,10 @@ export const metadata: Metadata = {
 };
 
 export default async function MinibusHatlariPage() {
+  const regions = await Promise.all(minibusProvinces.map(async city=>({
+    slug: city.slug, name: city.name, count: (await cityMinibuses(city)).lines.length,
+  })));
+  const cities = [...SUPPORTED_MINIBUS_CITIES, ...regions.sort((a,b)=>a.name.localeCompare(b.name,'tr'))];
   let istanbulLineCount: number | null = null;
   let sourceUnavailable = false;
 
@@ -51,8 +56,8 @@ export default async function MinibusHatlariPage() {
           url: `${SITE_URL}/minibus-hatlari`,
           mainEntity: {
             '@type': 'ItemList',
-            numberOfItems: SUPPORTED_MINIBUS_CITIES.length,
-            itemListElement: SUPPORTED_MINIBUS_CITIES.map((city, index) => ({
+            numberOfItems: cities.length,
+            itemListElement: cities.map((city, index) => ({
               '@type': 'ListItem',
               position: index + 1,
               name: city.name,
@@ -80,7 +85,7 @@ export default async function MinibusHatlariPage() {
           İller
         </h2>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {SUPPORTED_MINIBUS_CITIES.map((city) => (
+          {cities.map((city) => (
             <Link
               key={city.slug}
               href={`/minibus-hatlari/${city.slug}`}
@@ -94,7 +99,9 @@ export default async function MinibusHatlariPage() {
                   {city.name}
                 </span>
                 <span className="mt-1 block text-xs text-gray-500">
-                  {city.slug !== 'istanbul'
+                  {'count' in city
+                    ? `${city.count} hat ve güzergâh`
+                    : city.slug !== 'istanbul'
                     ? `${city.slug === 'izmir' ? izmirMinibusLines.length : ankaraMinibusLines.length} minibüs hattı`
                     : istanbulLineCount === null ? 'Minibüs ve taksi dolmuş hatları' : `${istanbulLineCount} resmî hat ve güzergâh`}
                 </span>
@@ -107,7 +114,7 @@ export default async function MinibusHatlariPage() {
 
       <DataSourceNotice
         sources={['ibbMinibus', 'dolmusla', 'izmirMinibus']}
-        note="İstanbul ve İzmir hatları büyükşehir belediyelerinden, Ankara hatları topluluk katkılarıyla hazırlanan Dolmuşla’dan alınmıştır."
+        note="İstanbul ve İzmir hatları büyükşehir belediyelerinden, Ankara hatları topluluk katkılarıyla hazırlanan Dolmuşla’dan alınmıştır. Diğer illerdeki verilerin kapsamı ve kaynağı il sayfalarında belirtilmiştir."
       />
     </div>
   );

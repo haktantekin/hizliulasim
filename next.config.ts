@@ -34,7 +34,9 @@ const nextConfig: NextConfig = {
     '/otobus-hatlari/kocaeli*': ['./src/data/regional/kocaeli.json.gz'],
     '/otobus-hatlari/kocaeli/*': ['./src/data/regional/kocaeli.json.gz'],
     '/vapur-hatlari/kocaeli': ['./src/data/regional/kocaeli.json.gz'],
-    '/sitemaps/*': ['./src/data/regional/kocaeli.json.gz'],
+    '/minibus-hatlari': ['./src/data/minibus-cities/*.json.gz'],
+    '/minibus-hatlari/**': ['./src/data/minibus-cities/*.json.gz'],
+    '/sitemaps/*': ['./src/data/regional/kocaeli.json.gz', './src/data/minibus-cities/*.json.gz'],
   },
   images: {
     remotePatterns: [

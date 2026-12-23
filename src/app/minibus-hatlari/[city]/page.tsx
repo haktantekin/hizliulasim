@@ -1,3 +1,5 @@
+import CityMinibusPage, { cityMinibusMetadata } from '@/components/minibus/CityMinibusPage';
+import {minibusProvince} from '@/services/cityMinibuses';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
@@ -20,6 +22,8 @@ type PageProps = { params: Promise<{ city: string }> };
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { city: citySlug } = await params;
+  const province = minibusProvince(citySlug);
+  if (province) return cityMinibusMetadata(province);
   const city = getSupportedMinibusCity(citySlug);
   if (!city) return { title: 'Minibüs Hatları Bulunamadı', robots: { index: false, follow: false } };
 
@@ -45,6 +49,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
 export default async function MinibusCityPage({ params }: PageProps) {
   const { city: citySlug } = await params;
+  const province = minibusProvince(citySlug);
+  if (province) return <CityMinibusPage city={province} />;
   const city = getSupportedMinibusCity(citySlug);
   if (!city) notFound();
 

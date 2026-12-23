@@ -149,6 +149,7 @@ export function buildSitemapGroups({
   ankaraBusCodes = [],
   izmirBusCodes = [],
   eskisehirBusSlugs = [],
+  minibusPaths = [],
   regionalSlugs = [],
   gaziantepBusCodes = [],
   konyaBusCodes = [],
@@ -164,6 +165,7 @@ export function buildSitemapGroups({
   ankaraBusCodes?: string[];
   izmirBusCodes?: string[];
   eskisehirBusSlugs?: string[];
+  minibusPaths?: string[];
   regionalSlugs?: string[];
   gaziantepBusCodes?: string[];
   konyaBusCodes?: string[];
@@ -270,6 +272,9 @@ export function buildSitemapGroups({
 
   for (const path of busPaths) addEntry(path, 'otobus-hatlari');
   addEntry('/minibus-hatlari', 'minibus-hatlari');
+  for (const path of minibusPaths) {
+    if (/^[a-z0-9-]+(?:\/[a-z0-9-]+)?$/.test(path)) addEntry('/minibus-hatlari/' + path, 'minibus-hatlari');
+  }
   addEntry('/minibus-hatlari/istanbul', 'minibus-hatlari');
   addEntry('/minibus-hatlari/ankara', 'minibus-hatlari');
   for (const { slug } of [...ankaraMinibusDistricts, ...ankaraMinibusLines]) {

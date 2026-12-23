@@ -7,6 +7,7 @@ import { getGaziantepSitemapCodes } from '@/services/gaziantep';
 import { getKonyaBusSitemapCodes } from '@/services/konya-bus';
 import { getAdanaBusSitemapCodes } from '@/services/adana-bus';
 import { getMetroLineCodes } from '@/services/metro';
+import { minibusPaths } from '@/services/cityMinibuses';
 import { loadSitemapGroups } from '@/lib/sitemapData';
 import { buildStopSitemap, serializeUrlSet, type SitemapEntry } from '@/lib/sitemapEngine';
 
@@ -33,6 +34,7 @@ export async function GET(
       entries = buildStopSitemap('https://hizliulasim.com', await getStopGroups());
     } else {
       const groups = await loadSitemapGroups({
+        minibusPaths: groupName === 'minibus-hatlari' ? await minibusPaths() : [],
         getBusCodes: async () => groupName === 'otobus-hatlari'
           ? requireCodes((await getIstanbulLines()).lines.map(({ code }) => code)) : [],
         ...(groupName === 'otobus-hatlari' && {
