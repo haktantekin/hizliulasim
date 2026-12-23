@@ -6,6 +6,7 @@ import { walkingRoutesPath, walkingRoutesTitle } from './walkingRoutes.ts';
 export type DrawerIconKey =
   | 'home'
   | 'map'
+  | 'clock'
   | 'bus'
   | 'minibus'
   | 'navigation'
@@ -54,14 +55,14 @@ const walkingRoutesDrawerItem = {
 export const headerDrawerItems = [
   { href: '/', icon: 'home', label: 'Ana Sayfa' },
   { href: '/ulasim-rehberi', icon: 'map', label: 'Ulaşım Rehberi' },
-  walkingRoutesDrawerItem,
+  { href: '/saat-bilgileri', icon: 'clock', label: 'Saat Bilgileri' },
   { href: '/otobus-hatlari', icon: 'bus', label: 'Otobüs Hatları' },
-  { href: '/otobus-duraklari', icon: 'bus', label: 'Otobüs Durakları' },
   { href: '/minibus-hatlari', icon: 'minibus', label: 'Minibüs Hatları' },
   { href: '/yol-tarifi', icon: 'navigation', label: 'Yol Tarifi' },
   transitFareDrawerItem,
   { href: '/rayli-sistemler', icon: 'train', label: 'Raylı Sistemler' },
   { href: '/vapur-hatlari', icon: 'ship', label: 'Vapur Hatları' },
+  walkingRoutesDrawerItem,
   { href: '/sarj-istasyonlari', icon: 'charging', label: 'Şarj İstasyonları' },
   { href: '/otopark-ucretleri', icon: 'parking', label: 'Otopark Ücretleri' },
   { href: '/tuvaletler', icon: 'toilets', label: 'Yakınımdaki Tuvaletler' },
@@ -74,14 +75,14 @@ export const headerDrawerItems = [
 export const bottomDrawerItems = [
   { href: '/', icon: 'home', label: 'Ana Sayfa' },
   { href: '/ulasim-rehberi', icon: 'map', label: 'Ulaşım Rehberi' },
-  walkingRoutesDrawerItem,
+  { href: '/saat-bilgileri', icon: 'clock', label: 'Saat Bilgileri' },
   { href: '/otobus-hatlari', icon: 'bus', label: 'Otobüs Hatları' },
-  { href: '/otobus-duraklari', icon: 'bus', label: 'Otobüs Durakları' },
   { href: '/minibus-hatlari', icon: 'minibus', label: 'Minibüs Hatları' },
   { href: '/yol-tarifi', icon: 'navigation', label: 'Yol Tarifi' },
   transitFareDrawerItem,
   { href: '/rayli-sistemler', icon: 'train', label: 'Raylı Sistemler' },
   { href: '/vapur-hatlari', icon: 'ship', label: 'Vapur Hatları' },
+  walkingRoutesDrawerItem,
   { href: '/sarj-istasyonlari', icon: 'charging', label: 'Şarj İstasyonları' },
   { href: '/otopark-ucretleri', icon: 'parking', label: 'Otopark Ücretleri' },
   { href: '/tuvaletler', icon: 'toilets', label: 'Yakınımdaki Tuvaletler' },

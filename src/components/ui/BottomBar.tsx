@@ -4,7 +4,7 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
-import { Home, Bus, BusFront, Map, ParkingCircle, Menu, X, User, UserPlus, LogIn, LogOut, Mail, Ship, TrainFront, Zap, Navigation, Accessibility, Trash2, Toilet, Cross, ShieldCheck, UtensilsCrossed, Calculator, Footprints } from 'lucide-react';
+import { Home, Bus, BusFront, Map, Clock, ParkingCircle, Menu, X, User, UserPlus, LogIn, LogOut, Mail, Ship, TrainFront, Zap, Navigation, Accessibility, Trash2, Toilet, Cross, ShieldCheck, UtensilsCrossed, Calculator, Footprints } from 'lucide-react';
 import { useDrawer } from '../providers/DrawerProvider';
 import { useAppSelector } from '../../store/hooks';
 import { useLogout } from '../../hooks/useAuth';
@@ -19,6 +19,7 @@ import { getBottomBarLayerStyle } from '../../lib/uiLayers';
 const drawerIcons = {
   home: Home,
   map: Map,
+  clock: Clock,
   bus: Bus,
   minibus: BusFront,
   navigation: Navigation,
