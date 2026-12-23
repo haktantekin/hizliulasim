@@ -16,7 +16,7 @@ const EVENTS_HEADER = 'X-Hizliulasim-Analytics-Events';
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const PAGE_SEQUENCE = /^[1-9][0-9]{0,8}$/u;
 
-type AnalyticsEvent = 'page-view' | 'presence' | AnalyticsBodyEvent;
+type AnalyticsEvent = 'page-view' | 'presence' | 'assistant' | AnalyticsBodyEvent;
 
 interface AnalyticsDependencies {
   secret?: string;
@@ -61,7 +61,7 @@ export function createAnalyticsPost(event: AnalyticsEvent, {
       return response;
     }
 
-    if (event !== 'page-view' && event !== 'presence') {
+    if (event !== 'page-view' && event !== 'presence' && event !== 'assistant') {
       if (requestUrl.search || request.headers.has('content-encoding')) return emptyResponse(400);
       if (!upstream || !secret) return emptyResponse(503);
       const activity = await readActivity(request, event);
@@ -91,7 +91,7 @@ export function createAnalyticsPost(event: AnalyticsEvent, {
     }
 
     const tabId = request.headers.get(TAB_HEADER);
-    if (tabId === null ? event === 'presence' : !UUID_V4.test(tabId)) {
+    if (tabId === null ? event !== 'page-view' : !UUID_V4.test(tabId)) {
       return emptyResponse(400);
     }
 
@@ -99,11 +99,12 @@ export function createAnalyticsPost(event: AnalyticsEvent, {
 
     const headers: Record<string, string> = { 'X-Hizliulasim-Analytics-Key': secret };
     if (tabId !== null) headers[TAB_HEADER] = tabId;
-    const path = logOnly ? null : getAnalyticsPublicPath(request.headers.get(PATH_HEADER));
+    const anonymous = logOnly || event === 'assistant';
+    const path = anonymous ? null : getAnalyticsPublicPath(request.headers.get(PATH_HEADER));
     if (path !== null) headers[PATH_HEADER] = path;
-    const sequence = logOnly ? null : request.headers.get(SEQUENCE_HEADER);
+    const sequence = anonymous ? null : request.headers.get(SEQUENCE_HEADER);
     if (tabId !== null && sequence !== null && PAGE_SEQUENCE.test(sequence)) headers[SEQUENCE_HEADER] = sequence;
-    const source = logOnly ? null : request.headers.get(analyticsSourceHeader);
+    const source = anonymous ? null : request.headers.get(analyticsSourceHeader);
     if (tabId !== null && isAnalyticsSource(source)) {
       if (source === 'claude' || source === 'gemini' || source === 'perplexity') {
         headers[analyticsSourceHeader] = source === 'gemini' ? 'google' : 'other';

@@ -6,6 +6,7 @@ import QueryProvider from '../components/prodivers/QueryProvider';
 import ReduxProvider from '../components/providers/ReduxProvider';
 import { DrawerProvider } from '../components/providers/DrawerProvider';
 import BottomBar from '../components/ui/BottomBar';
+import Assistant from '../components/assistant/Assistant';
 import CookieBanner from '../components/ui/CookieBanner';
 import Footer from '../components/ui/Footer';
 import Header from '../components/ui/Header';
@@ -122,6 +123,7 @@ export default function RootLayout({
               <div aria-hidden className="h-16" />
             </div>
             <BottomBar />
+            <Assistant analytics={analyticsEnabled} />
             {analyticsEnabled && <AnonymousPageView />}
             </DrawerProvider>
           </QueryProvider>

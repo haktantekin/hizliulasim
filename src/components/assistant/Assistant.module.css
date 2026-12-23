@@ -1,0 +1,233 @@
+.launch,
+.panel {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: calc(79px + env(safe-area-inset-bottom));
+  font: inherit;
+}
+.launch {
+  z-index: 1090;
+  border: 2px solid white;
+  border-radius: 99px;
+  background: #304269;
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-shadow: 0 4px 18px #12234133;
+  padding: 12px 18px;
+  cursor: pointer;
+  font-size: 15px;
+  font-weight: 600;
+}
+.launch:hover {
+  background: #272445;
+}
+.launch:focus-visible,
+.panel :focus-visible {
+  outline: 3px solid #f26101;
+  outline-offset: 2px;
+}
+:global(body:has(main[data-live-journey-screen], main[data-mobile-download-screen], dialog[open])) .launch {
+  display: none;
+}
+:global(body:has(main[data-transit-map-screen])) .launch {
+  left: 14px;
+  right: auto;
+}
+.panel {
+  margin: 0;
+  left: auto;
+  top: auto;
+  border: 0;
+  border-radius: 23px;
+  padding: 0;
+  background: white;
+  color: #142844;
+  width: min(398px, calc(100vw - 26px));
+  height: min(605px, calc(100dvh - 110px - env(safe-area-inset-bottom)));
+  max-width: none;
+  max-height: none;
+  box-shadow: 0 12px 60px #17254440;
+  overflow: hidden;
+}
+.panel::backdrop {
+  background: rgb(16 31 58 / 0.19);
+}
+.frame {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  font-size: 15px;
+  line-height: 1.42;
+}
+.top,
+.form,
+.loading,
+.choices {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.top {
+  background: #304269;
+  color: white;
+  padding: 15px 12px 15px 19px;
+}
+.top > div {
+  flex: 1;
+  margin-left: 5px;
+  line-height: 1.3;
+}
+.top strong {
+  font-size: 17px;
+  font-weight: 600;
+}
+.top small {
+  display: block;
+  color: #dcebf9;
+  font-size: 12px;
+}
+.panel button {
+  cursor: pointer;
+}
+.panel button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.top button,
+.form button {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.top button:hover {
+  background: #ffffff20;
+}
+.log {
+  position: relative;
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
+  padding: 16px;
+  background: #f3f6fa;
+}
+.user,
+.bot {
+  width: fit-content;
+  max-width: 96%;
+  padding: 13px 15px;
+  margin-bottom: 14px;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  border-radius: 17px;
+}
+.user {
+  background: #304269;
+  color: white;
+  margin-left: auto;
+  border-bottom-right-radius: 4px;
+}
+.bot {
+  background: white;
+  border: 1px solid #e2e8f0;
+  border-bottom-left-radius: 4px;
+}
+.choices {
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.choices button,
+.bot a {
+  background: #eff5fc;
+  color: #254679;
+  font-size: 14px;
+  border-radius: 12px;
+  font-weight: 500;
+  min-height: 38px;
+  padding: 8px 10px;
+  text-align: left;
+}
+.choices button:hover,
+.bot a:hover {
+  background: #d9e8f5;
+}
+.bot a {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 7px;
+  gap: 6px;
+}
+.bot a svg {
+  flex: none;
+}
+.bot summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: #254679;
+  padding-top: 10px;
+}
+.loading {
+  font-size: 13px;
+  color: #445778;
+}
+.loading button {
+  text-decoration: underline;
+}
+.form {
+  padding: 12px 14px;
+  border-top: 1px solid #e6edf4;
+}
+.form input {
+  min-width: 0;
+  flex: 1;
+  font: inherit;
+  font-size: 16px;
+  margin: 0;
+  padding: 10px;
+  border: 1px solid #cad6e5;
+  background: white;
+  border-radius: 14px;
+}
+.form button {
+  background: #f26101;
+  color: white;
+}
+@media (max-width: 640px) {
+  .launch {
+    width: 49px;
+    height: 49px;
+    padding: 0;
+    right: 12px;
+  }
+  .launch span {
+    display: none;
+  }
+  .panel {
+    right: 10px;
+    width: calc(100vw - 20px);
+    bottom: max(12px, env(safe-area-inset-bottom));
+    height: min(590px, 80dvh);
+    max-height: calc(100dvh - 32px - env(safe-area-inset-bottom));
+  }
+}
+@media (max-height: 510px) {
+  .panel {
+    bottom: 6px;
+    height: calc(100dvh - 14px);
+    max-height: none;
+  }
+  .top {
+    padding: 5px 10px;
+  }
+  .form {
+    padding: 6px 12px;
+  }
+}

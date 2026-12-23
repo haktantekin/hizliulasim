@@ -31,6 +31,7 @@ const nextConfig: NextConfig = {
     '/otobus-hatlari/\\[hatKodu\\]': ['./src/data/regional/*.json.gz'],
     '/api/bolgesel/*/*': ['./src/data/regional/*.json.gz'],
     '/api/bolgesel/*': ['./src/data/regional/*.json.gz'],
+    '/api/assistant': ['./src/data/regional/*.json.gz', './src/data/minibus-cities/*.json.gz', './src/data/gaziantep*.gz'],
     '/otobus-hatlari/kocaeli*': ['./src/data/regional/kocaeli.json.gz'],
     '/otobus-hatlari/kocaeli/*': ['./src/data/regional/kocaeli.json.gz'],
     '/vapur-hatlari/kocaeli': ['./src/data/regional/kocaeli.json.gz'],
