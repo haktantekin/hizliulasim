@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Hızlı Ulaşım – Bölgesel Açık Veri Önbelleği
  * Description: Sabit belediye veri dosyalarını günlük içe aktarma işlemi için sıkıştırarak önbelleğe alır.
- * Version: 1.0.5
+ * Version: 1.0.6
  */
 namespace HizliUlasim\Regional;
 
@@ -65,6 +65,26 @@ function serve(\WP_REST_Request $request) {
                 return new \WP_Error('upstream', 'Kaynak kullanılamıyor', ['status'=>502,'reason'=>$reason]);
             }
             clearstatcache(true,$tmp);
+            // Only the two public line selectors, street descriptions and map links.
+            if (str_starts_with($url, 'https://eskisehir.bel.tr/')) {
+                $markup = file_get_contents($tmp,false,null,0,2000000);
+                if (!preg_match('//u', $markup)) {
+                    $markup = function_exists('iconv') ? iconv('ISO-8859-9','UTF-8//IGNORE',$markup) : '';
+                }
+                $index = str_ends_with($url, '/minibus-guzergahlari');
+                $pattern = $index
+                    ? '~<select\b[^>]*name="otobus_hat_renk"[^>]*>.*?</select>~is'
+                    : '~<div class="guzergah-body"[^>]*>.*?</div>|<img\b[^>]*class="hat-resmi"[^>]*>~is';
+                preg_match_all($pattern, $markup, $parts);
+                $body = wp_kses(implode("\n",$parts[0]), [
+                    'select'=>[], 'option'=>['value'=>true], 'div'=>['class'=>true],
+                    'img'=>['class'=>true,'src'=>true], 'br'=>[],
+                ], ['https']);
+                if (!$body || !file_put_contents($tmp,$body)) {
+                    return new \WP_Error('empty','Eskişehir minibüs verisi alınamadı',['status'=>502]);
+                }
+                clearstatcache(true,$tmp);
+            }
             // Keep Aydin's public route table and timetable cells, never whole pages.
             if (str_starts_with($url, 'https://aydin.bel.tr/detail/')) {
                 $markup = file_get_contents($tmp,false,null,0,2000000);

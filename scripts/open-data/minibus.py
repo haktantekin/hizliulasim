@@ -12,6 +12,7 @@ import time
 from urllib.parse import urljoin, urlparse, parse_qs
 
 from bs4 import BeautifulSoup
+from regional import download
 
 OUT = Path('src/data/minibus-cities')
 TODAY = dt.datetime.now(dt.timezone(dt.timedelta(hours=3))).date().isoformat()
@@ -37,6 +38,10 @@ def link(base, href):
 def page(url):
     if url in FIXTURES:
         body = FIXTURES[url].read_bytes()
+    elif urlparse(url).hostname == 'eskisehir.bel.tr':
+        # The municipality is not consistently reachable from the CI region.
+        time.sleep(.45)
+        body = download(url, 'eskisehir-minibus', 'eskisehir.bel.tr')
     else:
         time.sleep(.45)
         body = subprocess.check_output([
