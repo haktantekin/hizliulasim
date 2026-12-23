@@ -808,7 +808,7 @@ function PlannerControls({
             </section>
           </div>
         )}
-        <section ref={resultsRef} aria-label={showRouteResult ? 'Rota sonucu' : undefined}
+        <section ref={resultsRef} data-assistant-clearance aria-label={showRouteResult ? 'Rota sonucu' : undefined}
           data-mobile-hidden={!showMobileRouteResult && !savedPanel && !nearbyAnchor && !journeyStep && !showPharmacyList}
           className={`${styles.results} ${showRouteResult ? (hasRouteActions ? styles.withJourneyStart : '') : styles.singleResult} rounded-2xl border border-gray-200 bg-white shadow-lg`}>
           {savedPanel && (

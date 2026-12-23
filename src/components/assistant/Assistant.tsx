@@ -7,6 +7,7 @@ import type { Answer, Context } from '@/lib/assistant/types';
 import { nextAnalyticsPageIdentity } from '../analytics/browserVisitorSession';
 import { reportAnonymousStatistic } from '../analytics/trafficCheck';
 import styles from './Assistant.module.css';
+import { observeMobilePosition } from './mobilePosition';
 
 type Message = Answer & { user?: boolean };
 const intro: Message = {
@@ -47,6 +48,7 @@ async function recordTrial() {
 }
 export default function Assistant({ analytics }: { analytics: boolean }) {
   const path = usePathname();
+  const launcher = useRef<HTMLButtonElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const history = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLInputElement>(null);
@@ -55,6 +57,9 @@ export default function Assistant({ analytics }: { analytics: boolean }) {
   const [messages, setMessages] = useState<Message[]>([intro]);
   const [busy, setBusy] = useState(false);
   const [opened, setOpened] = useState(false);
+  useEffect(() => {
+    if (launcher.current && !opened) return observeMobilePosition(launcher.current);
+  }, [path, opened]);
   function stop() {
     running.current?.abort();
     running.current = null;
@@ -165,6 +170,7 @@ export default function Assistant({ analytics }: { analytics: boolean }) {
     <>
       <button
         type="button"
+        ref={launcher}
         className={styles.launch}
         aria-label="Ulaşım asistanını aç"
         aria-haspopup="dialog"
