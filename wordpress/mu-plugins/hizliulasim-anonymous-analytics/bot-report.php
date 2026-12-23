@@ -486,7 +486,7 @@ function hizliulasim_analytics_render_bot_dashboard(
                     <h3 id="hu-analytics-bot-heading">Günlük bot trafiği</h3>
                     <a href="#hu-analytics-bot-filter"><?php echo esc_html($selected_day_label); ?> · Tarihi değiştir</a>
                 </div>
-                <p class="description">Kendini bot olarak tanıtan araçların sayfa istekleri ayrı sayılır. Bu istekler tekil oturumlara eklenmez.</p>
+                <p class="description">Kendini bot olarak tanıtan araçların ve Google’ın tarama IP’lerinden gelen isteklerin sayısı burada gösterilir. Bu istekler ziyaretçi oturumu oluşturmaz. Google aramasından gelen ziyaretçiler normal şekilde sayılır.</p>
                 <?php if ($daily_bots === null) : ?>
                     <p>Günlük bot trafiği şu anda alınamıyor.</p>
                 <?php elseif (!$daily_bots['bots']) : ?>

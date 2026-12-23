@@ -8,6 +8,7 @@ const signatures = [
   ['googlebot', product(/Googlebot(?:-Image|-News|-Video|-Mobile|-Smartphone|-Desktop)?/)],
   ['google', product(/GoogleOther(?:-Image|-Video)?|Google-(?:InspectionTool|PageRenderer|Read-Aloud|Site-Verification|Safety|CloudVertexBot|Pinpoint)/)],
   ['google', product(/AdsBot-Google(?:-Mobile(?:-Apps)?)?|Mediapartners-Google|Storebot-Google|FeedFetcher-Google|DuplexWeb-Google|GoogleImageProxy|GoogleProducer/)],
+  ['google', product(/PlayStore-Google|Google-(?:Calendar-Importer|Edu|analytics-postbacks)|GoogleDocs; apps-spreadsheets/)],
   ['bing', product(/bingbot|BingPreview|MicrosoftPreview|adidxbot|msnbot(?:-media)?|BingLocalBot/)],
   ['yandex', product(/Yandex(?:[a-z]*Bot|Images|Video|Media|Favicons|Webmaster|Blogs|Direct|Metrika)|YaDirectFetcher/)],
   ['gptbot', product(/GPTBot/)],

@@ -15,3 +15,18 @@ export function addressKey(address) {
   const key = groups(left).padEnd(32 - tail.length, '0') + tail;
   return key.startsWith('00000000000000000000ffff') ? key.slice(24) : key;
 }
+
+/** @param {string} key @param {{ ipv4: string[], ipv6: string[] }} ranges */
+export function inRanges(key, ranges) {
+  const list = key.length === 8 ? ranges.ipv4 : ranges.ipv6;
+  let low = 0;
+  let high = list.length - 1;
+  while (low <= high) {
+    const mid = (low + high) >>> 1;
+    const range = list[mid];
+    if (key < range.slice(0, key.length)) high = mid - 1;
+    else if (key > range.slice(key.length)) low = mid + 1;
+    else return true;
+  }
+  return false;
+}

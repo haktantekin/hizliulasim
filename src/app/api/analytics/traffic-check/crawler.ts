@@ -1,0 +1,12 @@
+import { classifyAnalyticsBot, type AnalyticsBot } from '../../../../lib/analyticsBot.ts';
+import googleCrawlers from './google-crawlers.json' with { type: 'json' };
+import { addressKey, inRanges } from './ip.mjs';
+
+// One reporting decision for the original document and every analytics POST.
+// A crawler range identifies Google, but cannot tell which Google product ran.
+export function analyticsCrawler(headers: Headers, vercelRuntime: boolean): AnalyticsBot | null {
+  const declared = classifyAnalyticsBot(headers.get('user-agent'));
+  if (!vercelRuntime || (declared && declared !== 'other')) return declared;
+  const key = addressKey(headers.get('x-vercel-forwarded-for') ?? '');
+  return key && inRanges(key, googleCrawlers) ? 'google' : declared;
+}

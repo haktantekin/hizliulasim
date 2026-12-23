@@ -26,6 +26,15 @@ async function assertEmpty(response: Response, status = 204) {
   assert.equal(await response.text(), '');
 }
 
+test('Google crawler IPs do not create a second BotID record when a renderer runs JavaScript', async t => {
+  const checkBotId = t.mock.fn(async () => clear);
+  const fetchImpl = t.mock.fn<typeof fetch>(async () => new Response(null, { status: 204 }));
+  const post = createTrafficCheckPost({ ...config, checkBotId, fetchImpl });
+  await assertEmpty(await post(request({ 'x-vercel-forwarded-for': '66.249.66.1', 'User-Agent': 'Mozilla/5.0' })));
+  assert.equal(checkBotId.mock.callCount(), 0);
+  assert.equal(fetchImpl.mock.callCount(), 0);
+});
+
 test('country-log visits do not start a bot check or send a verdict', async t => {
   const checkBotId = t.mock.fn(async () => clear);
   const fetchImpl = t.mock.fn<typeof fetch>(async () => new Response(null, { status: 204 }));

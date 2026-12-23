@@ -5,7 +5,11 @@ import { classifyAnalyticsBot, type AnalyticsBot } from './analyticsBot.ts';
 const chrome = 'Mozilla/5.0 (Linux; Android 15; SM-S928B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36';
 const products: Record<AnalyticsBot, string[]> = {
   googlebot: ['Googlebot', 'googlebot/2.1', 'Googlebot-Image/1.0', 'Googlebot-News', 'Googlebot-Video/1.0'],
-  google: ['GoogleOther-Video', 'Google-InspectionTool/1.0', 'AdsBot-Google-Mobile', 'Storebot-Google', 'Mediapartners-Google', 'FeedFetcher-Google'],
+  google: [
+    'GoogleOther-Video', 'Google-InspectionTool/1.0', 'AdsBot-Google-Mobile', 'Storebot-Google', 'Mediapartners-Google',
+    'FeedFetcher-Google', 'PlayStore-Google', 'Google-Calendar-Importer', 'Google-Edu', 'Google-analytics-postbacks',
+    'GoogleDocs; apps-spreadsheets',
+  ],
   bing: ['bingbot/2.0', 'AdIdxBot/2.0', 'BingPreview/1.0b'],
   yandex: ['YandexBot/3.0', 'YandexImages/3.0', 'YandexRenderResourcesBot/1.0'],
   gptbot: ['GPTBot/1.2'],
@@ -49,6 +53,7 @@ test('leaves browser, app, ambiguous and unrelated product names unclassified', 
     'Mozilla/5.0 (Linux; Android 13; Pixel 7 Build/TP1A; wv) AppleWebKit/537.36 Version/4.0 Chrome/130 Mobile Safari/537.36',
     'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 GSA/300.1 Mobile/15E148 Safari/604.1',
     'Googlebotics/1.0', 'Botany/2.0', 'SpiderMan', 'https://example.test/googlebot/2.1', 'com.example.googlebot',
+    chrome + ' GoogleDocs/1.0', chrome + ' Google-Editor/1.0',
   ]) {
     assert.equal(classifyAnalyticsBot(agent), null, String(agent));
   }

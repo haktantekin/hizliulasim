@@ -1,7 +1,7 @@
 import { isAgentPage } from '../../../lib/agentPaths.ts';
-import { classifyAnalyticsBot } from '../../../lib/analyticsBot.ts';
 import { getAnonymousAnalyticsSecret } from '../../../lib/anonymousAnalyticsSecret.ts';
 import { getAnalyticsPublicPath } from './page-view/path.ts';
+import { analyticsCrawler } from './traffic-check/crawler.ts';
 import { defaultAnalyticsApi, getAnalyticsUpstream } from './upstream.ts';
 
 // Keep a single compatible write while the CMS and the web deployment roll out independently.
@@ -14,13 +14,14 @@ const previousGroups: Record<string, string> = {
 export function createBotReporter({
   secret = getAnonymousAnalyticsSecret(),
   wpApi = defaultAnalyticsApi,
+  vercelRuntime = process.env.VERCEL === '1',
   fetchImpl = fetch,
 } = {}) {
   const endpoint = getAnalyticsUpstream(wpApi, 'bot');
   return function reportBotRequest(request: Request, pathname: string): Promise<void> | null {
     if (!endpoint || !secret || request.method !== 'GET') return null;
     const { headers } = request;
-    const bot = classifyAnalyticsBot(headers.get('user-agent'));
+    const bot = analyticsCrawler(headers, vercelRuntime);
     if (!bot) return null;
     const markdown = pathname.endsWith('.md') && isAgentPage(pathname.slice(0, -3));
     const path = markdown || pathname === '/llms.txt' ? pathname : getAnalyticsPublicPath(pathname);

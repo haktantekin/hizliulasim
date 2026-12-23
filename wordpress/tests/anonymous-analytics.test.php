@@ -1430,6 +1430,11 @@ $_GET = [];
         'bot requests and errors preserve live, daily, monthly, page, source, country and legacy visitor counts');
 
     $saved = $wpdb->botRows;
+    $route = '/otobus-hatlari/gaziantep/t3';
+    check($post($goodHeaders + [$bot => 'google', $path => $route])->status === 204
+        && $wpdb->botRows[$todayKey]['google'][$route]['request_count'] === 1
+        && $visitorData() === $beforeData && $visitorReports() == $beforeReports,
+        'a Google crawler identified by network only appears in the bot report without changing any visitor window');
     $now = (new DateTimeImmutable('2024-01-02 00:05:00', new DateTimeZone('Europe/Istanbul')))->getTimestamp();
     $row = static fn(int $age) => ['request_count' => 1, 'last_seen' => $now - $age];
     $wpdb->botRows = [

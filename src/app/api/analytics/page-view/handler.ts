@@ -1,7 +1,7 @@
 import { getAnonymousAnalyticsSecret } from '../../../../lib/anonymousAnalyticsSecret.ts';
-import { classifyAnalyticsBot } from '../../../../lib/analyticsBot.ts';
 import { defaultAnalyticsApi, getAnalyticsUpstream } from '../upstream.ts';
 import { countryLogOnly, trafficCheckEnabled } from '../traffic-check/config.ts';
+import { analyticsCrawler } from '../traffic-check/crawler.ts';
 import { analyticsNetwork } from '../traffic-check/network.ts';
 import { analyticsPlatform } from './platform.ts';
 import { getAnalyticsPublicPath } from './path.ts';
@@ -53,9 +53,9 @@ export function createAnalyticsPost(event: AnalyticsEvent, {
 
     // Proxy records the original document request, including for non-JS crawlers.
     // A crawler running our client must never start a session or contribute events.
-    if (classifyAnalyticsBot(request.headers.get('user-agent'))) return emptyResponse(204);
     const logOnly = countryLogOnly(request.headers, vercelRuntime);
-    if (logOnly && (event !== 'page-view' || !request.headers.has(TAB_HEADER))) {
+    if (analyticsCrawler(request.headers, vercelRuntime)
+      || (logOnly && (event !== 'page-view' || !request.headers.has(TAB_HEADER)))) {
       const response = emptyResponse(204);
       response.headers.set(EVENTS_HEADER, 'omit');
       return response;

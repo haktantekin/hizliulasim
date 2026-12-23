@@ -110,6 +110,58 @@ test('a crawl is a separate request without an identity, not a page view, presen
   ]);
 });
 
+test('a Google crawler with a browser UA writes just the document to the bot report, never a live session', async t => {
+  const path = '/otobus-hatlari/gaziantep/t3';
+  for (const address of ['66.249.66.1', '::ffff:66.249.66.1', '2001:4860:4801:10::1', '66.249.90.77']) {
+    const fetchImpl = t.mock.fn<typeof fetch>(async () => new Response(null, { status: 204 }));
+    const deps = { ...config, vercelRuntime: true, observeTraffic: true, fetchImpl };
+    const headers = {
+      Origin: siteUrl, 'User-Agent': 'Mozilla/5.0 Chrome/130.0 Safari/537.36', 'x-vercel-forwarded-for': address,
+      'x-vercel-ip-country': 'US', [tabHeader]: tabId, [pathHeader]: path, [analyticsSourceHeader]: 'google',
+    };
+    const report = createBotReporter(deps);
+    await report(new Request(siteUrl + path, { headers }), path);
+    assert.equal(report(new Request(siteUrl + path, { headers: { ...headers, RSC: '1' } }), path), null);
+    for (const event of ['page-view', 'presence', 'activity', 'aggregate', 'guide-map-click'] as const) {
+      const response = await createAnalyticsPost(event, deps)(request({ headers }));
+      assert.equal(response.status, 204);
+      assert.equal(response.headers.get('X-Hizliulasim-Analytics-Events'), 'omit', address);
+      assert.equal(response.headers.has('X-Hizliulasim-Analytics-Check'), false);
+    }
+    assert.equal(fetchImpl.mock.callCount(), 1);
+    const [url, init] = fetchImpl.mock.calls[0].arguments;
+    assert.equal(String(url), 'https://cms.example.com/wp-json/hizliulasim/v1/analytics/bot');
+    assert.deepEqual(Object.fromEntries(new Headers(init?.headers)), {
+      'x-hizliulasim-analytics-bot': 'google', 'x-hizliulasim-analytics-key': config.secret,
+      'x-hizliulasim-analytics-path': path,
+    });
+  }
+});
+
+test('country, Google referrals, Google Cloud and untrusted forwarded addresses cannot hide a visitor', async t => {
+  for (const [vercelRuntime, ip] of [
+    [false, '66.249.66.1'], [true, '66.249.66.1, 192.0.2.1'], [true, '34.1.2.1'],
+    [true, '8.8.8.8'], [true, '2001:4860:4860::8888'], [true, ''], [true, '192.0.2.1'],
+  ] as const) {
+    const fetchImpl = t.mock.fn<typeof fetch>(async () => new Response(null, { status: 204 }));
+    const deps = { ...config, vercelRuntime, fetchImpl };
+    const path = '/otobus-hatlari/gaziantep/t3';
+    const headers = {
+      Origin: siteUrl, 'User-Agent': 'Mozilla/5.0 GSA/300.1', 'x-vercel-forwarded-for': ip,
+      'x-forwarded-for': '66.249.66.1', 'x-vercel-ip-country': 'GB', [analyticsSourceHeader]: 'google',
+      [tabHeader]: tabId, [pathHeader]: path,
+    };
+    assert.equal(createBotReporter(deps)(new Request(siteUrl + path, { headers }), path), null);
+    for (const event of ['page-view', 'presence'] as const) {
+      const response = await createAnalyticsPost(event, deps)(request({ headers }));
+      assert.equal(response.status, 204);
+      assert.equal(response.headers.has('X-Hizliulasim-Analytics-Events'), false);
+    }
+    assert.equal(fetchImpl.mock.callCount(), 2);
+    assert.equal(new Headers(fetchImpl.mock.calls[0].arguments[1]?.headers).get(analyticsSourceHeader), 'google');
+  }
+});
+
 test('a person opening a Google result still counts as a visitor and cannot inject a bot classification', async (t) => {
   const fetchImpl = t.mock.fn<typeof fetch>(async () => new Response(null, { status: 204 }));
   const headers = {

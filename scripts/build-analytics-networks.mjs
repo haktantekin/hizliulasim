@@ -61,18 +61,54 @@ function intervals(cidrs) {
   return merged.map(pair => pair.map(x => x.toString(16).padStart(digits, '0')).join(''));
 }
 
-const sets = await Promise.all(Object.entries(feeds).map(async ([name, read]) => {
-  const list = await read();
-  if (list.length < 10 || list.length > 50000) throw new Error('Incomplete feed ' + name);
-  console.log(name, list.length);
-  return list;
-}));
-const all = sets.flat();
-const ipv4 = intervals(all.filter(s => !s.includes(':')));
-const ipv6 = intervals(all.filter(s => s.includes(':')));
-if (ipv4.length < 500 || ipv6.length < 100) throw new Error('Incomplete network list');
-const out = new URL('../src/app/api/analytics/traffic-check/networks.json', import.meta.url);
-const tmp = new URL(out.href + '.tmp');
-await writeFile(tmp, JSON.stringify({ ipv4, ipv6 }, null, 1) + '\n');
-await rename(tmp, out);
-console.log('Analytics hosting ranges', ipv4.length, ipv6.length);
+async function saveRanges(filename, all, minV4, minV6) {
+  const ipv4 = intervals(all.filter(s => !s.includes(':')));
+  const ipv6 = intervals(all.filter(s => s.includes(':')));
+  if (ipv4.length < minV4 || ipv6.length < minV6) throw new Error('Incomplete network list ' + filename);
+  const out = new URL('../src/app/api/analytics/traffic-check/' + filename, import.meta.url);
+  const tmp = new URL(out.href + '.tmp');
+  await writeFile(tmp, JSON.stringify({ ipv4, ipv6 }, null, 1) + '\n');
+  await rename(tmp, out);
+  console.log(filename, ipv4.length, ipv6.length);
+}
+
+async function refreshHosting() {
+  const sets = await Promise.all(Object.entries(feeds).map(async ([name, read]) => {
+    const list = await read();
+    if (list.length < 10 || list.length > 50000) throw new Error('Incomplete feed ' + name);
+    console.log(name, list.length);
+    return list;
+  }));
+  await saveRanges('networks.json', sets.flat(), 500, 100);
+}
+
+// https://developers.google.com/crawling/docs/crawlers-fetchers/verify-google-requests
+// Exclude general Google, cloud hosting and user-triggered fetcher ranges.
+async function refreshGoogleCrawlers() {
+  const sets = await Promise.all(['common', 'special'].map(async name => {
+    const { prefixes } = await load('https://developers.google.com/static/crawling/ipranges/' + name + '-crawlers.json');
+    if (!Array.isArray(prefixes) || prefixes.length > 5000
+      || !['ipv4Prefix', 'ipv6Prefix'].every(key => prefixes.filter(row => row[key]).length >= 10)) {
+      throw new Error('Incomplete Google crawler feed ' + name);
+    }
+    return prefixes.map(({ ipv4Prefix, ipv6Prefix }) => {
+      const cidr = ipv4Prefix || ipv6Prefix;
+      if (typeof cidr !== 'string' || Boolean(ipv4Prefix) === Boolean(ipv6Prefix)
+        || cidr.includes(':') !== Boolean(ipv6Prefix) || Number(cidr.split('/')[1]) < (ipv4Prefix ? 24 : 48)) {
+        throw new Error('Invalid Google crawler prefix');
+      }
+      return cidr;
+    });
+  }));
+  await saveRanges('google-crawlers.json', sets.flat(), 10, 5);
+}
+
+// Refresh independently so a provider outage cannot prevent the other update.
+const jobs = [refreshGoogleCrawlers()];
+if (!process.argv.includes('--google-only')) jobs.push(refreshHosting());
+for (const result of await Promise.allSettled(jobs)) {
+  if (result.status === 'rejected') {
+    console.error(result.reason);
+    process.exitCode = 1;
+  }
+}
