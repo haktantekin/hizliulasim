@@ -1,6 +1,6 @@
 import { catalog } from '@/services/regional';
 import { isOperator } from '@/lib/regional';
-import { kayseri, kayseriLine, manisa, trabzon, tekirdag } from '@/services/operatorLines';
+import { kayseri, kayseriLine, manisa, mersin, trabzon, tekirdag } from '@/services/operatorLines';
 const missing = () => new Response(null, { status: 404 });
 export async function GET(_: Request, { params }: { params: Promise<{ city: string; line: string }> }) {
   const { city, line } = await params;
@@ -17,6 +17,14 @@ export async function GET(_: Request, { params }: { params: Promise<{ city: stri
     const dir = await catalog(city);
     const entry = dir.groups.flatMap((g) => g.items ?? []).find((x) => x.id === line);
     if (!entry) return missing();
+    if (city === 'mersin' && entry.variants) {
+      const directions = await mersin(line, entry.variants);
+      if (!directions.length) throw Error('Operator unavailable');
+      return Response.json(
+        { directions },
+        { headers: { 'Cache-Control': 'public, max-age=60, s-maxage=300' } },
+      );
+    }
     if (entry.blocks?.length || entry.directions?.length)
       return Response.json({ blocks: entry.blocks, directions: entry.directions ?? [] }, { headers });
     if (city !== 'trabzon' && city !== 'tekirdag' && city !== 'manisa') return missing();

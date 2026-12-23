@@ -19,7 +19,8 @@ def manisa_documents(files):
         if not match or not entry['url'].endswith('.xlsx'):
             continue
         code = match[1]
-        stream = io.BytesIO(download(entry['url'], 'manisa-'+code+'.xlsx', 'manisa.bel.tr'))
+        stream = io.BytesIO(download(entry['url'].replace('https://manisa.', 'https://www.manisa.'),
+                                     'manisa-'+code+'.xlsx', 'www.manisa.bel.tr'))
         with zipfile.ZipFile(stream) as archive:
             if sum(f.file_size for f in archive.infolist()) > 10_000_000:
                 raise ValueError('Oversize Manisa workbook')

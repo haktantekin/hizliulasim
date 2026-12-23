@@ -1,4 +1,5 @@
 export const operators = {
+  mersin: ['Mersin', 'Belediye otobüs hatları, duraklar ve sefer saatleri'],
   malatya: ['Malatya', 'MOTAŞ otobüs hatları, haftalık seferler ve duraklar'],
   samsun: ['Samsun', 'SAMULAŞ hatları, sefer saatleri ve duraklar'],
   sakarya: ['Sakarya', 'SAKUS belediye otobüsleri, güzergâhlar ve duraklar'],
@@ -35,6 +36,7 @@ export type TimetableBlock = {
   table?: { value: string; col: number; row: number }[][];
 };
 export type Entry = {
+  variants?: ('G' | 'D')[];
   previousCheck?: string;
   name: string;
   url: string;

@@ -473,7 +473,29 @@ def edirne():
     group('edirne','Edirne Belediyesi',url,[('docs','Güzergâhlar',rows,2)])
 
 
-TASKS={'karaman':karaman,'bilecik':bilecik,'kahramanmaras':maras,'edirne':edirne,
+def mersin():
+    base = 'https://ulasim.mersin.bel.tr/'
+    body = subprocess.check_output([CURL, '--compressed', '-fsS', '--max-time', '24', '--connect-timeout', '10',
+                                    '--max-filesize', '1500000', '--retry', '1', '--retry-all-errors',
+                                    '-d', 'aranan=TUM&tipi=hatbilgisi', base+'ajax/bilgi.php'])
+    routes = {}
+    for r in json.loads(body):
+        code, side = r['hat_no']['0'], r['hat_yon']['0']
+        if not re.fullmatch('[A-Z0-9-]{1,14}', code) or side not in ('G', 'D'):
+            continue
+        routes.setdefault(code, {})[side] = r
+    items = []
+    for code, directions in routes.items():
+        first = directions.get('G') or directions['D']
+        items.append(item(code+' · '+first['hat_adi']['0'], base+'tarifeler', first['bolge']['0'],
+                          id=code, variants=[side for side in ('G','D') if side in directions]))
+    counts = dict(lines=len(items), directions=sum(len(row['variants']) for row in items))
+    publish('mersin', dict(publisher='Mersin Büyükşehir Belediyesi', source=base+'geneltarifeler',
+                           checked=TODAY, groups=[dict(label='Hatlar',items=items)]),
+            counts, dict(lines=100,directions=195))
+
+
+TASKS={'mersin':mersin,'karaman':karaman,'bilecik':bilecik,'kahramanmaras':maras,'edirne':edirne,
        'gumushane':gumushane,'aksaray':aksaray,'kilis':kilis,'malatya':malatya,'samsun':samsun,'sakarya':sakarya,'karabuk':karabuk,'rize':rize,'nevsehir':nevsehir,'siirt':siirt,'adiyaman':adiyaman}
 if __name__=='__main__':
     with ThreadPoolExecutor(5) as pool:

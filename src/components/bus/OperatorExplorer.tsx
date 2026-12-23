@@ -140,6 +140,14 @@ function Detail({ city, entry, back }: { city: Operator; entry: Entry; back: () 
           edin.
         </p>
       )}
+      {city === 'mersin' && (
+        <p className="mt-2 text-sm">
+          Servis dışı veya arızalı olarak işaretlenen kalkışlar gerçekleşmeyebilir.{' '}
+          <a className={link} {...external} href="https://ulasim.mersin.bel.tr/hatveguzergahlar">
+            Belediyenin güzergâh haritası ↗
+          </a>
+        </p>
+      )}
       {city === 'samsun' && (
         <p className="mt-2 text-sm">
           Yıldızlı seferlerde güzergâh değişebilir. Ayrıntılar için SAMULAŞ sayfasını kontrol edin.
