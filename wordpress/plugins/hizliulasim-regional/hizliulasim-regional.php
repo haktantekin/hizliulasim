@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Hızlı Ulaşım – Bölgesel Açık Veri Önbelleği
  * Description: Sabit belediye veri dosyalarını günlük içe aktarma işlemi için sıkıştırarak önbelleğe alır.
- * Version: 1.0.4
+ * Version: 1.0.5
  */
 namespace HizliUlasim\Regional;
 
@@ -139,7 +139,62 @@ function serve(\WP_REST_Request $request) {
     readfile($file);
     exit;
 }
+// Only public schedule and stop fields from the municipal passenger form.
+function mersin_form(array $form, array $fields): ?array {
+    $response = wp_safe_remote_post('https://ulasim.mersin.bel.tr/ajax/bilgi.php', [
+        'body'=>$form, 'timeout'=>9, 'redirection'=>0, 'limit_response_size'=>1500000,
+    ]);
+    if (is_wp_error($response) || wp_remote_retrieve_response_code($response)!==200) return null;
+    $rows = json_decode(wp_remote_retrieve_body($response), true);
+    if ($rows === 0 || $rows === '0') return [];
+    if (!is_array($rows)) return null;
+    $out = [];
+    foreach ($rows as $row) {
+        $entry = [];
+        foreach ($fields as $field) {
+            $value = $row[$field][0] ?? '';
+            if (is_scalar($value)) $entry[$field] = [sanitize_text_field((string)$value)];
+        }
+        $out[] = $entry;
+    }
+    return $out;
+}
+
+function mersin_public(\WP_REST_Request $request) {
+    $error = new \WP_Error('unavailable','Belediye verisi alınamadı', ['status'=>503]);
+    $lines = get_transient('hu_mersin_lines_v1');
+    if (!$lines) {
+        $lines = mersin_form(['aranan'=>'TUM','tipi'=>'hatbilgisi'], ['hat_no','hat_yon','hat_adi','bolge']);
+        if (!$lines || count($lines)<195) return $error;
+        set_transient('hu_mersin_lines_v1',$lines,6*HOUR_IN_SECONDS);
+    }
+    $id = $request->get_url_params()['id'];
+    if ($id === 'lines') return rest_ensure_response($lines);
+    $valid = false;
+    foreach ($lines as $row) {
+        if ($id === $row['hat_no'][0].'-'.$row['hat_yon'][0]) {
+            $valid = true;
+            break;
+        }
+    }
+    if (!$valid) return new \WP_Error('unknown_line','Hat bulunamadı',['status'=>404]);
+    $key = 'hu_mersin_v1_'.$id;
+    $entry = get_transient($key);
+    if (!$entry) {
+        $times = mersin_form(['hat_no'=>$id,'tipi'=>'tarifeler'],
+            ['tarife_gun','saat','durum','baslik','aciklama','tarife_turu','tarife_not']);
+        $stops = mersin_form(['hatno'=>$id,'tipi'=>'hatdurak'],['enlem','boylam','durak_no','durak_adi']);
+        if ($times===null || $stops===null) return $error;
+        $entry = ['times'=>$times,'stops'=>$stops];
+        set_transient($key,$entry,6*HOUR_IN_SECONDS);
+    }
+    return rest_ensure_response($entry);
+}
+
 add_action('rest_api_init', static function () {
+    register_rest_route('hizliulasim/v1','/regional-mersin/(?P<id>lines|[A-Z0-9-]{1,14}-[GD])',[
+        'methods'=>'GET','permission_callback'=>'__return_true','callback'=>__NAMESPACE__.'\\mersin_public'
+    ]);
     register_rest_route('hizliulasim/v1','/regional-file/(?P<id>[a-f0-9]{64})',[
         'methods'=>'GET','permission_callback'=>'__return_true','callback'=>__NAMESPACE__.'\\serve'
     ]);

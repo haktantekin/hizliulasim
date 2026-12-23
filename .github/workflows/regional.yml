@@ -33,6 +33,11 @@ jobs:
             git fetch origin refs/heads/regional-data:refs/remotes/origin/regional-data
             git worktree add -b regional-data ../catalog origin/regional-data
             cp ../catalog/*.json.gz ../catalog/calendars.json src/data/regional/
+            # The first Mersin file had a directory only. Seed the complete
+            # validated snapshot until the first full scheduled refresh.
+            if ! gzip -dc src/data/regional/mersin.json.gz | grep '"linesDetails"' >/dev/null; then
+              git show HEAD:src/data/regional/mersin.json.gz > src/data/regional/mersin.json.gz
+            fi
           else
             git worktree add --orphan -b regional-data ../catalog
             echo '{"ignoreCommand":"exit 0"}' > ../catalog/vercel.json

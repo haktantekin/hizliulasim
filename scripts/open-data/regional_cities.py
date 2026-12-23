@@ -483,17 +483,38 @@ def mersin():
                                       '--max-filesize','1500000','--retry','1','--retry-all-errors',
                                       '-d',params,base+'ajax/bilgi.php'])
         return json.loads(raw)
+    def mirror(key):
+        time.sleep(.35)
+        target = 'https://cms.hizliulasim.com/wp-json/hizliulasim/v1/regional-mersin/'+key
+        raw = subprocess.check_output([CURL,'--compressed','-fsS','--max-time','24','--connect-timeout','7',
+                                       '--max-filesize','1500000','--retry','1','--retry-all-errors',target])
+        return json.loads(raw)
     routes = {}
-    for r in post('aranan=TUM&tipi=hatbilgisi','mer-lines'):
-        code, side = r['hat_no']['0'], r['hat_yon']['0']
+    use_cms = not CACHE
+    if use_cms:
+        try:
+            rows = mirror('lines')
+            if not isinstance(rows,list) or len(rows)<195:
+                raise ValueError('Incomplete Mersin index')
+        except (subprocess.CalledProcessError,ValueError):
+            use_cms = False
+    if not use_cms:
+        rows = post('aranan=TUM&tipi=hatbilgisi','mer-lines')
+    for r in rows:
+        code, side = r['hat_no'][0 if use_cms else '0'], r['hat_yon'][0 if use_cms else '0']
         if re.fullmatch('[A-Z0-9-]{1,14}',code) and side in ('G','D'):
             routes.setdefault(code,{})[side] = r
     def field(r,k):
-        return str((r.get(k) or {}).get('0') or '').strip()
+        value = r.get(k) or {}
+        return str((value[0] if isinstance(value,list) else value.get('0')) or '').strip()
     def fetch_direction(side, code):
         key = code+'-'+side
-        times = post('hat_no='+key+'&tipi=tarifeler','mersin/'+key)
-        stops = post('hatno='+key+'&tipi=hatdurak','mersin-stops/'+key)
+        if use_cms:
+            pair = mirror(key)
+            times, stops = pair['times'], pair['stops']
+        else:
+            times = post('hat_no='+key+'&tipi=tarifeler','mersin/'+key)
+            stops = post('hatno='+key+'&tipi=hatdurak','mersin-stops/'+key)
         week = [[],[],[]]
         days = ['Haftaiçi','Cumartesi','Pazar']
         for event in times or []:
@@ -511,16 +532,21 @@ def mersin():
             except ValueError:
                 continue
         return dict(label='Gidiş' if side=='G' else 'Dönüş',points=points,path=[],week=week)
-    items=[]
-    for code, variants in routes.items():
+    def get_line(code):
+        variants = routes[code]
         first = variants.get('G') or variants['D']
-        row = item(code+' · '+first['hat_adi']['0'],base+'tarifeler',first['bolge']['0'])
+        row = item(code+' · '+field(first,'hat_adi'),base+'tarifeler',field(first,'bolge'))
         def load(row):
             row['directions']=[fetch_direction(side,code) for side in ('G','D') if side in variants]
             row['directions']=[d for d in row['directions'] if d['points'] or any(d['week'])]
-        items.append(detail(row,load))
-        if sum(bool(r.get('_failed')) for r in items) > 5:
-            raise ValueError('Mersin service unavailable')
+        return detail(row,load)
+    items = []
+    with ThreadPoolExecutor(2 if use_cms else 1) as workers:
+        codes = list(routes)
+        for i in range(0,len(codes),6):
+            items.extend(workers.map(get_line,codes[i:i+6]))
+            if sum(bool(r.get('_failed')) for r in items) > 5:
+                raise ValueError('Mersin service unavailable')
     if sum(any(d['week']) for r in items for d in r.get('directions',[])) < 210:
         raise ValueError('Incomplete Mersin schedules')
     group('mersin','Mersin Büyükşehir Belediyesi',base+'geneltarifeler',[('lines','Hatlar',items,-105)])
