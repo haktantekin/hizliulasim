@@ -1,6 +1,6 @@
-import { roadUrl } from '@/lib/maps/road-url';
+import { placeRoute, roadUrl } from '@/lib/maps/road-url';
 import type { Coordinate } from '@/lib/transit/contracts';
-import { formatDutyPharmacyHours } from '@/lib/transit/duty-pharmacies';
+import { dutyScheduleLabel } from '@/lib/transit/duty-pharmacies';
 import type { TransitMapMarker, TransitMapModel } from '@/lib/transit/map-model';
 import type { TransitMapPoint, TransitPointLayer } from '@/lib/transit/points';
 import { getModePresentation } from '@/lib/transit/presentation';
@@ -179,12 +179,13 @@ export function createTransitPointPopup(
   if (isPharmacy) {
     const pharmacy = point.pharmacy;
     if (pharmacy) {
-      const hours = formatDutyPharmacyHours(pharmacy.opensAt, pharmacy.closesAt);
+      const hours = dutyScheduleLabel(pharmacy);
       for (const description of [
         `${pharmacy.district}, ${pharmacy.province}`,
         pharmacy.address,
         hours,
         pharmacy.phone,
+        pharmacy.alternatePhone,
       ]) {
         if (!description) continue;
         const detail = document.createElement('span');
@@ -193,7 +194,20 @@ export function createTransitPointPopup(
         content.append(detail);
       }
     }
-    if (!coordinatesInRouteSearchArea(point.latitude, point.longitude)) return content;
+    if (pharmacy?.id.startsWith('ea-')) {
+      const source = document.createElement('a');
+      source.textContent = 'Veri: Eczane Adresi';
+      source.href = 'https://eczaneadresi.com/';
+      content.append(source);
+    }
+    if (!coordinatesInRouteSearchArea(point.latitude, point.longitude)) {
+      const link = document.createElement('a');
+      link.href = placeRoute(point);
+      link.textContent = 'Yol Tarifi Al';
+      link.className = 'inline-flex min-h-10 items-center font-semibold underline';
+      content.append(link);
+      return content;
+    }
   }
 
   const select = document.createElement('button');

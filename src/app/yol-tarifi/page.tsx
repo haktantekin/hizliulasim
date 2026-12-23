@@ -72,7 +72,7 @@ export default async function YolTarifiPage({ searchParams }: YolTarifiPageProps
             </nav>
           <DataSourceNotice
             sources={[
-              'ibbOpenData', 'openStreetMap', 'ispark', 'googleMaps',
+              'ibbOpenData', 'openStreetMap', 'ispark', 'googleMaps', 'pharmacySchedule', 'ibbCityMap',
               ...(pilotModes.includes('metro') ? ['metroIstanbul' as const] : []),
               ...(pilotModes.includes('minibus') ? ['ibbMinibus' as const] : []),
             ]}

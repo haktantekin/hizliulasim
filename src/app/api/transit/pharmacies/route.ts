@@ -6,7 +6,7 @@ export async function GET() {
   try {
     const wordpress = process.env.NEXT_PUBLIC_WP_API_URL?.trim() || 'https://cms.hizliulasim.com/wp-json/wp/v2';
     const api = wordpress.replace(/(?:\/wp\/v2)?\/?$/u, '');
-    const endpoint = new URL(`${api}/hizliulasim/v1/duty-pharmacies`);
+    const endpoint = new URL(`${api}/hizliulasim/v1/national-duty-pharmacies`);
     if (!['https:', 'http:'].includes(endpoint.protocol) || endpoint.username || endpoint.password || endpoint.hash || endpoint.search) {
       throw new Error('Invalid duty pharmacy endpoint');
     }

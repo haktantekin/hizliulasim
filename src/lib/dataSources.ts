@@ -239,6 +239,13 @@ export const DATA_SOURCES = {
     description: 'Minibüs ve taksi dolmuş ücret tarifeleri',
     official: true,
   },
+  pharmacySchedule: {
+    name: 'Eczane Adresi',
+    url: 'https://eczaneadresi.com/veri-seti',
+    displayUrl: 'eczaneadresi.com',
+    description: 'Türkiye nöbetçi eczane listesi ve saatleri (CC BY 4.0)',
+    official: false,
+  },
   ibbCityMap: {
     name: 'İBB Şehir Haritası',
     url: 'https://sehirharitasi.ibb.gov.tr/',
@@ -270,4 +277,3 @@ export const DATA_SOURCES = {
 } as const;
 
 export type DataSourceKey = keyof typeof DATA_SOURCES;
-

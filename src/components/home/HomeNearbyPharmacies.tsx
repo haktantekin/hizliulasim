@@ -8,9 +8,10 @@ import { requestCurrentPosition } from '@/lib/browserGeolocation';
 import { homePharmacySectionId } from '@/lib/homeActionLinks';
 import type { Coordinate } from '@/lib/transit/contracts';
 import {
-  dutyPharmacyFinderUrl, formatDutyPharmacyDistance, formatDutyPharmacyHours, nearestDutyPharmacies,
+  dutyPharmacyFinderUrl, formatDutyPharmacyDistance, dutyScheduleLabel, nearestDutyPharmacies,
 } from '@/lib/transit/duty-pharmacies';
 import { dutyPharmaciesQueryKey, fetchDutyPharmacies } from '@/lib/transit/duty-pharmacies-client';
+import PharmacySource from '@/components/pharmacies/PharmacySource';
 import { placeRoute } from '@/lib/maps/road-url';
 
 type LocationState =
@@ -92,14 +93,15 @@ export default function HomeNearbyPharmacies() {
       {error && <p role="status" className="text-sm text-red-800">{error}</p>}
       {collection && (
         <>
+          <PharmacySource />
           {collection.automaticStatus === 'unavailable' && (
             <p role="status" className="text-sm text-red-800">Otomatik eczane listesi geçici olarak alınamıyor.</p>
           )}
           {pharmacies.length > 0 ? (
             <ul aria-label="Yakındaki nöbetçi eczaneler" className="max-h-72 divide-y divide-slate-100 overflow-y-auto overscroll-contain rounded-xl border border-slate-200">
               {pharmacies.map(({ pharmacy, distance }) => {
-                const { id, name, address, district, province, phone, opensAt, closesAt, latitude, longitude } = pharmacy;
-                const hours = formatDutyPharmacyHours(opensAt, closesAt);
+                const { id, name, address, district, province, phone, latitude, longitude } = pharmacy;
+                const hours = dutyScheduleLabel(pharmacy);
                 return (
                   <li key={id} className="min-w-0 px-3 py-2">
                     <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
@@ -110,7 +112,7 @@ export default function HomeNearbyPharmacies() {
                     {(hours || phone) && (
                       <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-gray-700">
                         {hours && <span className="inline-flex items-center gap-1"><Clock3 aria-hidden="true" className="size-3 shrink-0" /> {hours}</span>}
-                        {phone && <span className="inline-flex items-center gap-1"><Phone aria-hidden="true" className="size-3 shrink-0" /> {phone}</span>}
+                        {[phone, pharmacy.alternatePhone].map(number => number && <a key={number} href={'tel:' + number.replace(/[^0-9+]/g, '')} className="inline-flex items-center gap-1 underline"><Phone aria-hidden="true" className="size-3 shrink-0" /> {number}</a>)}
                       </div>
                     )}
                     <Link href={placeRoute({ name, latitude, longitude })} prefetch={false}
@@ -122,7 +124,7 @@ export default function HomeNearbyPharmacies() {
               })}
             </ul>
           ) : collection.automaticStatus !== 'unavailable' && (
-            <p role="status" className="text-sm text-gray-700">Yakınında nöbetçi eczane bulunamadı.</p>
+            <p role="status" className="text-sm text-gray-700">10 km içinde konumu bilinen nöbet kaydı bulunamadı.</p>
           )}
         </>
       )}

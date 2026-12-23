@@ -2,8 +2,10 @@
 
 import { Clock3, LoaderCircle, LocateFixed, MapPin, Phone, Pill, Route, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
+import PharmacySource from '@/components/pharmacies/PharmacySource';
+import { placeRoute } from '@/lib/maps/road-url';
 import { slugify } from '@/lib/slugify';
-import { formatDutyPharmacyDistance, formatDutyPharmacyHours, hasDutyPharmacyCoordinates, type DutyPharmacy } from '@/lib/transit/duty-pharmacies';
+import { formatDutyPharmacyDistance, dutyScheduleLabel, hasDutyPharmacyCoordinates, type DutyPharmacy } from '@/lib/transit/duty-pharmacies';
 import { coordinatesInRouteSearchArea } from '@/lib/transit/route-search-area';
 
 interface TransitPharmacyPanelProps {
@@ -27,6 +29,7 @@ export default function TransitPharmacyPanel({
 }: TransitPharmacyPanelProps) {
   const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
+  const [limit, setLimit] = useState(24);
   const [query, setQuery] = useState('');
   const nearby = nearbyStatus === 'ready';
   const locating = nearbyStatus === 'locating';
@@ -88,13 +91,14 @@ export default function TransitPharmacyPanel({
           </p>
         )}
         {status === 'ready' && (available.length > 1 || query.length > 0) && (
-          <input type="search" value={query} onChange={(event) => setQuery(event.target.value)}
+          <input type="search" value={query} onChange={(event) => { setLimit(24); setQuery(event.target.value); }}
             aria-label="Eczane, il veya ilçe ara" placeholder="Eczane, il veya ilçe ara"
             className="min-h-10 w-full rounded-lg border border-slate-200 px-2.5 text-sm text-gray-800 placeholder:text-gray-500 focus-visible:outline-2 focus-visible:outline-brand-soft-blue" />
         )}
       </header>
 
       <div className="min-h-0 overflow-y-auto overscroll-contain p-2.5">
+        {status === 'ready' && <div className="mb-2"><PharmacySource /></div>}
         {status === 'ready' && automaticUnavailable && (
           <p role="status" className="mb-2 rounded-lg bg-amber-50 px-2.5 py-2 text-sm text-amber-900">Otomatik eczane listesi geçici olarak alınamıyor.</p>
         )}
@@ -113,9 +117,9 @@ export default function TransitPharmacyPanel({
         )}
         {status === 'ready' && (visible.length ? (
           <ul aria-label="Nöbetçi eczane listesi" className="grid gap-2">
-            {visible.map((pharmacy) => {
-              const { id, name, district, province, address, phone, opensAt, closesAt } = pharmacy;
-              const hours = formatDutyPharmacyHours(opensAt, closesAt);
+            {visible.slice(0, limit).map((pharmacy) => {
+              const { id, name, district, province, address, phone } = pharmacy;
+              const hours = dutyScheduleLabel(pharmacy);
               const distanceMeters = nearby ? distanceById?.get(id) : undefined;
               const distance = distanceMeters === undefined ? null : formatDutyPharmacyDistance(distanceMeters);
               return (
@@ -132,12 +136,12 @@ export default function TransitPharmacyPanel({
                     )}
                   </div>
                   <p className="text-sm leading-snug wrap-break-word text-gray-800">{address}</p>
-                  {phone && (
-                    <p className="flex items-start gap-1.5 text-xs leading-snug text-gray-700">
+                  {[phone, pharmacy.alternatePhone].map(number => number && (
+                    <p key={number} className="flex items-start gap-1.5 text-xs leading-snug text-gray-700">
                       <Phone aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
-                      <span className="min-w-0 wrap-break-word"><span className="sr-only">Telefon </span>{phone}</span>
+                      <a href={'tel:' + number.replace(/[^0-9+]/g, '')} className="min-w-0 wrap-break-word underline"><span className="sr-only">Telefon </span>{number}</a>
                     </p>
-                  )}
+                  ))}
                   {hours && (
                     <p className="flex items-start gap-1.5 text-xs leading-snug text-gray-700 tabular-nums">
                       <Clock3 aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
@@ -150,11 +154,16 @@ export default function TransitPharmacyPanel({
                         className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-brand-soft-blue hover:bg-blue-100 focus-visible:outline-2 focus-visible:outline-brand-soft-blue">
                         <MapPin aria-hidden="true" className="size-4 shrink-0 text-red-700" /> Haritada göster
                       </button>
-                      {coordinatesInRouteSearchArea(pharmacy.latitude, pharmacy.longitude) && (
+                      {coordinatesInRouteSearchArea(pharmacy.latitude, pharmacy.longitude) ? (
                         <button type="button" onClick={() => onRouteTo(pharmacy)} aria-label={`Yol Tarifi Al: ${name}`}
                           className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-2 text-xs font-semibold text-brand-dark-blue hover:bg-blue-100 focus-visible:outline-2 focus-visible:outline-brand-soft-blue">
                           <Route aria-hidden="true" className="size-4 shrink-0" /> Yol Tarifi Al
                         </button>
+                      ) : (
+                        <a href={placeRoute(pharmacy)} aria-label={pharmacy.name + ' için yol tarifi al'}
+                          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-2 text-xs font-semibold text-brand-dark-blue">
+                          <Route aria-hidden="true" className="size-4 shrink-0" /> Yol Tarifi Al
+                        </a>
                       )}
                     </div>
                   )}
@@ -168,6 +177,10 @@ export default function TransitPharmacyPanel({
               : nearby ? 'Yakınınızda nöbetçi eczane bulunamadı.' : 'Henüz nöbetçi eczane kaydı yok.'}
           </p>
         ))}
+        {status === 'ready' && visible.length > limit && (
+          <button type="button" onClick={() => setLimit(count => count + 24)}
+            className="min-h-11 w-full text-sm font-semibold text-brand-soft-blue">Daha fazla göster</button>
+        )}
         {status === 'ready' && visible.some(({ id }) => id.startsWith('ibb-')) && (
           <p className="px-1 pt-2 text-xs text-gray-600">Otomatik kayıtların kaynağı İstanbul Eczacı Odası ve İBB Şehir Haritası.</p>
         )}

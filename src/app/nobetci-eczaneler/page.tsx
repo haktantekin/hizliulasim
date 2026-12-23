@@ -8,7 +8,7 @@ import { canonicalMetadata } from '@/lib/seoMetadata';
 import { dutyPharmacyFinderUrl, dutyPharmacyMapUrl } from '@/lib/transit/duty-pharmacies';
 
 const title = 'Yakınımdaki Nöbetçi Eczaneler';
-const description = 'İstanbul nöbetçi eczanelerini haritada gör, ilçeye göre filtrele veya konumuna göre en yakın eczaneyi bul ve yol tarifi al.';
+const description = 'Türkiye’nin 81 ilinde nöbetçi eczaneleri il ve ilçeye göre filtrele. Nöbet saatlerini, telefon ve adres bilgilerini gör, haritadan yol tarifi al.';
 
 export const metadata: Metadata = {
   ...canonicalMetadata(dutyPharmacyFinderUrl),
@@ -29,8 +29,8 @@ export default function DutyPharmacyFinderPage() {
       </div>
       <Breadcrumb className="mb-5" items={[{ label: title }]} />
       <DutyPharmacyFinder />
-      <DataSourceNotice sources={['ibbCityMap', 'openStreetMap']}
-        note="Otomatik nöbetçi eczane kayıtları İstanbul Eczacı Odası verisinden İBB Şehir Haritası üzerinden alınır." />
+      <DataSourceNotice sources={['pharmacySchedule', 'ibbCityMap', 'openStreetMap']}
+        note="Türkiye nöbet listesi Eczane Adresi üzerinden güncellenir. İstanbul için İBB Şehir Haritası yedek kaynaktır. Konum bilgileri yaklaşık olabilir." />
     </div>
   );
 }
