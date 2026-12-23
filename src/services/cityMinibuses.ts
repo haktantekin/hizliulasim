@@ -78,6 +78,13 @@ function decode(data: Buffer, slug: string): Directory {
     )
   )
     throw new Error('Invalid minibus data');
+  for (const line of d.lines) {
+    line.name = line.name.trim();
+    // The municipal page lists a missing 32S.jpg alongside the valid 32S-.jpg.
+    if (slug === 'eskisehir' && line.maps) {
+      line.maps = line.maps.filter((url) => !url.endsWith('/minibus-yeni2/32S.jpg'));
+    }
+  }
   return d;
 }
 export const cityMinibuses = cache(async (city: Province): Promise<Directory> => {
