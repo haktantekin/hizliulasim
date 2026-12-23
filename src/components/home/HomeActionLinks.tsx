@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import {
   Accessibility, Activity, BookOpenText, Bus, BusFront, Calculator, ChevronRight,
-  Cross, Mail, MapPin, MapPinHouse, Navigation, ParkingCircle, Ship, SquareParking, Toilet, TrainFront,
+  Cross, Fuel, Mail, MapPinHouse, Navigation, ParkingCircle, Ship, SquareParking, Toilet, TrainFront,
   UtensilsCrossed, Zap, type LucideIcon,
 } from 'lucide-react';
 
@@ -27,7 +27,7 @@ const icons = {
   toilets: { Icon: Toilet, color: 'bg-cyan-50 text-cyan-700' },
   pharmacy: { Icon: Cross, color: 'bg-red-50 text-red-600' },
   mail: { Icon: Mail, color: 'bg-slate-100 text-slate-600' },
-  pin: { Icon: MapPin, color: 'bg-teal-50 text-teal-700' },
+  fuel: { Icon: Fuel, color: 'bg-orange-50 text-orange-600' },
   accessiblePlace: { Icon: MapPinHouse, color: 'bg-violet-50 text-violet-600' },
   accessibleParking: { Icon: SquareParking, color: 'bg-violet-50 text-violet-600' },
   accessibility: { Icon: Accessibility, color: 'bg-violet-50 text-violet-600' },

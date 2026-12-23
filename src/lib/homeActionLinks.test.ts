@@ -8,7 +8,6 @@ test('ana sayfa ulaşım kartlarını rehber, günlük hizmetler ve engelsiz eri
     '/ulasim-rehberi',
     '/yol-tarifi',
     '/otobus-hatlari',
-    '/otobus-duraklari',
     '/minibus-hatlari',
     '/vapur-hatlari',
     '/rayli-sistemler',
@@ -17,6 +16,7 @@ test('ana sayfa ulaşım kartlarını rehber, günlük hizmetler ve engelsiz eri
   assert.deepEqual(homeServiceItems.map((item) => item.href), [
     '/ulasim-durumu',
     '/sarj-istasyonlari',
+    '/benzin-istasyonlari',
     '/otopark-ucretleri',
     '/kent-lokantalari',
     '/tuvaletler',

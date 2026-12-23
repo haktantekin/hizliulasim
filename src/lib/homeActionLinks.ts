@@ -1,7 +1,7 @@
 import { cityRestaurantsPath } from './city-restaurants.ts';
 import { transitFarePath, transitFareTitle } from './transit/fare-contract.ts';
 
-export type HomeActionIconKey = 'guide' | 'bus' | 'minibus' | 'ship' | 'train' | 'parking' | 'charging' | 'restaurants' | 'navigation' | 'calculator' | 'status' | 'toilets' | 'pharmacy' | 'mail' | 'pin' | 'accessiblePlace' | 'accessibleParking' | 'accessibility';
+export type HomeActionIconKey = 'guide' | 'bus' | 'minibus' | 'ship' | 'train' | 'parking' | 'charging' | 'restaurants' | 'navigation' | 'calculator' | 'status' | 'toilets' | 'pharmacy' | 'mail' | 'fuel' | 'accessiblePlace' | 'accessibleParking' | 'accessibility';
 
 export type HomeActionItem = {
   href: string;
@@ -26,11 +26,6 @@ export const homeGuideItems = [
     href: '/otobus-hatlari',
     icon: 'bus',
     label: 'Otobüs Hatları',
-  },
-  {
-    href: '/otobus-duraklari',
-    icon: 'pin',
-    label: 'Otobüs Durakları',
   },
   {
     href: '/minibus-hatlari',
@@ -66,9 +61,14 @@ export const homeServiceItems = [
     label: 'Şarj İstasyonları',
   },
   {
+    href: '/benzin-istasyonlari',
+    icon: 'fuel',
+    label: 'Benzin İstasyonları',
+  },
+  {
     href: '/otopark-ucretleri',
     icon: 'parking',
-    label: 'İSPARK Otopark',
+    label: 'Otoparklar',
   },
   {
     href: cityRestaurantsPath,

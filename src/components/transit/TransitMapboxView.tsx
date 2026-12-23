@@ -24,7 +24,7 @@ import {
   type TransitMapInsets,
 } from './transit-explore-map';
 
-const pointLayers = ['toilets', 'guides', 'pharmacies', 'restaurants', 'parking'] as const;
+const pointLayers = ['toilets', 'guides', 'pharmacies', 'restaurants', 'parking', 'fuel'] as const;
 const routeSource = 'transit-journey';
 const landmarkSource = 'transit-route-landmarks';
 const landmarkPin = `${landmarkSource}-pin`;
@@ -334,7 +334,10 @@ export default function TransitMapboxView({
 
   useEffect(() => {
     if (!view || !onPickOrigin) return;
-    const pick = ({lngLat}: MapMouseEvent) => onPickOrigin([lngLat.lat, lngLat.lng]);
+    const pick = ({lngLat, point}: MapMouseEvent) => {
+      if (view.map.queryRenderedFeatures(point, { layers: clickableLayers }).length) return;
+      onPickOrigin([lngLat.lat, lngLat.lng]);
+    };
     view.map.on('click', pick);
     return () => { view.map.off('click', pick); };
   }, [view, onPickOrigin]);

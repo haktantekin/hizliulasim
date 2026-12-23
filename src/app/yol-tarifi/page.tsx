@@ -36,8 +36,9 @@ export default async function YolTarifiPage({ searchParams }: YolTarifiPageProps
   const initialShortcut = shortcut === 'home' || shortcut === 'work' ? shortcut : undefined;
   const layer = query.get('katman');
   const initialPharmaciesOpen = layer === 'eczaneler';
+  const initialFuelOpen = layer === 'benzin-istasyonlari';
   const initialToiletsOpen = layer === 'tuvaletler';
-  if (initialShortcut || initialPharmaciesOpen || initialToiletsOpen) delete initialState.destinationQuery;
+  if (initialShortcut || initialPharmaciesOpen || initialToiletsOpen || initialFuelOpen) delete initialState.destinationQuery;
   const autoStart = !initialShortcut && !initialPharmaciesOpen && !initialState.arrivalAt
     && initialState.origin && initialState.destination;
   if ((initialState.travelMode === 'metro' || initialState.travelMode === 'minibus')
@@ -50,10 +51,11 @@ export default async function YolTarifiPage({ searchParams }: YolTarifiPageProps
         key={JSON.stringify([initialState, initialShortcut, layer, locateOrigin])}
         variant="full"
         initialState={autoStart ? { ...initialState, departureAt: new Date().toISOString() } : initialState}
-        initialLocateOrigin={locateOrigin && !initialShortcut && !initialPharmaciesOpen && !initialToiletsOpen}
+        initialLocateOrigin={locateOrigin && !initialShortcut && !initialPharmaciesOpen && !initialToiletsOpen && !initialFuelOpen}
         initialShortcut={initialShortcut}
         initialPharmaciesOpen={initialPharmaciesOpen}
         initialToiletsOpen={initialToiletsOpen}
+        initialFuelOpen={initialFuelOpen}
         pilotModes={pilotModes}
         mapboxAccessToken={mapboxToken?.startsWith('pk.') ? mapboxToken : undefined}
         sourceNotice={(
@@ -72,7 +74,7 @@ export default async function YolTarifiPage({ searchParams }: YolTarifiPageProps
               ...(pilotModes.includes('metro') ? ['metroIstanbul' as const] : []),
               ...(pilotModes.includes('minibus') ? ['ibbMinibus' as const] : []),
             ]}
-            note={`Toplu taşıma rotaları İETT GTFS verisiyle hesaplanır. Gerektiğinde Google Maps üzerinden ek rota aranır.${pilotModes.length ? ' Pilot hatların kapsamı sınırlıdır ve süreleri tahminidir.' : ''} Tuvalet noktaları İBB ve OpenStreetMap kaynaklarından gelir. AVM, cami ve benzin istasyonu pinleri mekânın konumunu gösterebilir.`}
+            note={`Toplu taşıma rotaları İETT GTFS verisiyle hesaplanır. Gerektiğinde Google Maps üzerinden ek rota aranır.${pilotModes.length ? ' Pilot hatların kapsamı sınırlıdır ve süreleri tahminidir.' : ''} Benzin istasyonları OpenStreetMap verilerine dayanır. Tuvalet noktaları İBB ve OpenStreetMap kaynaklarından gelir. AVM, cami ve benzin istasyonu pinleri mekânın konumunu gösterebilir.`}
             className="mt-2! border-gray-200 bg-white shadow-lg"
           />
           </div>

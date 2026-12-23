@@ -1,4 +1,4 @@
-import { BusFront, Check, Cross, ListChecks, MapPinned, ParkingCircle, Route, SlidersHorizontal, Toilet, Utensils, WifiOff, type LucideIcon } from 'lucide-react';
+import { BusFront, Check, Cross, Fuel, ListChecks, MapPinned, ParkingCircle, Route, SlidersHorizontal, Toilet, Utensils, WifiOff, type LucideIcon } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { offlineTransitRouteUrl } from '@/lib/transit/offline-route';
 import { TRANSIT_POINT_LAYERS } from './transit-explore-map';
@@ -12,11 +12,13 @@ export interface TransitMobileMapMenuProps {
   showPharmacies: boolean;
   showRestaurants: boolean;
   showParking: boolean;
+  showFuel: boolean;
   onToggleGuides: () => void;
   onToggleToilets: () => void;
   onTogglePharmacies: () => void;
   onToggleRestaurants: () => void;
   onToggleParking: () => void;
+  onToggleFuel: () => void;
   hasOfflineRoute: boolean;
   showNearby: boolean;
   nearbyDisabled: boolean;
@@ -41,6 +43,7 @@ const filterItems = {
   toilets: { label: TRANSIT_POINT_LAYERS.toilets.label, icon: Toilet },
   pharmacies: { label: TRANSIT_POINT_LAYERS.pharmacies.label, icon: Cross },
   parking: { label: TRANSIT_POINT_LAYERS.parking.label, icon: ParkingCircle, iconColor: TRANSIT_POINT_LAYERS.parking.color },
+  fuel: { label: TRANSIT_POINT_LAYERS.fuel.label, icon: Fuel, iconColor: TRANSIT_POINT_LAYERS.fuel.color },
   restaurants: { label: TRANSIT_POINT_LAYERS.restaurants.label, icon: Utensils, iconColor: TRANSIT_POINT_LAYERS.restaurants.color },
 } as const;
 
@@ -61,8 +64,8 @@ export function MapFiltersPreview() {
 const itemClass = 'flex min-h-11 w-full items-center gap-2 rounded-lg px-2.5 text-start text-sm font-semibold text-brand-dark-blue hover:bg-blue-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-soft-blue disabled:opacity-50';
 
 export default function TransitMobileMapMenu({
-  previewFilters, showPlanner, onTogglePlanner, showGuides, showToilets, showPharmacies, showRestaurants, showParking,
-  onToggleGuides, onToggleToilets, onTogglePharmacies, onToggleRestaurants, onToggleParking, hasOfflineRoute,
+  previewFilters, showPlanner, onTogglePlanner, showGuides, showToilets, showPharmacies, showRestaurants, showParking, showFuel,
+  onToggleGuides, onToggleToilets, onTogglePharmacies, onToggleRestaurants, onToggleParking, onToggleFuel, hasOfflineRoute,
   showNearby, nearbyDisabled, onToggleNearby, hasRouteResult, showRouteResult, onToggleRouteResult, triggerRef,
 }: TransitMobileMapMenuProps) {
   const menuId = useId();
@@ -98,6 +101,7 @@ export default function TransitMobileMapMenu({
     { ...filterItems.toilets, active: showToilets, toggle: onToggleToilets },
     { ...filterItems.pharmacies, active: showPharmacies, toggle: onTogglePharmacies },
     { ...filterItems.parking, active: showParking, toggle: onToggleParking },
+    { ...filterItems.fuel, active: showFuel, toggle: onToggleFuel },
     { ...filterItems.restaurants, active: showRestaurants, toggle: onToggleRestaurants },
   ];
   const sections = [

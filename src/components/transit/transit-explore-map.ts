@@ -1,3 +1,4 @@
+import { roadUrl } from '@/lib/maps/road-url';
 import type { Coordinate } from '@/lib/transit/contracts';
 import { formatDutyPharmacyHours } from '@/lib/transit/duty-pharmacies';
 import type { TransitMapMarker, TransitMapModel } from '@/lib/transit/map-model';
@@ -55,6 +56,10 @@ export const TRANSIT_POINT_LAYERS = {
   },
   parking: {
     label: 'Otoparklar', color: '#1859b7', pictogram: 'M9.5 17V6.5h3.2a3.2 3.2 0 0 1 0 6.4H9.5',
+  },
+  fuel: {
+    label: 'Benzin İstasyonları', color: '#c2410c',
+    pictogram: 'M5.5 17h9M7 17V6h6v11M7 10h6m0 1h1.5v3.5a1.5 1.5 0 0 0 3 0V9l-2-2m1 1v2h1',
   },
   restaurants: {
     label: 'Kent Lokantaları', color: '#a65014',
@@ -155,11 +160,20 @@ export function createTransitPointPopup(
   title.textContent = point.name;
   content.append(category, title);
 
-  if ((isRestaurant || isParking) && point.address) {
+  if ((isRestaurant || isParking || layer === 'fuel') && point.address) {
     const address = document.createElement('span');
     address.className = 'text-xs wrap-break-word';
     address.textContent = point.address;
     content.append(address);
+  }
+
+  if (layer === 'fuel') {
+    const driving = document.createElement('a');
+    driving.href = roadUrl(point.latitude, point.longitude, point.name, 'driving');
+    driving.textContent = 'Araçla Yol Tarifi Al';
+    driving.className = 'mt-1 inline-flex min-h-10 items-center justify-center rounded-md bg-brand-soft-blue px-3 text-xs font-semibold !text-white hover:bg-brand-dark-blue';
+    content.append(driving);
+    return content;
   }
 
   if (isPharmacy) {

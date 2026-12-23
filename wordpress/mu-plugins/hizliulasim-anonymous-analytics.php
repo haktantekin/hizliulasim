@@ -353,7 +353,7 @@ function hizliulasim_analytics_public_path(?string $path): ?string {
     $path = strtolower(rtrim($path, '/')) ?: '/';
     $public_pages = [
         '/', '/yol-tarifi', '/harita', '/gezi', '/kesfet', '/kategoriler', '/ulasim-durumu',
-        '/ulasim-ucreti-hesaplama', '/nobetci-eczaneler', '/tuvaletler', '/sarj-istasyonlari',
+        '/ulasim-ucreti-hesaplama', '/nobetci-eczaneler', '/benzin-istasyonlari', '/tuvaletler', '/sarj-istasyonlari',
         '/veri-kaynaklari', '/iletisim', '/kunye', '/gizlilik-politikasi', '/cerez-politikasi',
         '/kent-lokantalari', '/kent-lokantalari/istanbul', '/otopark-ucretleri', '/otopark-ucretleri/istanbul',
         '/engelsiz-erisim', '/engelsiz-erisim/engelsiz-mekanlar', '/engelsiz-erisim/engelsiz-otoparklar',

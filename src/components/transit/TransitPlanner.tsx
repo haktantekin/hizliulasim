@@ -86,6 +86,7 @@ export interface TransitPlannerProps {
   initialShortcut?: TransitShortcut;
   initialPharmaciesOpen?: boolean;
   initialToiletsOpen?: boolean;
+  initialFuelOpen?: boolean;
   mapboxAccessToken?: string;
   pilotModes?: readonly TransitPilotMode[];
   sourceNotice?: ReactNode;
@@ -189,9 +190,10 @@ function useMapOverlayInsets(enabled: boolean) {
 
 function PlannerControls({
   variant, fixedDestination, initialState, initialLocateOrigin, initialShortcut, initialPharmaciesOpen,
-  initialToiletsOpen, mapboxAccessToken, pilotModes, sourceNotice,
+  initialToiletsOpen, initialFuelOpen, mapboxAccessToken, pilotModes, sourceNotice,
 }: TransitPlannerProps) {
   const compact = variant !== 'full';
+  const startWithFuel = !compact && !initialShortcut && initialFuelOpen === true;
   const startWithToilets = !compact && !initialShortcut && initialToiletsOpen === true;
   const initialRouteDepartureAt = !compact && !initialShortcut && initialState?.origin && initialState.destination
     ? initialState.departureAt : undefined;
@@ -581,7 +583,7 @@ function PlannerControls({
         <TransitLocationField
           role="origin"
           focusOnEntry={Boolean(!compact && initialState?.destination && !initialState.origin && !initialLocateOrigin
-            && !initialShortcut && !initialPharmaciesOpen && !initialToiletsOpen)}
+            && !initialShortcut && !initialPharmaciesOpen && !initialToiletsOpen && !initialFuelOpen)}
           {...origin}
           allowCurrentLocation={currentLocationButtons.origin}
           savedLocations={compact ? undefined : saved}
@@ -756,7 +758,7 @@ function PlannerControls({
               <h1 className="text-lg leading-tight font-bold whitespace-nowrap text-brand-dark-blue">Yol Tarifi</h1>
               <div className="ml-auto">
                 <ScreenTips screen="planner" onPreview={setTipPreview} auto={!initialLocateOrigin && !initialShortcut && !startWithPharmacies
-                  && !startWithToilets && !initialState?.destinationQuery && !(initialState?.origin && initialState.destination)} />
+                  && !startWithToilets && !startWithFuel && !initialState?.destinationQuery && !(initialState?.origin && initialState.destination)} />
               </div>
               {sourceNotice && (
                 <details className="relative">
@@ -933,6 +935,7 @@ function PlannerControls({
         pharmacyPoints={pharmacyPoints}
         showPharmacyList={showPharmacyList}
         startWithToilets={startWithToilets}
+        startWithFuel={startWithFuel}
         sharedWalkingEndpoints={sharedWalkingEndpoints}
         pharmacyButtonRef={pharmacyButton}
         pharmacyFocus={pharmacyFocus}

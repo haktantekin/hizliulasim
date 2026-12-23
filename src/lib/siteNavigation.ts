@@ -18,6 +18,7 @@ export type DrawerIconKey =
   | 'accessibility'
   | 'toilets'
   | 'pharmacy'
+  | 'fuel'
   | 'restaurants'
   | 'walking'
   | 'mail';
@@ -60,6 +61,7 @@ export const drawerGroups = [
       { href: '/engelsiz-erisim', icon: 'accessibility', label: 'Engelsiz Erişim' },
       { href: '/otopark-ucretleri', icon: 'parking', label: 'Otopark Ücretleri' },
       { href: '/sarj-istasyonlari', icon: 'charging', label: 'Şarj İstasyonları' },
+      { href: '/benzin-istasyonlari', icon: 'fuel', label: 'Benzin İstasyonları' },
       { href: dutyPharmacyFinderUrl, icon: 'pharmacy', label: 'Nöbetçi Eczaneler' },
       { href: cityRestaurantsPath, icon: 'restaurants', label: 'Kent Lokantaları' },
       { href: '/tuvaletler', icon: 'toilets', label: 'Yakınımdaki Tuvaletler' },

@@ -1,7 +1,8 @@
 'use client';
 
+import { useFuelLayer } from './useFuelLayer';
 import DirectionsMap from './DirectionsMap';
-import { BusFront, LocateFixed, LoaderCircle, Minus, Plus, Utensils } from 'lucide-react';
+import { BusFront, Fuel, LocateFixed, LoaderCircle, Minus, Plus, Utensils } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { emitTransitActivity } from '@/lib/activityEvent';
@@ -61,7 +62,7 @@ interface TransitExploreMapProps {
   selectedStep: number | null;
   journeyPosition: TransitMapPosition | null;
   mapInsets?: TransitMapInsets;
-  mobileMenu: Omit<TransitMobileMapMenuProps, 'showGuides' | 'showToilets' | 'showPharmacies' | 'showRestaurants' | 'showParking' | 'onToggleGuides' | 'onToggleToilets' | 'onTogglePharmacies' | 'onToggleRestaurants' | 'onToggleParking' | 'nearbyDisabled' | 'onToggleNearby'> & {
+  mobileMenu: Omit<TransitMobileMapMenuProps, 'showGuides' | 'showToilets' | 'showPharmacies' | 'showRestaurants' | 'showParking' | 'showFuel' | 'onToggleFuel' | 'onToggleGuides' | 'onToggleToilets' | 'onTogglePharmacies' | 'onToggleRestaurants' | 'onToggleParking' | 'nearbyDisabled' | 'onToggleNearby'> & {
     target: HTMLElement | null;
     onCloseNearby: () => void;
   };
@@ -72,6 +73,7 @@ interface TransitExploreMapProps {
   pharmacyPoints: TransitExplorePoint[];
   showPharmacyList: boolean;
   startWithToilets: boolean;
+  startWithFuel: boolean;
   sharedWalkingEndpoints?: { origin: PlannerLocation; destination: PlannerLocation };
   pharmacyFocus: TransitMapPosition | null;
   onTogglePharmacies: () => void;
@@ -84,15 +86,16 @@ export default function TransitExploreMap({
   google, onGoogleReady, onGoogleUnavailable, accessToken, itinerary, selectedStep, journeyPosition, onSelectDestination, onOpenNearby, nearbyButtonRef,
   mapInsets = EMPTY_TRANSIT_MAP_INSETS, mobileMenu, pharmacyPoints, showPharmacyList, pharmacyFocus,
   pharmacyButtonRef, onTogglePharmacies, onClearPharmacyFocus,
-  startWithToilets, sharedWalkingEndpoints,
+  startWithToilets, startWithFuel, sharedWalkingEndpoints,
 }: TransitExploreMapProps) {
   const guides = usePointLayer('guides');
   const toilets = usePointLayer('toilets', startWithToilets);
   const restaurants = usePointLayer('restaurants');
   const parking = usePointLayer('parking');
-  const layers = [guides, toilets, parking, restaurants];
-  const points = useMemo(() => ({ guides: guides.points, toilets: toilets.points, restaurants: restaurants.points, parking: parking.points, pharmacies: pharmacyPoints }),
-    [guides.points, toilets.points, restaurants.points, parking.points, pharmacyPoints]);
+  const fuel = useFuelLayer(startWithFuel);
+  const layers = [guides, toilets, parking, fuel, restaurants];
+  const points = useMemo(() => ({ guides: guides.points, toilets: toilets.points, restaurants: restaurants.points, parking: parking.points, fuel: fuel.points, pharmacies: pharmacyPoints }),
+    [guides.points, toilets.points, restaurants.points, parking.points, fuel.points, pharmacyPoints]);
   const { origin, destination } = sharedWalkingEndpoints ?? {};
   const model = useMemo(() => {
     if (itinerary) return buildTransitMapModel(itinerary, selectedStep);
@@ -170,7 +173,9 @@ export default function TransitExploreMap({
       {[...layers, { layer: 'pharmacies' as const, label: TRANSIT_POINT_LAYERS.pharmacies.label, enabled: showPharmacyList, toggle: onTogglePharmacies }].map(({ layer, label, enabled, toggle }) => (
         <button key={layer} ref={layer === 'pharmacies' ? pharmacyButtonRef : undefined} type="button" aria-pressed={enabled} onClick={toggle}
           className={`inline-flex min-h-9 items-center gap-1.5 rounded-xl px-2.5 text-sm font-semibold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue ${enabled ? 'bg-blue-50 text-brand-dark-blue' : 'text-gray-600 hover:bg-gray-50'}`}>
-          {layer === 'restaurants' ? (
+          {layer === 'fuel' ? (
+            <Fuel aria-hidden="true" className="size-4 shrink-0" color={TRANSIT_POINT_LAYERS.fuel.color} />
+          ) : layer === 'restaurants' ? (
             <Utensils aria-hidden="true" className="size-4 shrink-0" color={TRANSIT_POINT_LAYERS.restaurants.color} />
           ) : (
             <span aria-hidden="true" className="size-2 rounded-full" style={{ backgroundColor: TRANSIT_POINT_LAYERS[layer].color, opacity: enabled ? 1 : 0.35 }} />
@@ -192,6 +197,8 @@ export default function TransitExploreMap({
           showPharmacies={showPharmacyList}
           showRestaurants={restaurants.enabled}
           showParking={parking.enabled}
+          showFuel={fuel.enabled}
+          onToggleFuel={fuel.toggle}
           onToggleGuides={guides.toggle}
           onToggleToilets={toilets.toggle}
           onTogglePharmacies={onTogglePharmacies}

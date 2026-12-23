@@ -61,7 +61,7 @@ export const appleSections = [
   'otobus-hatlari', 'otobus-duraklari', 'minibus-hatlari', 'rayli-sistemler',
   'ulasim-durumu', 'ulasim-ucreti-hesaplama', 'ulasim-rehberi', 'saat-bilgileri',
   'yuruyus-rotalari', 'otopark-ucretleri', 'sarj-istasyonlari', 'kent-lokantalari',
-  'nobetci-eczaneler', 'tuvaletler', 'engelsiz-erisim', 'iletisim', 'kunye',
+  'nobetci-eczaneler', 'benzin-istasyonlari', 'tuvaletler', 'engelsiz-erisim', 'iletisim', 'kunye',
   'gizlilik-politikasi', 'cerez-politikasi', 'veri-kaynaklari', 'arama',
 ];
 
