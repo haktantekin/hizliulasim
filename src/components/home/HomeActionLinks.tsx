@@ -1,5 +1,9 @@
 import Link from 'next/link';
-import { Accessibility, Activity, BookOpenText, Bus, BusFront, Calculator, Cross, Mail, MapPin, Navigation, ParkingCircle, Ship, Toilet, TrainFront, UtensilsCrossed, Zap } from 'lucide-react';
+import {
+  Accessibility, Activity, BookOpenText, Bus, BusFront, Calculator, ChevronRight,
+  Cross, Mail, MapPin, MapPinHouse, Navigation, ParkingCircle, Ship, SquareParking, Toilet, TrainFront,
+  UtensilsCrossed, Zap, type LucideIcon,
+} from 'lucide-react';
 
 import {
   homeAccessibilityItems,
@@ -8,54 +12,49 @@ import {
   type HomeActionIconKey,
 } from '@/lib/homeActionLinks';
 
-const icons: Record<HomeActionIconKey, typeof BookOpenText> = {
-  guide: BookOpenText,
-  bus: Bus,
-  minibus: BusFront,
-  ship: Ship,
-  train: TrainFront,
-  parking: ParkingCircle,
-  charging: Zap,
-  restaurants: UtensilsCrossed,
-  navigation: Navigation,
-  calculator: Calculator,
-  status: Activity,
-  toilets: Toilet,
-  pharmacy: Cross,
-  mail: Mail,
-  pin: MapPin,
-  accessibility: Accessibility,
-};
+const icons = {
+  guide: { Icon: BookOpenText, color: 'bg-violet-50 text-violet-600' },
+  bus: { Icon: Bus, color: 'bg-blue-50 text-blue-600' },
+  minibus: { Icon: BusFront, color: 'bg-cyan-50 text-cyan-700' },
+  ship: { Icon: Ship, color: 'bg-sky-50 text-sky-600' },
+  train: { Icon: TrainFront, color: 'bg-indigo-50 text-indigo-600' },
+  parking: { Icon: ParkingCircle, color: 'bg-blue-50 text-blue-600' },
+  charging: { Icon: Zap, color: 'bg-emerald-50 text-emerald-700' },
+  restaurants: { Icon: UtensilsCrossed, color: 'bg-amber-50 text-amber-700' },
+  navigation: { Icon: Navigation, color: 'bg-orange-50 text-orange-600' },
+  calculator: { Icon: Calculator, color: 'bg-emerald-50 text-emerald-700' },
+  status: { Icon: Activity, color: 'bg-rose-50 text-rose-600' },
+  toilets: { Icon: Toilet, color: 'bg-cyan-50 text-cyan-700' },
+  pharmacy: { Icon: Cross, color: 'bg-red-50 text-red-600' },
+  mail: { Icon: Mail, color: 'bg-slate-100 text-slate-600' },
+  pin: { Icon: MapPin, color: 'bg-teal-50 text-teal-700' },
+  accessiblePlace: { Icon: MapPinHouse, color: 'bg-violet-50 text-violet-600' },
+  accessibleParking: { Icon: SquareParking, color: 'bg-violet-50 text-violet-600' },
+  accessibility: { Icon: Accessibility, color: 'bg-violet-50 text-violet-600' },
+} satisfies Record<HomeActionIconKey, { Icon: LucideIcon; color: string }>;
 
-const groups = {
-  guide: { label: 'Ulaşım rehberi bağlantıları', items: homeGuideItems },
-  services: {
-    label: 'Günlük ulaşım araçları ve engelsiz erişim',
-    items: [...homeServiceItems, ...homeAccessibilityItems],
-  },
-};
+const items = [...homeGuideItems, ...homeServiceItems, ...homeAccessibilityItems];
 
-export default function HomeActionLinks({ group }: { group: keyof typeof groups }) {
-  const { items, label } = groups[group];
-
+export default function HomeActionLinks() {
   return (
-    <nav aria-label={label}>
-      <div className="grid grid-cols-2 gap-3">
-        {items.map((item) => {
-          const Icon = icons[item.icon];
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              prefetch={item.href === '/yol-tarifi' ? false : undefined}
-              className={`flex items-center gap-2 rounded-xl bg-gradient-to-r ${item.gradient} px-3 py-4 text-white transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue sm:gap-3 sm:px-4`}
-            >
-              <Icon aria-hidden className="h-7 w-7 flex-none" />
-              <span className="min-w-0 text-sm font-bold wrap-break-word">{item.label}</span>
-            </Link>
-          );
-        })}
-      </div>
+    <nav aria-labelledby="home-transport-tools" className="grid auto-rows-fr grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3">
+      {items.map(({ href, icon, label }) => {
+        const { Icon, color } = icons[icon];
+        return (
+          <Link
+            key={href}
+            href={href}
+            prefetch={href === '/yol-tarifi' ? false : undefined}
+            className="group flex min-h-16 items-center gap-2 rounded-xl border border-slate-200 bg-white p-2 text-brand-dark-blue shadow-xs transition-colors hover:border-blue-300 hover:bg-blue-50/40 focus-visible:ring-2 focus-visible:ring-brand-dark-blue focus-visible:ring-offset-2 active:bg-blue-50 sm:gap-3 sm:px-4 sm:py-3"
+          >
+            <span className={`grid size-8 shrink-0 place-items-center rounded-lg sm:size-10 sm:rounded-xl ${color}`}>
+              <Icon aria-hidden className="size-5 sm:size-6" />
+            </span>
+            <span className="min-w-0 flex-1 text-sm leading-tight font-semibold wrap-break-word max-[360px]:text-[13px] sm:text-[15px]">{label}</span>
+            <ChevronRight aria-hidden className="hidden size-4 shrink-0 text-slate-400 group-hover:text-brand-soft-blue sm:block" />
+          </Link>
+        );
+      })}
     </nav>
   );
 }

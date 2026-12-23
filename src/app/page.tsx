@@ -43,8 +43,7 @@ export default function Home() {
         <HomeSearchBar />
         <section aria-labelledby="home-transport-tools" className="space-y-3">
           <h2 id="home-transport-tools" className="text-lg font-bold text-brand-dark-blue">Hızlı Ulaşım - Ulaşım Araçları</h2>
-          <HomeActionLinks group="guide" />
-          <HomeActionLinks group="services" />
+          <HomeActionLinks />
           <DistrictIsparkWidget />
         </section>
         <TransitDirectionsWidget />
