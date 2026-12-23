@@ -121,7 +121,14 @@ export function filterLines(lines: Line[], code: string | undefined, terms: stri
 }
 function format(t: string) {
   const hour = Number(t.split(':')[0]);
-  return String(hour % 24).padStart(2, '0') + ':' + t.split(':')[1] + (hour >= 24 ? ' (ertesi gün)' : '');
+  return String(hour % 24).padStart(2, '0') + t.slice(t.indexOf(':')) + (hour >= 24 ? ' (ertesi gün)' : '');
+}
+function availableTime(raw: string) {
+  const match = raw.trim().match(/^(\d{1,2}:[0-5]\d)(?::\d\d)?(\s.*|\*+)?$/);
+  if (!match) return [];
+  const note = match[2]?.trim();
+  if (note && /\b(servis disi|ariza(?:li)?|iptal)\b/.test(fold(note))) return [];
+  return [match[1] + (note && note !== '-' ? ' ' + note : '')];
 }
 function dayKey(s: string) {
   if (/^\d{4}-\d\d-\d\d$/.test(s)) return 'PCCCCCI'[new Date(s + 'T12:00:00+03:00').getUTCDay()];
@@ -174,7 +181,7 @@ export function summarize(line: Line, dirs: Direction[], q: ReturnType<typeof pa
       const dated = /^\d{4}-\d\d-\d\d$/.test(name);
       if (dated && (name < date || ((day === 'today' || day === 'tomorrow') && name !== date))) continue;
       if (desired && ![...dayKey(name)].some((k) => desired.includes(k))) continue;
-      const sorted = [...new Set(raw.flatMap((t) => t.match(/^\d{1,2}:[0-5]\d(?=\s|$|:)/)?.[0] || []))].sort(
+      const sorted = [...new Set(raw.flatMap(availableTime))].sort(
         (a, b) => a.localeCompare(b, 'tr', { numeric: true }),
       );
       if (!sorted.length) continue;
