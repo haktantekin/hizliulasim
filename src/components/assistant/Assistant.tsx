@@ -7,7 +7,7 @@ import type { Answer, Context } from '@/lib/assistant/types';
 import { nextAnalyticsPageIdentity } from '../analytics/browserVisitorSession';
 import { reportAnonymousStatistic } from '../analytics/trafficCheck';
 import styles from './Assistant.module.css';
-import { observeMobilePosition } from './mobilePosition';
+import { enableMobileDrag } from './mobilePosition';
 
 type Message = Answer & { user?: boolean };
 const intro: Message = {
@@ -58,8 +58,8 @@ export default function Assistant({ analytics }: { analytics: boolean }) {
   const [busy, setBusy] = useState(false);
   const [opened, setOpened] = useState(false);
   useEffect(() => {
-    if (launcher.current && !opened) return observeMobilePosition(launcher.current);
-  }, [path, opened]);
+    if (launcher.current) return enableMobileDrag(launcher.current);
+  }, []);
   function stop() {
     running.current?.abort();
     running.current = null;

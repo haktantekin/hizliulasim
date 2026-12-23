@@ -1,159 +1,114 @@
-// Measure only branches that intersect the strip where the mobile launcher can sit.
-// Include painted text and icons, even when they have pointer-events: none.
-const controls = [
-  'button',
-  'summary',
-  'input',
-  'select',
-  'textarea',
-  '[role="button"]',
-  '[role="tab"]',
-  '[contenteditable="true"]',
-  '[data-site-bottom-bar]',
-  '[data-assistant-clearance]',
-  'svg',
-  'img',
-  'video',
-  'iframe',
-  '.leaflet-control',
-  '.mapboxgl-ctrl',
-].join(',');
+const positionKey = 'hu_assistant_position_v1';
+type Position = { x: number; y: number };
+const fraction = (n: number) => Math.min(1, Math.max(0, n));
 
-function placement(button: HTMLButtonElement) {
-  // Unlike the visual rect, offsets don't include the previous transform.
-  const left = button.offsetLeft;
-  const size = button.offsetWidth;
-  const bottom = button.offsetTop + size;
-  const limit = Math.min(window.innerHeight * 0.4, button.offsetTop - 12);
-  const obstacles: DOMRect[] = [];
-  const range = document.createRange();
-  function visit(el: Element) {
-    if (
-      el === button ||
-      el.matches('script,style,link,noscript,dialog:not([open]),.leaflet-map-pane,.mapboxgl-canvas-container')
-    )
-      return;
-    const box = el.getBoundingClientRect();
-    if (!box.width || !box.height) {
-      if (getComputedStyle(el).display !== 'contents') return;
-    } else {
-      if (
-        box.bottom < bottom - size - limit - 6 ||
-        box.top > bottom + 6 ||
-        box.right < left - 6 ||
-        box.left > left + size + 12
-      )
-        return;
-      // Large cards include empty space beside their label. Check their contents instead.
-      if (el.matches(controls) || (el.matches('a[href]') && (box.width < 120 || box.height < 50))) {
-        obstacles.push(box);
-        return;
-      }
-    }
-    for (const child of el.childNodes) {
-      if (child instanceof Element) visit(child);
-      else if (child.nodeType === Node.TEXT_NODE && child.textContent?.trim()) {
-        range.selectNodeContents(child);
-        for (const rect of range.getClientRects()) obstacles.push(rect);
-      }
-    }
+export function readPosition(value: string | null): Position | null {
+  if (!value) return null;
+  try {
+    const point = JSON.parse(value);
+    const valid = (n: unknown) => typeof n === 'number' && n >= 0 && n <= 1;
+    if (valid(point?.x) && valid(point?.y)) return { x: point.x, y: point.y };
+  } catch {
+    /* Ignore invalid preferences. */
   }
-  for (const el of document.body.children) visit(el);
-  return choosePosition({ left, size, bottom, limit, rightSide: left > window.innerWidth / 2 }, obstacles);
+  return null;
 }
 
-type Anchor = { left: number; size: number; bottom: number; limit: number; rightSide: boolean };
-type Obstacle = Pick<DOMRect, 'top' | 'right' | 'bottom' | 'left'>;
-export function choosePosition({ left, size, bottom, limit, rightSide }: Anchor, obstacles: Obstacle[]) {
-  obstacles.sort((a, b) => b.bottom - a.bottom);
-  function fit(x: number, width: number, gap: number) {
-    let y = bottom;
-    for (const r of obstacles) {
-      if (r.bottom <= y - width - gap) break;
-      if (r.left < x + width + gap && r.right > x - gap && r.top < y + gap) y = Math.floor(r.top - gap);
-    }
-    return bottom - y <= limit ? bottom - y : null;
-  }
-  const lift = fit(left, size, 6);
-  if (lift === 0) return { lift, compact: false };
-  // On dense timetables a 44px touch target can still fit in the right margin.
-  if (rightSide) {
-    const compactLift = fit(left + size * 0.1 + 9, size * 0.9, 3);
-    if (compactLift !== null && (lift === null || compactLift + size < lift))
-      return { lift: compactLift, compact: true };
-  }
-  return lift === null ? null : { lift, compact: false };
+export function dragPosition(
+  start: Position,
+  delta: Position,
+  travel: Position,
+  dragging: boolean,
+): Position | null {
+  // Small movements are normal during a tap. Once dragging, returning to
+  // the starting point must still count as a drag.
+  if (!dragging && Math.hypot(delta.x, delta.y) < 7) return null;
+  return {
+    x: fraction((start.x + delta.x) / Math.max(1, travel.x)),
+    y: fraction((start.y + delta.y) / Math.max(1, travel.y)),
+  };
 }
 
-export function observeMobilePosition(button: HTMLButtonElement) {
-  const media = window.matchMedia('(max-width: 640px)');
-  let dispose: (() => void) | undefined;
-  function start() {
-    dispose?.();
-    if (!media.matches) return;
-    let frame = 0;
-    let idle = 0;
+export function enableMobileDrag(button: HTMLButtonElement) {
+  let saved: Position | null = null;
+  try {
+    saved = readPosition(window.localStorage.getItem(positionKey));
+  } catch {
+    /* Storage can be blocked in a private browser. */
+  }
 
-    const viewport = window.visualViewport;
-    function measure() {
-      frame = 0;
-      if (idle || !button.isConnected) return;
-      if (!button.offsetWidth) return;
-      const next = viewport && viewport.height < window.innerHeight * 0.75 ? null : placement(button);
-      if (next) {
-        button.style.setProperty('--assistant-lift', next.lift + 'px');
-        button.toggleAttribute('data-compact', next.compact);
-      }
-      button.toggleAttribute('data-obscured', next === null);
-    }
-    function schedule() {
-      if (!frame && !idle) frame = requestAnimationFrame(measure);
-    }
-    function scroll() {
-      if (!idle) button.setAttribute('data-obscured', '');
-      clearTimeout(idle);
-      idle = window.setTimeout(() => {
-        idle = 0;
-        schedule();
-      }, 125);
-    }
-    const resize = new ResizeObserver(schedule);
-    resize.observe(document.body);
-    resize.observe(button);
-    const content = document.querySelector('[data-site-content]');
-    const updates = new MutationObserver(schedule);
-    if (content) {
-      resize.observe(content);
-      updates.observe(content, {
-        childList: true,
-        subtree: true,
-        attributes: true,
-        attributeFilter: ['aria-expanded', 'hidden', 'data-mobile-hidden'],
-      });
-    }
-    window.addEventListener('resize', schedule);
-    viewport?.addEventListener('resize', schedule);
-    document.addEventListener('scroll', scroll, { capture: true, passive: true });
-    document.addEventListener('toggle', schedule, true);
-    schedule();
-    dispose = () => {
-      cancelAnimationFrame(frame);
-      clearTimeout(idle);
-      resize.disconnect();
-      updates.disconnect();
-      window.removeEventListener('resize', schedule);
-      viewport?.removeEventListener('resize', schedule);
-      document.removeEventListener('scroll', scroll, true);
-      document.removeEventListener('toggle', schedule, true);
-      button.removeAttribute('data-obscured');
-      button.removeAttribute('data-compact');
-      button.style.removeProperty('--assistant-lift');
+  function show(position: Position | null) {
+    // Only mobile CSS uses these values. CSS also handles rotation and safe areas.
+    button.style.setProperty('--assistant-x', position ? String(position.x) : '');
+    button.style.setProperty('--assistant-y', position ? String(position.y) : '');
+  }
+  show(saved);
+  let gesture: { id: number; origin: Position; start: Position; travel: Position; moved: Position | null } | null =
+    null;
+  let ignoreClick = false;
+
+  function down(event: PointerEvent) {
+    if (!event.isPrimary || event.button !== 0) return;
+    ignoreClick = false;
+    if (getComputedStyle(button).touchAction !== 'none') return;
+    const rect = button.getBoundingClientRect();
+    button.setPointerCapture(event.pointerId);
+    gesture = {
+      id: event.pointerId,
+      origin: { x: event.clientX, y: event.clientY },
+      start: { x: rect.left, y: rect.top },
+      travel: {
+        x: document.documentElement.clientWidth - rect.width,
+        y: document.documentElement.clientHeight - rect.height,
+      },
+      moved: null,
     };
   }
-  start();
-  media.addEventListener('change', start);
+  function move(event: PointerEvent) {
+    if (!gesture || gesture.id !== event.pointerId) return;
+    const delta = { x: event.clientX - gesture.origin.x, y: event.clientY - gesture.origin.y };
+    gesture.moved = dragPosition(gesture.start, delta, gesture.travel, !!gesture.moved);
+    if (gesture.moved) show(gesture.moved);
+  }
+  function up(event: PointerEvent) {
+    if (!gesture || gesture.id !== event.pointerId) return;
+    move(event);
+    const position = gesture.moved;
+    gesture = null;
+    if (!position) return;
+    ignoreClick = true;
+    saved = position;
+    try {
+      window.localStorage.setItem(positionKey, JSON.stringify(position));
+    } catch {
+      /* Keep the preference in the current layout. */
+    }
+  }
+  function cancel(event: PointerEvent) {
+    if (gesture?.id !== event.pointerId) return;
+    ignoreClick = !!gesture.moved;
+    gesture = null;
+    show(saved);
+  }
+  function click(event: MouseEvent) {
+    if (!ignoreClick || event.detail === 0) return;
+    ignoreClick = false;
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
+  button.addEventListener('pointerdown', down);
+  button.addEventListener('pointermove', move);
+  button.addEventListener('pointerup', up);
+  button.addEventListener('pointercancel', cancel);
+  button.addEventListener('lostpointercapture', cancel);
+  button.addEventListener('click', click, true);
   return () => {
-    media.removeEventListener('change', start);
-    dispose?.();
+    button.removeEventListener('pointerdown', down);
+    button.removeEventListener('pointermove', move);
+    button.removeEventListener('pointerup', up);
+    button.removeEventListener('pointercancel', cancel);
+    button.removeEventListener('lostpointercapture', cancel);
+    button.removeEventListener('click', click, true);
   };
 }

@@ -1,35 +1,25 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { choosePosition } from './mobilePosition.ts';
+import { dragPosition, readPosition } from './mobilePosition.ts';
 
-const anchor = { left: 329, size: 49, bottom: 741, limit: 328, rightSide: true };
-test('unchanged over a clear margin above navigation', () => {
-  assert.deepEqual(
-    choosePosition(anchor, [
-      { top: 754, bottom: 812, left: 8, right: 382 },
-      { top: 700, bottom: 723, left: 16, right: 300 },
-    ]),
-    { lift: 0, compact: false },
-  );
+const origin = { x: 329, y: 692 };
+const travel = { x: 341, y: 771 };
+
+test('a tap with minor finger jitter does not move the assistant', () => {
+  assert.equal(dragPosition(origin, { x: 3, y: -4 }, travel, false), null);
+  assert.notEqual(dragPosition(origin, { x: 0, y: 0 }, travel, true), null);
 });
-test('clear both the departure disclosure and preceding favorite control', () => {
-  const controls = [
-    { left: 29, right: 361, top: 631, bottom: 677 },
-    { left: 16, right: 374, top: 700, bottom: 768 },
-  ];
-  assert.deepEqual(choosePosition(anchor, controls), { lift: 116, compact: false });
+test('the launcher follows the exact displacement and does not snap to a side', () => {
+  const pos = dragPosition(origin, { x: -213, y: -372 }, travel, false);
+  assert.deepEqual(pos, { x: 116 / 341, y: 320 / 771 });
+  assert.deepEqual(readPosition(JSON.stringify(pos)), pos);
 });
-test('use a smaller edge placement when only the final column of times blocks the default position', () => {
-  assert.deepEqual(choosePosition(anchor, [{ left: 288, right: 339, top: 342, bottom: 755 }]), {
-    lift: 0,
-    compact: true,
-  });
+test('dragging outside the viewport produces bounded relative coordinates', () => {
+  assert.deepEqual(dragPosition(origin, { x: -900, y: 1000 }, travel, false), { x: 0, y: 1 });
+  assert.deepEqual(dragPosition(origin, { x: 450, y: -850 }, travel, false), { x: 1, y: 0 });
 });
-test('map sheet stays clear without moving to the other side', () => {
-  const map = { ...anchor, left: 14, rightSide: false };
-  assert.deepEqual(choosePosition(map, [{ top: 521, bottom: 753, left: 12, right: 378 }]), {
-    lift: 226,
-    compact: false,
-  });
-  assert.equal(choosePosition(map, [{ top: 200, bottom: 753, left: 12, right: 378 }]), null);
+test('missing or corrupt storage falls back to bottom right', () => {
+  for (const value of [null, '', 'null', '{', '{}', '{"x":"0","y":1}', '{"x":-1,"y":0}', '{"x":0,"y":1.3}'])
+    assert.equal(readPosition(value), null);
+  assert.deepEqual(readPosition('{"x":0,"y":1}'), { x: 0, y: 1 });
 });

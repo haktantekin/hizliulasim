@@ -21,7 +21,7 @@ export default function Page() {
         <h2>Oturum ve site işlevleri</h2>
         <p>
           Üye girişi yaptığınızda oturumunuzun sürdürülmesi için çerez kullanılabilir. Tarayıcı depolaması
-          çerez tercihlerinizi, seçtiğiniz ilçeyi ve cihazda sakladığınız rota bilgilerini hatırlayabilir.
+          çerez tercihlerinizi, seçtiğiniz ilçeyi, asistan simgesini ekranda bıraktığınız yeri ve cihazda sakladığınız rota bilgilerini hatırlayabilir.
           Üyelik ve diğer kişisel veri işlemleri hakkında <Link href="/gizlilik-politikasi">Gizlilik Politikası</Link> geçerlidir.
         </p>
 
