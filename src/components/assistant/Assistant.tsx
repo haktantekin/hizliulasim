@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { ArrowUp, MessageCircleMore, RotateCcw, Route, X, ChevronRight, LoaderCircle } from 'lucide-react';
 import type { Answer, Context } from '@/lib/assistant/types';
 import { nextAnalyticsPageIdentity } from '../analytics/browserVisitorSession';
+import { reportAnonymousStatistic } from '../analytics/trafficCheck';
 import styles from './Assistant.module.css';
 
 type Message = Answer & { user?: boolean };
@@ -99,10 +100,17 @@ export default function Assistant({ analytics }: { analytics: boolean }) {
     running.current = task;
     setBusy(true);
     const timer = window.setTimeout(() => task.abort(), 32000);
-    let reply: Answer = { text: 'Şu an yanıt alamadım. Biraz sonra tekrar deneyebilirsin.', choices: [text] };
+    let resolved: Context = { city: 'istanbul' };
+    let reply: Answer = {
+      outcome: 'error',
+      text: 'Şu an yanıt alamadım. Biraz sonra tekrar deneyebilirsin.',
+      choices: [text],
+    };
     try {
       if (text === 'Yol tarifi') {
         reply = {
+          topic: 'directions',
+          outcome: 'clarify',
           text: 'Nereden nereye gitmek istiyorsun? İstanbul’da iki durak, semt veya iskele adı yazabilirsin.',
           choices: ['Üsküdar’dan Yenikapı’ya', 'Kadıköy Beşiktaş vapur'],
           links: [{ label: 'Haritada rota oluştur', href: '/yol-tarifi' }],
@@ -111,6 +119,8 @@ export default function Assistant({ analytics }: { analytics: boolean }) {
         const mini = text.includes('Minibüs');
         context.current = { city: 'istanbul' };
         reply = {
+          topic: mini ? 'mini' : 'schedule',
+          outcome: 'clarify',
           text: mini
             ? 'Şehir ve hat kodunu veya iki semti yaz.'
             : 'Şehir ve hat kodunu yaz. Şehir belirtmezsen İstanbul’da ararım.',
@@ -123,6 +133,7 @@ export default function Assistant({ analytics }: { analytics: boolean }) {
           await import('@/lib/assistant/answer')
         ).answer(text, context.current, task.signal, path);
         if (!task.signal.aborted) {
+          resolved = result.context;
           context.current = result.context;
           reply = result.reply;
         }
@@ -133,6 +144,17 @@ export default function Assistant({ analytics }: { analytics: boolean }) {
       window.clearTimeout(timer);
       if (running.current === task) {
         running.current = null;
+        if (analytics) {
+          const response = task.signal.aborted ? { ...reply, outcome: 'timeout' as const } : reply;
+          void import('@/lib/assistant/report')
+            .then(({ questionSample }) =>
+              reportAnonymousStatistic(
+                '/api/analytics/assistant-question',
+                questionSample(text, resolved, response),
+              ),
+            )
+            .catch(() => {});
+        }
         setMessages((m) => [...m, reply]);
         setBusy(false);
       }

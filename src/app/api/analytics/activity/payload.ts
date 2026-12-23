@@ -1,6 +1,7 @@
 import { getAnalyticsPublicPath } from '../page-view/path.ts';
 import { isAnalyticsSource } from '../page-view/source.ts';
 import { isAggregateSample } from '../../../../lib/aggregateSample.ts';
+import { questionPayload } from '../../../../lib/assistant/statistics.ts';
 
 const tabPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const kinds = new Set([
@@ -36,8 +37,8 @@ function allowed(data: unknown) {
     && Array.isArray(data.events) && data.events.length <= 12 && data.events.every(validEvent);
 }
 
-export type AnalyticsBodyEvent = 'activity' | 'aggregate' | 'guide-map-click';
-const bodyLimits: Record<AnalyticsBodyEvent, number> = { activity: 6144, aggregate: 512, 'guide-map-click': 32 };
+export type AnalyticsBodyEvent = 'activity' | 'aggregate' | 'guide-map-click' | 'assistant-question';
+const bodyLimits: Record<AnalyticsBodyEvent, number> = { activity: 6144, aggregate: 512, 'guide-map-click': 32, 'assistant-question': 192 };
 
 export async function readActivity(request: Request, event: AnalyticsBodyEvent = 'activity') {
   const maxBytes = bodyLimits[event];
@@ -60,6 +61,10 @@ export async function readActivity(request: Request, event: AnalyticsBodyEvent =
     }
     text += decoder.decode();
     const data: unknown = JSON.parse(text);
+    if (event === 'assistant-question') {
+      if (!record(data) || text.split(':').length !== 7) return null;
+      return questionPayload(data);
+    }
     // Both generations are flat. No allowed value contains a colon.
     if (event === 'aggregate' && (!record(data) || text.split(':').length !== Object.keys(data).length + 1)) return null;
     if (event === 'guide-map-click') {

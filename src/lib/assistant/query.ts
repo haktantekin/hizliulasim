@@ -157,6 +157,7 @@ export function summarize(line: Line, dirs: Direction[], q: ReturnType<typeof pa
     ];
     const all = stops.map((d) => d.name + '\n' + d.stops.join(' → ')).join('\n\n');
     return {
+      outcome: !all || (q.terms.length && !hit.length) ? 'empty' : 'ok',
       text:
         heading +
         (hit.length
@@ -181,8 +182,8 @@ export function summarize(line: Line, dirs: Direction[], q: ReturnType<typeof pa
       const dated = /^\d{4}-\d\d-\d\d$/.test(name);
       if (dated && (name < date || ((day === 'today' || day === 'tomorrow') && name !== date))) continue;
       if (desired && ![...dayKey(name)].some((k) => desired.includes(k))) continue;
-      const sorted = [...new Set(raw.flatMap(availableTime))].sort(
-        (a, b) => a.localeCompare(b, 'tr', { numeric: true }),
+      const sorted = [...new Set(raw.flatMap(availableTime))].sort((a, b) =>
+        a.localeCompare(b, 'tr', { numeric: true }),
       );
       if (!sorted.length) continue;
       const label = dir.name + ' · ' + (dated ? name.split('-').reverse().join('.') : name);
@@ -203,6 +204,7 @@ export function summarize(line: Line, dirs: Direction[], q: ReturnType<typeof pa
     }
   }
   return {
+    outcome: lines.length ? 'ok' : 'empty',
     text:
       heading +
       (lines.length

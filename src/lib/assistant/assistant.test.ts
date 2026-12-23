@@ -104,3 +104,99 @@ test('assistant analytics requires the existing session and sends no input or pa
   assert.equal(calls[0].headers.get('X-Hizliulasim-Analytics-Tab'), id);
   assert.equal(calls[0].headers.get('X-Hizliulasim-Analytics-Path'), null);
 });
+import { questionSample } from './report.ts';
+import { questionPayload } from './statistics.ts';
+import { answer } from './answer.ts';
+
+test('chat groups equivalent questions and keeps resolved lines on follow-ups', async (t) => {
+  const line = { code: '500T', id: '500T', name: 'Şifa', href: '/otobus-hatlari/500t' };
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    if (url.includes('&id=')) return Response.json([{ name: 'Şifa', stops: [], days: { Pazar: ['09:00'] } }]);
+    return Response.json([line]);
+  });
+  const signal = new AbortController().signal;
+  for (const input of ['500T son sefer', '500T en son kaçta kalkıyor?']) {
+    const r = await answer(input, initial, signal);
+    assert.deepEqual(questionPayload(questionSample(input, r.context, r.reply)), {
+      question: 'İstanbul · 500T · Son sefer kaçta?',
+      result: 'ok',
+    });
+    const next = await answer('peki pazar', r.context, signal);
+    assert.equal(
+      questionPayload(questionSample('peki pazar', next.context, next.reply))?.question,
+      'İstanbul · 500T · Pazar · Son sefer kaçta?',
+    );
+  }
+  const missing = await answer('500T durakları', initial, signal);
+  assert.equal(missing.reply.outcome, 'empty');
+  const unknown = await answer('999X saatleri', initial, signal);
+  assert.equal(unknown.reply.outcome, 'unknown');
+  assert.equal(questionSample('999X saatleri', unknown.context, unknown.reply).line, '');
+});
+test('summaries exclude personal input and distinguish help requests and failures', () => {
+  const context = { city: 'istanbul', stop: '208831', code: '123456', places: ['Ev adresi'] };
+  const privateText = 'Adresim test@example.org 5551234567 40.987 29.123 208831';
+  const meta = questionSample(privateText, context, { text: '', outcome: 'error' });
+  assert.deepEqual(meta, { topic: 'stopLines', result: 'error', city: '', day: '', line: '', mini: false });
+  for (const [text, topic, result] of [
+    ['Yakında İSPARK', 'ispark', 'location'],
+    ['Yol tarifi', 'directions', 'clarify'],
+    ['Abonman ne kadar', 'monthly', 'unknown'],
+    ['Nöbetçi eczane', 'pharmacy', 'empty'],
+    ['En yakın durak', 'stop', 'timeout'],
+    ['Canlı varışlar', 'live', 'login'],
+  ] as const) {
+    const stats = questionSample(text, initial, { text: '', outcome: result });
+    assert.equal(stats.topic, topic);
+    assert.equal(stats.result, result);
+  }
+});
+test('anonymous assistant endpoint accepts only bounded enums, strips session and rejects text', async () => {
+  const origin = 'https://hizliulasim.com';
+  const calls: Request[] = [];
+  const post = createAnalyticsPost('assistant-question', {
+    siteUrl: origin,
+    secret: 'test',
+    wpApi: 'https://cms.example.org/wp-json',
+    vercelRuntime: false,
+    fetchImpl: async (input, init) => {
+      calls.push(new Request(input, init));
+      return new Response(null, { status: 204 });
+    },
+  });
+  const send = (obj: object, source = origin, ua = 'Mozilla/5.0') =>
+    post(
+      new Request(origin + '/api/analytics/assistant-question', {
+        method: 'POST',
+        headers: {
+          origin: source,
+          'Content-Type': 'application/json',
+          'User-Agent': ua,
+          'X-Hizliulasim-Analytics-Tab': 'ignored',
+        },
+        body: JSON.stringify(obj),
+      }),
+    );
+  const data = questionSample('En yakın tuvalet', initial, { text: '', outcome: 'location' });
+  for (const bad of [
+    { message: 'abc' },
+    { topic: '__proto__' },
+    { line: '05551234567', city: 'istanbul' },
+    { city: 'bad' },
+    { day: 'x' },
+    { result: 'bad' },
+    { lat: 38 },
+    { line: 'text' },
+    { mini: null },
+    { question: 'x'.repeat(250) },
+  ]) {
+    assert.equal((await send({ ...data, ...bad })).status, 400);
+  }
+  assert.equal((await send(data, 'https://example.org')).status, 403);
+  assert.equal((await send(data, origin, 'Googlebot/2.1')).status, 204);
+  assert.equal((await send(data)).status, 204);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, 'https://cms.example.org/wp-json/hizliulasim/v1/analytics/assistant-question');
+  assert.equal(calls[0].headers.has('X-Hizliulasim-Analytics-Tab'), false);
+  assert.deepEqual(await calls[0].json(), { question: 'En yakın tuvalet nerede?', result: 'location' });
+});

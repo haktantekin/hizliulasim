@@ -52,6 +52,7 @@ export async function nearby(kind: Kind, x: string, signal: AbortSignal): Promis
   const here = await locate(signal).catch(() => null);
   if (!here)
     return {
+      outcome: 'location',
       text: 'Konumunu alamadım. Tarayıcıda konum iznini kontrol edebilir veya listeden arayabilirsin.',
       links,
     };
@@ -64,7 +65,8 @@ export async function nearby(kind: Kind, x: string, signal: AbortSignal): Promis
         '/api/iett/yakin-durak?lat=' + here[0].toFixed(5) + '&lng=' + here[1].toFixed(5),
         signal,
       );
-      if (r.distanceMeters > 5000) return { text: '5 km içinde kayıtlı İETT durağı bulamadım.', links };
+      if (r.distanceMeters > 5000)
+        return { outcome: 'empty', text: '5 km içinde kayıtlı İETT durağı bulamadım.', links };
       return {
         text: r.durakAdi + ' · ' + r.durakKodu + '\nKuş uçuşu ' + formatTransitDistance(r.distanceMeters),
         choices: [r.durakKodu + ' durağından geçen hatlar', r.durakKodu + ' canlı varışlar'],
@@ -122,20 +124,25 @@ export async function nearby(kind: Kind, x: string, signal: AbortSignal): Promis
         )
         .map(parkingMapPoint);
       if (kind === 'ispark' && !data.ispark.length)
-        return { text: 'İSPARK kayıtlarına şu anda ulaşılamıyor.', links };
+        return { outcome: 'error', text: 'İSPARK kayıtlarına şu anda ulaşılamıyor.', links };
       if (data.isparkAt)
         note =
           'İSPARK verisi · ' + new Date(data.isparkAt).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul' });
     }
   } catch {
-    return { text: label + ' verisine şu anda ulaşamadım. Listeden tekrar deneyebilirsin.', links };
+    return {
+      outcome: 'error',
+      text: label + ' verisine şu anda ulaşamadım. Listeden tekrar deneyebilirsin.',
+      links,
+    };
   }
   const nearest = items
     .map((p) => ({ p, d: haversineDistanceMeters(here, [p.latitude, p.longitude]) }))
     .filter((r) => r.d <= 10000)
     .sort((a, b) => a.d - b.d)
     .slice(0, 3);
-  if (!nearest.length) return { text: '10 km içinde bu aramayla eşleşen kayıt bulamadım.', links };
+  if (!nearest.length)
+    return { outcome: 'empty', text: '10 km içinde bu aramayla eşleşen kayıt bulamadım.', links };
   return {
     text:
       label +

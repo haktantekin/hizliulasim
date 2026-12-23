@@ -38,7 +38,7 @@ const statistics = createStatisticsFilter();
 export const canReportStatistics = statistics.allowed;
 
 export async function reportAnonymousStatistic(
-  endpoint: '/api/analytics/aggregate' | '/api/analytics/guide-map-click' | '/api/analytics/activity',
+  endpoint: '/api/analytics/aggregate' | '/api/analytics/guide-map-click' | '/api/analytics/activity' | '/api/analytics/assistant-question',
   data: object,
   allowed = canReportStatistics,
 ) {

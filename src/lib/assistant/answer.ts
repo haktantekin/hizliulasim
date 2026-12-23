@@ -36,6 +36,7 @@ async function stopAnswer(code: string, q: Query, signal: AbortSignal): Promise<
         const rows = first.arrivals.filter((r) => !q.current.code || key(r.lineCode) === key(q.current.code));
         if (rows.length)
           return {
+            topic: 'live',
             text:
               code +
               ' · Tahmini varışlar\n' +
@@ -51,17 +52,21 @@ async function stopAnswer(code: string, q: Query, signal: AbortSignal): Promise<
     } catch (error) {
       if (error instanceof Error && error.message === '401')
         return {
+          topic: 'live',
+          outcome: 'login',
           text: 'Canlı tahmin için üye girişi gerekiyor. İstersen planlanan saatleri gösterebilirim.',
           choices: [planned],
         };
+      return { topic: 'live', outcome: 'error', text: 'Canlı varışlara şu anda ulaşamadım.', choices: [planned] };
     }
-    return { text: 'Bu durak için canlı tahmin yok.', choices: [planned] };
+    return { topic: 'live', outcome: 'empty', text: 'Bu durak için canlı tahmin yok.', choices: [planned] };
   }
   if (/saat|planli|sefer|kalk/.test(q.x)) {
     const r = await get<NearbyDeparturesResponse>('/api/transit/nearby-departures?stopCode=' + code, signal);
     const stop = r.stops.find((s) => s.stopCode === code);
-    if (!stop) return { text: 'Bu durak için tarife bulunamadı.' };
+    if (!stop) return { outcome: 'empty', text: 'Bu durak için tarife bulunamadı.' };
     return {
+      outcome: stop.departures.length ? 'ok' : 'empty',
       text:
         stop.name +
         ' · Planlı geçişler\n' +
@@ -77,6 +82,7 @@ async function stopAnswer(code: string, q: Query, signal: AbortSignal): Promise<
   }
   const lines = await get<{ hatKodu: string; yon: string }[]>('/api/iett/durak-hatlar?kod=' + code, signal);
   return {
+    outcome: lines.length ? 'ok' : 'empty',
     text:
       code +
       ' · Duraktan geçen hatlar\n' +
@@ -122,6 +128,7 @@ async function route(terms: string[], signal: AbortSignal): Promise<Answer | und
   const plan: TransitItinerary | undefined = res.ok ? (await res.json()).itineraries?.[0] : undefined;
   if (!plan) return;
   return {
+    topic: 'directions',
     text:
       origin.name +
       ' → ' +
@@ -155,6 +162,7 @@ async function places(q: Query, signal: AbortSignal): Promise<Answer | undefined
       const seq = stations.slice(Math.min(a, b), Math.max(a, b) + 1);
       if (a > b) seq.reverse();
       return {
+        topic: 'marmaray',
         text:
           'Marmaray · ' +
           (a < b ? 'Gebze' : 'Halkalı') +
@@ -167,15 +175,26 @@ async function places(q: Query, signal: AbortSignal): Promise<Answer | undefined
     }
     if (train)
       return {
+        topic: 'marmaray',
         text: 'Marmaray istasyonları\n' + stations.join(' → '),
         links: [link('Raylı sistemler', '/rayli-sistemler')],
       };
   }
   if ((ferry || terms.length > 1) && !/otobus|minibus|dolmus/.test(x)) {
-    const found = await get<string[]>('/api/assistant?ferry=1', signal).catch(() => []);
-    const paths = found.filter(fits).sort((a, b) => a.split('-').length - b.split('-').length);
+    const found = await get<string[]>('/api/assistant?ferry=1', signal).catch(() => null);
+    if (!found && ferry)
+      return { topic: 'ferry', outcome: 'error', text: 'Vapur bilgilerine şu anda ulaşamıyorum.' };
+    const paths = (found || []).filter(fits).sort((a, b) => a.split('-').length - b.split('-').length);
     if (ferry || paths.length)
       return {
+        topic: 'ferry',
+        outcome: paths.length
+          ? /sefer|saat|kalk/.test(x)
+            ? 'unsupported'
+            : 'ok'
+          : terms.length >= 2
+            ? 'unknown'
+            : 'clarify',
         text: paths.length
           ? 'Vapur güzergâhları · sefer durumunu kontrol et\n' + paths.slice(0, 5).join('\n')
           : 'İki iskele adı yazabilir misin?',
@@ -186,6 +205,8 @@ async function places(q: Query, signal: AbortSignal): Promise<Answer | undefined
     const found = await searchStops(terms.join(' '), signal);
     if (found.length)
       return {
+        outcome: 'clarify',
+        topic: 'stopLines',
         text: 'Hangi İETT durağı?',
         choices: found.slice(0, 4).map((r) => r.stopCode + ' durağından geçen hatlar'),
         links: found
@@ -221,7 +242,7 @@ async function places(q: Query, signal: AbortSignal): Promise<Answer | undefined
           if (end > 35) text = brief.slice(0, end + 1);
         }
       }
-      return { text, links: hit.map((g) => link(g.name, g.href!)) };
+      return { topic: 'guide', text, links: hit.map((g) => link(g.name, g.href!)) };
     }
   }
 }
@@ -267,6 +288,7 @@ async function lineAnswer(
   current.places = lines.map((l) => l.name);
   if (lines.length > 1 || (!pageId && !current.code && !terms.length)) {
     return {
+      outcome: 'clarify',
       text:
         cities[city] +
         ' · ' +
@@ -282,9 +304,12 @@ async function lineAnswer(
   }
   const l = lines[0];
   current.code = l.code || current.code;
+  current.publicCode = l.code;
   const links = [link('Hat ayrıntıları', l.href)];
   if (/kac dakika|kac dk|ne zaman gelir|canli|nerede/.test(q.x))
     return {
+      topic: 'live',
+      outcome: city === 'istanbul' && !mini ? 'clarify' : 'unsupported',
       text:
         l.name +
         '\n' +
@@ -294,7 +319,13 @@ async function lineAnswer(
       links,
       choices: city === 'istanbul' && !mini ? ['En yakın durak'] : [],
     };
-  if (!dirs) dirs = await get<Direction[]>(url + '&id=' + encodeURIComponent(l.id), signal).catch(() => []);
+  if (!dirs) {
+    try {
+      dirs = await get<Direction[]>(url + '&id=' + encodeURIComponent(l.id), signal);
+    } catch {
+      return { outcome: 'error', text: 'Hat verilerine şu anda ulaşamadım.', links };
+    }
+  }
   current.places.push(...dirs.map((d) => d.name));
   return summarize(l, dirs, q);
 }
@@ -318,13 +349,17 @@ export async function answer(
     q.terms = [];
     const hit = await lineAnswer(q, signal, mini, page[3]);
     if (hit) return finish(hit);
-    return finish({ text: 'Bu sayfadaki hattı ayırt edemedim. Hat kodunu ve şehri yazar mısın?' });
+    return finish({
+      outcome: 'unknown',
+      text: 'Bu sayfadaki hattı ayırt edemedim. Hat kodunu ve şehri yazar mısın?',
+    });
   }
   const kind = category(x);
   if (kind && !stop) return finish(await nearby(kind, x, signal), { city });
   if (stop) {
     if (!current.code && previous.code && !previous.stop && /^\d+$/.test(x)) {
       current.code = previous.code;
+      current.publicCode = previous.publicCode;
       q.x += ' canli';
     }
     current.stop = stop;
@@ -334,12 +369,15 @@ export async function answer(
     const code = current.code;
     const line = (await get<MetroLine[]>('/api/metro', signal)).find((l) => key(l.Name) === key(code));
     if (line) {
+      current.publicCode = line.Name;
       const stations = await get<MetroStation[]>('/api/metro/istasyonlar?hatId=' + line.Id, signal);
       const names = stations
         .filter((s) => s.IsActive !== false)
         .sort((a, b) => a.Order - b.Order)
         .map((s) => s.Name);
       return finish({
+        topic: /sefer|saat|kalk/.test(x) ? 'schedule' : 'rail',
+        outcome: /sefer|saat|kalk/.test(x) ? 'unsupported' : names.length ? 'ok' : 'empty',
         text:
           line.Name +
           ' · ' +
@@ -357,6 +395,7 @@ export async function answer(
   }
   if (!terms.length && !current.code && !q.explicit)
     return finish({
+      outcome: 'unknown',
       text: 'Bir hat kodu, durak veya iki yer adı yazabilir misin? Şehir belirtmezsen İstanbul’da ararım.',
       choices: ['Yakınımdaki tuvalet', 'En yakın durak', '500T son sefer'],
     });
@@ -372,6 +411,7 @@ export async function answer(
     if (r) return finish(r);
   }
   return finish({
+    outcome: 'unknown',
     text:
       cities[city] +
       ' için kesin bir eşleşme bulamadım. Şehri ve hat kodunu ya da durak adlarını birlikte yazabilir misin?',

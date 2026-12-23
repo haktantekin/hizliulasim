@@ -93,6 +93,12 @@ export default function Page() {
           koordinat veya sekme kodu almaz. Toplamlar 30 gün tutulur.
         </p>
 
+        <p>
+          Asistana gönderilen sorular, tarayıcıda önceden tanımlanmış konu başlıklarına ayrılır. Soru başlığı,
+          varsa herkese açık hat kodu ve şehri, gün türü ve yanıt durumu oturumdan bağımsız olarak sayılır.
+          Bu rapora mesaj metni, konum, durak kodu veya kimlik bilgisi gönderilmez. Günlük toplamlar 30 gün tutulur.
+        </p>
+
         <h2>İsteğe bağlı sekme bazlı hareket ölçümü</h2>
         <p>
           “Kullanım hareketleri” seçeneğini açarsanız siteyi geliştirmek için herkese açık sayfalardaki geçişleri,
