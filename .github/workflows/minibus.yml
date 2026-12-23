@@ -1,0 +1,57 @@
+name: Minibus directory refresh
+on:
+  schedule:
+    - cron: '12 2 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/open-data/minibus.py'
+      - '.github/workflows/minibus.yml'
+      - 'src/data/minibus-cities/**'
+permissions:
+  contents: write
+concurrency:
+  group: minibus-directory
+  cancel-in-progress: false
+jobs:
+  refresh:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONUTF8: '1'
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+      - name: Start with validated minibus and regional data
+        run: |
+          git fetch --depth=1 origin refs/heads/regional-data:refs/remotes/origin/regional-data
+          if git ls-remote --exit-code --heads origin minibus-data; then
+            git fetch --depth=1 origin refs/heads/minibus-data:refs/remotes/origin/minibus-data
+            git worktree add -b minibus-data ../mini origin/minibus-data
+            cp ../mini/*.json.gz src/data/minibus-cities/
+          else
+            git worktree add --orphan -b minibus-data ../mini
+            echo '{"ignoreCommand":"exit 0"}' > ../mini/vercel.json
+          fi
+      - name: Read and validate each source
+        id: import
+        continue-on-error: true
+        run: |
+          python -m pip install --disable-pip-version-check --only-binary=:all: beautifulsoup4==4.14.3
+          python -B -u scripts/open-data/minibus.py
+      - name: Publish successful updates and preserve last good files
+        run: |
+          cp src/data/minibus-cities/*.json.gz ../mini/
+          cd ../mini
+          git add -- vercel.json *.json.gz
+          if ! git diff --cached --quiet; then
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Refresh validated minibus lines'
+            git push origin HEAD:refs/heads/minibus-data
+          fi
+      - name: Flag retained snapshots
+        if: steps.import.outcome == 'failure'
+        run: exit 1
