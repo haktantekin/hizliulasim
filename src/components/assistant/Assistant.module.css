@@ -24,6 +24,9 @@
 .launch:hover {
   background: #272445;
 }
+.dragHint {
+  display: none;
+}
 .launch:focus-visible,
 .panel :focus-visible {
   outline: 3px solid #f26101;
@@ -226,6 +229,35 @@
   }
   .launch span {
     display: none;
+  }
+  .launch[aria-describedby="assistant-drag-tip"] .dragHint {
+    position: absolute;
+    right: calc(100% + 12px);
+    top: 50%;
+    transform: translateY(-50%);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: max-content;
+    max-width: calc(100vw - 100px);
+    padding: 10px 13px;
+    border-radius: 14px;
+    background: #304269;
+    color: white;
+    box-shadow: 0 3px 14px #12234130;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1.35;
+    pointer-events: none;
+  }
+  .dragHint::after {
+    content: '';
+    position: absolute;
+    right: -5px;
+    width: 11px;
+    height: 11px;
+    transform: rotate(45deg);
+    background: inherit;
   }
 }
 @media (max-width: 640px) {

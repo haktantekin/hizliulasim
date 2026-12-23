@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { homeTipBounds, placeTip, seenKey, tipSteps, tours } from './screenTips.ts';
+import { hasSeen, homeTipBounds, placeTip, remember, seenKey, tipSteps, tours } from './screenTips.ts';
+
+test('the assistant hint is remembered independently of the two screen tours', () => {
+  assert.equal(hasSeen('assistant_drag'), false);
+  remember('assistant_drag');
+  assert.equal(hasSeen('assistant_drag'), true);
+  assert.equal(hasSeen('home'), false);
+  assert.equal(hasSeen('planner'), false);
+  assert.equal(new Set([seenKey('assistant_drag'), seenKey('home'), seenKey('planner')]).size, 3);
+});
 
 test('scrolling to directions starts there while help still includes search', () => {
   assert.deepEqual(tipSteps('home', true).map(step => step.target), ['destination', 'nearby', 'tabs']);

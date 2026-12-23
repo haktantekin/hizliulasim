@@ -4,10 +4,9 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import dynamic from 'next/dynamic';
 import { CircleHelp } from 'lucide-react';
 import { mobileAgents, mobilePlatform } from '@/lib/mobileDownload';
-import { homeDestinationVisible, seenKey, type TipScreen, type TipTarget } from '@/lib/screenTips';
+import { hasSeen, homeDestinationVisible, remember, type TipScreen, type TipTarget } from '@/lib/screenTips';
 
 const TipDialog = dynamic(() => import('./TipDialog'), { ssr: false });
-const shown = new Set<TipScreen>();
 const smallScreen = '(max-width: 767px)';
 
 function subscribe(update: () => void) {
@@ -18,21 +17,6 @@ function subscribe(update: () => void) {
 
 function isMobile() {
   return matchMedia(smallScreen).matches || !!mobilePlatform(navigator) || mobileAgents.app.test(navigator.userAgent);
-}
-
-function hasSeen(screen: TipScreen) {
-  if (shown.has(screen)) return true;
-  try {
-    if (localStorage.getItem(seenKey(screen)) === '1') return true;
-  } catch { /* Try tab storage. */ }
-  try { return sessionStorage.getItem(seenKey(screen)) === '1'; } catch { return false; }
-}
-
-function remember(screen: TipScreen) {
-  shown.add(screen);
-  try { localStorage.setItem(seenKey(screen), '1'); } catch {
-    try { sessionStorage.setItem(seenKey(screen), '1'); } catch { /* In-memory only. */ }
-  }
 }
 
 interface Props {

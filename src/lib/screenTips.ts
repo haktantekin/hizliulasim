@@ -54,8 +54,26 @@ export const tours = {
 export type TipScreen = keyof typeof tours;
 export type TipTarget = (typeof tours)[TipScreen]['steps'][number]['target'];
 
-export function seenKey(screen: TipScreen) {
+type TipName = TipScreen | 'assistant_drag';
+const shown = new Set<TipName>();
+
+export function seenKey(screen: TipName) {
   return `hu_tips_${screen}_v1`;
+}
+
+export function hasSeen(screen: TipName) {
+  if (shown.has(screen)) return true;
+  try {
+    if (localStorage.getItem(seenKey(screen)) === '1') return true;
+  } catch { /* Try tab storage. */ }
+  try { return sessionStorage.getItem(seenKey(screen)) === '1'; } catch { return false; }
+}
+
+export function remember(screen: TipName) {
+  shown.add(screen);
+  try { localStorage.setItem(seenKey(screen), '1'); } catch {
+    try { sessionStorage.setItem(seenKey(screen), '1'); } catch { /* In-memory only. */ }
+  }
 }
 
 export function tipSteps(screen: TipScreen, automatic: boolean) {

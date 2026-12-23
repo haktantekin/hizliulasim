@@ -1,3 +1,5 @@
+import { hasSeen, remember } from '../../lib/screenTips.ts';
+
 const positionKey = 'hu_assistant_position_v1';
 type Position = { x: number; y: number };
 const fraction = (n: number) => Math.min(1, Math.max(0, n));
@@ -29,6 +31,42 @@ export function dragPosition(
   };
 }
 
+// The launcher is hidden while the menu, an introductory tour or a dialog is open.
+// Wait for it to be visible before spending the one-time hint.
+function dragHint(button: HTMLButtonElement) {
+  const key = 'assistant_drag';
+  if (hasSeen(key)) return;
+  let timer = 0;
+  const observer = new ResizeObserver(schedule);
+  function dismiss() {
+    window.clearTimeout(timer);
+    observer.disconnect();
+    document.removeEventListener('visibilitychange', schedule);
+    button.removeAttribute('aria-describedby');
+  }
+  function visible() {
+    return !document.hidden && !!button.offsetWidth && getComputedStyle(button).touchAction === 'none';
+  }
+  function schedule() {
+    window.clearTimeout(timer);
+    if (button.hasAttribute('aria-describedby')) {
+      dismiss();
+      return;
+    }
+    if (!visible()) return;
+    timer = window.setTimeout(() => {
+      if (!visible()) return;
+      if (hasSeen(key)) return dismiss();
+      button.setAttribute('aria-describedby', 'assistant-drag-tip');
+      remember(key);
+      timer = window.setTimeout(dismiss, 4000);
+    }, 800);
+  }
+  observer.observe(button);
+  document.addEventListener('visibilitychange', schedule);
+  return dismiss;
+}
+
 export function enableMobileDrag(button: HTMLButtonElement) {
   let saved: Position | null = null;
   try {
@@ -43,6 +81,7 @@ export function enableMobileDrag(button: HTMLButtonElement) {
     button.style.setProperty('--assistant-y', position ? String(position.y) : '');
   }
   show(saved);
+  const dismissHint = saved ? undefined : dragHint(button);
   let gesture: { id: number; origin: Position; start: Position; travel: Position; moved: Position | null } | null =
     null;
   let ignoreClick = false;
@@ -51,6 +90,7 @@ export function enableMobileDrag(button: HTMLButtonElement) {
     if (!event.isPrimary || event.button !== 0) return;
     ignoreClick = false;
     if (getComputedStyle(button).touchAction !== 'none') return;
+    dismissHint?.();
     const rect = button.getBoundingClientRect();
     button.setPointerCapture(event.pointerId);
     gesture = {
@@ -104,6 +144,7 @@ export function enableMobileDrag(button: HTMLButtonElement) {
   button.addEventListener('lostpointercapture', cancel);
   button.addEventListener('click', click, true);
   return () => {
+    dismissHint?.();
     button.removeEventListener('pointerdown', down);
     button.removeEventListener('pointermove', move);
     button.removeEventListener('pointerup', up);

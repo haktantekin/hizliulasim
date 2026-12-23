@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
-import { ArrowUp, MessageCircleMore, RotateCcw, Route, X, ChevronRight, LoaderCircle } from 'lucide-react';
+import { ArrowUp, MessageCircleMore, Move, RotateCcw, Route, X, ChevronRight, LoaderCircle } from 'lucide-react';
 import type { Answer, Context } from '@/lib/assistant/types';
 import { nextAnalyticsPageIdentity } from '../analytics/browserVisitorSession';
 import { reportAnonymousStatistic } from '../analytics/trafficCheck';
@@ -182,6 +182,10 @@ export default function Assistant({ analytics }: { analytics: boolean }) {
       >
         <MessageCircleMore size={26} aria-hidden />
         <span>Asistan</span>
+        <span id="assistant-drag-tip" className={styles.dragHint} role="tooltip">
+          <Move size={17} aria-hidden />
+          Sürükleyerek taşıyabilirsin
+        </span>
       </button>
       <dialog
         className={styles.panel}
