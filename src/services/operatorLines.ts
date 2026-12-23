@@ -4,7 +4,7 @@ async function read(url: string, init?: RequestInit) {
   const r = await fetch(url, {
     ...init,
     redirect: 'error',
-    signal: AbortSignal.timeout(9500),
+    signal: AbortSignal.timeout(url.startsWith('https://www.kayseriulasim.com/') || url.startsWith('https://cbs.kayseri.bel.tr/') ? 4000 : 9500),
     cache: 'no-store',
   });
   if (!r.ok) throw Error('Operator unavailable');
@@ -105,6 +105,34 @@ export async function tekirdag(id: string): Promise<OperatorDirection[]> {
     return { label: data?.[key + 'Label'] || (i ? 'Dönüş' : 'Gidiş'), week, path, points };
   });
 }
+// KUBIS is the municipality's second public directory. The form lists up to
+// twenty matches including inactive directions. Never infer times from names.
+export async function kubis(code: string) {
+  const url = 'https://cbs.kayseri.bel.tr/UHaatSaatCikti.aspx';
+  const page = await read(url);
+  const fields = new URLSearchParams();
+  for (const tag of page.matchAll(/<input\b[^>]*type="hidden"[^>]*>/gi)) {
+    const name = tag[0].match(/name="([^"]+)"/)?.[1];
+    if (name?.startsWith('__')) fields.set(name, tag[0].match(/value="([^"]*)"/)?.[1] ?? '');
+  }
+  if (!fields.has('__VIEWSTATE')) throw Error('Directory unavailable');
+  fields.set('ctl00$CPHContent$txtHatAdi', code);
+  fields.set('ctl00$CPHContent$btnHatlariGetir', 'Hat Ara');
+  const result = await read(url, { method: 'POST', body: fields });
+  const found = new Map<string, { id: string; name: string; url: string; detail: string }>();
+  for (const m of result.matchAll(
+    /<td>([0-9A-Z-]+)<\/td>\s*<td>([^<]+)<\/td>\s*<td>\s*<a href='javascript:JsModalPopup/gi,
+  )) {
+    const label = m[2]
+      .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(+n))
+      .replaceAll('&gt;', '>')
+      .replaceAll('&amp;', '&');
+    if (/PAS[İI]F/i.test(label) || found.has(m[1])) continue;
+    found.set(m[1], { id: m[1], name: label, detail: 'KUBİS hat kaydı', url });
+  }
+  return Array.from(found.values());
+}
+
 export async function kayseri(code: string) {
   const base = 'https://www.kayseriulasim.com/';
   const rows: { HAT_ID: string; HAT_ADI: string; HAT_TURU: string }[] = JSON.parse(
@@ -129,54 +157,6 @@ export async function kayseri(code: string) {
         encodeURIComponent(r.HAT_TURU) +
         '&&HAT_YON=DEPARTURE',
     }));
-}
-
-export async function mersin(code: string, sides: ('G' | 'D')[]): Promise<OperatorDirection[]> {
-  type Row = Record<string, { 0?: string }>;
-  const load = async (type: string, side: string): Promise<Row[]> => {
-    const body = new URLSearchParams({
-      [type === 'tarifeler' ? 'hat_no' : 'hatno']: code + '-' + side,
-      tipi: type,
-    });
-    const data = JSON.parse(
-      await read('https://ulasim.mersin.bel.tr/ajax/bilgi.php', { method: 'POST', body }),
-    );
-    return Array.isArray(data) ? data : [];
-  };
-  const directions = await Promise.all(
-    sides.map(async (side) => {
-      const [events, stops, geometry] = await Promise.all(
-        ['tarifeler', 'hatdurak', 'hatguzergah'].map((t) => load(t, side).catch(() => [])),
-      );
-      const week: string[][] = [[], [], []];
-      for (const row of events) {
-        const day = ['Haftaiçi', 'Cumartesi', 'Pazar'].indexOf(row.tarife_gun?.[0] ?? '');
-        const value = row.saat?.[0]?.trim();
-        if (day < 0 || !value || !time.test(value)) continue;
-        const status = row.durum?.[0] === '1' ? row.baslik?.[0] || 'Değişiklik' : '';
-        const note = [
-          status === 'Gec' ? 'Gecikmeli' : status,
-          row.aciklama?.[0],
-          row.tarife_turu?.[0] === 'T' ? 'Takviye' : '',
-          row.tarife_not?.[0],
-        ]
-          .filter(Boolean)
-          .join(', ');
-        week[day].push(value + (note ? ' (' + note + ')' : ''));
-      }
-      const points = stops
-        .map((s) => ({
-          name: s.durak_adi?.[0] || '',
-          lat: Number(s.enlem?.[0]),
-          lng: Number(s.boylam?.[0]),
-          detail: s.durak_no?.[0] || '',
-        }))
-        .filter((p) => p.name && valid([p.lng, p.lat]));
-      const path = geometry.map((s) => [Number(s.boylam?.[0]), Number(s.enlem?.[0])]).filter(valid);
-      return { label: side === 'G' ? 'Gidiş' : 'Dönüş', points, path, week };
-    }),
-  );
-  return directions.filter((d) => d.points.length || d.week.flat().length);
 }
 
 export async function manisa(code: string): Promise<OperatorDirection[]> {

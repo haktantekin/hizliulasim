@@ -61,9 +61,33 @@ const readCatalog = cache(async (key: keyof Catalogs) => {
   const name = key + '.json.gz';
   try {
     const upgrade = key === 'manisa' || key === 'sivas';
-    const result = decode(await remote(name + (upgrade || key === 'sakarya' ? '?schema=4' : '')));
+    const result = decode(
+      await remote(name + (upgrade || key === 'sakarya' || key === 'mersin' ? '?schema=5' : '')),
+    );
     if (upgrade && !result.groups?.[0]?.items?.some((e: { id?: string }) => e.id))
       throw Error('Outdated directory');
+    if (key === 'mersin' && !result.counts.linesDetails) throw Error('Missing timetable data');
+    if (
+      key === 'manisa' &&
+      !result.groups?.some((g: Directory['groups'][number]) =>
+        g.items?.some((x) => x.id?.startsWith('belge-')),
+      )
+    ) {
+      // Use an older table only for the same municipal file, never for a replacement.
+      const fallback: Directory = decode(await readFile(join(process.cwd(), 'src/data/regional', name)));
+      const docs = new Map(
+        fallback.groups
+          .flatMap((g) => g.items ?? [])
+          .filter((x) => x.blocks?.length)
+          .map((x) => [x.url, x]),
+      );
+      for (const group of result.groups)
+        for (const row of group.items ?? []) {
+          const doc = docs.get(row.url);
+          if (doc && doc.name === row.name)
+            Object.assign(row, { id: doc.id, blocks: doc.blocks, previousCheck: fallback.checked });
+        }
+    }
     return result;
   } catch {
     return decode(await readFile(join(process.cwd(), 'src/data/regional', name)));

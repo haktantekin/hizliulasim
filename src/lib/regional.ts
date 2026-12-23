@@ -36,7 +36,6 @@ export type TimetableBlock = {
   table?: { value: string; col: number; row: number }[][];
 };
 export type Entry = {
-  variants?: ('G' | 'D')[];
   previousCheck?: string;
   name: string;
   url: string;

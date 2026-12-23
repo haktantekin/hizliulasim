@@ -153,6 +153,8 @@ def kayseri():
         name = re.search(r'class="fw7 fs16">([^<]+)', chunk)
         if name:
             news.append(item(clean(name[1]), base+'duyuru/'+html.unescape(chunk.split('"')[0])))
+    if not news:
+        raise ValueError('No announcements from Kayseri Ulasim')
     url = base+'tr/altmenu/kart38-islem-noktalari'
     cards = [item(clean(name), url, clean(addr)+' · '+clean(hours)) for name, addr, hours in
              re.findall(r'<div [^>]*>([^<>]+)</div>\s*<div [^>]*>([^<>]+)</div>\s*</div>\s*<span [^>]*>\s*🕒\s*([^<]+)',

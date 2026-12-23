@@ -81,7 +81,7 @@ def group(city,publisher,source,groups):
         limits[key] = minimum
         errors = 0
         for r in rows:
-            uid = hashlib.sha256((key+r['url']+r['name']).encode()).hexdigest()[:16]
+            uid = r['name'].split(' · ',1)[0] if city=='mersin' else hashlib.sha256((key+r['url']+r['name']).encode()).hexdigest()[:16]
             if r.pop('_failed',False):
                 errors += 1
                 if uid in known:
@@ -475,24 +475,55 @@ def edirne():
 
 def mersin():
     base = 'https://ulasim.mersin.bel.tr/'
-    body = subprocess.check_output([CURL, '--compressed', '-fsS', '--max-time', '24', '--connect-timeout', '10',
-                                    '--max-filesize', '1500000', '--retry', '1', '--retry-all-errors',
-                                    '-d', 'aranan=TUM&tipi=hatbilgisi', base+'ajax/bilgi.php'])
+    def post(params, local):
+        if CACHE and (CACHE/local).exists():
+            return json.loads((CACHE/local).read_bytes())
+        time.sleep(.32)
+        raw = subprocess.check_output([CURL,'--compressed','-fsS','--max-time','15','--connect-timeout','6',
+                                      '--max-filesize','1500000','--retry','1','--retry-all-errors',
+                                      '-d',params,base+'ajax/bilgi.php'])
+        return json.loads(raw)
     routes = {}
-    for r in json.loads(body):
+    for r in post('aranan=TUM&tipi=hatbilgisi','mer-lines'):
         code, side = r['hat_no']['0'], r['hat_yon']['0']
-        if not re.fullmatch('[A-Z0-9-]{1,14}', code) or side not in ('G', 'D'):
-            continue
-        routes.setdefault(code, {})[side] = r
-    items = []
-    for code, directions in routes.items():
-        first = directions.get('G') or directions['D']
-        items.append(item(code+' · '+first['hat_adi']['0'], base+'tarifeler', first['bolge']['0'],
-                          id=code, variants=[side for side in ('G','D') if side in directions]))
-    counts = dict(lines=len(items), directions=sum(len(row['variants']) for row in items))
-    publish('mersin', dict(publisher='Mersin Büyükşehir Belediyesi', source=base+'geneltarifeler',
-                           checked=TODAY, groups=[dict(label='Hatlar',items=items)]),
-            counts, dict(lines=100,directions=195))
+        if re.fullmatch('[A-Z0-9-]{1,14}',code) and side in ('G','D'):
+            routes.setdefault(code,{})[side] = r
+    def field(r,k):
+        return str((r.get(k) or {}).get('0') or '').strip()
+    def fetch_direction(side, code):
+        key = code+'-'+side
+        times = post('hat_no='+key+'&tipi=tarifeler','mersin/'+key)
+        stops = post('hatno='+key+'&tipi=hatdurak','mersin-stops/'+key)
+        week = [[],[],[]]
+        days = ['Haftaiçi','Cumartesi','Pazar']
+        for event in times or []:
+            day, value = field(event,'tarife_gun'), field(event,'saat')
+            if day not in days or not re.fullmatch(r'\d\d:\d\d',value):
+                continue
+            status = (field(event,'baslik') or 'Değişiklik') if field(event,'durum')=='1' else ''
+            note = ', '.join(filter(None,['Gecikmeli' if status=='Gec' else status,field(event,'aciklama'),
+                                    'Takviye' if field(event,'tarife_turu')=='T' else '',field(event,'tarife_not')]))
+            week[days.index(day)].append(value+(' ('+note+')' if note else ''))
+        points = []
+        for s in stops or []:
+            try:
+                points.append(point(field(s,'durak_adi'),field(s,'enlem'),field(s,'boylam'),field(s,'durak_no')))
+            except ValueError:
+                continue
+        return dict(label='Gidiş' if side=='G' else 'Dönüş',points=points,path=[],week=week)
+    items=[]
+    for code, variants in routes.items():
+        first = variants.get('G') or variants['D']
+        row = item(code+' · '+first['hat_adi']['0'],base+'tarifeler',first['bolge']['0'])
+        def load(row):
+            row['directions']=[fetch_direction(side,code) for side in ('G','D') if side in variants]
+            row['directions']=[d for d in row['directions'] if d['points'] or any(d['week'])]
+        items.append(detail(row,load))
+        if sum(bool(r.get('_failed')) for r in items) > 5:
+            raise ValueError('Mersin service unavailable')
+    if sum(any(d['week']) for r in items for d in r.get('directions',[])) < 210:
+        raise ValueError('Incomplete Mersin schedules')
+    group('mersin','Mersin Büyükşehir Belediyesi',base+'geneltarifeler',[('lines','Hatlar',items,-105)])
 
 
 TASKS={'mersin':mersin,'karaman':karaman,'bilecik':bilecik,'kahramanmaras':maras,'edirne':edirne,

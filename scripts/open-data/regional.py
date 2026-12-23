@@ -35,7 +35,7 @@ def download(url, name, host):
         # curl does not normally retry TLS handshakes and connection resets.
         retry = ['--retry-all-errors', '--retry-delay', '3'] if attempts else []
         return subprocess.check_output([CURL, '-fsS', '--compressed', *retry, '--connect-timeout', '9',
-            '--max-time', '155', '--retry', str(attempts), '--max-filesize', '150000000', target])
+            '--max-time', '15' if host=='www.kayseriulasim.com' else '155', '--retry', str(attempts), '--max-filesize', '150000000', target])
 
     # Some municipal hosts serve only requests from Turkey. The CMS implements
     # a closed list of public resources and verifies TLS on every download.

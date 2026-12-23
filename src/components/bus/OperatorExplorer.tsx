@@ -99,7 +99,11 @@ function Directions({ directions }: { directions: OperatorDirection[] }) {
   );
 }
 function Detail({ city, entry, back }: { city: Operator; entry: Entry; back: () => void }) {
-  const [data, set] = useState<{ directions: OperatorDirection[]; blocks?: TimetableBlock[] }>();
+  const [data, set] = useState<{
+    directions: OperatorDirection[];
+    blocks?: TimetableBlock[];
+    previousCheck?: string;
+  }>();
   useEffect(() => {
     const abort = new AbortController();
     fetch('/api/bolgesel/' + city + '/' + (city === 'kayseri' ? 'hat-' : '') + entry.id, {
@@ -115,6 +119,7 @@ function Detail({ city, entry, back }: { city: Operator; entry: Entry; back: () 
       });
     return () => abort.abort();
   }, [city, entry.id]);
+  const previousCheck = data?.previousCheck ?? entry.previousCheck;
   return (
     <section>
       <button className={tab} onClick={back}>
@@ -133,11 +138,10 @@ function Detail({ city, entry, back }: { city: Operator; entry: Entry; back: () 
           AKUS sefer saatleri ↗
         </a>
       )}
-      {entry.previousCheck && (
+      {previousCheck && (
         <p className="mt-2 text-sm text-amber-900">
           Bu hat son güncellemede alınamadı. Son doğrulama tarihi{' '}
-          {entry.previousCheck.split('-').reverse().join('.')}. Yolculuktan önce işletmenin sayfasını kontrol
-          edin.
+          {previousCheck.split('-').reverse().join('.')}. Yolculuktan önce işletmenin sayfasını kontrol edin.
         </p>
       )}
       {city === 'mersin' && (
@@ -239,6 +243,7 @@ function LineSearch() {
   const [code, change] = useState('');
   const [result, set] = useState<Entry[] | null>();
   const [busy, loading] = useState(false);
+  const [limited, setLimited] = useState(false);
   if (entry)
     return (
       <div className="mb-6">
@@ -252,10 +257,13 @@ function LineSearch() {
         onSubmit={async (e) => {
           e.preventDefault();
           loading(true);
+          setLimited(false);
           try {
             const r = await fetch('/api/bolgesel/kayseri/' + encodeURIComponent(code.trim()));
             if (!r.ok) throw Error();
-            set((await r.json()).items);
+            const response = await r.json();
+            set(response.items);
+            setLimited(!!response.limited);
           } catch {
             set(null);
           } finally {
@@ -283,6 +291,11 @@ function LineSearch() {
           {busy ? 'Aranıyor…' : 'Hat ara'}
         </button>
       </form>
+      {limited && result && (
+        <p className="my-2 text-sm text-amber-900">
+          Kayseri Ulaşım’a ulaşılamadı. Yedek listede bazı hatlar ve saatler eksik olabilir.
+        </p>
+      )}
       {result?.length
         ? result.map((x, i) => (
             <button key={i} className={card} onClick={() => open(x)}>
