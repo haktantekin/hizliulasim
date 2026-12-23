@@ -9,9 +9,23 @@ import Link from 'next/link';
 type Region = (typeof regions)[number];
 export function regionMeta(city: Region) {
   const titles: Record<string, string> = {
+    aksaray: 'Sağlık Kasabası Otobüs Saatleri',
+    kilis: 'Dolmuş Güzergâhları Arşivi',
+    edirne: 'Toplu Taşıma Güzergâhları',
+    kahramanmaras: 'Otobüs Sefer Saatleri',
+    bilecik: 'Minibüs ve Halk Otobüsü Saatleri',
+    gumushane: 'Otobüs ve Mahalle Servisi Saatleri',
+    rize: 'Otobüs ve Dolmuş Saatleri',
+    siirt: 'Otobüs Kalkış ve Varış Saatleri',
+    karabuk: 'Otobüs ve Minibüs Saatleri',
+    bolu: 'Otobüs Hatları ve Sefer Saatleri',
+    aydin: 'Otobüs Hatları ve Saatleri',
+    isparta: 'Halk Otobüsü Hatları ve Saatleri',
+    nevsehir: 'Otobüs Hareket Saatleri',
+    karaman: 'Otobüs Hareket Saatleri',
     bursa: 'BURULAŞ Duyuruları ve Raylı Sistemler',
     kayseri: 'Ulaşım Hat Arama ve Sefer Değişiklikleri',
-    manisa: 'Otobüs Hatları ve Sefer Belgeleri',
+    manisa: 'Otobüs Hatları, Duraklar ve Sefer Saatleri',
   };
   const title = titles[city.slug]
     ? city.name + ' ' + titles[city.slug]
@@ -50,7 +64,20 @@ export default async function RegionalPage({
   await connection();
   const { slug, name } = city;
   if (isOperator(slug)) {
-    const directory = await catalog(slug);
+    const source = await catalog(slug);
+    const directory = {
+      ...source,
+      groups: source.groups.map((g) => ({
+        ...g,
+        items: g.items?.map(({ id, url, name, detail, previousCheck }) => ({
+          id,
+          url,
+          name,
+          detail,
+          previousCheck,
+        })),
+      })),
+    };
     return (
       <main className="container mx-auto px-4 py-6">
         <h1 className="text-xl font-bold text-gray-900 md:text-2xl">{regionMeta(city).title}</h1>
@@ -61,6 +88,11 @@ export default async function RegionalPage({
         />
         <OperatorExplorer key={slug} city={slug} directory={directory} />
         <footer className="mt-5 text-sm text-slate-600">
+          {slug === 'manisa' && (
+            <a href="https://manulas.com.tr/hatlar" className="mr-3 text-brand-dark-blue underline">
+              MANULAŞ
+            </a>
+          )}
           <a className="text-brand-dark-blue underline" href={directory.source}>
             {directory.publisher}
           </a>{' '}

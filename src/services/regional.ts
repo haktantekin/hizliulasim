@@ -60,7 +60,11 @@ const readCatalog = cache(async (key: keyof Catalogs) => {
   if (key === 'kocaeli') return readGraph('kocaeli.json.gz');
   const name = key + '.json.gz';
   try {
-    return decode(await remote(name));
+    const upgrade = key === 'manisa' || key === 'sivas';
+    const result = decode(await remote(name + (upgrade || key === 'sakarya' ? '?schema=4' : '')));
+    if (upgrade && !result.groups?.[0]?.items?.some((e: { id?: string }) => e.id))
+      throw Error('Outdated directory');
+    return result;
   } catch {
     return decode(await readFile(join(process.cwd(), 'src/data/regional', name)));
   }

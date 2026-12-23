@@ -1,8 +1,27 @@
 export const operators = {
+  malatya: ['Malatya', 'MOTAŞ otobüs hatları, haftalık seferler ve duraklar'],
+  samsun: ['Samsun', 'SAMULAŞ hatları, sefer saatleri ve duraklar'],
+  sakarya: ['Sakarya', 'SAKUS belediye otobüsleri, güzergâhlar ve duraklar'],
+  adiyaman: ['Adıyaman', 'Belediye ve kooperatif hatları, duraklar ve seferler'],
+  usak: ['Uşak', 'Otobüs güzergâhları, saatler ve duraklar'],
+  isparta: ['Isparta', 'Halk otobüsü güzergâhları ve saatleri'],
+  aydin: ['Aydın', 'Büyükşehir otobüs hatları ve kalkış saatleri'],
+  karabuk: ['Karabük', 'Hafta içi hat saatleri ve hafta sonu belgeleri'],
+  bolu: ['Bolu', 'Hat güzergâhları ve hareket saatleri'],
+  rize: ['Rize', 'Halk otobüsü ve dolmuş saatleri'],
+  siirt: ['Siirt', 'Kalkış ve varış saatleri'],
+  nevsehir: ['Nevşehir', 'Hareket noktaları ve sefer saatleri'],
+  karaman: ['Karaman', 'Belediye otobüsü hareket saatleri'],
+  bilecik: ['Bilecik', 'Özel halk otobüsü ve minibüs tarifeleri'],
+  kahramanmaras: ['Kahramanmaraş', 'Belediye ve özel halk otobüsü sefer belgeleri'],
+  edirne: ['Edirne', 'Toplu taşıma güzergâhları ve ulaşım rehberi'],
+  gumushane: ['Gümüşhane', 'Otobüs ve mahalle servisi saatleri'],
+  aksaray: ['Aksaray', 'Sağlık kasabası ile Aksaray arasındaki seferler'],
+  kilis: ['Kilis', 'Belediyenin 2022 dolmuş güzergâh arşivi'],
   trabzon: ['Trabzon', 'Otobüs hatları, duraklar, sefer saatleri ve kart dolumu'],
   tekirdag: ['Tekirdağ', 'TEKULAŞ hatları, sefer saatleri ve duraklar'],
   sivas: ['Sivas', 'Otobüs hatları, duraklar, Kentkart, havalimanı ve tren saatleri'],
-  manisa: ['Manisa', 'Merkez hatları ve ilçe sefer belgeleri'],
+  manisa: ['Manisa', 'MANULAŞ hatları, sefer saatleri, duraklar ve otoparklar'],
   kayseri: ['Kayseri', 'Hat arama, sefer değişiklikleri, Kart38 ve otoparklar'],
   bursa: ['Bursa', 'BURULAŞ duyuruları, BursaRay ve BurTram'],
 };
@@ -10,7 +29,20 @@ export type Operator = keyof typeof operators;
 export function isOperator(slug: string): slug is Operator {
   return Object.hasOwn(operators, slug);
 }
-export type Entry = { name: string; url: string; detail: string; id?: string };
+export type TimetableBlock = {
+  title: string;
+  rows: string[];
+  table?: { value: string; col: number; row: number }[][];
+};
+export type Entry = {
+  previousCheck?: string;
+  name: string;
+  url: string;
+  detail: string;
+  id?: string;
+  blocks?: TimetableBlock[];
+  directions?: OperatorDirection[];
+};
 export type Directory = {
   publisher: string;
   source: string;

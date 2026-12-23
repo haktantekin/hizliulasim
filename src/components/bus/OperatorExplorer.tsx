@@ -5,6 +5,7 @@ import {
   operators,
   type Operator,
   type OperatorDirection,
+  type TimetableBlock,
   type Directory,
   type Entry,
 } from '@/lib/regional';
@@ -61,9 +62,9 @@ function Directions({ directions }: { directions: OperatorDirection[] }) {
             </div>
           ))}
         </div>
-      ) : (
+      ) : week.length ? (
         <p className="mb-4 text-sm">Sefer saatleri için işletmenin hat sayfasını kontrol edin.</p>
-      )}
+      ) : null}
       {points.length > 0 ? (
         <div className="grid gap-3 lg:grid-cols-[1fr_2fr]">
           <div className="lg:order-2">
@@ -98,17 +99,19 @@ function Directions({ directions }: { directions: OperatorDirection[] }) {
   );
 }
 function Detail({ city, entry, back }: { city: Operator; entry: Entry; back: () => void }) {
-  const [data, set] = useState<OperatorDirection[]>();
+  const [data, set] = useState<{ directions: OperatorDirection[]; blocks?: TimetableBlock[] }>();
   useEffect(() => {
     const abort = new AbortController();
-    fetch('/api/bolgesel/' + city + '/' + entry.id, { signal: abort.signal })
+    fetch('/api/bolgesel/' + city + '/' + (city === 'kayseri' ? 'hat-' : '') + entry.id, {
+      signal: abort.signal,
+    })
       .then(async (r) => {
         if (!r.ok) throw Error();
-        return (await r.json()).directions;
+        return await r.json();
       })
       .then(set)
       .catch(() => {
-        if (!abort.signal.aborted) set([]);
+        if (!abort.signal.aborted) set({ directions: [] });
       });
     return () => abort.abort();
   }, [city, entry.id]);
@@ -119,7 +122,7 @@ function Detail({ city, entry, back }: { city: Operator; entry: Entry; back: () 
       </button>
       <h2 className="my-3 text-lg font-bold text-brand-dark-blue">{entry.name}</h2>
       <a href={entry.url} {...external} className={link}>
-        İşletmenin hat sayfası ↗
+        {entry.id?.startsWith('belge-') ? 'Belediyenin sefer belgesi ↗' : 'İşletmenin hat sayfası ↗'}
       </a>
       {city === 'trabzon' && (
         <a
@@ -130,9 +133,30 @@ function Detail({ city, entry, back }: { city: Operator; entry: Entry; back: () 
           AKUS sefer saatleri ↗
         </a>
       )}
-      {data?.length ? (
-        <Directions directions={data} />
-      ) : (
+      {entry.previousCheck && (
+        <p className="mt-2 text-sm text-amber-900">
+          Bu hat son güncellemede alınamadı. Son doğrulama tarihi{' '}
+          {entry.previousCheck.split('-').reverse().join('.')}. Yolculuktan önce işletmenin sayfasını kontrol
+          edin.
+        </p>
+      )}
+      {city === 'samsun' && (
+        <p className="mt-2 text-sm">
+          Yıldızlı seferlerde güzergâh değişebilir. Ayrıntılar için SAMULAŞ sayfasını kontrol edin.
+        </p>
+      )}
+      {city === 'sakarya' && (
+        <p className="mt-2 text-sm">
+          Saatler, SAKUS’un gösterdiği gün için geçerlidir. Diğer günleri işletmenin sayfasından kontrol edin.
+        </p>
+      )}
+      {city === 'sivas' && data && !data.blocks?.length && (
+        <p className="mt-3 text-sm">Belediyenin bu hat için yayımladığı bir kalkış saati bulunmuyor.</p>
+      )}
+      {data?.blocks?.length ? <Schedules blocks={data.blocks} /> : null}
+      {data?.directions.length ? (
+        <Directions directions={data.directions} />
+      ) : data?.blocks?.length ? null : (
         <p role="status" className="mt-4 text-sm">
           {data
             ? 'Hat bilgileri şu an alınamadı. İşletmenin hat sayfasından kontrol edebilirsiniz.'
@@ -143,10 +167,76 @@ function Detail({ city, entry, back }: { city: Operator; entry: Entry; back: () 
   );
 }
 
+function Schedules({ blocks }: { blocks: TimetableBlock[] }) {
+  const [index, select] = useState(0);
+  const block = blocks[index];
+  return (
+    <div className="my-4 min-w-0">
+      {blocks.length > 1 ? (
+        <label className="mb-3 block text-sm font-semibold text-brand-dark-blue">
+          Tarife seçin
+          <select
+            className={field + ' mt-1 block'}
+            value={index}
+            onChange={(e) => select(Number(e.target.value))}
+          >
+            {blocks.map((b, i) => (
+              <option value={i} key={i}>
+                {b.title}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : (
+        <h3 className="my-2 font-semibold">{block.title}</h3>
+      )}
+      {block.table ? (
+        <div className="max-h-[32rem] overflow-auto rounded-xl border border-gray-200 bg-white">
+          <table className="w-full text-center text-sm tabular-nums">
+            <tbody>
+              {block.table.map((row, i) => (
+                <tr
+                  key={i}
+                  className="border-b border-gray-100 even:bg-slate-50 first:bg-blue-50 first:font-semibold"
+                >
+                  {row.map((c, j) => (
+                    <td
+                      colSpan={c.col}
+                      rowSpan={c.row}
+                      className="min-w-20 border-r border-gray-100 px-2 py-2 whitespace-pre-line"
+                      key={j}
+                    >
+                      {c.value}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <ul className="grid max-h-96 gap-2 overflow-auto rounded-xl border bg-white p-3 text-sm leading-6 tabular-nums md:grid-cols-2">
+          {block.rows.map((row, i) => (
+            <li key={i} className="min-w-0 border-b border-slate-100 py-1 [overflow-wrap:anywhere]">
+              {row}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
 function LineSearch() {
+  const [entry, open] = useState<Entry>();
   const [code, change] = useState('');
   const [result, set] = useState<Entry[] | null>();
   const [busy, loading] = useState(false);
+  if (entry)
+    return (
+      <div className="mb-6">
+        <Detail city="kayseri" entry={entry} back={() => open(undefined)} />
+      </div>
+    );
   return (
     <section className="mb-5">
       <form
@@ -186,7 +276,11 @@ function LineSearch() {
         </button>
       </form>
       {result?.length
-        ? result.map((x, i) => <Result key={i} entry={x} />)
+        ? result.map((x, i) => (
+            <button key={i} className={card} onClick={() => open(x)}>
+              {x.name} →
+            </button>
+          ))
         : result !== undefined && (
             <p role="status" className="py-2 text-sm">
               {result ? 'Hat bulunamadı.' : 'Arama servisine erişilemedi.'}
@@ -211,6 +305,10 @@ function Entries({ items, city, label }: { items: Entry[]; city: Operator; label
   if (entry) return <Detail city={city} entry={entry} back={() => open(undefined)} />;
   return (
     <>
+      {city === 'kilis' && <p className="mb-3 text-sm">2022 tarihli güzergâhlar değişmiş olabilir.</p>}
+      {city === 'edirne' && (
+        <p className="mb-3 text-sm">Belediyenin güzergâh ve rehber belgeleri PDF olarak açılır.</p>
+      )}
       {label === 'Sefer belgeleri' && (
         <p className="mb-3 text-sm text-slate-600">
           Belediye arşivinde önceki dönemlere ait belgeler de bulunuyor. Seyahatten önce belgenin geçerlilik
@@ -226,7 +324,11 @@ function Entries({ items, city, label }: { items: Entry[]; city: Operator; label
         className={field}
         type="search"
         aria-label={label + ' içinde ara'}
-        placeholder={items[0].id ? 'Hat numarası veya güzergâh ara' : label + ' içinde ara'}
+        placeholder={
+          items[0].id && label !== 'Sefer belgeleri'
+            ? 'Hat numarası veya güzergâh ara'
+            : label + ' içinde ara'
+        }
         value={query}
         onChange={(e) => change(e.target.value)}
       />

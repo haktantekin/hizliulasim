@@ -118,6 +118,7 @@ export async function kayseri(code: string) {
     .filter((r) => r.HAT_ID && r.HAT_ADI)
     .slice(0, 60)
     .map((r) => ({
+      id: String(r.HAT_ID),
       name: r.HAT_ID + ' · ' + r.HAT_ADI,
       detail: 'Duraklar ve hareket saatleri',
       url:
@@ -128,4 +129,65 @@ export async function kayseri(code: string) {
         encodeURIComponent(r.HAT_TURU) +
         '&&HAT_YON=DEPARTURE',
     }));
+}
+
+export async function manisa(code: string): Promise<OperatorDirection[]> {
+  const d = JSON.parse(await read('https://manulas.com.tr/api/public/routes/' + encodeURIComponent(code)));
+  if (d.no !== code) throw Error('Line not found');
+  const points = d.stops
+    .filter((p: { lat: number; lng: number }) => valid([p.lng, p.lat]))
+    .map((p: { name: string; lat: number; lng: number; id: string }) => ({
+      name: p.name,
+      lat: p.lat,
+      lng: p.lng,
+      detail: p.id,
+    }));
+  const path = (d.coords ?? []).map(([lat, lng]: number[]) => [lng, lat]).filter(valid);
+  const week = ['weekday', 'saturday', 'sunday'].map((k) =>
+    (d.times?.[k] ?? []).filter((t: string) => time.test(t)),
+  );
+  return [{ label: d.name, points, path, week }];
+}
+
+export async function kayseriLine(code: string): Promise<OperatorDirection[]> {
+  const base = 'https://www.kayseriulasim.com/';
+  const match = (await kayseri(code)).find((r) => r.id === code);
+  if (!match) return [];
+  const directions = await Promise.all(
+    ['DEPARTURE', 'ARRIVAL'].map(async (dir, i) => {
+      const [html, geo] = await Promise.all([
+        read(match.url.replace('HAT_YON=DEPARTURE', 'HAT_YON=' + dir)).catch(() => ''),
+        read(
+          base +
+            'OtobusTramvayHatlari/OtobusDuraklariHaritaJSON?lineId=' +
+            encodeURIComponent(code) +
+            '&&directions=' +
+            (i + 1),
+        ).catch(() => '[]'),
+      ]);
+      const week: string[][] = [[], [], []];
+      for (const table of html.matchAll(/<table\b[^>]*>([\s\S]*?)<\/table>/gi)) {
+        if (!table[1].includes('Cumartesi') || !table[1].includes('Pazar')) continue;
+        for (const tr of table[1].matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
+          const cells = Array.from(tr[1].matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi));
+          if (cells.length === 3)
+            cells.forEach((cell, d) => {
+              const value = cell[1].replace(/<[^>]*>/g, '').trim();
+              if (time.test(value)) week[d].push(value);
+            });
+        }
+      }
+      let points: OperatorDirection['points'] = [];
+      try {
+        const rows: { Lat: string; Lng: string; DurakAdi: string; DurakNo: string }[] = JSON.parse(geo);
+        points = rows
+          .filter((p) => valid([+p.Lng, +p.Lat]))
+          .map((p) => ({ lat: +p.Lat, lng: +p.Lng, name: p.DurakAdi, detail: p.DurakNo }));
+      } catch {
+        /* The operator's map may be offline while its timetable is available. */
+      }
+      return { label: i ? 'Dönüş' : 'Gidiş', week, points, path: [] };
+    }),
+  );
+  return directions.filter((d) => d.points.length || d.week.flat().length);
 }
