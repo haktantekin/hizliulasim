@@ -5,7 +5,11 @@ if (!defined('ABSPATH')) {
 }
 
 const HIZLIULASIM_ANALYTICS_COUNTRY_LOG_OPTION = 'hizliulasim_analytics_country_log_version';
-const HIZLIULASIM_ANALYTICS_LOG_ONLY = 'HK';
+const HIZLIULASIM_ANALYTICS_LOG_ONLY_COUNTRIES = ['HK', 'SG'];
+
+function hizliulasim_analytics_country_is_log_only(string $code): bool {
+    return in_array($code, HIZLIULASIM_ANALYTICS_LOG_ONLY_COUNTRIES, true);
+}
 
 function hizliulasim_analytics_country_log_table(): string {
     global $wpdb;
@@ -25,14 +29,14 @@ function hizliulasim_analytics_install_country_log(): bool {
     );
 }
 
-function hizliulasim_analytics_log_country(?string $token, string $day): WP_REST_Response {
+function hizliulasim_analytics_log_country(?string $token, string $day, string $code): WP_REST_Response {
     global $wpdb;
     $ok = true;
     if ($token !== null) {
         $table = hizliulasim_analytics_country_log_table();
         $ok = hizliulasim_analytics_install_country_log() && $wpdb->query($wpdb->prepare(
             "INSERT INTO {$table} (kind, period_start, country_code, tab_hash) VALUES ('session', %s, %s, %s)
-             ON DUPLICATE KEY UPDATE sessions = 1", $day, HIZLIULASIM_ANALYTICS_LOG_ONLY, hash('sha256', $token)
+             ON DUPLICATE KEY UPDATE sessions = 1", $day, $code, hash('sha256', $token)
         )) !== false;
     }
     $response = new WP_REST_Response(null, $ok ? 204 : 503);
@@ -53,9 +57,8 @@ function hizliulasim_analytics_country_log_sql(string $condition): string {
     return $sql;
 }
 
-function hizliulasim_analytics_country_log_count(string $period, string $first, string $last): ?int {
+function hizliulasim_analytics_country_log_count(string $period, string $first, string $last, string $code): ?int {
     global $wpdb;
-    $code = HIZLIULASIM_ANALYTICS_LOG_ONLY;
     if (get_option(HIZLIULASIM_ANALYTICS_COUNTRY_LOG_OPTION) !== '1') {
         if (!hizliulasim_analytics_has_country()) {
             return 0;
@@ -84,9 +87,24 @@ function hizliulasim_analytics_country_log_count(string $period, string $first, 
 
 function hizliulasim_analytics_archive_country_log(string $before): bool {
     global $wpdb;
+    // Keep the detail rows until every country's day and month totals are safe.
+    foreach (HIZLIULASIM_ANALYTICS_LOG_ONLY_COUNTRIES as $code) {
+        if (!hizliulasim_analytics_archive_log_country($before, $code)) {
+            return false;
+        }
+    }
     if (get_option(HIZLIULASIM_ANALYTICS_COUNTRY_LOG_OPTION) !== '1') {
-        // Preserve older HK markers even if no new HK request has installed the log yet.
-        $legacy = hizliulasim_analytics_country_log_count('month', '1970-01-01', $before);
+        return true;
+    }
+    $table = hizliulasim_analytics_country_log_table();
+    return $wpdb->query($wpdb->prepare("DELETE FROM {$table} WHERE kind = 'session' AND period_start < %s", $before)) !== false;
+}
+
+function hizliulasim_analytics_archive_log_country(string $before, string $code): bool {
+    global $wpdb;
+    if (get_option(HIZLIULASIM_ANALYTICS_COUNTRY_LOG_OPTION) !== '1') {
+        // A country may have older markers but no new log-only visits yet.
+        $legacy = hizliulasim_analytics_country_log_count('month', '1970-01-01', $before, $code);
         if ($legacy === 0) {
             return true;
         }
@@ -95,7 +113,6 @@ function hizliulasim_analytics_archive_country_log(string $before): bool {
         }
     }
     $table = hizliulasim_analytics_country_log_table();
-    $code = HIZLIULASIM_ANALYTICS_LOG_ONLY;
     $sql = hizliulasim_analytics_country_log_sql('< %s');
     $args = hizliulasim_analytics_has_country() ? [$code, $before, $code, $before] : [$code, $before];
     foreach (['day' => 'period_start', 'month' => 'DATE_SUB(period_start, INTERVAL (DAYOFMONTH(period_start) - 1) DAY)'] as $period => $date) {
@@ -108,14 +125,18 @@ function hizliulasim_analytics_archive_country_log(string $before): bool {
             return false;
         }
     }
-    return $wpdb->query($wpdb->prepare("DELETE FROM {$table} WHERE kind = 'session' AND period_start < %s", $before)) !== false;
+    return true;
 }
 
 function hizliulasim_analytics_render_country_log(string $period, string $first, string $last): void {
-    $count = hizliulasim_analytics_country_log_count($period, $first, $last);
-    $label = HIZLIULASIM_ANALYTICS_COUNTRY_LABELS[HIZLIULASIM_ANALYTICS_LOG_ONLY];
+    foreach (HIZLIULASIM_ANALYTICS_LOG_ONLY_COUNTRIES as $code) {
+        $count = hizliulasim_analytics_country_log_count($period, $first, $last, $code);
+        $label = HIZLIULASIM_ANALYTICS_COUNTRY_LABELS[$code];
+        ?>
+        <p><strong>Ülke kaydı · <?php echo esc_html($label); ?></strong> · <?php echo esc_html($count === null ? '—' : number_format_i18n($count)); ?> tekil oturum</p>
+        <?php
+    }
     ?>
-    <p><strong>Ülke kaydı · <?php echo esc_html($label); ?></strong> · <?php echo esc_html($count === null ? '—' : number_format_i18n($count)); ?> tekil oturum</p>
     <p class="description">Bu kayıtlar ziyaretçi toplamlarına ve sayfa dökümlerine dahil edilmez. Ülke bilgisi tek başına bot tespiti için kullanılmaz.</p>
     <?php
 }

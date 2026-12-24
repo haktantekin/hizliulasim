@@ -60,20 +60,25 @@ test('only trusted page views pass network evidence, never raw IP or browser ide
   }
 });
 
-test('HK only forwards an opaque session and country for the country log', async t => {
+test('HK and SG only forward an opaque session and their own country for the country log', async t => {
   const fetchImpl = t.mock.fn<typeof fetch>(async () => new Response(null, { status: 204 }));
-  const headers = { Origin: siteUrl, [ip]: '34.1.2.1', 'x-vercel-ip-country': 'HK',
+  const headers = { Origin: siteUrl, [ip]: '34.1.2.1',
     'X-Hizliulasim-Analytics-Tab': tab, 'X-Hizliulasim-Analytics-Path': '/otobus-duraklari/aksaray-105162',
     'X-Hizliulasim-Analytics-Source': 'google', 'X-Hizliulasim-Analytics-Sequence': '1' };
-  for (const event of ['page-view', 'presence', 'activity', 'aggregate', 'guide-map-click'] as const) {
-    const post = createAnalyticsPost(event, { siteUrl, wpApi: siteUrl + '/wp-json', secret, vercelRuntime: true,
-      observeTraffic: true, fetchImpl });
-    const response = await post(new Request(siteUrl + '/api/analytics/' + event, { method: 'POST', headers }));
-    assert.equal(response.status, 204);
-    assert.equal(response.headers.get(events), 'omit');
-    assert.ok(!response.headers.has('X-Hizliulasim-Analytics-Check'));
+  for (const country of ['HK', 'SG']) {
+    fetchImpl.mock.resetCalls();
+    for (const event of ['page-view', 'presence', 'activity', 'aggregate', 'guide-map-click'] as const) {
+      const post = createAnalyticsPost(event, { siteUrl, wpApi: siteUrl + '/wp-json', secret, vercelRuntime: true,
+        observeTraffic: true, fetchImpl });
+      const response = await post(new Request(siteUrl + '/api/analytics/' + event, {
+        method: 'POST', headers: { ...headers, 'x-vercel-ip-country': country },
+      }));
+      assert.equal(response.status, 204);
+      assert.equal(response.headers.get(events), 'omit');
+      assert.ok(!response.headers.has('X-Hizliulasim-Analytics-Check'));
+    }
+    assert.equal(fetchImpl.mock.callCount(), 1);
+    assert.deepEqual(Object.fromEntries(new Headers(fetchImpl.mock.calls[0].arguments[1]?.headers)),
+      { 'x-hizliulasim-analytics-tab': tab, 'x-hizliulasim-analytics-country': country, 'x-hizliulasim-analytics-key': secret });
   }
-  assert.equal(fetchImpl.mock.callCount(), 1);
-  assert.deepEqual(Object.fromEntries(new Headers(fetchImpl.mock.calls[0].arguments[1]?.headers)),
-    { 'x-hizliulasim-analytics-tab': tab, 'x-hizliulasim-analytics-country': 'HK', 'x-hizliulasim-analytics-key': secret });
 });

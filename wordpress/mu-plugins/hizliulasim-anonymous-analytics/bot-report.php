@@ -363,7 +363,7 @@ function hizliulasim_analytics_render_scan_audit(string $day, string $first, str
     }
     ?>
     <h3>Oturum kontrolü</h3>
-    <p class="description">Sayfa açıldığı andaki değerlerdir. Hariç sütunu botları, şüpheli oturumları ve önceden sayılmış Hong Kong oturumlarını içerir. Yeni Hong Kong kayıtları yalnızca ülke kaydında tutulur. Arşivlenen dönemler ve ayrı kaydedilen bot istekleri bu karşılaştırmaya girmez.</p>
+    <p class="description">Sayfa açıldığı andaki değerlerdir. Hariç sütunu botları, şüpheli oturumları ve önceden sayılmış Hong Kong ve Singapur oturumlarını içerir. Bu iki bölgeden gelen yeni oturumlar yalnızca ülke kaydında tutulur. Arşivlenen dönemler ve ayrı kaydedilen bot istekleri bu karşılaştırmaya girmez.</p>
     <table class="widefat striped" aria-label="Oturum kontrolü">
         <thead><tr><th>Dönem</th><th>Filtre öncesi</th><th>Hariç</th><th>Ziyaretçi</th></tr></thead>
         <tbody>

@@ -112,9 +112,9 @@ function hizliulasim_analytics_visitor_pages_sql(bool $keep_periods = false): st
     // Only the site marker has a country code. Match it to all pages of that
     // day's session, including those counted before the country log was added.
     if (hizliulasim_analytics_has_country()) {
-        $code = HIZLIULASIM_ANALYTICS_LOG_ONLY;
+        $codes = implode("', '", HIZLIULASIM_ANALYTICS_LOG_ONLY_COUNTRIES);
         $joins .= " LEFT JOIN {$pages} AS geo ON geo.view_date = visit.view_date AND geo.tab_hash = visit.tab_hash
-            AND geo.page_path = '' AND geo.country_code = '{$code}'";
+            AND geo.page_path = '' AND geo.country_code IN ('{$codes}')";
         $rules[] = 'geo.tab_hash IS NULL';
     }
     if (!$rules) {

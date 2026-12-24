@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Hızlı Ulaşım Analytics
  * Description: Hızlı Ulaşım için platform bazında canlı oturumlar, günlük ve aylık görüntüleme ve oturum istatistikleri.
- * Version: 1.17.2
+ * Version: 1.17.3
  */
 
 if (!defined('ABSPATH')) {
@@ -318,8 +318,9 @@ function hizliulasim_analytics_record_presence(WP_REST_Request $request) {
         return new WP_Error('analytics_bot_event', 'Bot bildirimi ziyaretçi sayacına kaydedilemez.', ['status' => 400]);
     }
 
-    if (hizliulasim_analytics_request_country($request) === HIZLIULASIM_ANALYTICS_LOG_ONLY) {
-        return hizliulasim_analytics_log_country(null, '');
+    $country = hizliulasim_analytics_request_country($request);
+    if (hizliulasim_analytics_country_is_log_only($country)) {
+        return hizliulasim_analytics_log_country(null, '', $country);
     }
     $token = hizliulasim_analytics_request_tab($request);
     if ($request->get_body() !== '' || $token === null) {
@@ -443,8 +444,8 @@ function hizliulasim_analytics_increment(WP_REST_Request $request) {
     $now = new DateTimeImmutable('now', new DateTimeZone('Europe/Istanbul'));
     $token = hizliulasim_analytics_request_tab($request);
     $country = hizliulasim_analytics_request_country($request);
-    if ($country === HIZLIULASIM_ANALYTICS_LOG_ONLY) {
-        return hizliulasim_analytics_log_country($token, $now->format('Y-m-d'));
+    if (hizliulasim_analytics_country_is_log_only($country)) {
+        return hizliulasim_analytics_log_country($token, $now->format('Y-m-d'), $country);
     }
     if ($token !== null) {
         $path = hizliulasim_analytics_request_path($request);
@@ -625,7 +626,7 @@ function hizliulasim_analytics_realtime(?int $now = null, bool $excluded_only = 
         $count = (int) $row->session_count;
         $age = intdiv($now - (int) $row->seen_at, 60);
         $path = hizliulasim_analytics_public_path($row->page_path);
-        if ($path === null || (!$excluded_only && ($row->report_country ?? '') === HIZLIULASIM_ANALYTICS_LOG_ONLY)) {
+        if ($path === null || (!$excluded_only && hizliulasim_analytics_country_is_log_only($row->report_country ?? ''))) {
             continue;
         }
         $verdict = $row->report_verdict ?? '';

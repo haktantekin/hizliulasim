@@ -403,10 +403,10 @@ class TestAnalyticsWpdb
         }
         if (hizliulasim_analytics_has_country()) {
             check(str_contains($statement[0], "geo.view_date = visit.view_date AND geo.tab_hash = visit.tab_hash")
-                && str_contains($statement[0], "geo.page_path = '' AND geo.country_code = 'HK'"), 'country filter covers the whole session day');
+                && str_contains($statement[0], "geo.page_path = '' AND geo.country_code IN ('HK', 'SG')"), 'country filter covers the whole session day');
             foreach ($copy->dailyCountries as $day => $countries) {
                 foreach ($countries as $hash => $code) {
-                    if ($code === 'HK') unset($copy->uniqueRows[$day][$hash], $copy->dailySources[$day][$hash], $copy->dailyCountries[$day][$hash]);
+                    if (in_array($code, ['HK', 'SG'], true)) unset($copy->uniqueRows[$day][$hash], $copy->dailySources[$day][$hash], $copy->dailyCountries[$day][$hash]);
                 }
             }
         }
@@ -1180,6 +1180,23 @@ $lastFiveFlags = array_column($ajaxResponse[1]['short_pages']['last_5'], null, '
 check($nowFlags[$pageB]['sessions'] === 1 && array_column($nowFlags[$pageB]['flags'], 'sessions', 'label') === ['Türkiye' => 1]
     && $lastFiveFlags[$pageB]['sessions'] === 2 && array_column($lastFiveFlags[$pageB]['flags'], 'sessions', 'label') === ['Almanya' => 1, 'Türkiye' => 1],
     'shorter windows count and label only countries attached to sessions in that window');
+$wpdb->dailyCountries[$todayKey][$tabAHash] = 'SG';
+$wpdb->dailyCountries[$todayKey][$tabBHash] = 'HK';
+$filtered = hizliulasim_analytics_realtime($liveSeenAt);
+check($filtered['presence'] === ['now' => 1, 'last_5' => 1, 'last_30' => 2]
+    && array_sum($filtered['minutes']) === 2
+    && array_sum(array_column($filtered['pages'], 'sessions')) === 2
+    && array_column($filtered['short_pages']['last_5'], 'path') === [$pageA],
+    'Singapore and Hong Kong disappear from all live windows, page rows and graph');
+check(array_column(hizliulasim_analytics_countries_between($todayKey, $todayKey), 'sessions', 'code') === ['' => 2],
+    'excluded countries do not reappear as unknown visitors');
+$logHtml = render_analytics();
+foreach (['Singapur', 'Hong Kong'] as $countryLabel) {
+    check(str_contains($logHtml, "Ülke kaydı · {$countryLabel}</strong> · 1 tekil oturum"),
+        "separate country log for {$countryLabel}");
+}
+$wpdb->dailyCountries[$todayKey][$tabAHash] = 'TR';
+$wpdb->dailyCountries[$todayKey][$tabBHash] = 'DE';
 $countryHtml = render_analytics();
 $wpdb->presenceRows = $beforeFlags;
 unset($wpdb->dailyCountries[$yesterday][$tabAHash], $wpdb->dailyCountries[$yesterday][$tabCHash]);

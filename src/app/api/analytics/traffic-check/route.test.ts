@@ -40,6 +40,7 @@ test('country-log visits do not start a bot check or send a verdict', async t =>
   const fetchImpl = t.mock.fn<typeof fetch>(async () => new Response(null, { status: 204 }));
   const post = createTrafficCheckPost({ ...config, checkBotId, fetchImpl });
   await assertEmpty(await post(request({ 'x-vercel-ip-country': 'HK' })));
+  await assertEmpty(await post(request({ 'x-vercel-ip-country': 'SG' })));
   assert.equal(checkBotId.mock.callCount(), 0);
   assert.equal(fetchImpl.mock.callCount(), 0);
 });

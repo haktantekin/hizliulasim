@@ -66,7 +66,7 @@ export default function Page() {
         </p>
         <p>
           Günlük ziyaret istatistikleri için bağlantıya göre tahmin edilen ülkenin iki harfli kodu kullanılır.
-          Hong Kong bağlantıları yalnızca ayrı ülke kaydında sayılır. Tekrarları ayırmak için tarih, ülke kodu ve
+          Hong Kong ve Singapur bağlantıları yalnızca ayrı ülke kaydında sayılır. Tekrarları ayırmak için tarih, ülke kodu ve
           geçici oturum kodunun özeti tutulur. Bu ziyaretler canlı, günlük ve aylık ziyaretçi toplamlarına katılmaz.
           Bu ölçümde IP adresi saklanmaz. Ülke ve trafik kaynağı, günlük ve aylık oturum toplamları olarak gösterilir.
           Arşivlenen ülke ve kaynak raporları toplu sayılardan oluşur.

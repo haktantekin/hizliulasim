@@ -1,7 +1,9 @@
 // Only the edge's own country header is authoritative. This is an analytics
 // scope, never a page access rule or a bot verdict.
 export function countryLogOnly(headers: Headers, vercel: boolean): boolean {
-  return vercel && headers.get('x-vercel-ip-country') === 'HK';
+  if (!vercel) return false;
+  const country = headers.get('x-vercel-ip-country');
+  return country === 'HK' || country === 'SG';
 }
 
 export function trafficCheckEnabled(): boolean {
