@@ -11,6 +11,7 @@ const publicPaths = new Set([
   '/nobetci-eczaneler',
   '/benzin-istasyonlari',
   '/tuvaletler',
+  '/saglik-ocaklari',
   '/sarj-istasyonlari',
   '/veri-kaynaklari',
   '/iletisim',

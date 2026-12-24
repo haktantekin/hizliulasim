@@ -267,6 +267,20 @@ export const DATA_SOURCES = {
     description: 'Harita, yer arama ve yol tarifi hizmetleri',
     official: false,
   },
+  familyHealth: {
+    name: 'Sağlık Bakanlığı',
+    url: 'https://www.saglik.gov.tr/',
+    displayUrl: 'saglik.gov.tr',
+    description: 'İl sağlık müdürlüklerinin aile sağlığı merkezi listeleri ve duyuruları',
+    official: true,
+  },
+  overturePlaces: {
+    name: 'Overture Maps Places',
+    url: 'https://docs.overturemaps.org/guides/places/',
+    displayUrl: 'overturemaps.org',
+    description: 'Aile sağlığı merkezleri için ad ve adres üzerinden tahmini konum eşleştirmeleri',
+    official: false,
+  },
   openStreetMap: {
     name: 'OpenStreetMap',
     url: 'https://www.openstreetmap.org/copyright',

@@ -21,6 +21,7 @@ test('ana sayfa ulaşım kartlarını rehber, günlük hizmetler ve engelsiz eri
     '/kent-lokantalari',
     '/tuvaletler',
     '#yakindaki-eczaneler',
+    '/saglik-ocaklari',
     '/iletisim',
   ]);
   assert.deepEqual(homeAccessibilityItems.map((item) => item.href), [

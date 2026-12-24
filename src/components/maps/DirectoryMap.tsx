@@ -8,12 +8,12 @@ import { compactLeafletAttribution, OPENSTREETMAP_ATTRIBUTION, OPENSTREETMAP_TIL
 import { placeRoute, roadUrl } from '@/lib/maps/road-url';
 type DirectoryPoint = {
   id: string; name: string; latitude: number; longitude: number; province: string; district: string;
-  address: string; hours: string; kind?: string; fee?: string; access?: string; phone?: string | null; alternatePhone?: string;
+  address: string; hours: string; canRoute?: boolean; kind?: string; fee?: string; access?: string; phone?: string | null; alternatePhone?: string;
 };
 import type { Coordinate } from '@/lib/transit/contracts';
 
 type Props = {
-  category: 'parking' | 'fuel' | 'pharmacy';
+  category: 'parking' | 'fuel' | 'pharmacy' | 'clinic';
   points: DirectoryPoint[];
   position: Coordinate | null;
   selected?: DirectoryPoint;
@@ -21,7 +21,8 @@ type Props = {
 };
 type MapState = { leaflet: typeof import('leaflet'); map: LeafletMap };
 
-function popup(s: DirectoryPoint, pharmacy: boolean) {
+function popup(s: DirectoryPoint, category: Props['category']) {
+  const pharmacy = category === 'pharmacy';
   const box = document.createElement('div');
   box.className = 'grid min-w-36 max-w-60 gap-1 text-xs text-gray-800';
   for (const text of [s.name, s.district + ' / ' + s.province, s.address, [s.kind,s.fee,s.access].filter(Boolean).join(' · '), s.hours === '24/7' ? '24 saat açık' : s.hours]) {
@@ -43,8 +44,9 @@ function popup(s: DirectoryPoint, pharmacy: boolean) {
     credit.textContent = 'Veri: Eczane Adresi';
     box.append(credit);
   }
+  if (s.canRoute === false) return box;
   const link = document.createElement('a');
-  link.href = pharmacy ? placeRoute(s) : roadUrl(s.latitude, s.longitude, s.name, 'driving');
+  link.href = pharmacy || category === 'clinic' ? placeRoute(s) : roadUrl(s.latitude, s.longitude, s.name, 'driving');
   link.textContent = 'Yol Tarifi Al';
   link.className = 'inline-flex min-h-10 items-center font-semibold underline';
   box.append(link);
@@ -56,6 +58,7 @@ const pump = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke
 export default function DirectoryMap({ category, points, position, selected, onSelect }: Props) {
   const pharmacy = category === 'pharmacy';
   const parking = category === 'parking';
+  const clinic = category === 'clinic';
   const container = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<MapState | 'error' | null>(null);
 
@@ -98,10 +101,10 @@ export default function DirectoryMap({ category, points, position, selected, onS
         const cluster = 'cluster_id' in p;
         const size = cluster ? 40 : 30;
         const icon = leaflet.divIcon({
-          className: 'rounded-full border-2 border-white text-xs font-bold text-white shadow-md ' + (cluster ? 'bg-brand-dark-blue' : pharmacy ? 'bg-red-700' : parking ? 'bg-blue-700' : 'bg-orange-600'),
-          iconSize: [size, size], html: '<span class="grid h-full w-full place-items-center">' + (cluster ? String(p.point_count) : pharmacy ? '✚' : parking ? 'P' : pump) + '</span>',
+          className: 'rounded-full border-2 border-white text-xs font-bold text-white shadow-md ' + (cluster ? 'bg-brand-dark-blue' : clinic ? (p.canRoute ? 'bg-teal-700' : 'bg-amber-700') : pharmacy ? 'bg-red-700' : parking ? 'bg-blue-700' : 'bg-orange-600'),
+          iconSize: [size, size], html: '<span class="grid h-full w-full place-items-center">' + (cluster ? String(p.point_count) : clinic || pharmacy ? '✚' : parking ? 'P' : pump) + '</span>',
         });
-        const marker = leaflet.marker(point, { icon, title: cluster ? p.point_count + (pharmacy ? ' eczane, yakınlaştır' : parking ? ' otopark, yakınlaştır' : ' istasyon, yakınlaştır') : p.name }).addTo(group);
+        const marker = leaflet.marker(point, { icon, title: cluster ? p.point_count + (clinic ? ' sağlık ocağı, yakınlaştır' : pharmacy ? ' eczane, yakınlaştır' : parking ? ' otopark, yakınlaştır' : ' istasyon, yakınlaştır') : p.name }).addTo(group);
         marker.on('click', () => {
           if (cluster) map.setView(point, index.getClusterExpansionZoom(p.cluster_id));
           else onSelect(p.id);
@@ -122,23 +125,23 @@ export default function DirectoryMap({ category, points, position, selected, onS
       group.remove();
       user?.remove();
     };
-  }, [state, points, position, onSelect, parking, pharmacy]);
+  }, [state, points, position, onSelect, parking, pharmacy, clinic]);
 
   useEffect(() => {
     if (!state || state === 'error' || !selected) return;
     const { map, leaflet } = state;
     const point: LatLngTuple = [selected.latitude, selected.longitude];
     map.setView(point, Math.max(map.getZoom(), 17), { animate: false });
-    const info = leaflet.popup({ offset: [0,-14], maxWidth: 176, autoPanPaddingTopLeft: [8,56] }).setLatLng(point).setContent(popup(selected, pharmacy)).openOn(map);
+    const info = leaflet.popup({ offset: [0,-14], maxWidth: 176, autoPanPaddingTopLeft: [8,56] }).setLatLng(point).setContent(popup(selected, category)).openOn(map);
     const clear = () => onSelect(null);
     info.on('remove', clear);
     return () => { info.off('remove', clear); info.remove(); };
-  }, [state, selected, onSelect, pharmacy]);
+  }, [state, selected, onSelect, category]);
 
   return (
     <MapFullscreenFrame className="h-full overflow-hidden rounded-xl border border-gray-200 bg-gray-100"
       onFullscreenChange={() => { if (state && state !== 'error') state.map.invalidateSize({ pan: false }); }}>
-      <div ref={container} role="region" aria-label={pharmacy ? 'Nöbetçi eczane haritası' : parking ? 'Otopark haritası' : 'Benzin istasyonları haritası'} className="map-fullscreen-canvas h-full bg-[#f4f6f7]" />
+      <div ref={container} role="region" aria-label={clinic ? 'Sağlık ocakları haritası' : pharmacy ? 'Nöbetçi eczane haritası' : parking ? 'Otopark haritası' : 'Benzin istasyonları haritası'} className="map-fullscreen-canvas h-full bg-[#f4f6f7]" />
       {(!state || state === 'error') && <p role="status" className="absolute inset-0 z-[500] grid place-items-center bg-gray-100 px-4 text-center text-sm text-gray-600">
         {state === 'error' ? 'Harita yüklenemedi. Kayıtları listeden inceleyebilirsin.' : 'Harita yükleniyor…'}
       </p>}
