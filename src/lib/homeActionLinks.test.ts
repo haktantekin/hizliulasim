@@ -8,7 +8,7 @@ import { drawerContact, drawerGroups } from './siteNavigation.ts';
 
 test('ana sayfa ve sol menüde ulaşım araçları blog yazılarından önce gelir', () => {
   const [lines, tools, blog] = drawerGroups;
-  assert.deepEqual(drawerGroups.map(group => group.label), ['Ulaşım Hatları', 'Ulaşım Araçları', 'Blog Yazıları']);
+  assert.deepEqual(drawerGroups.map(group => group.label), ['Hatlar ve Seferler', 'Araçlar ve Hizmetler', 'Blog Yazıları']);
   assert.deepEqual(homeLineItems.slice(0, -1), lines.items);
   assert.equal(homeLineItems.at(-1)?.href, '/ulasim-durumu');
   assert.deepEqual(homeGuideItems, blog.items);

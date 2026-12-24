@@ -43,7 +43,7 @@ export const drawerContact = { href: '/iletisim', icon: 'mail', label: 'İletiş
 export const drawerGroups = [
   {
     id: 'lines',
-    label: 'Ulaşım Hatları',
+    label: 'Hatlar ve Seferler',
     items: [
       { href: '/otobus-hatlari', icon: 'bus', label: 'Otobüs Hatları' },
       { href: '/minibus-hatlari', icon: 'minibus', label: 'Minibüs Hatları' },
@@ -53,7 +53,7 @@ export const drawerGroups = [
   },
   {
     id: 'tools',
-    label: 'Ulaşım Araçları',
+    label: 'Araçlar ve Hizmetler',
     items: [
       { href: '/yol-tarifi', icon: 'navigation', label: 'Yol Tarifi' },
       { href: transitFarePath, icon: 'calculator', label: 'Ulaşım Ücret Hesaplama' },
