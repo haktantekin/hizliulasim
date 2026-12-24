@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { IettStaticSourceError } from '../../lib/iett-static/source.ts';
-import { busPageGraph, readLinePage, readStopPage, routeCode, siteUrl, stopCode, stopPath } from './iett-page-data.ts';
+import { busPageGraph, officialLineGuide, readLinePage, readStopPage, routeCode, siteUrl, stopCode, stopPath } from './iett-page-data.ts';
 import type { IETTDurak, IETTHat, IETTPlanlananSefer } from '../../types/iett.ts';
 
 const generatedAt = '2026-11-13T07:59:21Z';
@@ -15,6 +15,17 @@ const schedule: IETTPlanlananSefer = {
   SHATKODU: 'TM9', HATADI: line.SHATADI, SGUZERAH: 'route-a', SYON: 'D', SGUNTIPI: 'C',
   GUZERGAH_ISARETI: null, SSERVISTIPI: '', DT: '09:00',
 };
+
+test('the official 11ÜS guide does not substitute other lines or invent service times', () => {
+  const code = routeCode('11%C3%BCs');
+  assert.equal(code, '11ÜS');
+  const guide = officialLineGuide(code);
+  assert.ok(guide);
+  assert.equal(new URL(guide.url).searchParams.get('hkod'), code);
+  assert.equal(officialLineGuide('11US'), null);
+  assert.equal(officialLineGuide('11ST'), null);
+  assert.equal(officialLineGuide('39D'), null);
+});
 
 test('İETT detail URL validation does not invent a stop code or conflate Turkish letters', () => {
   assert.equal(routeCode('tm9'), 'TM9');

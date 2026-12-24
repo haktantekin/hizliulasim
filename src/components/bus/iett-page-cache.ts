@@ -2,7 +2,7 @@ import { cache } from 'react';
 import { unstable_cache } from 'next/cache';
 import { notFound } from 'next/navigation';
 import { createStopPageSource, IettStaticSourceError } from '@/lib/iett-static/source';
-import { readLinePage, readStopPage, routeCode, stopCode } from './iett-page-data';
+import { officialLineGuide, readLinePage, readStopPage, routeCode, stopCode } from './iett-page-data';
 
 // Cache only validated public data. Never turn a transient package failure into a cached 404.
 export const lineSnapshot = unstable_cache((code: string) => readLinePage(code), ['iett-line-page-v2'], { revalidate: 300 });
@@ -31,7 +31,11 @@ function detail<T>(parse: (slug: string) => string | null, load: (code: string) 
   });
 }
 
-export const linePage = detail(routeCode, lineSnapshot);
+export const linePage = detail(routeCode, async (code) => {
+  const data = await lineSnapshot(code);
+  // Leave unknown codes as null (404). A verified guide can render without a timetable.
+  return data === null && officialLineGuide(code) ? undefined : data;
+});
 export const stopPage = detail(stopCode, (code) => stopSnapshot(code).catch((error: unknown) => {
   if (error instanceof StopMissingFromSnapshot) return null;
   throw error;

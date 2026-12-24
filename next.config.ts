@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 import { loadRedirectManifestWithFallback } from "./src/lib/redirectManifest";
 import { hasLegacyContentSegment } from "./src/lib/legacyContentPaths";
+import { getContentRedirect } from "./src/lib/contentRedirects";
 import { BROKEN_DURAK_SLUGS, BROKEN_HAT_SLUGS } from "./src/broken-redirects";
 import redirectSnapshot from "./src/data/redirects.snapshot.json";
 import { walkingRouteCities, walkingRouteCityPath } from "./src/lib/walkingRoutes";
@@ -106,6 +107,8 @@ const nextConfig: NextConfig = {
     const redirects = manifest
       .filter((rule) => {
         if (hasLegacyContentSegment(rule.source)) return false;
+        // Config redirects run before proxy. Do not let older CMS targets override verified paths.
+        if (getContentRedirect(rule.source)) return false;
         if (rule.source === '/hakkimizda' || rule.source.toLowerCase() === '/otobus-hatlari/e-3') return false;
 
         const stopMatch = rule.source.match(/^\/otobus-duraklari\/([^/]+)$/);

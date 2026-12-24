@@ -1,6 +1,7 @@
 import RegionalPage,{regionMeta} from '@/components/bus/RegionalPage';
 import { regions } from '@/lib/regional';
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { connection } from 'next/server';
 import { fetchPostBySlug } from '@/services/wordpress';
 import Breadcrumb from '@/components/ui/Breadcrumb';
@@ -12,7 +13,7 @@ import { iettHospitalVariantCode } from '@/lib/iett-route-variant-codes';
 import { hospitalRouteName } from '@/components/bus/bus-route-variants';
 import { linePage } from '@/components/bus/iett-page-cache';
 import { lineJourneys } from '@/components/bus/line-journeys';
-import { busPageGraph, siteUrl } from '@/components/bus/iett-page-data';
+import { busPageGraph, officialLineGuide, siteUrl } from '@/components/bus/iett-page-data';
 
 const DEFAULT_IMAGE = 'https://cms.hizliulasim.com/wp-content/uploads/2026/02/otobus-hatlari.jpeg';
 type Props = { params: Promise<{ hatKodu: string }> };
@@ -21,18 +22,21 @@ async function lineDetails({ params }: Props) {
   const { hatKodu } = await params;
   const { code, data } = await linePage(hatKodu);
   const isHospitalVariant = code === iettHospitalVariantCode;
-  const routeName = isHospitalVariant ? hospitalRouteName : data?.line.SHATADI;
+  const guide = data ? null : officialLineGuide(code);
+  const routeName = isHospitalVariant ? hospitalRouteName : data?.line.SHATADI ?? guide?.route;
   const canonical = siteUrl + '/otobus-hatlari/' + encodeURIComponent(code.toLocaleLowerCase('tr-TR'));
-  const title = `${code} Otobüs Saatleri ve Durakları – İstanbul`;
-  return { code, data, isHospitalVariant, routeName, canonical, title };
+  const heading = guide ? guide.route + ' Otobüs Hattı' : 'Otobüs Saatleri ve Durakları – İstanbul';
+  return { code, data, guide, heading, isHospitalVariant, routeName, canonical, title: `${code} ${heading}` };
 }
 
 export async function generateMetadata(props: Props): Promise<Metadata> {
   const slug=(await props.params).hatKodu;
   const city=regions.find(item=>item.slug===slug);
   if(city)return regionMeta(city);
-  const { code, routeName, canonical, title, isHospitalVariant } = await lineDetails(props);
-  const description = `İETT ${code}${routeName ? ' ' + routeName : ''} hattının planlanan hareket saatleri, güzergâhı ve yönlere göre sıralı durakları.`
+  const { code, guide, routeName, canonical, title, isHospitalVariant } = await lineDetails(props);
+  const description = guide
+    ? `${code} ${guide.route} hattında yön seçimi, Ü işaretli seferler ve İETT'nin güncel saat ve durak bilgilerine bağlantı.`
+    : `İETT ${code}${routeName ? ' ' + routeName : ''} hattının planlanan hareket saatleri, güzergâhı ve yönlere göre sıralı durakları.`
     + (isHospitalVariant ? '' : ' Canlı araç konumlarını da inceleyin.');
   return {
     title,
@@ -62,24 +66,46 @@ export default async function BusRouteDetailPage(props: Props) {
   const slug=(await props.params).hatKodu;
   const city=regions.find(item=>item.slug===slug);
   if(city)return <RegionalPage city={city}/>;
-  const { code, data, routeName, isHospitalVariant, canonical, title } = await lineDetails(props);
-  const [wpPost, journeys] = await Promise.all([
-    fetchPostBySlug(code.toLocaleLowerCase('tr-TR')).catch(() => null),
-    data ? lineJourneys(code, data) : [],
-  ]);
+  const { code, data, guide, heading, routeName, isHospitalVariant, canonical, title } = await lineDetails(props);
   const items = [
     { label: 'Otobüs Hatları', href: '/otobus-hatlari' },
     { label: 'İstanbul', href: '/otobus-hatlari/istanbul' },
     { label: code },
   ];
 
+  if (guide) {
+    return (
+      <div className="container mx-auto px-4 py-6">
+        <h1 className="mb-4 text-xl font-bold text-gray-900 md:text-2xl">{title}</h1>
+        <Breadcrumb className="mb-4" items={items} />
+        <section className="max-w-2xl space-y-3 rounded-xl border border-gray-200 bg-white p-5 text-gray-700">
+          <h2 className="font-bold text-gray-900">11ÜS ile hangi yöne binmeliyim?</h2>
+          <p>
+            <Link className="underline" href="/ulasim-rehberi/ilceler/uskudar">Üsküdar’a</Link> gitmek için Sultanbeyli
+            kalkışlarını, <Link className="underline" href="/ulasim-rehberi/ilceler/sultanbeyli">Sultanbeyli’ye</Link> gitmek
+            için Üsküdar kalkışlarını seçin. Tarifede <strong>Ü</strong> işaretli seferler Ümraniye üzerinden geçer.
+          </p>
+          <p>Bu hattın saatleri şu anda Hızlı Ulaşım’da bulunmuyor.</p>
+          <a href={guide.url} className="inline-block font-semibold text-brand-soft-blue underline">
+            İETT’de 11ÜS saatlerini ve duraklarını gör
+          </a>
+        </section>
+        <DataSourceNotice sources={['iett']} />
+      </div>
+    );
+  }
+
+  const [wpPost, journeys] = await Promise.all([
+    fetchPostBySlug(code.toLocaleLowerCase('tr-TR')).catch(() => null),
+    data ? lineJourneys(code, data) : [],
+  ]);
   return (
     <div className="container mx-auto px-4 py-6">
       {data && <StructuredData id="schema-iett-line" data={busPageGraph(canonical, title, items)} />}
       <div className="mb-6">
         <h1 className="mb-2 flex items-center gap-3 text-xl font-bold text-gray-900 md:text-2xl">
           <span className="rounded-lg bg-brand-soft-blue px-3 py-1 text-lg text-white">{code}</span>
-          {' '}Otobüs Saatleri ve Durakları – İstanbul
+          {' '}{heading}
         </h1>
         <p className="text-sm text-gray-600">{routeName || 'İETT güzergâh bilgileri ve planlanan sefer saatleri'}</p>
       </div>

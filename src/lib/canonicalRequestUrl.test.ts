@@ -24,3 +24,53 @@ test('returns null for an already canonical URL', () => {
 
   assert.equal(canonicalUrl, null);
 });
+
+function redirectFor(requestUrl: string) {
+  const { host, protocol } = new URL(requestUrl);
+  return getCanonicalRequestUrl({ requestUrl, host, forwardedProtocol: protocol.slice(0, -1) });
+}
+
+test('verified moves combine protocol, domain, path and slash in one hop and preserve the query', () => {
+  for (const [from, to] of [
+    ['/blog/iletisim', '/iletisim'],
+    ['/ulasim-rehberi/ulasim-rehberi/pendik-yht-gari', '/ulasim-rehberi/ulasim-yapilari/pendik-yht-gari'],
+    ['/saat-bilgileri/ankara-eskisehir-hizli-tren-saatleri', '/saat-bilgileri/eskisehir-ankara-hizli-tren-saatleri'],
+    ['/deniz-ulasimi/deniz-ulasimi/um61', '/otobus-hatlari/um61'],
+    ['/ne-kadar-yakar/ne-kadar-yakar', '/ne-kadar-yakar'],
+  ]) {
+    const url = redirectFor('http://www.hizliulasim.com' + from + '/?q=%C3%BC&a=1&a=2');
+    assert.equal(url?.href, 'https://hizliulasim.com' + to + '?q=%C3%BC&a=1&a=2');
+    assert.equal(redirectFor(url.href), null);
+  }
+});
+
+test('both Cemil Topuzlu aliases lead straight to the Harbiye guide', () => {
+  const target = 'https://hizliulasim.com/ulasim-rehberi/sinema-tiyatrolar/harbiye-cemil-topuzlu-acikhava';
+  for (const section of ['sinema-tiyatrolar', 'ulasim-yapilari']) {
+    const old = 'https://www.hizliulasim.com/ulasim-rehberi/' + section + '/cemil-topuzlu-acikhava-tiyatrosu-nasil-gidilir/';
+    assert.equal(redirectFor(old)?.href, target);
+  }
+  assert.equal(redirectFor(target), null);
+});
+
+test('line casing is normalized once, without redirecting UTF-8 escapes to themselves', () => {
+  const root = 'https://hizliulasim.com/otobus-hatlari/';
+  for (const [input, normalized] of [
+    ['11%C3%9CS', '11%C3%BCs'], ['11ÜS', '11%C3%BCs'], ['15%C3%87K', '15%C3%A7k'],
+    ['89M', '89m'], ['19V-1', '19v-1'], ['%C4%B0Z', 'iz'],
+  ]) {
+    const result = redirectFor(root + input + '/?yon=1');
+    assert.equal(result?.href, root + normalized + '?yon=1');
+    assert.equal(redirectFor(result.href), null);
+  }
+  for (const slug of ['11%C3%BCs', '11%c3%bcs', '11üs', '11us', 'KM%2F1', 'A%ZZ', '11%252Ftest', 'ankara/442']) {
+    assert.equal(redirectFor(root + slug), null, slug);
+  }
+});
+
+test('near matches and unverified routes are not redirected', () => {
+  for (const path of ['/deniz-ulasimi/km45', '/deniz-ulasimi/um61/eski', '/otobus-hatlari/34t',
+    '/saat-bilgileri/baskentray-tren-saatleri', '/ulasim-rehberi/ulasim-rehberi/yeni-mekan']) {
+    assert.equal(redirectFor('https://hizliulasim.com' + path), null);
+  }
+});

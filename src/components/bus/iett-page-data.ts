@@ -9,6 +9,15 @@ import type { IETTPlanlananSefer } from '../../types/iett.ts';
 
 export const siteUrl = 'https://hizliulasim.com';
 
+// İETT publishes this route, but some directory snapshots omit the line entirely.
+export function officialLineGuide(code: string) {
+  if (code !== '11ÜS') return null;
+  return {
+    route: 'Sultanbeyli – Üsküdar',
+    url: 'https://iett.istanbul/RouteDetail?hkod=11%C3%9CS',
+  };
+}
+
 export function routeCode(slug: string): string | null {
   try {
     const decoded = decodeURIComponent(slug).normalize('NFC').replace(/i\u0307/gu, 'İ');

@@ -2,7 +2,6 @@ import { guideRoots, isAgentPage, publicOrigin } from './lib/agentPaths';
 import { NextResponse } from 'next/server';
 import type { NextFetchEvent, NextRequest } from 'next/server';
 import { createBotReporter } from './app/api/analytics/bot-traffic';
-import { BROKEN_HAT_SLUGS } from './broken-redirects';
 import {
   hasLegacyContentSegment,
   resolveLegacyPostDestination,
@@ -92,25 +91,10 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
       return NextResponse.redirect(url, 308);
     }
   }
-  const hatMatch = pathname.match(/^\/otobus-hatlari\/([^/]+)\/?$/);
-  const normalizedHatCode = hatMatch?.[1].toLowerCase();
-  const hasNonCanonicalHatCode = Boolean(hatMatch && hatMatch[1] !== normalizedHatCode);
-  const isBrokenHat = Boolean(
-    normalizedHatCode
-    && Array.from(BROKEN_HAT_SLUGS).some((slug) => slug.toLowerCase() === normalizedHatCode),
-  );
-
-  if (canonicalRequestUrl || hasNonCanonicalHatCode || isBrokenHat) {
-    const url = canonicalRequestUrl ?? request.nextUrl.clone();
-    if (isBrokenHat) {
-      url.pathname = '/otobus-hatlari';
-    } else if (hatMatch && normalizedHatCode) {
-      url.pathname = `/otobus-hatlari/${normalizedHatCode}`;
-    }
-    url.pathname = url.pathname.replace(/\/+$/, '') || '/';
+  if (canonicalRequestUrl) {
     return new NextResponse(null, {
       status: 301,
-      headers: { Location: url.toString() },
+      headers: { Location: canonicalRequestUrl.toString() },
     });
   }
 
