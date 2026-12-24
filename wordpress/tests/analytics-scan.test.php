@@ -137,17 +137,18 @@ $audit = hizliulasim_analytics_scan_audit($day, substr($day, 0, 8) . '01', $day,
 expect_scan(array_sum(array_column($audit['rows'], 'hosted')) === 0 && count(array_filter($audit['rows'], fn($row) => $row->country_code === 'DE')) === 5, 'country audit remains after network expiry');
 expect_scan((int)$wpdb->get_var('SELECT COUNT(*) FROM ' . hizliulasim_analytics_scan_table()) === 0, 'expiring samples');
 expect_scan(hizliulasim_analytics_traffic_check_report($day)['suspicious'] === 7, 'exclusions survive sample expiry');
-// Existing HK and SG sessions leave reports immediately. Subsequent visits write only
+// Existing HK, SG and US sessions leave reports immediately. Subsequent visits write only
 // a country marker, independent of referrer, network ranges and bot checks.
 $first = substr($day, 0, 8) . '01';
 $last = $today->modify('last day of this month')->format('Y-m-d');
 $otherDay = $day === $first ? $last : $first;
-foreach (['HK' => 40, 'SG' => 50] as $code => $id) {
+$logOnlyTabs = ['HK' => 40, 'SG' => 50, 'US' => 60];
+foreach ($logOnlyTabs as $code => $id) {
     hizliulasim_analytics_track_day(tab($id), $day, $stop . $id, 'google', $code, 'web');
     hizliulasim_analytics_track_presence(tab($id), time(), $stop . $id, 1, 'google');
     expect_scan(hizliulasim_analytics_country_log_count('day', $day, $day, $code) === 1, "legacy {$code} available before installing log");
 }
-foreach (['HK' => 40, 'SG' => 50] as $code => $id) {
+foreach ($logOnlyTabs as $code => $id) {
     $new = $id + 1;
     expect_scan(visit($id, 2, $stop . $new, 'ordinary', 'google', $code), "returning {$code} session omits events");
     expect_scan(visit($new, 1, $stop . ($id + 2), $network, 'unattributed', $code), "new {$code} session omits events");
@@ -162,22 +163,23 @@ foreach (['HK' => 40, 'SG' => 50] as $code => $id) {
 hizliulasim_analytics_log_country(tab(42), $otherDay, 'HK');
 expect_scan(visit(52, 1, '/otobus-hatlari/ankara/217', 'ordinary', 'google', 'SG'), 'additional Singapore visit');
 $checkLogs = static function () use ($day, $first, $last): void {
-    foreach (['HK' => [2, 3], 'SG' => [3, 3]] as $code => [$daily, $monthly]) {
+    foreach (['HK' => [2, 3], 'SG' => [3, 3], 'US' => [2, 2]] as $code => [$daily, $monthly]) {
         expect_scan(hizliulasim_analytics_country_log_count('day', $day, $day, $code) === $daily, "{$code} separate day");
         expect_scan(hizliulasim_analytics_country_log_count('month', $first, $last, $code) === $monthly, "{$code} monthly distinct");
     }
 };
 $checkLogs();
-expect_scan(hizliulasim_analytics_realtime()['presence'] === ['now'=>4, 'last_5'=>4, 'last_30'=>4], 'no old or new HK or SG presence');
+expect_scan(hizliulasim_analytics_realtime()['presence'] === ['now'=>4, 'last_5'=>4, 'last_30'=>4], 'no old or new country-only presence');
 expect_scan(hizliulasim_analytics_realtime(null, true)['excluded']['last_30'] === 7, 'country is not a bot verdict');
 // Pre-filter sessions may already have a BotID verdict. Do not expose their URLs in the country audit.
 expect_scan(hizliulasim_analytics_save_traffic_check(tab(40), 'verified'), 'historical HK check');
 expect_scan(hizliulasim_analytics_save_traffic_check(tab(50), 'suspicious'), 'historical SG check');
+expect_scan(hizliulasim_analytics_save_traffic_check(tab(60), 'suspicious'), 'historical US check');
 $audit = hizliulasim_analytics_scan_audit($day, $first, $last, time());
-expect_scan($audit !== null && !array_intersect(['HK', 'SG'], array_column($audit['rows'], 'country_code')), 'no country-only URLs in the audit');
+expect_scan($audit !== null && !array_intersect(array_keys($logOnlyTabs), array_column($audit['rows'], 'country_code')), 'no country-only URLs in the audit');
 expect_scan(in_array('DE', array_column($audit['rows'], 'country_code'), true), 'other country checks remain visible');
 $checkLogs();
-expect_scan(hizliulasim_analytics_history($today)['last_30'] === 4, 'no HK or SG rolling visits');
+expect_scan(hizliulasim_analytics_history($today)['last_30'] === 4, 'no country-only rolling visits');
 expect_scan(array_column(hizliulasim_analytics_countries_between($day, $day), 'sessions', 'code') == ['DE'=>3, 'JP'=>1], 'countries before archive');
 hizliulasim_analytics_cleanup_details($today->modify('+3 months'));
 expect_scan((int)$wpdb->get_var('SELECT COUNT(*) FROM ' . hizliulasim_analytics_pages_table()) === 0, 'raw tests have been archived');

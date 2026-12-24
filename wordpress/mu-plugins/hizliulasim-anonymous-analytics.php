@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Hızlı Ulaşım Analytics
  * Description: Hızlı Ulaşım için platform bazında canlı oturumlar, günlük ve aylık görüntüleme ve oturum istatistikleri.
- * Version: 1.17.4
+ * Version: 1.17.5
  */
 
 if (!defined('ABSPATH')) {

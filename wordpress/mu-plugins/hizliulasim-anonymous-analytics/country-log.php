@@ -5,7 +5,7 @@ if (!defined('ABSPATH')) {
 }
 
 const HIZLIULASIM_ANALYTICS_COUNTRY_LOG_OPTION = 'hizliulasim_analytics_country_log_version';
-const HIZLIULASIM_ANALYTICS_LOG_ONLY_COUNTRIES = ['HK', 'SG'];
+const HIZLIULASIM_ANALYTICS_LOG_ONLY_COUNTRIES = ['HK', 'SG', 'US'];
 
 function hizliulasim_analytics_country_is_log_only(string $code): bool {
     return in_array($code, HIZLIULASIM_ANALYTICS_LOG_ONLY_COUNTRIES, true);

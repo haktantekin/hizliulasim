@@ -3,7 +3,7 @@
 export function countryLogOnly(headers: Headers, vercel: boolean): boolean {
   if (!vercel) return false;
   const country = headers.get('x-vercel-ip-country');
-  return country === 'HK' || country === 'SG';
+  return country === 'HK' || country === 'SG' || country === 'US';
 }
 
 export function trafficCheckEnabled(): boolean {

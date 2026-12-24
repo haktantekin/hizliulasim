@@ -45,7 +45,7 @@ test('only trusted page views pass network evidence, never raw IP or browser ide
   };
   for (const agent of ['Googlebot/2.1', 'YandexBot/3.0']) assert.equal((await invoke('page-view', true, agent)).status, 204);
   assert.equal(fetchImpl.mock.callCount(), 0);
-  for (const country of ['US', 'TR', 'JP']) {
+  for (const country of ['CA', 'TR', 'JP']) {
     const response = await invoke('page-view', true, 'Mozilla/5.0', country);
     assert.equal(response.headers.get(events), 'omit');
     assert.ok(!response.headers.has('X-Hizliulasim-Analytics-Check'));
@@ -60,12 +60,12 @@ test('only trusted page views pass network evidence, never raw IP or browser ide
   }
 });
 
-test('HK and SG only forward an opaque session and their own country for the country log', async t => {
+test('HK, SG and US only forward an opaque session and their own country for the country log', async t => {
   const fetchImpl = t.mock.fn<typeof fetch>(async () => new Response(null, { status: 204 }));
   const headers = { Origin: siteUrl, [ip]: '34.1.2.1',
     'X-Hizliulasim-Analytics-Tab': tab, 'X-Hizliulasim-Analytics-Path': '/otobus-duraklari/aksaray-105162',
     'X-Hizliulasim-Analytics-Source': 'google', 'X-Hizliulasim-Analytics-Sequence': '1' };
-  for (const country of ['HK', 'SG']) {
+  for (const country of ['HK', 'SG', 'US']) {
     fetchImpl.mock.resetCalls();
     for (const event of ['page-view', 'presence', 'activity', 'aggregate', 'guide-map-click'] as const) {
       const post = createAnalyticsPost(event, { siteUrl, wpApi: siteUrl + '/wp-json', secret, vercelRuntime: true,
