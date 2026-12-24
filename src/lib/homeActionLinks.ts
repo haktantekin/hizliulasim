@@ -1,7 +1,8 @@
 import { cityRestaurantsPath } from './city-restaurants.ts';
 import { transitFarePath, transitFareTitle } from './transit/fare-contract.ts';
+import { walkingRoutesPath, walkingRoutesTitle } from './walkingRoutes.ts';
 
-export type HomeActionIconKey = 'guide' | 'bus' | 'minibus' | 'ship' | 'train' | 'parking' | 'charging' | 'restaurants' | 'navigation' | 'calculator' | 'status' | 'toilets' | 'pharmacy' | 'clinic' | 'atm' | 'cargo' | 'wifi' | 'bread' | 'taxi' | 'market' | 'mail' | 'fuel' | 'accessiblePlace' | 'accessibleParking' | 'accessibility';
+export type HomeActionIconKey = 'guide' | 'clock' | 'walking' | 'bus' | 'minibus' | 'ship' | 'train' | 'parking' | 'charging' | 'restaurants' | 'navigation' | 'calculator' | 'status' | 'toilets' | 'pharmacy' | 'clinic' | 'atm' | 'cargo' | 'wifi' | 'bread' | 'taxi' | 'market' | 'mail' | 'fuel' | 'accessiblePlace' | 'accessibleParking' | 'accessibility';
 
 export type HomeActionItem = {
   href: string;
@@ -23,6 +24,29 @@ export const homeGuideItems = [
     label: 'Yol Tarifi',
   },
   {
+    href: '/saat-bilgileri',
+    icon: 'clock',
+    label: 'Saat Bilgileri',
+  },
+  {
+    href: walkingRoutesPath,
+    icon: 'walking',
+    label: walkingRoutesTitle,
+  },
+  {
+    href: transitFarePath,
+    icon: 'calculator',
+    label: transitFareTitle,
+  },
+  {
+    href: '/ulasim-durumu',
+    icon: 'status',
+    label: 'İstanbul Ulaşım Durumu',
+  },
+] as const satisfies readonly HomeActionItem[];
+
+const lines = [
+  {
     href: '/otobus-hatlari',
     icon: 'bus',
     label: 'Otobüs Hatları',
@@ -42,18 +66,18 @@ export const homeGuideItems = [
     icon: 'train',
     label: 'Raylı Sistemler',
   },
-  {
-    href: transitFarePath,
-    icon: 'calculator',
-    label: transitFareTitle,
-  },
 ] as const satisfies readonly HomeActionItem[];
 
-export const homeServiceItems = [
+const vehicles = [
   {
-    href: '/ulasim-durumu',
-    icon: 'status',
-    label: 'İstanbul Ulaşım Durumu',
+    href: '/taksi-duraklari',
+    icon: 'taxi',
+    label: 'Taksi Durakları',
+  },
+  {
+    href: '/otopark-ucretleri',
+    icon: 'parking',
+    label: 'Otoparklar',
   },
   {
     href: '/sarj-istasyonlari',
@@ -65,21 +89,9 @@ export const homeServiceItems = [
     icon: 'fuel',
     label: 'Benzin İstasyonları',
   },
-  {
-    href: '/otopark-ucretleri',
-    icon: 'parking',
-    label: 'Otoparklar',
-  },
-  {
-    href: cityRestaurantsPath,
-    icon: 'restaurants',
-    label: 'Kent Lokantaları',
-  },
-  {
-    href: '/tuvaletler',
-    icon: 'toilets',
-    label: 'Yakınımdaki Tuvaletler',
-  },
+] as const satisfies readonly HomeActionItem[];
+
+const nearby = [
   {
     href: `#${homePharmacySectionId}`,
     icon: 'pharmacy',
@@ -91,6 +103,37 @@ export const homeServiceItems = [
     label: 'Sağlık Ocakları',
   },
   {
+    href: '/tuvaletler',
+    icon: 'toilets',
+    label: 'Yakınımdaki Tuvaletler',
+  },
+  {
+    href: '/ucretsiz-wifi-noktalari',
+    icon: 'wifi',
+    label: 'Ücretsiz Wi-Fi Noktaları',
+  },
+] as const satisfies readonly HomeActionItem[];
+
+const food = [
+  {
+    href: cityRestaurantsPath,
+    icon: 'restaurants',
+    label: 'Kent Lokantaları',
+  },
+  {
+    href: '/halk-ekmek-bufeleri',
+    icon: 'bread',
+    label: 'Halk Ekmek Büfeleri',
+  },
+  {
+    href: '/semt-pazarlari',
+    icon: 'market',
+    label: 'Semt Pazarları',
+  },
+] as const satisfies readonly HomeActionItem[];
+
+const services = [
+  {
     href: '/atmler',
     icon: 'atm',
     label: 'ATM’ler',
@@ -99,26 +142,6 @@ export const homeServiceItems = [
     href: '/kargo-teslimat-noktalari',
     icon: 'cargo',
     label: 'Kargo ve Teslimat Noktaları',
-  },
-  {
-    href: '/ucretsiz-wifi-noktalari',
-    icon: 'wifi',
-    label: 'Ücretsiz Wi-Fi Noktaları',
-  },
-  {
-    href: '/halk-ekmek-bufeleri',
-    icon: 'bread',
-    label: 'Halk Ekmek Büfeleri',
-  },
-  {
-    href: '/taksi-duraklari',
-    icon: 'taxi',
-    label: 'Taksi Durakları',
-  },
-  {
-    href: '/semt-pazarlari',
-    icon: 'market',
-    label: 'Semt Pazarları',
   },
   {
     href: '/iletisim',
@@ -144,3 +167,7 @@ export const homeAccessibilityItems = [
     label: 'Engelsiz Rota',
   },
 ] as const satisfies readonly HomeActionItem[];
+
+export const homePrimaryGroups = [homeGuideItems, lines, vehicles] as const;
+export const homeAdditionalGroups = [nearby, food, services, homeAccessibilityItems] as const;
+export const homeServiceItems = [...vehicles, ...nearby, ...food, ...services] as const;

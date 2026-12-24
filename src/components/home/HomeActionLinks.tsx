@@ -1,18 +1,21 @@
 import Link from 'next/link';
 import {
-  Accessibility, Activity, BookOpenText, Bus, BusFront, Calculator, ChevronRight,
+  Accessibility, Activity, BookOpenText, Bus, BusFront, Calculator, ChevronRight, Clock, Footprints,
   Cross, Stethoscope, Banknote, Package, Wifi, Wheat, CarTaxiFront, ShoppingBasket, Fuel, Mail, MapPinHouse, Navigation, ParkingCircle, Ship, SquareParking, Toilet, TrainFront,
   UtensilsCrossed, Zap, type LucideIcon,
 } from 'lucide-react';
 
 import {
-  homeAccessibilityItems,
-  homeGuideItems,
-  homeServiceItems,
+  homePrimaryGroups,
+  homeAdditionalGroups,
+  type HomeActionItem,
   type HomeActionIconKey,
 } from '@/lib/homeActionLinks';
+import MoreHomeActions from './MoreHomeActions';
 
 const icons = {
+  clock: { Icon: Clock, color: 'bg-sky-50 text-sky-700' },
+  walking: { Icon: Footprints, color: 'bg-emerald-50 text-emerald-700' },
   guide: { Icon: BookOpenText, color: 'bg-violet-50 text-violet-600' },
   bus: { Icon: Bus, color: 'bg-blue-50 text-blue-600' },
   minibus: { Icon: BusFront, color: 'bg-cyan-50 text-cyan-700' },
@@ -40,11 +43,10 @@ const icons = {
   accessibility: { Icon: Accessibility, color: 'bg-violet-50 text-violet-600' },
 } satisfies Record<HomeActionIconKey, { Icon: LucideIcon; color: string }>;
 
-const items = [...homeGuideItems, ...homeServiceItems, ...homeAccessibilityItems];
-
-export default function HomeActionLinks() {
+function ActionGroup({ items }: { items: readonly HomeActionItem[] }) {
+  const columns = items.length === 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-3';
   return (
-    <nav aria-labelledby="home-transport-tools" className="grid auto-rows-fr grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3">
+    <div className={`grid grid-cols-2 gap-2 py-3 first:pt-0 last:pb-0 sm:gap-3 ${columns}`}>
       {items.map(({ href, icon, label }) => {
         const { Icon, color } = icons[icon];
         return (
@@ -52,7 +54,7 @@ export default function HomeActionLinks() {
             key={href}
             href={href}
             prefetch={href === '/yol-tarifi' ? false : undefined}
-            className="group flex min-h-16 items-center gap-2 rounded-xl border border-slate-200 bg-white p-2 text-brand-dark-blue shadow-xs transition-colors hover:border-blue-300 hover:bg-blue-50/40 focus-visible:ring-2 focus-visible:ring-brand-dark-blue focus-visible:ring-offset-2 active:bg-blue-50 sm:gap-3 sm:px-4 sm:py-3"
+            className="group flex min-h-16 max-lg:last:odd:col-span-2 scroll-mt-16 items-center gap-2 rounded-xl border border-slate-200 bg-white p-2 text-brand-dark-blue shadow-xs transition-colors hover:border-blue-300 hover:bg-blue-50/40 focus-visible:ring-2 focus-visible:ring-brand-dark-blue focus-visible:ring-offset-2 active:bg-blue-50 sm:gap-3 sm:px-4 sm:py-3"
           >
             <span className={`grid size-8 shrink-0 place-items-center rounded-lg sm:size-10 sm:rounded-xl ${color}`}>
               <Icon aria-hidden className="size-5 sm:size-6" />
@@ -62,6 +64,25 @@ export default function HomeActionLinks() {
           </Link>
         );
       })}
+    </div>
+  );
+}
+
+function ActionGroups({ groups }: { groups: readonly (readonly HomeActionItem[])[] }) {
+  return (
+    <div className="divide-y divide-slate-200">
+      {groups.map(items => <ActionGroup key={items[0].href} items={items} />)}
+    </div>
+  );
+}
+
+export default function HomeActionLinks() {
+  return (
+    <nav aria-labelledby="home-transport-tools">
+      <ActionGroups groups={homePrimaryGroups} />
+      <MoreHomeActions>
+        <ActionGroups groups={homeAdditionalGroups} />
+      </MoreHomeActions>
     </nav>
   );
 }
