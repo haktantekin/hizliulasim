@@ -35,7 +35,7 @@ import { useAppSelector } from '@/store/hooks';
 import HomeLogoLink from '../ui/HomeLogoLink';
 import ScreenTips from '../ui/ScreenTips';
 import type { TipTarget } from '@/lib/screenTips';
-import { MapFiltersPreview } from './TransitMobileMapMenu';
+import { MapFiltersPreview } from './TransitMapMenu';
 import { CookiePreferencesButton, openCookiePreferences, useCookieConsent } from '../ui/CookieBanner';
 import TransitAlternatives from './TransitAlternatives';
 import TransitItinerary from './TransitItinerary';
@@ -221,7 +221,7 @@ function PlannerControls({
   const { screenRef, searchRef, resultsRef, insets, navigationOffset } = useMapOverlayInsets(!compact);
   const [mobilePlannerOpen, setMobilePlannerOpen] = useState(() => !initialShortcut && !startWithPharmacies && !initialDirectory);
   const [tipPreview, setTipPreview] = useState<TipTarget>();
-  const [mobileMenuSlot, setMobileMenuSlot] = useState<HTMLDivElement | null>(null);
+  const [mapMenuSlot, setMapMenuSlot] = useState<HTMLDivElement | null>(null);
   const [hiddenMobileItinerary, setHiddenMobileItinerary] = useState<TransitRouteItinerary | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [nearbyAnchor, setNearbyAnchor] = useState<PlannerLocation | null>(null);
@@ -267,8 +267,7 @@ function PlannerControls({
   const detailsId = useId();
   const detailsToggle = useRef<HTMLButtonElement>(null);
   const nearbyButton = useRef<HTMLButtonElement>(null);
-  const pharmacyButton = useRef<HTMLButtonElement>(null);
-  const mobileMenuButton = useRef<HTMLButtonElement>(null);
+  const mapMenuButton = useRef<HTMLButtonElement>(null);
   const journeyStartButton = useRef<HTMLButtonElement>(null);
   const shortcutControls = useRef<HTMLDivElement>(null);
   const savedTrigger = useRef<TransitShortcut | 'stops'>(initialShortcut ?? 'stops');
@@ -437,7 +436,7 @@ function PlannerControls({
 
   function closeNearby() {
     setNearbyAnchor(null);
-    const trigger = window.matchMedia(TRANSIT_MAP_DESKTOP_QUERY).matches ? nearbyButton : mobileMenuButton;
+    const trigger = window.matchMedia(TRANSIT_MAP_DESKTOP_QUERY).matches ? nearbyButton : mapMenuButton;
     trigger.current?.focus({ preventScroll: true });
   }
 
@@ -445,8 +444,7 @@ function PlannerControls({
     clearNearbyPharmacies();
     setPharmacyView('closed');
     setPharmacyFocus(null);
-    const trigger = window.matchMedia(TRANSIT_MAP_DESKTOP_QUERY).matches ? pharmacyButton : mobileMenuButton;
-    trigger.current?.focus({ preventScroll: true });
+    mapMenuButton.current?.focus({ preventScroll: true });
   }
 
   function togglePharmacies() {
@@ -498,8 +496,7 @@ function PlannerControls({
     setPharmacyFocus({ latitude: pharmacy.latitude, longitude: pharmacy.longitude, accuracy: 0 });
     setPharmacyView('map');
     setHiddenMobileItinerary(activeItinerary);
-    const trigger = window.matchMedia(TRANSIT_MAP_DESKTOP_QUERY).matches ? pharmacyButton : mobileMenuButton;
-    trigger.current?.focus({ preventScroll: true });
+    mapMenuButton.current?.focus({ preventScroll: true });
   }
 
   function toggleMobilePlanner() {
@@ -513,12 +510,12 @@ function PlannerControls({
 
   function closeMobilePlanner() {
     setMobilePlannerOpen(false);
-    mobileMenuButton.current?.focus({ preventScroll: true });
+    mapMenuButton.current?.focus({ preventScroll: true });
   }
 
   function closeMobileRouteResult() {
     setHiddenMobileItinerary(activeItinerary);
-    mobileMenuButton.current?.focus({ preventScroll: true });
+    mapMenuButton.current?.focus({ preventScroll: true });
   }
 
   function toggleMobileRouteResult() {
@@ -733,16 +730,17 @@ function PlannerControls({
           dispatch={dispatch}
         />
       )}
+      <div ref={setMapMenuSlot} className="pointer-events-none absolute top-[max(0.75rem,env(safe-area-inset-top))] right-[max(0.75rem,env(safe-area-inset-right))] z-30" />
       <div className={styles.overlay}>
         <div ref={searchRef} className={styles.search}>
           {!mapAllowed && tipPreview === 'filters' && <MapFiltersPreview />}
-          <div ref={setMobileMenuSlot} className="relative z-10 flex min-h-11 justify-end md:hidden">
+          <div className="relative z-10 flex min-h-11 justify-end md:hidden">
             {!mobilePlannerOpen && (
               <HomeLogoLink className="pointer-events-auto absolute left-1/2 -translate-x-1/2 bg-white shadow-md ring-1 ring-slate-900/10" />
             )}
             {!mapAllowed && (
               <div className="pointer-events-auto flex w-full items-center justify-between">
-                <button type="button" ref={mobileMenuButton} aria-label="Yol Tarifi" aria-expanded={mobilePlannerOpen}
+                <button type="button" ref={mapMenuButton} aria-label="Yol Tarifi" aria-expanded={mobilePlannerOpen}
                   onClick={toggleMobilePlanner} className={`${headerButton} size-11 bg-white shadow-sm`}>
                   <Route aria-hidden="true" className="size-5" />
                 </button>
@@ -944,7 +942,6 @@ function PlannerControls({
         initialDirectory={!compact && !initialShortcut ? initialDirectory : undefined}
         startWithParking={startWithParking}
         sharedWalkingEndpoints={sharedWalkingEndpoints}
-        pharmacyButtonRef={pharmacyButton}
         pharmacyFocus={pharmacyFocus}
         onTogglePharmacies={togglePharmacies}
         onClearPharmacyFocus={() => setPharmacyFocus(null)}
@@ -952,10 +949,10 @@ function PlannerControls({
         onOpenNearby={openNearby}
         nearbyButtonRef={nearbyButton}
         mapInsets={insets}
-        mobileMenu={{
-          target: mobileMenuSlot,
+        mapMenu={{
+          target: mapMenuSlot,
           previewFilters: tipPreview === 'filters',
-          triggerRef: mobileMenuButton,
+          triggerRef: mapMenuButton,
           showPlanner: mobilePlannerOpen,
           onTogglePlanner: toggleMobilePlanner,
           showNearby: Boolean(nearbyAnchor),

@@ -4,7 +4,7 @@ import { useParkingLayer } from './useParkingLayer';
 import { useFuelLayer } from './useFuelLayer';
 import { useDirectoryLayers, type DirectoryLayer } from './useDirectoryLayers';
 import DirectionsMap from './DirectionsMap';
-import { LibraryBig, ShoppingBasket, CarTaxiFront, Wheat, Wifi, Package, Banknote, Stethoscope, BusFront, Fuel, LocateFixed, LoaderCircle, Minus, Plus, Utensils } from 'lucide-react';
+import { BusFront, LocateFixed, LoaderCircle, Minus, Plus } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { emitTransitActivity } from '@/lib/activityEvent';
@@ -13,7 +13,7 @@ import type { TransitItinerary } from '@/lib/transit/contracts';
 import { buildTransitMapModel, buildWalkingEndpointMapModel } from '@/lib/transit/map-model';
 import type { PlannerLocation } from '@/lib/transit/share-url';
 import type { TransitCmsPointLayer } from '@/lib/transit/points';
-import TransitMobileMapMenu, { type TransitMobileMapMenuProps } from './TransitMobileMapMenu';
+import TransitMapMenu, { type TransitMapMenuProps } from './TransitMapMenu';
 import {
   EMPTY_TRANSIT_MAP_INSETS, readTransitExplorePoints, TRANSIT_POINT_LAYERS,
   type TransitExploreMapViewProps, type TransitExplorePoint, type TransitMapControls,
@@ -64,14 +64,13 @@ interface TransitExploreMapProps {
   selectedStep: number | null;
   journeyPosition: TransitMapPosition | null;
   mapInsets?: TransitMapInsets;
-  mobileMenu: Omit<TransitMobileMapMenuProps, 'showGuides' | 'showToilets' | 'showPharmacies' | 'showRestaurants' | 'showParking' | 'showFuel' | 'showLibrary' | 'onToggleLibrary' | 'showMarket' | 'onToggleMarket' | 'showTaxi' | 'onToggleTaxi' | 'showBread' | 'onToggleBread' | 'showWifi' | 'onToggleWifi' | 'showCargo' | 'onToggleCargo' | 'showAtms' | 'showClinics' | 'onToggleAtms' | 'onToggleClinics' | 'onToggleFuel' | 'onToggleGuides' | 'onToggleToilets' | 'onTogglePharmacies' | 'onToggleRestaurants' | 'onToggleParking' | 'nearbyDisabled' | 'onToggleNearby'> & {
+  mapMenu: Omit<TransitMapMenuProps, 'showGuides' | 'showToilets' | 'showPharmacies' | 'showRestaurants' | 'showParking' | 'showFuel' | 'showLibrary' | 'onToggleLibrary' | 'showMarket' | 'onToggleMarket' | 'showTaxi' | 'onToggleTaxi' | 'showBread' | 'onToggleBread' | 'showWifi' | 'onToggleWifi' | 'showCargo' | 'onToggleCargo' | 'showAtms' | 'showClinics' | 'onToggleAtms' | 'onToggleClinics' | 'onToggleFuel' | 'onToggleGuides' | 'onToggleToilets' | 'onTogglePharmacies' | 'onToggleRestaurants' | 'onToggleParking' | 'nearbyDisabled' | 'onToggleNearby'> & {
     target: HTMLElement | null;
     onCloseNearby: () => void;
   };
   onSelectDestination: TransitExploreMapViewProps['onSelectDestination'];
   onOpenNearby: TransitExploreMapViewProps['onOpenNearby'];
   nearbyButtonRef: RefObject<HTMLButtonElement | null>;
-  pharmacyButtonRef: RefObject<HTMLButtonElement | null>;
   pharmacyPoints: TransitExplorePoint[];
   showPharmacyList: boolean;
   startWithToilets: boolean;
@@ -88,8 +87,8 @@ const toolButton = 'grid size-10 shrink-0 place-items-center rounded-xl bg-white
 
 export default function TransitExploreMap({
   google, onGoogleReady, onGoogleUnavailable, accessToken, itinerary, selectedStep, journeyPosition, onSelectDestination, onOpenNearby, nearbyButtonRef,
-  mapInsets = EMPTY_TRANSIT_MAP_INSETS, mobileMenu, pharmacyPoints, showPharmacyList, pharmacyFocus,
-  pharmacyButtonRef, onTogglePharmacies, onClearPharmacyFocus,
+  mapInsets = EMPTY_TRANSIT_MAP_INSETS, mapMenu, pharmacyPoints, showPharmacyList, pharmacyFocus,
+  onTogglePharmacies, onClearPharmacyFocus,
   startWithToilets, startWithFuel, startWithParking, initialDirectory, sharedWalkingEndpoints,
 }: TransitExploreMapProps) {
   const guides = usePointLayer('guides');
@@ -172,47 +171,13 @@ export default function TransitExploreMap({
     );
   }
 
-  const layerButtons = (
-    <div data-tip="filters" role="group" aria-label="Harita filtreleri" className="pointer-events-auto hidden flex-wrap justify-end gap-1 rounded-2xl bg-white p-1 shadow-md ring-1 ring-slate-900/10 md:flex"
-      style={{ maxWidth: `calc(100vw - ${mapInsets.left}px - max(0.75rem, env(safe-area-inset-right)))` }}>
-      {[...layers, { layer: 'pharmacies' as const, label: TRANSIT_POINT_LAYERS.pharmacies.label, enabled: showPharmacyList, toggle: onTogglePharmacies }].map(({ layer, label, enabled, toggle }) => (
-        <button key={layer} ref={layer === 'pharmacies' ? pharmacyButtonRef : undefined} type="button" aria-pressed={enabled} onClick={toggle}
-          className={`inline-flex min-h-9 items-center gap-1.5 rounded-xl px-2.5 text-sm font-semibold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue ${enabled ? 'bg-blue-50 text-brand-dark-blue' : 'text-gray-600 hover:bg-gray-50'}`}>
-          {layer === 'fuel' ? (
-            <Fuel aria-hidden="true" className="size-4 shrink-0" color={TRANSIT_POINT_LAYERS.fuel.color} />
-          ) : layer === 'library' ? (
-            <LibraryBig aria-hidden="true" className="size-4 shrink-0" color={TRANSIT_POINT_LAYERS.library.color} />
-          ) : layer === 'market' ? (
-            <ShoppingBasket aria-hidden="true" className="size-4 shrink-0" color={TRANSIT_POINT_LAYERS.market.color} />
-          ) : layer === 'taxi' ? (
-            <CarTaxiFront aria-hidden="true" className="size-4 shrink-0" color={TRANSIT_POINT_LAYERS.taxi.color} />
-          ) : layer === 'bread' ? (
-            <Wheat aria-hidden="true" className="size-4 shrink-0" color={TRANSIT_POINT_LAYERS.bread.color} />
-          ) : layer === 'wifi' ? (
-            <Wifi aria-hidden="true" className="size-4 shrink-0" color={TRANSIT_POINT_LAYERS.wifi.color} />
-          ) : layer === 'cargo' ? (
-            <Package aria-hidden="true" className="size-4 shrink-0" color={TRANSIT_POINT_LAYERS.cargo.color} />
-          ) : layer === 'atms' ? (
-            <Banknote aria-hidden="true" className="size-4 shrink-0" color={TRANSIT_POINT_LAYERS.atms.color} />
-          ) : layer === 'clinics' ? (
-            <Stethoscope aria-hidden="true" className="size-4 shrink-0" color={TRANSIT_POINT_LAYERS.clinics.color} />
-          ) : layer === 'restaurants' ? (
-            <Utensils aria-hidden="true" className="size-4 shrink-0" color={TRANSIT_POINT_LAYERS.restaurants.color} />
-          ) : (
-            <span aria-hidden="true" className="size-2 rounded-full" style={{ backgroundColor: TRANSIT_POINT_LAYERS[layer].color, opacity: enabled ? 1 : 0.35 }} />
-          )}
-          {label}
-        </button>
-      ))}
-    </div>
-  );
-  const { target: mobileMenuTarget, onCloseNearby, ...mobileMenuProps } = mobileMenu;
+  const { target: mapMenuTarget, onCloseNearby, ...mapMenuProps } = mapMenu;
 
   return (
     <section aria-label="İstanbul keşif ve rota haritası" className="absolute inset-0 isolate overflow-hidden bg-slate-100" style={overlayStyle}>
-      {mobileMenuTarget && createPortal(
-        <TransitMobileMapMenu
-          {...mobileMenuProps}
+      {mapMenuTarget && createPortal(
+        <TransitMapMenu
+          {...mapMenuProps}
           showGuides={guides.enabled}
           showToilets={toilets.enabled}
           showPharmacies={showPharmacyList}
@@ -242,9 +207,9 @@ export default function TransitExploreMap({
           onToggleRestaurants={restaurants.toggle}
           onToggleParking={parking.toggle}
           nearbyDisabled={!controls || locating}
-          onToggleNearby={() => mobileMenuProps.showNearby ? onCloseNearby() : locate(true)}
+          onToggleNearby={() => mapMenuProps.showNearby ? onCloseNearby() : locate(true)}
         />,
-        mobileMenuTarget,
+        mapMenuTarget,
       )}
       {leafletUnavailable ? (
         <p role="status" className="grid h-full place-items-center p-4 text-center text-sm text-gray-600">
@@ -256,14 +221,10 @@ export default function TransitExploreMap({
             googleGeometry={itinerary?.metadata.dataVersion.startsWith('google-') ?? false} onUnavailable={handleLeafletUnavailable} />
         </div>
       )}
-      {leafletUnavailable && (
-        <div className="absolute top-3 right-3 z-10">{layerButtons}</div>
-      )}
       {!leafletUnavailable && (
         <>
-          <div className="pointer-events-none absolute right-[max(0.75rem,env(safe-area-inset-right))] z-10 grid max-w-[calc(100%-1.5rem)] justify-items-end gap-1.5"
+          <div className="pointer-events-none absolute right-[max(0.75rem,env(safe-area-inset-right))] z-10 grid max-w-[calc(100%-1.5rem)] justify-items-end gap-1.5 md:mt-12"
             style={{ top: `max(calc(env(safe-area-inset-top, 0px) + 0.75rem), ${mapInsets.top + 8}px)` }}>
-            {layerButtons}
             {loadingLayers.length > 0 && <p role="status" className="rounded-lg bg-white/95 px-2 py-1 text-xs text-gray-600 shadow-sm">Harita noktaları yükleniyor…</p>}
             {failedLayers.map(({ layer, label, retry }) => (
               <p key={layer} role="status" className="pointer-events-auto flex flex-wrap items-center gap-x-2 rounded-lg bg-white/95 px-2 text-xs text-gray-700 shadow-sm">

@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { offlineTransitRouteUrl } from '@/lib/transit/offline-route';
 import { TRANSIT_POINT_LAYERS } from './transit-explore-map';
 
-export interface TransitMobileMapMenuProps {
+export interface TransitMapMenuProps {
   previewFilters?: boolean;
   showPlanner: boolean;
   onTogglePlanner: () => void;
@@ -87,12 +87,12 @@ export function MapFiltersPreview() {
 
 const itemClass = 'flex min-h-11 w-full items-center gap-2 rounded-lg px-2.5 text-start text-sm font-semibold text-brand-dark-blue hover:bg-blue-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-soft-blue disabled:opacity-50';
 
-export default function TransitMobileMapMenu({
+export default function TransitMapMenu({
   previewFilters, showPlanner, onTogglePlanner, showGuides, showToilets, showPharmacies, showRestaurants, showParking, showFuel,
   showLibrary, onToggleLibrary, showMarket, onToggleMarket, showTaxi, onToggleTaxi, showBread, onToggleBread, showWifi, onToggleWifi, showCargo, onToggleCargo, showAtms, showClinics, onToggleAtms, onToggleClinics,
   onToggleGuides, onToggleToilets, onTogglePharmacies, onToggleRestaurants, onToggleParking, onToggleFuel, hasOfflineRoute,
   showNearby, nearbyDisabled, onToggleNearby, hasRouteResult, showRouteResult, onToggleRouteResult, triggerRef,
-}: TransitMobileMapMenuProps) {
+}: TransitMapMenuProps) {
   const menuId = useId();
   const container = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
@@ -145,7 +145,7 @@ export default function TransitMobileMapMenu({
   return (
     <div
       ref={container}
-      className="pointer-events-none relative z-20 w-fit shrink-0 md:hidden"
+      className="pointer-events-none relative w-fit"
       onBlur={(event) => {
         if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false);
       }}
@@ -169,9 +169,9 @@ export default function TransitMobileMapMenu({
         <SlidersHorizontal aria-hidden="true" className="size-5" />
       </button>
 
-      <div id={menuId} data-tip="filters" hidden={!open && !previewFilters} className="pointer-events-auto absolute top-full right-0 mt-2 max-h-[min(30rem,calc(100dvh-5rem))] w-56 max-w-[calc(100vw-1.5rem)] divide-y divide-slate-100 overflow-y-auto overscroll-contain rounded-2xl bg-white shadow-lg ring-1 ring-slate-900/10">
+      <div id={menuId} data-tip="filters" hidden={!open && !previewFilters} className="pointer-events-auto absolute top-full right-0 mt-2 max-h-[min(30rem,calc(100dvh-5rem))] md:max-h-[min(30rem,calc(100dvh-5rem-var(--transit-navigation-offset,0px)-env(safe-area-inset-top)))] w-56 max-w-[calc(100vw-1.5rem)] divide-y divide-slate-100 overflow-y-auto overscroll-contain rounded-2xl bg-white shadow-lg ring-1 ring-slate-900/10">
         {sections.map(({ id, label, options, showOfflineRoute }) => (
-          <section key={id} hidden={previewFilters && options === modules} aria-labelledby={id} className="p-1">
+          <section key={id} hidden={previewFilters && options === modules} aria-labelledby={id} className={options === modules ? 'p-1 md:hidden' : 'p-1'}>
             <h2 id={id} className="px-2.5 pt-1 pb-0.5 text-xs font-semibold text-slate-600">{label}</h2>
             <ul>
               {options.map(({ label, icon: Icon, iconColor, active, toggle, disabled }) => (
