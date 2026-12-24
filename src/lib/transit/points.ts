@@ -1,7 +1,7 @@
 import type { DutyPharmacy } from './duty-pharmacies.ts';
 
 export type TransitCmsPointLayer = 'guides' | 'toilets' | 'restaurants' | 'parking';
-export type TransitPointLayer = TransitCmsPointLayer | 'pharmacies' | 'fuel';
+export type TransitPointLayer = TransitCmsPointLayer | 'pharmacies' | 'fuel' | 'atms' | 'clinics';
 
 export type TransitMapPoint = {
   id: string;
@@ -12,4 +12,5 @@ export type TransitMapPoint = {
   href?: string;
   pharmacy?: DutyPharmacy;
   drivingOnly?: boolean;
+  canRoute?: boolean;
 };

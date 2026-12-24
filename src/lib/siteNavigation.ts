@@ -19,6 +19,7 @@ export type DrawerIconKey =
   | 'toilets'
   | 'pharmacy'
   | 'clinic'
+  | 'atm'
   | 'fuel'
   | 'restaurants'
   | 'walking'
@@ -65,6 +66,7 @@ export const drawerGroups = [
       { href: '/benzin-istasyonlari', icon: 'fuel', label: 'Benzin İstasyonları' },
       { href: dutyPharmacyFinderUrl, icon: 'pharmacy', label: 'Nöbetçi Eczaneler' },
       { href: '/saglik-ocaklari', icon: 'clinic', label: 'Sağlık Ocakları' },
+      { href: '/atmler', icon: 'atm', label: 'ATM’ler' },
       { href: cityRestaurantsPath, icon: 'restaurants', label: 'Kent Lokantaları' },
       { href: '/tuvaletler', icon: 'toilets', label: 'Yakınımdaki Tuvaletler' },
     ],

@@ -1,4 +1,4 @@
-import { BusFront, Check, Cross, Fuel, ListChecks, MapPinned, ParkingCircle, Route, SlidersHorizontal, Toilet, Utensils, WifiOff, type LucideIcon } from 'lucide-react';
+import { Banknote, Stethoscope, BusFront, Check, Cross, Fuel, ListChecks, MapPinned, ParkingCircle, Route, SlidersHorizontal, Toilet, Utensils, WifiOff, type LucideIcon } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { offlineTransitRouteUrl } from '@/lib/transit/offline-route';
 import { TRANSIT_POINT_LAYERS } from './transit-explore-map';
@@ -13,6 +13,10 @@ export interface TransitMobileMapMenuProps {
   showRestaurants: boolean;
   showParking: boolean;
   showFuel: boolean;
+  showAtms: boolean;
+  showClinics: boolean;
+  onToggleAtms: () => void;
+  onToggleClinics: () => void;
   onToggleGuides: () => void;
   onToggleToilets: () => void;
   onTogglePharmacies: () => void;
@@ -44,12 +48,14 @@ const filterItems = {
   pharmacies: { label: TRANSIT_POINT_LAYERS.pharmacies.label, icon: Cross },
   parking: { label: TRANSIT_POINT_LAYERS.parking.label, icon: ParkingCircle, iconColor: TRANSIT_POINT_LAYERS.parking.color },
   fuel: { label: TRANSIT_POINT_LAYERS.fuel.label, icon: Fuel, iconColor: TRANSIT_POINT_LAYERS.fuel.color },
+  atms: { label: TRANSIT_POINT_LAYERS.atms.label, icon: Banknote, iconColor: TRANSIT_POINT_LAYERS.atms.color },
+  clinics: { label: TRANSIT_POINT_LAYERS.clinics.label, icon: Stethoscope, iconColor: TRANSIT_POINT_LAYERS.clinics.color },
   restaurants: { label: TRANSIT_POINT_LAYERS.restaurants.label, icon: Utensils, iconColor: TRANSIT_POINT_LAYERS.restaurants.color },
 } as const;
 
 export function MapFiltersPreview() {
   return (
-    <div data-tip="filters" className="absolute top-12 right-0 z-20 mt-1 w-56 rounded-2xl bg-white p-1 shadow-lg">
+    <div data-tip="filters" className="absolute top-12 right-0 z-20 mt-1 max-h-[calc(100dvh-5rem)] overflow-y-auto w-56 rounded-2xl bg-white p-1 shadow-lg">
       <p className="px-2.5 pt-1 pb-0.5 text-xs font-semibold text-slate-600">Harita filtreleri</p>
       {Object.values(filterItems).map(item => (
         <div key={item.label} className={itemClass}>
@@ -65,6 +71,7 @@ const itemClass = 'flex min-h-11 w-full items-center gap-2 rounded-lg px-2.5 tex
 
 export default function TransitMobileMapMenu({
   previewFilters, showPlanner, onTogglePlanner, showGuides, showToilets, showPharmacies, showRestaurants, showParking, showFuel,
+  showAtms, showClinics, onToggleAtms, onToggleClinics,
   onToggleGuides, onToggleToilets, onTogglePharmacies, onToggleRestaurants, onToggleParking, onToggleFuel, hasOfflineRoute,
   showNearby, nearbyDisabled, onToggleNearby, hasRouteResult, showRouteResult, onToggleRouteResult, triggerRef,
 }: TransitMobileMapMenuProps) {
@@ -102,6 +109,8 @@ export default function TransitMobileMapMenu({
     { ...filterItems.pharmacies, active: showPharmacies, toggle: onTogglePharmacies },
     { ...filterItems.parking, active: showParking, toggle: onToggleParking },
     { ...filterItems.fuel, active: showFuel, toggle: onToggleFuel },
+    { ...filterItems.atms, active: showAtms, toggle: onToggleAtms },
+    { ...filterItems.clinics, active: showClinics, toggle: onToggleClinics },
     { ...filterItems.restaurants, active: showRestaurants, toggle: onToggleRestaurants },
   ];
   const sections = [

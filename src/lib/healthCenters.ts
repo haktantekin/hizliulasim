@@ -1,6 +1,7 @@
 import { slugify } from './slugify.ts';
 import { haversineDistanceMeters } from './transit/distance.ts';
 import type { Coordinate } from './transit/contracts.ts';
+import type { TransitMapPoint } from './transit/points.ts';
 
 const labels = {
   official: 'Resmî koordinat',
@@ -48,4 +49,13 @@ export function findCenters(centers: HealthCenter[], filters: typeof initialFilt
     || collator.compare(a.center.province, b.center.province)
     || collator.compare(a.center.district, b.center.district)
     || collator.compare(a.center.name, b.center.name));
+}
+
+export function clinicTransitPoints(centers: HealthCenter[]): TransitMapPoint[] {
+  return centers.flatMap(({ point }) => {
+    if (!point) return [];
+    const { id, latitude, longitude, name, district, province, address, kind, warning, canRoute } = point;
+    return [{ id, latitude, longitude, name, canRoute,
+      address: [kind, warning, address, district, province].filter(Boolean).join(' · ') }];
+  });
 }

@@ -57,6 +57,12 @@ export const TRANSIT_POINT_LAYERS = {
   parking: {
     label: 'Otoparklar', color: '#1859b7', pictogram: 'M9.5 17V6.5h3.2a3.2 3.2 0 0 1 0 6.4H9.5',
   },
+  atms: {
+    label: 'ATM’ler', color: '#047857', pictogram: 'M5.5 7.5h13v9h-13zM10 12a2 2 0 1 0 4 0 2 2 0 1 0-4 0M8 12h.2M16 12h-.2',
+  },
+  clinics: {
+    label: 'Sağlık Ocakları', color: '#0369a1', pictogram: 'M6 17V7h12v10H6ZM9 12h6m-3-3v6',
+  },
   fuel: {
     label: 'Benzin İstasyonları', color: '#c2410c',
     pictogram: 'M5.5 17h9M7 17V6h6v11M7 10h6m0 1h1.5v3.5a1.5 1.5 0 0 0 3 0V9l-2-2m1 1v2h1',
@@ -148,6 +154,7 @@ export function createTransitPointPopup(
 ) {
   const isRestaurant = layer === 'restaurants';
   const isParking = layer === 'parking';
+  const directory = layer === 'atms' || layer === 'clinics';
   const isPharmacy = layer === 'pharmacies';
   const content = document.createElement('div');
   content.className = 'grid min-w-36 max-w-60 gap-1 pt-1 text-sm text-gray-800';
@@ -160,13 +167,28 @@ export function createTransitPointPopup(
   title.textContent = point.name;
   content.append(category, title);
 
-  if ((isRestaurant || isParking || layer === 'fuel') && point.address) {
+  if ((directory || isRestaurant || isParking || layer === 'fuel') && point.address) {
     const address = document.createElement('span');
     address.className = 'text-xs wrap-break-word';
     address.textContent = point.address;
     content.append(address);
   }
 
+  if (directory) {
+    if (layer === 'atms' || point.canRoute === true) {
+      const link = document.createElement('a');
+      link.href = placeRoute(point);
+      link.textContent = 'Yol Tarifi Al';
+      link.className = 'inline-flex min-h-10 items-center font-semibold underline';
+      content.append(link);
+    }
+    const list = document.createElement('a');
+    list.href = layer === 'atms' ? '/atmler' : '/saglik-ocaklari';
+    list.textContent = layer === 'atms' ? 'ATM listesi' : 'Sağlık ocakları listesi';
+    list.className = 'inline-flex min-h-9 items-center text-xs underline';
+    content.append(list);
+    return content;
+  }
   if (layer === 'fuel' || isParking) {
     const driving = document.createElement('a');
     driving.href = roadUrl(point.latitude, point.longitude, point.name, 'driving');

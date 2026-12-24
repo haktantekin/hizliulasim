@@ -1,5 +1,7 @@
 'use client';
 
+import type { DirectoryLayer } from './useDirectoryLayers';
+
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
@@ -87,6 +89,7 @@ export interface TransitPlannerProps {
   initialPharmaciesOpen?: boolean;
   initialToiletsOpen?: boolean;
   initialFuelOpen?: boolean;
+  initialDirectory?: DirectoryLayer;
   initialParkingOpen?: boolean;
   mapboxAccessToken?: string;
   pilotModes?: readonly TransitPilotMode[];
@@ -191,7 +194,7 @@ function useMapOverlayInsets(enabled: boolean) {
 
 function PlannerControls({
   variant, fixedDestination, initialState, initialLocateOrigin, initialShortcut, initialPharmaciesOpen,
-  initialToiletsOpen, initialFuelOpen, initialParkingOpen, mapboxAccessToken, pilotModes, sourceNotice,
+  initialToiletsOpen, initialFuelOpen, initialParkingOpen, initialDirectory, mapboxAccessToken, pilotModes, sourceNotice,
 }: TransitPlannerProps) {
   const compact = variant !== 'full';
   const startWithParking = !compact && !initialShortcut && initialParkingOpen === true;
@@ -216,7 +219,7 @@ function PlannerControls({
   const mapAllowed = consent === 'accepted';
   const startWithPharmacies = !compact && !initialShortcut && initialPharmaciesOpen === true;
   const { screenRef, searchRef, resultsRef, insets, navigationOffset } = useMapOverlayInsets(!compact);
-  const [mobilePlannerOpen, setMobilePlannerOpen] = useState(() => !initialShortcut && !startWithPharmacies);
+  const [mobilePlannerOpen, setMobilePlannerOpen] = useState(() => !initialShortcut && !startWithPharmacies && !initialDirectory);
   const [tipPreview, setTipPreview] = useState<TipTarget>();
   const [mobileMenuSlot, setMobileMenuSlot] = useState<HTMLDivElement | null>(null);
   const [hiddenMobileItinerary, setHiddenMobileItinerary] = useState<TransitRouteItinerary | null>(null);
@@ -585,7 +588,7 @@ function PlannerControls({
         <TransitLocationField
           role="origin"
           focusOnEntry={Boolean(!compact && initialState?.destination && !initialState.origin && !initialLocateOrigin
-            && !initialShortcut && !initialPharmaciesOpen && !initialToiletsOpen && !initialFuelOpen && !initialParkingOpen)}
+            && !initialShortcut && !initialPharmaciesOpen && !initialToiletsOpen && !initialFuelOpen && !initialParkingOpen && !initialDirectory)}
           {...origin}
           allowCurrentLocation={currentLocationButtons.origin}
           savedLocations={compact ? undefined : saved}
@@ -760,7 +763,7 @@ function PlannerControls({
               <h1 className="text-lg leading-tight font-bold whitespace-nowrap text-brand-dark-blue">Yol Tarifi</h1>
               <div className="ml-auto">
                 <ScreenTips screen="planner" onPreview={setTipPreview} auto={!initialLocateOrigin && !initialShortcut && !startWithPharmacies
-                  && !startWithToilets && !startWithFuel && !startWithParking && !initialState?.destinationQuery && !(initialState?.origin && initialState.destination)} />
+                  && !startWithToilets && !startWithFuel && !startWithParking && !initialDirectory && !initialState?.destinationQuery && !(initialState?.origin && initialState.destination)} />
               </div>
               {sourceNotice && (
                 <details className="relative">
@@ -938,6 +941,7 @@ function PlannerControls({
         showPharmacyList={showPharmacyList}
         startWithToilets={startWithToilets}
         startWithFuel={startWithFuel}
+        initialDirectory={!compact && !initialShortcut ? initialDirectory : undefined}
         startWithParking={startWithParking}
         sharedWalkingEndpoints={sharedWalkingEndpoints}
         pharmacyButtonRef={pharmacyButton}

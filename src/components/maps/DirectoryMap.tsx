@@ -13,7 +13,7 @@ type DirectoryPoint = {
 import type { Coordinate } from '@/lib/transit/contracts';
 
 type Props = {
-  category: 'parking' | 'fuel' | 'pharmacy' | 'clinic';
+  category: 'parking' | 'fuel' | 'pharmacy' | 'clinic' | 'atm';
   points: DirectoryPoint[];
   position: Coordinate | null;
   selected?: DirectoryPoint;
@@ -46,7 +46,7 @@ function popup(s: DirectoryPoint, category: Props['category']) {
   }
   if (s.canRoute === false) return box;
   const link = document.createElement('a');
-  link.href = pharmacy || category === 'clinic' ? placeRoute(s) : roadUrl(s.latitude, s.longitude, s.name, 'driving');
+  link.href = pharmacy || category === 'clinic' || category === 'atm' ? placeRoute(s) : roadUrl(s.latitude, s.longitude, s.name, 'driving');
   link.textContent = 'Yol Tarifi Al';
   link.className = 'inline-flex min-h-10 items-center font-semibold underline';
   box.append(link);
@@ -59,6 +59,7 @@ export default function DirectoryMap({ category, points, position, selected, onS
   const pharmacy = category === 'pharmacy';
   const parking = category === 'parking';
   const clinic = category === 'clinic';
+  const atm = category === 'atm';
   const container = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<MapState | 'error' | null>(null);
 
@@ -101,10 +102,10 @@ export default function DirectoryMap({ category, points, position, selected, onS
         const cluster = 'cluster_id' in p;
         const size = cluster ? 40 : 30;
         const icon = leaflet.divIcon({
-          className: 'rounded-full border-2 border-white text-xs font-bold text-white shadow-md ' + (cluster ? 'bg-brand-dark-blue' : clinic ? (p.canRoute ? 'bg-teal-700' : 'bg-amber-700') : pharmacy ? 'bg-red-700' : parking ? 'bg-blue-700' : 'bg-orange-600'),
-          iconSize: [size, size], html: '<span class="grid h-full w-full place-items-center">' + (cluster ? String(p.point_count) : clinic || pharmacy ? '✚' : parking ? 'P' : pump) + '</span>',
+          className: 'rounded-full border-2 border-white text-xs font-bold text-white shadow-md ' + (cluster ? 'bg-brand-dark-blue' : atm ? 'bg-emerald-700' : clinic ? (p.canRoute ? 'bg-teal-700' : 'bg-amber-700') : pharmacy ? 'bg-red-700' : parking ? 'bg-blue-700' : 'bg-orange-600'),
+          iconSize: [size, size], html: '<span class="grid h-full w-full place-items-center">' + (cluster ? String(p.point_count) : atm ? '₺' : clinic || pharmacy ? '✚' : parking ? 'P' : pump) + '</span>',
         });
-        const marker = leaflet.marker(point, { icon, title: cluster ? p.point_count + (clinic ? ' sağlık ocağı, yakınlaştır' : pharmacy ? ' eczane, yakınlaştır' : parking ? ' otopark, yakınlaştır' : ' istasyon, yakınlaştır') : p.name }).addTo(group);
+        const marker = leaflet.marker(point, { icon, title: cluster ? p.point_count + (atm ? ' ATM, yakınlaştır' : clinic ? ' sağlık ocağı, yakınlaştır' : pharmacy ? ' eczane, yakınlaştır' : parking ? ' otopark, yakınlaştır' : ' istasyon, yakınlaştır') : p.name }).addTo(group);
         marker.on('click', () => {
           if (cluster) map.setView(point, index.getClusterExpansionZoom(p.cluster_id));
           else onSelect(p.id);
@@ -125,7 +126,7 @@ export default function DirectoryMap({ category, points, position, selected, onS
       group.remove();
       user?.remove();
     };
-  }, [state, points, position, onSelect, parking, pharmacy, clinic]);
+  }, [state, points, position, onSelect, parking, pharmacy, clinic, atm]);
 
   useEffect(() => {
     if (!state || state === 'error' || !selected) return;
@@ -141,7 +142,7 @@ export default function DirectoryMap({ category, points, position, selected, onS
   return (
     <MapFullscreenFrame className="h-full overflow-hidden rounded-xl border border-gray-200 bg-gray-100"
       onFullscreenChange={() => { if (state && state !== 'error') state.map.invalidateSize({ pan: false }); }}>
-      <div ref={container} role="region" aria-label={clinic ? 'Sağlık ocakları haritası' : pharmacy ? 'Nöbetçi eczane haritası' : parking ? 'Otopark haritası' : 'Benzin istasyonları haritası'} className="map-fullscreen-canvas h-full bg-[#f4f6f7]" />
+      <div ref={container} role="region" aria-label={atm ? 'ATM haritası' : clinic ? 'Sağlık ocakları haritası' : pharmacy ? 'Nöbetçi eczane haritası' : parking ? 'Otopark haritası' : 'Benzin istasyonları haritası'} className="map-fullscreen-canvas h-full bg-[#f4f6f7]" />
       {(!state || state === 'error') && <p role="status" className="absolute inset-0 z-[500] grid place-items-center bg-gray-100 px-4 text-center text-sm text-gray-600">
         {state === 'error' ? 'Harita yüklenemedi. Kayıtları listeden inceleyebilirsin.' : 'Harita yükleniyor…'}
       </p>}

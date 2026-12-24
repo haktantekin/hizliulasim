@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { placeGroups } from "@/data/placeTypes";
 import { useAppSelector } from "@/store/hooks";
 
@@ -23,7 +25,12 @@ const ExploreCategories = () => {
               <span>{group.title}</span>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
-              {group.items.map((item) => (
+              {group.items.map((item) => item.slug === 'atm' || item.slug === 'saglik-ocaklari' ? (
+                <Link key={item.slug} href={item.slug === 'atm' ? '/atmler' : '/saglik-ocaklari'}
+                  className="rounded-full px-3 text-sm leading-relaxed text-brand-dark-blue">
+                  {item.label}
+                </Link>
+              ) : (
                 <button
                   key={item.slug}
                   onClick={() => openMaps(item.slug)}

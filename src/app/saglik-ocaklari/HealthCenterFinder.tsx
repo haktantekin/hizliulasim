@@ -1,12 +1,12 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
+import { useHealthCenters } from '@/components/maps/useDirectories';
 import { ExternalLink, LoaderCircle, LocateFixed, MapPin, Phone, Route, Search, Stethoscope } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { requestCurrentPosition } from '@/lib/browserGeolocation';
-import { findCenters, initialFilters, options, toCenter, type CenterRow, type HealthCenter } from '@/lib/healthCenters';
+import { findCenters, initialFilters, options, type HealthCenter } from '@/lib/healthCenters';
 import { placeRoute } from '@/lib/maps/road-url';
 import type { Coordinate } from '@/lib/transit/contracts';
 import { formatTransitDistance } from '@/lib/transit/distance';
@@ -16,18 +16,12 @@ const CenterMap = dynamic(() => import('@/components/maps/DirectoryMap'), {
   loading: () => <p role="status" className="grid h-full place-items-center text-sm text-gray-600">Harita yükleniyor…</p>,
 });
 const empty: HealthCenter[] = [];
-async function loadCenters({ signal }: { signal: AbortSignal }) {
-  const response = await fetch('/api/saglik-ocaklari', { signal });
-  if (!response.ok) throw new Error('Merkezler yüklenemedi');
-  const data: { centers: CenterRow[] } = await response.json();
-  return data.centers.map(toCenter);
-}
 const pageSize = 12;
 const control = 'min-h-11 min-w-0 rounded-xl border border-slate-200 bg-white px-3 text-sm text-gray-900 focus-visible:outline-2 focus-visible:outline-brand-soft-blue disabled:opacity-60';
 const action = 'inline-flex min-h-10 items-center gap-1.5 rounded-md text-sm font-semibold text-brand-soft-blue hover:underline focus-visible:outline-2 focus-visible:outline-brand-soft-blue';
 
 export default function HealthCenterFinder() {
-  const query = useQuery({ queryKey: ['health-centers'], queryFn: loadCenters, staleTime: 3600000, retry: 1 });
+  const query = useHealthCenters();
   const centers = query.data ?? empty;
   const [filters, setFilters] = useState(initialFilters);
   const [position, setPosition] = useState<Coordinate | null>(null);

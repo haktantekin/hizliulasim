@@ -267,6 +267,13 @@ export const DATA_SOURCES = {
     description: 'Harita, yer arama ve yol tarifi hizmetleri',
     official: false,
   },
+  konyaAtms: {
+    name: 'Konya Büyükşehir Belediyesi – ATM Konumları',
+    url: 'https://acikveri.konya.bel.tr/dataset/atm-konumlari',
+    displayUrl: 'acikveri.konya.bel.tr',
+    description: 'Konya merkez ilçelerindeki ATM noktaları (CC BY 4.0)',
+    official: true,
+  },
   familyHealth: {
     name: 'Sağlık Bakanlığı',
     url: 'https://www.saglik.gov.tr/',
@@ -278,7 +285,7 @@ export const DATA_SOURCES = {
     name: 'Overture Maps Places',
     url: 'https://docs.overturemaps.org/guides/places/',
     displayUrl: 'overturemaps.org',
-    description: 'Aile sağlığı merkezleri için ad ve adres üzerinden tahmini konum eşleştirmeleri',
+    description: 'ATM noktaları ve aile sağlığı merkezlerinin konum eşleştirmeleri',
     official: false,
   },
   openStreetMap: {

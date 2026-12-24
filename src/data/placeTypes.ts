@@ -56,6 +56,7 @@ export const placeGroups: PlaceGroup[] = [
     icon: Stethoscope,
     items: [
       { slug: "hospital", label: "Hastane" },
+      { slug: "saglik-ocaklari", label: "Sağlık Ocakları" },
       { slug: "pharmacy", label: "Eczane" },
       { slug: "doctor", label: "Doktor muayenehanesi" },
       { slug: "dentist", label: "Dişçi" },

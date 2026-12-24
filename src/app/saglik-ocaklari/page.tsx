@@ -1,3 +1,5 @@
+import Link from 'next/link';
+import { Route } from 'lucide-react';
 import type { Metadata } from 'next';
 import Breadcrumb from '@/components/ui/Breadcrumb';
 import DataSourceNotice from '@/components/ui/DataSourceNotice';
@@ -16,7 +18,13 @@ export const metadata: Metadata = {
 export default function HealthCentersPage() {
   return (
     <div className="container mx-auto px-4 py-8">
-      <h1 className="mb-3 text-xl font-bold text-gray-900">{title}</h1>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-xl font-bold text-gray-900">{title}</h1>
+        <Link href="/yol-tarifi?katman=saglik-ocaklari" prefetch={false}
+          className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 px-3 text-sm font-semibold text-brand-dark-blue hover:bg-blue-50">
+          <Route aria-hidden="true" className="size-4" /> Yol Tarifi
+        </Link>
+      </div>
       <Breadcrumb className="mb-5" items={[{ label: 'Sağlık Ocakları' }]} />
       <p className="mb-4 text-sm leading-6 text-gray-700">
         81 ildeki aile sağlığı merkezlerini (ASM) il, ilçe veya adrese göre ara.

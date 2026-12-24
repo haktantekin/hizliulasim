@@ -3,7 +3,8 @@
 import dynamic from 'next/dynamic';
 import MapFullscreenFrame from '../maps/MapFullscreenFrame';
 import { useParkingLayer } from './useParkingLayer';
-import { Fuel, SquareParking } from 'lucide-react';
+import { Banknote, Fuel, SquareParking, Stethoscope } from 'lucide-react';
+import { useDirectoryLayers } from './useDirectoryLayers';
 import { useFuelLayer } from './useFuelLayer';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supportsTransitWebGL } from '@/lib/maps/webgl';
@@ -63,8 +64,11 @@ export function SimpleDirectionsMap({model, accessToken, google, onGoogleUnavail
   onGoogleUnavailable: () => void; onGoogleReady?: () => void; onPickOrigin?: (coordinates: Coordinate) => void;
 }) {
   const fuel = useFuelLayer();
+  const { atms, clinics } = useDirectoryLayers();
   const parking = useParkingLayer(false, true);
-  const points = useMemo(() => ({ ...empty, fuel: fuel.points, parking: parking.points }), [fuel.points, parking.points]);
+  const points = useMemo(() => ({
+    ...empty, fuel: fuel.points, parking: parking.points, atms: atms.points, clinics: clinics.points,
+  }), [fuel.points, parking.points, atms.points, clinics.points]);
   const [failed, setFailed] = useState(false);
   const [controls, setControls] = useState<TransitMapControls | null>(null);
   const unavailable = useCallback(() => setFailed(true), []);
@@ -74,15 +78,18 @@ export function SimpleDirectionsMap({model, accessToken, google, onGoogleUnavail
       points={points} mapInsets={EMPTY_TRANSIT_MAP_INSETS} currentPosition={null} focusPosition={null}
       onSelectDestination={noop} onOpenNearby={noop} onUnavailable={unavailable} onControlsReady={setControls} />
     {controls && <div className="absolute top-3 left-1/2 z-[500] flex w-max max-w-[calc(100%-7rem)] -translate-x-1/2 flex-wrap justify-center gap-1">
-      {[fuel,parking].map(layer => {
-        const parkingButton = layer.layer === 'parking';
-        const Icon = parkingButton ? SquareParking : Fuel;
+      {[
+        { layer: fuel, Icon: Fuel, color: 'text-orange-700', short: 'Benzin' },
+        { layer: parking, Icon: SquareParking, color: 'text-blue-700', short: 'Otopark' },
+        { layer: atms, Icon: Banknote, color: 'text-emerald-700', short: 'ATM' },
+        { layer: clinics, Icon: Stethoscope, color: 'text-sky-700', short: 'ASM' },
+      ].map(({ layer, Icon, color, short }) => {
         return <button key={layer.layer} type="button" aria-pressed={layer.enabled} aria-label={layer.label} title={layer.label}
           onClick={layer.enabled && layer.status === 'error' ? layer.retry : layer.toggle}
           className="inline-flex min-h-10 items-center justify-center gap-1 rounded-xl bg-white px-2 text-xs font-semibold text-brand-dark-blue shadow aria-pressed:bg-blue-50 aria-pressed:ring-2 aria-pressed:ring-brand-soft-blue">
-          <Icon aria-hidden className={parkingButton ? 'size-4 text-blue-700' : 'size-4 text-orange-700'} />
+          <Icon aria-hidden className={'size-4 ' + color} />
           <span className="hidden sm:inline">{layer.label}</span>
-          <span className="sm:hidden">{parkingButton ? 'Otoparklar' : 'Benzin'}</span>
+          <span className="sm:hidden">{short}</span>
           {layer.enabled && layer.status === 'loading' && <span role="status">…</span>}
           {layer.enabled && layer.status === 'error' && <span role="status">Tekrar dene</span>}
         </button>;
