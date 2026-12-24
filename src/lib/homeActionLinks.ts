@@ -1,8 +1,7 @@
-import { cityRestaurantsPath } from './city-restaurants.ts';
-import { transitFarePath, transitFareTitle } from './transit/fare-contract.ts';
-import { walkingRoutesPath, walkingRoutesTitle } from './walkingRoutes.ts';
+import { drawerContact, drawerGroups } from './siteNavigation.ts';
 
-export type HomeActionIconKey = 'guide' | 'clock' | 'walking' | 'bus' | 'minibus' | 'ship' | 'train' | 'parking' | 'charging' | 'restaurants' | 'navigation' | 'calculator' | 'status' | 'toilets' | 'pharmacy' | 'clinic' | 'atm' | 'cargo' | 'wifi' | 'bread' | 'taxi' | 'market' | 'mail' | 'fuel' | 'accessiblePlace' | 'accessibleParking' | 'accessibility';
+type MenuItem = (typeof drawerGroups)[number]['items'][number];
+export type HomeActionIconKey = MenuItem['icon'] | 'status' | 'mail' | 'accessiblePlace' | 'accessibleParking';
 
 export type HomeActionItem = {
   href: string;
@@ -11,144 +10,6 @@ export type HomeActionItem = {
 };
 
 export const homePharmacySectionId = 'yakindaki-eczaneler';
-
-export const homeGuideItems = [
-  {
-    href: '/ulasim-rehberi',
-    icon: 'guide',
-    label: 'Ulaşım Rehberi',
-  },
-  {
-    href: '/yol-tarifi',
-    icon: 'navigation',
-    label: 'Yol Tarifi',
-  },
-  {
-    href: '/saat-bilgileri',
-    icon: 'clock',
-    label: 'Saat Bilgileri',
-  },
-  {
-    href: walkingRoutesPath,
-    icon: 'walking',
-    label: walkingRoutesTitle,
-  },
-  {
-    href: transitFarePath,
-    icon: 'calculator',
-    label: transitFareTitle,
-  },
-  {
-    href: '/ulasim-durumu',
-    icon: 'status',
-    label: 'İstanbul Ulaşım Durumu',
-  },
-] as const satisfies readonly HomeActionItem[];
-
-const lines = [
-  {
-    href: '/otobus-hatlari',
-    icon: 'bus',
-    label: 'Otobüs Hatları',
-  },
-  {
-    href: '/minibus-hatlari',
-    icon: 'minibus',
-    label: 'Minibüs Hatları',
-  },
-  {
-    href: '/vapur-hatlari',
-    icon: 'ship',
-    label: 'Vapur Hatları',
-  },
-  {
-    href: '/rayli-sistemler',
-    icon: 'train',
-    label: 'Raylı Sistemler',
-  },
-] as const satisfies readonly HomeActionItem[];
-
-const vehicles = [
-  {
-    href: '/taksi-duraklari',
-    icon: 'taxi',
-    label: 'Taksi Durakları',
-  },
-  {
-    href: '/otopark-ucretleri',
-    icon: 'parking',
-    label: 'Otoparklar',
-  },
-  {
-    href: '/sarj-istasyonlari',
-    icon: 'charging',
-    label: 'Şarj İstasyonları',
-  },
-  {
-    href: '/benzin-istasyonlari',
-    icon: 'fuel',
-    label: 'Benzin İstasyonları',
-  },
-] as const satisfies readonly HomeActionItem[];
-
-const nearby = [
-  {
-    href: `#${homePharmacySectionId}`,
-    icon: 'pharmacy',
-    label: 'Yakınımdaki Nöbetçi Eczaneler',
-  },
-  {
-    href: '/saglik-ocaklari',
-    icon: 'clinic',
-    label: 'Sağlık Ocakları',
-  },
-  {
-    href: '/tuvaletler',
-    icon: 'toilets',
-    label: 'Yakınımdaki Tuvaletler',
-  },
-  {
-    href: '/ucretsiz-wifi-noktalari',
-    icon: 'wifi',
-    label: 'Ücretsiz Wi-Fi Noktaları',
-  },
-] as const satisfies readonly HomeActionItem[];
-
-const food = [
-  {
-    href: cityRestaurantsPath,
-    icon: 'restaurants',
-    label: 'Kent Lokantaları',
-  },
-  {
-    href: '/halk-ekmek-bufeleri',
-    icon: 'bread',
-    label: 'Halk Ekmek Büfeleri',
-  },
-  {
-    href: '/semt-pazarlari',
-    icon: 'market',
-    label: 'Semt Pazarları',
-  },
-] as const satisfies readonly HomeActionItem[];
-
-const services = [
-  {
-    href: '/atmler',
-    icon: 'atm',
-    label: 'ATM’ler',
-  },
-  {
-    href: '/kargo-teslimat-noktalari',
-    icon: 'cargo',
-    label: 'Kargo ve Teslimat Noktaları',
-  },
-  {
-    href: '/iletisim',
-    icon: 'mail',
-    label: 'İletişim',
-  },
-] as const satisfies readonly HomeActionItem[];
 
 export const homeAccessibilityItems = [
   {
@@ -168,6 +29,22 @@ export const homeAccessibilityItems = [
   },
 ] as const satisfies readonly HomeActionItem[];
 
-export const homePrimaryGroups = [homeGuideItems, lines, vehicles] as const;
-export const homeAdditionalGroups = [nearby, food, services, homeAccessibilityItems] as const;
-export const homeServiceItems = [...vehicles, ...nearby, ...food, ...services] as const;
+function homeLinks(item: MenuItem): readonly HomeActionItem[] {
+  if (item.icon === 'accessibility') return homeAccessibilityItems;
+  if (item.icon === 'pharmacy') {
+    return [{ ...item, href: '#' + homePharmacySectionId, label: 'Yakınımdaki Nöbetçi Eczaneler' }];
+  }
+  return [item];
+}
+
+const [lines, blog, tools] = drawerGroups;
+export const homeLineItems: readonly HomeActionItem[] = [
+  ...lines.items,
+  { href: '/ulasim-durumu', icon: 'status', label: 'İstanbul Ulaşım Durumu' },
+];
+export const homeGuideItems = blog.items;
+export const homeServiceItems = tools.items.flatMap(homeLinks);
+export const homeContact = drawerContact;
+
+// Split at a complete row in both the two- and three-column layouts.
+export const visibleToolCount = 6;

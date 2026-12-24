@@ -24,8 +24,8 @@ export default function MoreHomeActions({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div ref={section} className="mt-3 md:border-t md:border-slate-200 md:pt-3">
-      <div className={expanded ? 'sticky top-[calc(var(--download-bar-height,0px)+env(safe-area-inset-top))] z-10 bg-white py-2 md:hidden' : 'md:hidden'}>
+    <div ref={section} className="mt-2 sm:mt-3">
+      <div className={expanded ? 'sticky top-[calc(var(--download-bar-height,0px)+env(safe-area-inset-top))] z-10 bg-white pb-2 md:hidden' : 'md:hidden'}>
         <button
           type="button"
           aria-expanded={expanded}

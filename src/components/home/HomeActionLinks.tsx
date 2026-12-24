@@ -6,8 +6,11 @@ import {
 } from 'lucide-react';
 
 import {
-  homePrimaryGroups,
-  homeAdditionalGroups,
+  homeLineItems,
+  homeGuideItems,
+  homeServiceItems,
+  homeContact,
+  visibleToolCount,
   type HomeActionItem,
   type HomeActionIconKey,
 } from '@/lib/homeActionLinks';
@@ -16,7 +19,7 @@ import MoreHomeActions from './MoreHomeActions';
 const icons = {
   clock: { Icon: Clock, color: 'bg-sky-50 text-sky-700' },
   walking: { Icon: Footprints, color: 'bg-emerald-50 text-emerald-700' },
-  guide: { Icon: BookOpenText, color: 'bg-violet-50 text-violet-600' },
+  map: { Icon: BookOpenText, color: 'bg-violet-50 text-violet-600' },
   bus: { Icon: Bus, color: 'bg-blue-50 text-blue-600' },
   minibus: { Icon: BusFront, color: 'bg-cyan-50 text-cyan-700' },
   ship: { Icon: Ship, color: 'bg-sky-50 text-sky-600' },
@@ -44,9 +47,8 @@ const icons = {
 } satisfies Record<HomeActionIconKey, { Icon: LucideIcon; color: string }>;
 
 function ActionGroup({ items }: { items: readonly HomeActionItem[] }) {
-  const columns = items.length === 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-3';
   return (
-    <div className={`grid grid-cols-2 gap-2 py-3 first:pt-0 last:pb-0 sm:gap-3 ${columns}`}>
+    <div className="grid auto-rows-fr grid-cols-2 gap-2 sm:gap-3 md:grid-cols-3">
       {items.map(({ href, icon, label }) => {
         const { Icon, color } = icons[icon];
         return (
@@ -54,7 +56,7 @@ function ActionGroup({ items }: { items: readonly HomeActionItem[] }) {
             key={href}
             href={href}
             prefetch={href === '/yol-tarifi' ? false : undefined}
-            className="group flex min-h-16 max-lg:last:odd:col-span-2 scroll-mt-16 items-center gap-2 rounded-xl border border-slate-200 bg-white p-2 text-brand-dark-blue shadow-xs transition-colors hover:border-blue-300 hover:bg-blue-50/40 focus-visible:ring-2 focus-visible:ring-brand-dark-blue focus-visible:ring-offset-2 active:bg-blue-50 sm:gap-3 sm:px-4 sm:py-3"
+            className="group flex min-h-16 max-md:last:odd:col-span-2 scroll-mt-16 items-center gap-2 rounded-xl border border-slate-200 bg-white p-2 text-brand-dark-blue shadow-xs transition-colors hover:border-blue-300 hover:bg-blue-50/40 focus-visible:ring-2 focus-visible:ring-brand-dark-blue focus-visible:ring-offset-2 active:bg-blue-50 sm:gap-3 sm:px-4 sm:py-3"
           >
             <span className={`grid size-8 shrink-0 place-items-center rounded-lg sm:size-10 sm:rounded-xl ${color}`}>
               <Icon aria-hidden className="size-5 sm:size-6" />
@@ -68,21 +70,21 @@ function ActionGroup({ items }: { items: readonly HomeActionItem[] }) {
   );
 }
 
-function ActionGroups({ groups }: { groups: readonly (readonly HomeActionItem[])[] }) {
-  return (
-    <div className="divide-y divide-slate-200">
-      {groups.map(items => <ActionGroup key={items[0].href} items={items} />)}
-    </div>
-  );
-}
-
 export default function HomeActionLinks() {
   return (
-    <nav aria-labelledby="home-transport-tools">
-      <ActionGroups groups={homePrimaryGroups} />
-      <MoreHomeActions>
-        <ActionGroups groups={homeAdditionalGroups} />
-      </MoreHomeActions>
+    <nav aria-labelledby="home-transport-tools" className="space-y-3">
+      <ActionGroup items={homeLineItems} />
+      <hr className="border-slate-200" />
+      <ActionGroup items={homeGuideItems} />
+      <hr className="border-slate-200" />
+      <div>
+        <ActionGroup items={homeServiceItems.slice(0, visibleToolCount)} />
+        <MoreHomeActions>
+          <ActionGroup items={homeServiceItems.slice(visibleToolCount)} />
+          <hr className="my-3 border-slate-200" />
+          <ActionGroup items={[homeContact]} />
+        </MoreHomeActions>
+      </div>
     </nav>
   );
 }
