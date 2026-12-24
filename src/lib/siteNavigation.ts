@@ -24,6 +24,7 @@ export type DrawerIconKey =
   | 'wifi'
   | 'bread'
   | 'taxi'
+  | 'market'
   | 'fuel'
   | 'restaurants'
   | 'walking'
@@ -75,6 +76,7 @@ export const drawerGroups = [
       { href: '/ucretsiz-wifi-noktalari', icon: 'wifi', label: 'Ücretsiz Wi-Fi Noktaları' },
       { href: '/halk-ekmek-bufeleri', icon: 'bread', label: 'Halk Ekmek Büfeleri' },
       { href: '/taksi-duraklari', icon: 'taxi', label: 'Taksi Durakları' },
+      { href: '/semt-pazarlari', icon: 'market', label: 'Semt Pazarları' },
       { href: cityRestaurantsPath, icon: 'restaurants', label: 'Kent Lokantaları' },
       { href: '/tuvaletler', icon: 'toilets', label: 'Yakınımdaki Tuvaletler' },
     ],

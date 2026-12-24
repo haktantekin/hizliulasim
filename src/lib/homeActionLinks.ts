@@ -1,7 +1,7 @@
 import { cityRestaurantsPath } from './city-restaurants.ts';
 import { transitFarePath, transitFareTitle } from './transit/fare-contract.ts';
 
-export type HomeActionIconKey = 'guide' | 'bus' | 'minibus' | 'ship' | 'train' | 'parking' | 'charging' | 'restaurants' | 'navigation' | 'calculator' | 'status' | 'toilets' | 'pharmacy' | 'clinic' | 'atm' | 'cargo' | 'wifi' | 'bread' | 'taxi' | 'mail' | 'fuel' | 'accessiblePlace' | 'accessibleParking' | 'accessibility';
+export type HomeActionIconKey = 'guide' | 'bus' | 'minibus' | 'ship' | 'train' | 'parking' | 'charging' | 'restaurants' | 'navigation' | 'calculator' | 'status' | 'toilets' | 'pharmacy' | 'clinic' | 'atm' | 'cargo' | 'wifi' | 'bread' | 'taxi' | 'market' | 'mail' | 'fuel' | 'accessiblePlace' | 'accessibleParking' | 'accessibility';
 
 export type HomeActionItem = {
   href: string;
@@ -114,6 +114,11 @@ export const homeServiceItems = [
     href: '/taksi-duraklari',
     icon: 'taxi',
     label: 'Taksi Durakları',
+  },
+  {
+    href: '/semt-pazarlari',
+    icon: 'market',
+    label: 'Semt Pazarları',
   },
   {
     href: '/iletisim',

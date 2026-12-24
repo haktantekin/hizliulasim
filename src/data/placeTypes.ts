@@ -69,6 +69,7 @@ export const placeGroups: PlaceGroup[] = [
     title: "Alışveriş",
     icon: ShoppingBag,
     items: [
+      { slug: "semt-pazarlari", label: "Semt Pazarları" },
       { slug: "supermarket", label: "Süpermarket" },
       { slug: "store", label: "Mağaza (genel)" },
       { slug: "shopping_mall", label: "Alışveriş merkezi" },

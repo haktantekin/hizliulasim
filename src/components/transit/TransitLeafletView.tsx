@@ -265,6 +265,7 @@ export default function TransitLeafletView({
   usePointLayer(mapState, 'wifi', points.wifi, onSelectDestination, onOpenNearby, insetsRef);
   usePointLayer(mapState, 'bread', points.bread, onSelectDestination, onOpenNearby, insetsRef);
   usePointLayer(mapState, 'taxi', points.taxi, onSelectDestination, onOpenNearby, insetsRef);
+  usePointLayer(mapState, 'market', points.market, onSelectDestination, onOpenNearby, insetsRef);
   usePointLayer(mapState, 'atms', points.atms, onSelectDestination, onOpenNearby, insetsRef);
   usePointLayer(mapState, 'clinics', points.clinics, onSelectDestination, onOpenNearby, insetsRef);
   usePointLayer(mapState, 'parking', points.parking, onSelectDestination, onOpenNearby, insetsRef);

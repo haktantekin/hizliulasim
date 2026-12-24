@@ -57,6 +57,9 @@ export const TRANSIT_POINT_LAYERS = {
   parking: {
     label: 'Otoparklar', color: '#1859b7', pictogram: 'M9.5 17V6.5h3.2a3.2 3.2 0 0 1 0 6.4H9.5',
   },
+  market: {
+    label: 'Semt pazarları', color: '#4d7c0f', pictogram: 'M3 10h18l-2 10H5zM7 10l4-7M17 10l-4-7M9 14v3M15 14v3',
+  },
   taxi: {
     label: 'Taksi durakları', color: '#a16207', pictogram: 'M4 12l2-5h12l2 5v6H4zM4 12h16M7 15h1M16 15h1M6 18v2M18 18v2M10 7V4h4v3',
   },
@@ -166,7 +169,7 @@ export function createTransitPointPopup(
 ) {
   const isRestaurant = layer === 'restaurants';
   const isParking = layer === 'parking';
-  const directory = layer === 'taxi' || layer === 'bread' || layer === 'wifi' || layer === 'cargo' || layer === 'atms' || layer === 'clinics';
+  const directory = layer === 'market' || layer === 'taxi' || layer === 'bread' || layer === 'wifi' || layer === 'cargo' || layer === 'atms' || layer === 'clinics';
   const isPharmacy = layer === 'pharmacies';
   const content = document.createElement('div');
   content.className = 'grid min-w-36 max-w-60 gap-1 pt-1 text-sm text-gray-800';
@@ -195,8 +198,8 @@ export function createTransitPointPopup(
       content.append(link);
     }
     const list = document.createElement('a');
-    list.href = layer === 'taxi' ? '/taksi-duraklari' : layer === 'bread' ? '/halk-ekmek-bufeleri' : layer === 'wifi' ? '/ucretsiz-wifi-noktalari' : layer === 'cargo' ? '/kargo-teslimat-noktalari' : layer === 'atms' ? '/atmler' : '/saglik-ocaklari';
-    list.textContent = layer === 'taxi' ? 'Taksi durakları' : layer === 'bread' ? 'Halk Ekmek büfeleri' : layer === 'wifi' ? 'Wi-Fi noktaları listesi' : layer === 'cargo' ? 'Kargo ve teslimat listesi' : layer === 'atms' ? 'ATM listesi' : 'Sağlık ocakları listesi';
+    list.href = layer === 'market' ? '/semt-pazarlari' : layer === 'taxi' ? '/taksi-duraklari' : layer === 'bread' ? '/halk-ekmek-bufeleri' : layer === 'wifi' ? '/ucretsiz-wifi-noktalari' : layer === 'cargo' ? '/kargo-teslimat-noktalari' : layer === 'atms' ? '/atmler' : '/saglik-ocaklari';
+    list.textContent = layer === 'market' ? 'Semt pazarları' : layer === 'taxi' ? 'Taksi durakları' : layer === 'bread' ? 'Halk Ekmek büfeleri' : layer === 'wifi' ? 'Wi-Fi noktaları listesi' : layer === 'cargo' ? 'Kargo ve teslimat listesi' : layer === 'atms' ? 'ATM listesi' : 'Sağlık ocakları listesi';
     list.className = 'inline-flex min-h-9 items-center text-xs underline';
     content.append(list);
     return content;
