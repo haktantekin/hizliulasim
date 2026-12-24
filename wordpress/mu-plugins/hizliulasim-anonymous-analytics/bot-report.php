@@ -337,6 +337,8 @@ function hizliulasim_analytics_scan_audit(string $day, string $first, string $la
             $params = [$now - HIZLIULASIM_ANALYTICS_SCAN_WINDOW, $now];
         }
         $params[] = $day;
+        // Older page rows can still carry a verdict or a recent hosting sample.
+        $log_only = implode("', '", HIZLIULASIM_ANALYTICS_LOG_ONLY_COUNTRIES);
         $rows = $wpdb->get_results($wpdb->prepare(
             "SELECT marker.country_code, p.page_path, SUM(c.verdict = 'suspicious') AS suspicious,
                 SUM(c.verdict = 'verified') AS verified, {$network} AS hosted
@@ -345,6 +347,7 @@ function hizliulasim_analytics_scan_audit(string $day, string $first, string $la
              LEFT JOIN {$checks} AS c ON c.view_date = p.view_date AND c.tab_hash = p.tab_hash
              {$join}
              WHERE p.view_date = %s AND p.page_path <> ''
+               AND marker.country_code NOT IN ('{$log_only}')
              GROUP BY marker.country_code, p.page_path
              HAVING suspicious > 0 OR verified > 0 OR hosted > 0
              ORDER BY hosted DESC, suspicious DESC, verified DESC, marker.country_code, p.page_path", ...$params

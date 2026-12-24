@@ -170,6 +170,13 @@ $checkLogs = static function () use ($day, $first, $last): void {
 $checkLogs();
 expect_scan(hizliulasim_analytics_realtime()['presence'] === ['now'=>4, 'last_5'=>4, 'last_30'=>4], 'no old or new HK or SG presence');
 expect_scan(hizliulasim_analytics_realtime(null, true)['excluded']['last_30'] === 7, 'country is not a bot verdict');
+// Pre-filter sessions may already have a BotID verdict. Do not expose their URLs in the country audit.
+expect_scan(hizliulasim_analytics_save_traffic_check(tab(40), 'verified'), 'historical HK check');
+expect_scan(hizliulasim_analytics_save_traffic_check(tab(50), 'suspicious'), 'historical SG check');
+$audit = hizliulasim_analytics_scan_audit($day, $first, $last, time());
+expect_scan($audit !== null && !array_intersect(['HK', 'SG'], array_column($audit['rows'], 'country_code')), 'no country-only URLs in the audit');
+expect_scan(in_array('DE', array_column($audit['rows'], 'country_code'), true), 'other country checks remain visible');
+$checkLogs();
 expect_scan(hizliulasim_analytics_history($today)['last_30'] === 4, 'no HK or SG rolling visits');
 expect_scan(array_column(hizliulasim_analytics_countries_between($day, $day), 'sessions', 'code') == ['DE'=>3, 'JP'=>1], 'countries before archive');
 hizliulasim_analytics_cleanup_details($today->modify('+3 months'));
