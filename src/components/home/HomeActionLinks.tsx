@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Fragment } from 'react';
 import {
   Accessibility, Activity, BookOpenText, Bus, BusFront, Calculator, ChevronRight, Clock, Footprints,
   Cross, Stethoscope, Banknote, Package, Wifi, Wheat, CarTaxiFront, ShoppingBasket, Fuel, Mail, MapPinHouse, Navigation, ParkingCircle, Ship, SquareParking, Toilet, TrainFront,
@@ -47,24 +48,30 @@ const icons = {
   accessibility: { Icon: Accessibility, color: 'bg-violet-50 text-violet-600' },
 } satisfies Record<HomeActionIconKey, { Icon: LucideIcon; color: string }>;
 
-function ActionGroup({ items }: { items: readonly HomeActionItem[] }) {
+function ActionGroup({ items, next = [] }: { items: readonly HomeActionItem[]; next?: readonly HomeActionItem[] }) {
+  // Keep the link order while placing each divider between complete mobile rows.
+  const mobileBreak = items.length - items.length % 2;
+  const desktopBreak = items.length;
   return (
-    <div className="grid auto-rows-fr grid-cols-2 gap-2 sm:gap-3 md:grid-cols-3">
-      {items.map(({ href, icon, label }) => {
+    <div className="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-3">
+      {[...items, ...next].map(({ href, icon, label }, index) => {
         const { Icon, color } = icons[icon];
         return (
-          <Link
-            key={href}
-            href={href}
-            prefetch={href === '/yol-tarifi' ? false : undefined}
-            className="group flex min-h-16 max-md:last:odd:col-span-2 scroll-mt-16 items-center gap-2 rounded-xl border border-slate-200 bg-white p-2 text-brand-dark-blue shadow-xs transition-colors hover:border-blue-300 hover:bg-blue-50/40 focus-visible:ring-2 focus-visible:ring-brand-dark-blue focus-visible:ring-offset-2 active:bg-blue-50 sm:gap-3 sm:px-4 sm:py-3"
-          >
-            <span className={`grid size-8 shrink-0 place-items-center rounded-lg sm:size-10 sm:rounded-xl ${color}`}>
-              <Icon aria-hidden className="size-5 sm:size-6" />
-            </span>
-            <span className="min-w-0 flex-1 text-sm leading-tight font-semibold wrap-break-word max-[360px]:text-[13px] sm:text-[15px]">{label}</span>
-            <ChevronRight aria-hidden className="hidden size-4 shrink-0 text-slate-400 group-hover:text-brand-soft-blue sm:block" />
-          </Link>
+          <Fragment key={href}>
+            {next.length > 0 && index === mobileBreak && <hr className="col-span-full my-1 border-slate-200 md:hidden" />}
+            {next.length > 0 && index === desktopBreak && <hr className="col-span-full hidden border-slate-200 md:block" />}
+            <Link
+              href={href}
+              prefetch={href === '/yol-tarifi' ? false : undefined}
+              className="group flex min-h-16 scroll-mt-16 items-center gap-2 rounded-xl border border-slate-200 bg-white p-2 text-brand-dark-blue shadow-xs transition-colors hover:border-blue-300 hover:bg-blue-50/40 focus-visible:ring-2 focus-visible:ring-brand-dark-blue focus-visible:ring-offset-2 active:bg-blue-50 sm:gap-3 sm:px-4 sm:py-3"
+            >
+              <span className={`grid size-8 shrink-0 place-items-center rounded-lg sm:size-10 sm:rounded-xl ${color}`}>
+                <Icon aria-hidden className="size-5 sm:size-6" />
+              </span>
+              <span className="min-w-0 flex-1 text-sm leading-tight font-semibold wrap-break-word max-[360px]:text-[13px] sm:text-[15px]">{label}</span>
+              <ChevronRight aria-hidden className="hidden size-4 shrink-0 text-slate-400 group-hover:text-brand-soft-blue sm:block" />
+            </Link>
+          </Fragment>
         );
       })}
     </div>
@@ -74,16 +81,12 @@ function ActionGroup({ items }: { items: readonly HomeActionItem[] }) {
 export default function HomeActionLinks() {
   return (
     <nav aria-labelledby="home-transport-tools" className="space-y-3">
-      <ActionGroup items={homeLineItems} />
-      <hr className="border-slate-200" />
-      <ActionGroup items={homeGuideItems} />
+      <ActionGroup items={homeLineItems} next={homeGuideItems} />
       <hr className="border-slate-200" />
       <div>
         <ActionGroup items={homeServiceItems.slice(0, visibleToolCount)} />
         <MoreHomeActions>
-          <ActionGroup items={homeServiceItems.slice(visibleToolCount)} />
-          <hr className="my-3 border-slate-200" />
-          <ActionGroup items={homeAccessibilityItems} />
+          <ActionGroup items={homeServiceItems.slice(visibleToolCount)} next={homeAccessibilityItems} />
           <hr className="my-3 border-slate-200" />
           <ActionGroup items={[homeContact]} />
         </MoreHomeActions>
