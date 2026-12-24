@@ -1,4 +1,4 @@
-import { Wifi, Package, Banknote, Stethoscope, BusFront, Check, Cross, Fuel, ListChecks, MapPinned, ParkingCircle, Route, SlidersHorizontal, Toilet, Utensils, WifiOff, type LucideIcon } from 'lucide-react';
+import { Wheat, Wifi, Package, Banknote, Stethoscope, BusFront, Check, Cross, Fuel, ListChecks, MapPinned, ParkingCircle, Route, SlidersHorizontal, Toilet, Utensils, WifiOff, type LucideIcon } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { offlineTransitRouteUrl } from '@/lib/transit/offline-route';
 import { TRANSIT_POINT_LAYERS } from './transit-explore-map';
@@ -15,8 +15,10 @@ export interface TransitMobileMapMenuProps {
   showFuel: boolean;
   showCargo: boolean;
   showWifi: boolean;
+  showBread: boolean;
   onToggleCargo: () => void;
   onToggleWifi: () => void;
+  onToggleBread: () => void;
   showAtms: boolean;
   showClinics: boolean;
   onToggleAtms: () => void;
@@ -54,6 +56,7 @@ const filterItems = {
   fuel: { label: TRANSIT_POINT_LAYERS.fuel.label, icon: Fuel, iconColor: TRANSIT_POINT_LAYERS.fuel.color },
   cargo: { label: TRANSIT_POINT_LAYERS.cargo.label, icon: Package, iconColor: TRANSIT_POINT_LAYERS.cargo.color },
   wifi: { label: TRANSIT_POINT_LAYERS.wifi.label, icon: Wifi, iconColor: TRANSIT_POINT_LAYERS.wifi.color },
+  bread: { label: TRANSIT_POINT_LAYERS.bread.label, icon: Wheat, iconColor: TRANSIT_POINT_LAYERS.bread.color },
   atms: { label: TRANSIT_POINT_LAYERS.atms.label, icon: Banknote, iconColor: TRANSIT_POINT_LAYERS.atms.color },
   clinics: { label: TRANSIT_POINT_LAYERS.clinics.label, icon: Stethoscope, iconColor: TRANSIT_POINT_LAYERS.clinics.color },
   restaurants: { label: TRANSIT_POINT_LAYERS.restaurants.label, icon: Utensils, iconColor: TRANSIT_POINT_LAYERS.restaurants.color },
@@ -77,7 +80,7 @@ const itemClass = 'flex min-h-11 w-full items-center gap-2 rounded-lg px-2.5 tex
 
 export default function TransitMobileMapMenu({
   previewFilters, showPlanner, onTogglePlanner, showGuides, showToilets, showPharmacies, showRestaurants, showParking, showFuel,
-  showWifi, onToggleWifi, showCargo, onToggleCargo, showAtms, showClinics, onToggleAtms, onToggleClinics,
+  showBread, onToggleBread, showWifi, onToggleWifi, showCargo, onToggleCargo, showAtms, showClinics, onToggleAtms, onToggleClinics,
   onToggleGuides, onToggleToilets, onTogglePharmacies, onToggleRestaurants, onToggleParking, onToggleFuel, hasOfflineRoute,
   showNearby, nearbyDisabled, onToggleNearby, hasRouteResult, showRouteResult, onToggleRouteResult, triggerRef,
 }: TransitMobileMapMenuProps) {
@@ -117,6 +120,7 @@ export default function TransitMobileMapMenu({
     { ...filterItems.fuel, active: showFuel, toggle: onToggleFuel },
     { ...filterItems.cargo, active: showCargo, toggle: onToggleCargo },
     { ...filterItems.wifi, active: showWifi, toggle: onToggleWifi },
+    { ...filterItems.bread, active: showBread, toggle: onToggleBread },
     { ...filterItems.atms, active: showAtms, toggle: onToggleAtms },
     { ...filterItems.clinics, active: showClinics, toggle: onToggleClinics },
     { ...filterItems.restaurants, active: showRestaurants, toggle: onToggleRestaurants },

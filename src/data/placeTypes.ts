@@ -31,6 +31,7 @@ export const placeGroups: PlaceGroup[] = [
       { slug: "restaurant", label: "Restoran" },
       { slug: "cafe", label: "Kafe" },
       { slug: "bar", label: "Bar" },
+      { slug: "halk-ekmek-bufeleri", label: "Halk Ekmek Büfeleri" },
       { slug: "bakery", label: "Fırın / Pastane" },
       { slug: "meal_takeaway", label: "Paket yemek servisi" },
       { slug: "meal_delivery", label: "Yemek teslimatı" },

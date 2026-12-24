@@ -267,6 +267,20 @@ export const DATA_SOURCES = {
     description: 'Harita, yer arama ve yol tarifi hizmetleri',
     official: false,
   },
+  breadIstanbul: {
+    name: 'İBB – İstanbul Halk Ekmek',
+    url: 'https://data.ibb.gov.tr/dataset/istanbul-halk-ekmek-bufe-konumlari-veri-seti',
+    displayUrl: 'data.ibb.gov.tr',
+    description: 'İstanbul Halk Ekmek büfelerinin adları, mahalleleri ve konumları',
+    official: true,
+  },
+  breadIzmir: {
+    name: 'İzmir Büyükşehir Belediyesi – Halk Ekmek',
+    url: 'https://acikveri.bizizmir.com/dataset/halk-ekmek-bufeleri-satis-noktalari',
+    displayUrl: 'acikveri.bizizmir.com',
+    description: 'Grand Plaza Halk Ekmek satış noktaları',
+    official: true,
+  },
   wifiIstanbul: {
     name: 'İBB Wi-Fi',
     url: 'https://data.ibb.gov.tr/dataset/ibb-wi-fi-lokasyon',

@@ -1,12 +1,12 @@
 'use client';
 
 import { useOperatorDirectory } from '@/components/maps/useDirectories';
-import { LoaderCircle, LocateFixed, MapPin, Route, Search, Package, Wifi } from 'lucide-react';
+import { LoaderCircle, LocateFixed, MapPin, Route, Search, Package, Wifi, Wheat } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { requestCurrentPosition } from '@/lib/browserGeolocation';
-import { findPlaces, initialFilters, options, type DirectoryPlace } from '@/lib/operatorDirectory';
+import { findPlaces, initialFilters, options, type DirectoryPlace, type DirectoryKind } from '@/lib/operatorDirectory';
 import { placeRoute } from '@/lib/maps/road-url';
 import type { Coordinate } from '@/lib/transit/contracts';
 import { formatTransitDistance } from '@/lib/transit/distance';
@@ -20,12 +20,23 @@ const pageSize = 12;
 const control = 'min-h-11 min-w-0 rounded-xl border border-slate-200 bg-white px-3 text-sm text-gray-900 focus-visible:outline-2 focus-visible:outline-brand-soft-blue disabled:opacity-60';
 const action = 'inline-flex min-h-10 items-center gap-1.5 rounded-md text-sm font-semibold text-brand-soft-blue hover:underline focus-visible:outline-2 focus-visible:outline-brand-soft-blue';
 
-export default function OperatorFinder({ category }: { category: 'wifi' | 'cargo' }) {
-  const wifi = category === 'wifi';
-  const label = wifi ? 'Wi-Fi' : 'Kargo';
-  const search = wifi ? 'Nokta, ilçe veya mahalle ara' : 'Firma, şube, ilçe veya adres ara';
-  const Icon = wifi ? Wifi : Package;
-  const iconColor = wifi ? 'text-cyan-700' : 'text-violet-700';
+const presentation = {
+  wifi: {
+    label: 'Wi-Fi', search: 'Nokta, ilçe veya mahalle ara', Icon: Wifi, operator: 'Sağlayıcı', all: 'Tüm sağlayıcılar',
+    iconColor: 'text-cyan-700', selectedColor: 'border-cyan-600 ring-1 ring-cyan-600',
+  },
+  cargo: {
+    label: 'Kargo', search: 'Firma, şube, ilçe veya adres ara', Icon: Package, operator: 'Firma', all: 'Tüm firmalar',
+    iconColor: 'text-violet-700', selectedColor: 'border-violet-600 ring-1 ring-violet-600',
+  },
+  bread: {
+    label: 'Halk Ekmek', search: 'Büfe adı, ilçe veya mahalle ara', Icon: Wheat, operator: 'İşletme', all: 'Tüm işletmeler',
+    iconColor: 'text-amber-800', selectedColor: 'border-amber-600 ring-1 ring-amber-600',
+  },
+};
+
+export default function OperatorFinder({ category }: { category: DirectoryKind }) {
+  const { label, search, Icon, iconColor, selectedColor, operator, all } = presentation[category];
   const query = useOperatorDirectory(category);
   const items = query.data?.items ?? empty;
   const [filters, setFilters] = useState(initialFilters);
@@ -97,9 +108,9 @@ export default function OperatorFinder({ category }: { category: 'wifi' | 'cargo
             <option value="">Tüm ilçeler</option>
             {districts.map(d => <option key={d}>{d}</option>)}
           </select>
-          <select aria-label={wifi ? 'Sağlayıcı' : 'Firma'} className={control} value={filters.operator}
+          <select aria-label={operator} className={control} value={filters.operator}
             onChange={event => change({ operator: event.target.value })}>
-            <option value="">{wifi ? 'Tüm sağlayıcılar' : 'Tüm firmalar'}</option>
+            <option value="">{all}</option>
             {operators.map(b => <option key={b}>{b}</option>)}
           </select>
           <select aria-label="Nokta türü" className={control} value={filters.kind}
@@ -122,7 +133,7 @@ export default function OperatorFinder({ category }: { category: 'wifi' | 'cargo
       </div>}
       {!!cards.length && <ul aria-label={label + ' noktaları'} className="grid gap-3 md:grid-cols-2">
         {cards.map(({ point: s, distance }) => (
-          <li key={s.id} className={'min-w-0 rounded-xl border bg-white p-4 ' + (selected === s.id ? (wifi ? 'border-cyan-600 ring-1 ring-cyan-600' : 'border-violet-600 ring-1 ring-violet-600') : 'border-gray-200')}>
+          <li key={s.id} className={'min-w-0 rounded-xl border bg-white p-4 ' + (selected === s.id ? selectedColor : 'border-gray-200')}>
             <p className={'mb-2 text-xs font-semibold ' + iconColor}>{s.kind} · {s.operator}</p>
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h2 className="flex min-w-0 items-start gap-2 text-sm font-bold text-brand-dark-blue">
@@ -132,7 +143,7 @@ export default function OperatorFinder({ category }: { category: 'wifi' | 'cargo
             </div>
             <p className="mt-1 text-xs text-gray-600">{[s.district, s.province].filter(Boolean).join(' / ')}</p>
             {s.address && <p className="mt-2 text-sm wrap-break-word text-gray-800">{s.address}</p>}
-            <p className="mt-2 text-xs text-slate-500">Kaynak · {s.sources.replaceAll(',', ', ')}{wifi && ' · ' + s.sourceDate.slice(0, 4)}</p>
+            <p className="mt-2 text-xs text-slate-500">Kaynak · {s.sources.replaceAll(',', ', ')}{category !== 'cargo' && ' · ' + s.sourceDate.slice(0, 4)}</p>
             <div className="mt-2 flex flex-wrap items-center gap-x-4">
               <Link prefetch={false} className={action} href={placeRoute(s)} aria-label={s.name + ' için yol tarifi al'}>
                 <Route className="size-4" />Yol Tarifi Al

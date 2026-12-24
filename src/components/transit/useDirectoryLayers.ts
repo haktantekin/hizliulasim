@@ -1,18 +1,19 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { directoryTransitPoints } from '@/lib/operatorDirectory';
+import { directoryTransitPoints, type DirectoryKind } from '@/lib/operatorDirectory';
 import { useOperatorDirectory, useAtms, useHealthCenters } from '@/components/maps/useDirectories';
 import { atmTransitPoints } from '@/lib/atms';
 import { clinicTransitPoints } from '@/lib/healthCenters';
 import { TRANSIT_POINT_LAYERS, type TransitExplorePoint } from './transit-explore-map';
 
 const empty: TransitExplorePoint[] = [];
-export type DirectoryLayer = 'atms' | 'clinics' | 'cargo' | 'wifi';
+export type DirectoryLayer = 'atms' | 'clinics' | DirectoryKind;
 
 export function useDirectoryLayers(initial?: DirectoryLayer) {
   const cargo = useOperatorLayer('cargo', initial);
   const wifi = useOperatorLayer('wifi', initial);
+  const bread = useOperatorLayer('bread', initial);
   const [showAtms, setAtms] = useState(initial === 'atms');
   const [showClinics, setClinics] = useState(initial === 'clinics');
   const atmQuery = useAtms(showAtms);
@@ -22,7 +23,7 @@ export function useDirectoryLayers(initial?: DirectoryLayer) {
   const clinicPoints = useMemo(() => showClinics && clinicQuery.data ? clinicTransitPoints(clinicQuery.data) : empty,
     [showClinics, clinicQuery.data]);
   return {
-    cargo, wifi,
+    cargo, wifi, bread,
     atms: {
       layer: 'atms' as const, label: TRANSIT_POINT_LAYERS.atms.label, enabled: showAtms, points: atmPoints,
       status: atmQuery.data ? 'ready' : atmQuery.isError ? 'error' : 'loading',
@@ -36,7 +37,7 @@ export function useDirectoryLayers(initial?: DirectoryLayer) {
   };
 }
 
-function useOperatorLayer<K extends 'wifi' | 'cargo'>(layer: K, initial?: DirectoryLayer) {
+function useOperatorLayer<K extends DirectoryKind>(layer: K, initial?: DirectoryLayer) {
   const [enabled, setEnabled] = useState(initial === layer);
   const query = useOperatorDirectory(layer, enabled);
   const points = useMemo(() => enabled && query.data ? directoryTransitPoints(query.data.items) : empty,

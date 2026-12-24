@@ -57,6 +57,9 @@ export const TRANSIT_POINT_LAYERS = {
   parking: {
     label: 'Otoparklar', color: '#1859b7', pictogram: 'M9.5 17V6.5h3.2a3.2 3.2 0 0 1 0 6.4H9.5',
   },
+  bread: {
+    label: 'Halk Ekmek', color: '#b45309', pictogram: 'M12 21V6M12 8Q7 5 12 2Q17 5 12 8ZM12 13Q5 13 5 7Q12 7 12 13ZM12 13Q19 13 19 7Q12 7 12 13ZM12 19Q5 19 5 13Q12 13 12 19ZM12 19Q19 19 19 13Q12 13 12 19Z',
+  },
   wifi: {
     label: 'Ücretsiz Wi-Fi', color: '#0e7490', pictogram: 'M3 9Q12 2 21 9M6 12Q12 7 18 12M9 15Q12 12 15 15M12 18h.1',
   },
@@ -160,7 +163,7 @@ export function createTransitPointPopup(
 ) {
   const isRestaurant = layer === 'restaurants';
   const isParking = layer === 'parking';
-  const directory = layer === 'wifi' || layer === 'cargo' || layer === 'atms' || layer === 'clinics';
+  const directory = layer === 'bread' || layer === 'wifi' || layer === 'cargo' || layer === 'atms' || layer === 'clinics';
   const isPharmacy = layer === 'pharmacies';
   const content = document.createElement('div');
   content.className = 'grid min-w-36 max-w-60 gap-1 pt-1 text-sm text-gray-800';
@@ -189,8 +192,8 @@ export function createTransitPointPopup(
       content.append(link);
     }
     const list = document.createElement('a');
-    list.href = layer === 'wifi' ? '/ucretsiz-wifi-noktalari' : layer === 'cargo' ? '/kargo-teslimat-noktalari' : layer === 'atms' ? '/atmler' : '/saglik-ocaklari';
-    list.textContent = layer === 'wifi' ? 'Wi-Fi noktaları listesi' : layer === 'cargo' ? 'Kargo ve teslimat listesi' : layer === 'atms' ? 'ATM listesi' : 'Sağlık ocakları listesi';
+    list.href = layer === 'bread' ? '/halk-ekmek-bufeleri' : layer === 'wifi' ? '/ucretsiz-wifi-noktalari' : layer === 'cargo' ? '/kargo-teslimat-noktalari' : layer === 'atms' ? '/atmler' : '/saglik-ocaklari';
+    list.textContent = layer === 'bread' ? 'Halk Ekmek büfeleri' : layer === 'wifi' ? 'Wi-Fi noktaları listesi' : layer === 'cargo' ? 'Kargo ve teslimat listesi' : layer === 'atms' ? 'ATM listesi' : 'Sağlık ocakları listesi';
     list.className = 'inline-flex min-h-9 items-center text-xs underline';
     content.append(list);
     return content;
