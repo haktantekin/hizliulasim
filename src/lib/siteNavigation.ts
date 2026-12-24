@@ -1,6 +1,6 @@
 import { dutyPharmacyFinderUrl } from './transit/duty-pharmacies.ts';
 import { cityRestaurantsPath } from './city-restaurants.ts';
-import { transitFarePath, transitFareTitle } from './transit/fare-contract.ts';
+import { transitFarePath } from './transit/fare-contract.ts';
 import { walkingRoutesPath, walkingRoutesTitle } from './walkingRoutes.ts';
 
 export type DrawerIconKey =
@@ -65,12 +65,12 @@ export const drawerGroups = [
     label: 'Yardımcı Araçlar',
     items: [
       { href: '/yol-tarifi', icon: 'navigation', label: 'Yol Tarifi' },
-      { href: transitFarePath, icon: 'calculator', label: transitFareTitle },
-      { href: '/engelsiz-erisim', icon: 'accessibility', label: 'Engelsiz Erişim' },
-      { href: '/otopark-ucretleri', icon: 'parking', label: 'Otoparklar' },
-      { href: '/sarj-istasyonlari', icon: 'charging', label: 'Şarj İstasyonları' },
-      { href: '/benzin-istasyonlari', icon: 'fuel', label: 'Benzin İstasyonları' },
+      { href: transitFarePath, icon: 'calculator', label: 'Ulaşım Ücret Hesaplama' },
       { href: dutyPharmacyFinderUrl, icon: 'pharmacy', label: 'Nöbetçi Eczaneler' },
+      { href: '/benzin-istasyonlari', icon: 'fuel', label: 'Benzin İstasyonları' },
+      { href: '/otopark-ucretleri', icon: 'parking', label: 'Otoparklar' },
+      { href: '/tuvaletler', icon: 'toilets', label: 'Yakınımdaki Tuvaletler' },
+      { href: '/sarj-istasyonlari', icon: 'charging', label: 'Şarj İstasyonları' },
       { href: '/saglik-ocaklari', icon: 'clinic', label: 'Sağlık Ocakları' },
       { href: '/atmler', icon: 'atm', label: 'ATM’ler' },
       { href: '/kargo-teslimat-noktalari', icon: 'cargo', label: 'Kargo ve Teslimat Noktaları' },
@@ -80,7 +80,7 @@ export const drawerGroups = [
       { href: '/semt-pazarlari', icon: 'market', label: 'Semt Pazarları' },
       { href: '/yakindaki-kutuphaneler', icon: 'library', label: 'Kütüphaneler' },
       { href: cityRestaurantsPath, icon: 'restaurants', label: 'Kent Lokantaları' },
-      { href: '/tuvaletler', icon: 'toilets', label: 'Yakınımdaki Tuvaletler' },
+      { href: '/engelsiz-erisim', icon: 'accessibility', label: 'Engelsiz Erişim' },
     ],
   },
 ] as const satisfies readonly { id: string; label: string; items: readonly DrawerNavigationItem[] }[];

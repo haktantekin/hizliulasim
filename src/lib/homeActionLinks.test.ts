@@ -32,3 +32,14 @@ test('mobilde tüm bağlantılar yalnızca bir kez yer alır ve bölüm satır s
   assert.equal(first.length, more.length);
   assert.equal(new Set([...first, ...more].map(item => item.href)).size, 28);
 });
+
+test('yardımcı araçlarda öncelikli altı bağlantı başta, engelsiz erişim en sondadır', () => {
+  const tools = drawerGroups.find(group => group.id === 'tools')!.items;
+  assert.deepEqual(tools.slice(0, 6).map(item => item.label), [
+    'Yol Tarifi', 'Ulaşım Ücret Hesaplama', 'Nöbetçi Eczaneler',
+    'Benzin İstasyonları', 'Otoparklar', 'Yakınımdaki Tuvaletler',
+  ]);
+  assert.equal(tools.at(-1)?.href, '/engelsiz-erisim');
+  assert.deepEqual(homeServiceItems.slice(0, visibleToolCount).map(item => item.icon),
+    ['navigation', 'calculator', 'pharmacy', 'fuel', 'parking', 'toilets']);
+});
