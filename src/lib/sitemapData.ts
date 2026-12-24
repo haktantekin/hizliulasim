@@ -29,6 +29,7 @@ const STATIC_PATHS = [
   '/saglik-ocaklari',
   '/atmler',
   '/kargo-teslimat-noktalari',
+  '/ucretsiz-wifi-noktalari',
   transitFarePath,
   dutyPharmacyFinderUrl,
   '/benzin-istasyonlari',

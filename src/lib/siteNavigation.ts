@@ -21,6 +21,7 @@ export type DrawerIconKey =
   | 'clinic'
   | 'atm'
   | 'cargo'
+  | 'wifi'
   | 'fuel'
   | 'restaurants'
   | 'walking'
@@ -69,6 +70,7 @@ export const drawerGroups = [
       { href: '/saglik-ocaklari', icon: 'clinic', label: 'Sağlık Ocakları' },
       { href: '/atmler', icon: 'atm', label: 'ATM’ler' },
       { href: '/kargo-teslimat-noktalari', icon: 'cargo', label: 'Kargo ve Teslimat Noktaları' },
+      { href: '/ucretsiz-wifi-noktalari', icon: 'wifi', label: 'Ücretsiz Wi-Fi Noktaları' },
       { href: cityRestaurantsPath, icon: 'restaurants', label: 'Kent Lokantaları' },
       { href: '/tuvaletler', icon: 'toilets', label: 'Yakınımdaki Tuvaletler' },
     ],
