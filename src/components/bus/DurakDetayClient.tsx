@@ -27,6 +27,8 @@ const DurakMap = dynamic(() => import('./DurakMap'), {
 interface Props {
   durakKodu: string;
   initialData?: StopPageData;
+  heading?: string;
+  summary?: React.ReactNode;
   children?: React.ReactNode;
 }
 
@@ -35,7 +37,7 @@ type StopResult = { code: string } & (
   | { kind: 'not-found' | 'error' }
 );
 
-export default function DurakDetayClient({ durakKodu, initialData, children }: Props) {
+export default function DurakDetayClient({ durakKodu, initialData, heading, summary, children }: Props) {
   const [result, setResult] = useState<StopResult | null>(null);
   const [favoriteError, setFavoriteError] = useState<string | null>(null);
   const favoriteErrorId = useId();
@@ -140,7 +142,9 @@ export default function DurakDetayClient({ durakKodu, initialData, children }: P
       <div className="pb-4 mb-4 border-b border-gray-200">
         <div className="flex items-start gap-4">
           <div className="min-w-0 flex-1">
-            <h1 className="mb-1 text-lg font-bold wrap-break-word text-gray-900">{name} Durağı ({durakKodu}){durak.ILCEADI && ' – ' + durak.ILCEADI}</h1>
+            <h1 className="mb-1 text-lg font-bold wrap-break-word text-gray-900">
+              {heading ?? `${name} Durağı (${durakKodu})${durak.ILCEADI ? ' – ' + durak.ILCEADI : ''}`}
+            </h1>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-gray-500">
               {durak.DURAKTIPI && <span>Tip: {durak.DURAKTIPI}</span>}
               {durak.ENGELLIKULLANIMI === 'E' && (
@@ -164,6 +168,7 @@ export default function DurakDetayClient({ durakKodu, initialData, children }: P
             </button>
           )}
         </div>
+        {summary}
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
           <StopPlannerLink stop={durak} />
           {initialData && initialData.lines.length > 1 && (
