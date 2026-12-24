@@ -27,7 +27,7 @@ async function optional<T>(load: Promise<T>) {
   }
 }
 
-function mainStops(code: string, data: LinePageData): IETTDurakDetay[] {
+export function mainStops(code: string, data: LinePageData): IETTDurakDetay[] {
   if (code !== iettHospitalVariantParentCode && code !== iettHospitalVariantCode) return data.stops;
   if (data.freshness.version !== iett19vSnapshotVersion) return [];
   // A ring and the hospital branch share the parent timetable, not its stop list.

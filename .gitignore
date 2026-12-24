@@ -111,6 +111,7 @@ settings.json
 !src/lib/transit/journey.test.ts
 !src/lib/transit/destination-suggestions.test.ts
 !src/components/bus/bus-route-tabs.test.ts
+!src/components/bus/line-overview.test.ts
 !src/lib/auth/google.test.ts
 !src/app/api/auth/google/route.test.ts
 !src/components/auth/google-identity.test.ts
