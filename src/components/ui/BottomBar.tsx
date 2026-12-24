@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
-import { Home, Bus, BusFront, Map, Clock, ParkingCircle, Menu, X, User, UserPlus, LogIn, LogOut, Mail, Ship, TrainFront, Zap, Navigation, Accessibility, Trash2, Toilet, Cross, Stethoscope, Banknote, Package, Wifi, Wheat, CarTaxiFront, ShoppingBasket, Fuel, ShieldCheck, UtensilsCrossed, Calculator, Footprints, Route, BookOpenText, LayoutGrid, ChevronDown } from 'lucide-react';
+import { Home, Bus, BusFront, Map, Clock, ParkingCircle, Menu, X, User, UserPlus, LogIn, LogOut, Mail, Ship, TrainFront, Zap, Navigation, Accessibility, Trash2, Toilet, Cross, Stethoscope, Banknote, Package, Wifi, Wheat, CarTaxiFront, ShoppingBasket, LibraryBig, Fuel, ShieldCheck, UtensilsCrossed, Calculator, Footprints, Route, BookOpenText, LayoutGrid, ChevronDown } from 'lucide-react';
 import { useDrawer } from '../providers/DrawerProvider';
 import { useAppSelector } from '../../store/hooks';
 import { useLogout } from '../../hooks/useAuth';
@@ -35,6 +35,7 @@ const drawerIcons = {
   bread: Wheat,
   taxi: CarTaxiFront,
   market: ShoppingBasket,
+  library: LibraryBig,
   atm: Banknote,
   clinic: Stethoscope,
   pharmacy: Cross,

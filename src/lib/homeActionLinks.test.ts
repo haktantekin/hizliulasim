@@ -29,6 +29,6 @@ test('mobilde tüm bağlantılar yalnızca bir kez yer alır ve bölüm satır s
     '/engelsiz-erisim/engelsiz-rota', '/iletisim',
   ]);
   assert.equal(visibleToolCount % 6, 0);
-  assert.ok(Math.abs(first.length - more.length) <= 1);
-  assert.equal(new Set([...first, ...more].map(item => item.href)).size, 27);
+  assert.equal(first.length, more.length);
+  assert.equal(new Set([...first, ...more].map(item => item.href)).size, 28);
 });

@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { Fragment } from 'react';
 import {
   Accessibility, Activity, BookOpenText, Bus, BusFront, Calculator, ChevronRight, Clock, Footprints,
-  Cross, Stethoscope, Banknote, Package, Wifi, Wheat, CarTaxiFront, ShoppingBasket, Fuel, Mail, MapPinHouse, Navigation, ParkingCircle, Ship, SquareParking, Toilet, TrainFront,
+  Cross, Stethoscope, Banknote, Package, Wifi, Wheat, CarTaxiFront, ShoppingBasket, LibraryBig, Fuel, Mail, MapPinHouse, Navigation, ParkingCircle, Ship, SquareParking, Toilet, TrainFront,
   UtensilsCrossed, Zap, type LucideIcon,
 } from 'lucide-react';
 
@@ -38,6 +38,7 @@ const icons = {
   bread: { Icon: Wheat, color: 'bg-amber-50 text-amber-700' },
   taxi: { Icon: CarTaxiFront, color: 'bg-yellow-50 text-yellow-700' },
   market: { Icon: ShoppingBasket, color: 'bg-lime-50 text-lime-700' },
+  library: { Icon: LibraryBig, color: 'bg-indigo-50 text-indigo-700' },
   atm: { Icon: Banknote, color: 'bg-emerald-50 text-emerald-700' },
   clinic: { Icon: Stethoscope, color: 'bg-teal-50 text-teal-700' },
   pharmacy: { Icon: Cross, color: 'bg-red-50 text-red-600' },
@@ -58,7 +59,7 @@ function ActionGroup({ items, next = [] }: { items: readonly HomeActionItem[]; n
         const { Icon, color } = icons[icon];
         return (
           <Fragment key={href}>
-            {next.length > 0 && index === mobileBreak && <hr className="col-span-full my-1 border-slate-200 md:hidden" />}
+            {next.length > 1 && index === mobileBreak && <hr className="col-span-full my-1 border-slate-200 md:hidden" />}
             {next.length > 0 && index === desktopBreak && <hr className="col-span-full hidden border-slate-200 md:block" />}
             <Link
               href={href}
@@ -86,9 +87,9 @@ export default function HomeActionLinks() {
       <div>
         <ActionGroup items={homeServiceItems.slice(0, visibleToolCount)} />
         <MoreHomeActions>
-          <ActionGroup items={homeServiceItems.slice(visibleToolCount)} next={homeAccessibilityItems} />
+          <ActionGroup items={homeServiceItems.slice(visibleToolCount)} />
           <hr className="my-3 border-slate-200" />
-          <ActionGroup items={[homeContact]} />
+          <ActionGroup items={homeAccessibilityItems} next={[homeContact]} />
         </MoreHomeActions>
       </div>
     </nav>

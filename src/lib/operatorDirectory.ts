@@ -11,6 +11,7 @@ export const operatorDirectories = {
   bread: { path: '/halk-ekmek-bufeleri', size: 781, cityCount: 2 },
   taxi: { path: '/taksi-duraklari', size: 1122, cityCount: 3 },
   market: { path: '/semt-pazarlari', size: 735, cityCount: 3 },
+  library: { path: '/yakindaki-kutuphaneler', size: 1088, cityCount: 80 },
 } as const;
 export type DirectoryKind = keyof typeof operatorDirectories;
 export type DirectorySnapshot<K extends DirectoryKind> = {
@@ -38,6 +39,7 @@ export function validDirectory<K extends DirectoryKind>(input: unknown, kind: K)
     if (kind === 'market' && (!row[0].startsWith('market-') || !['İstanbul', 'İzmir', 'Konya'].includes(row[3]))) return false;
     if (market && (!Array.isArray(row[11]) || row[11].some(day => !marketWeekdays.includes(day))
       || new Set(row[11]).size !== row[11].length)) return false;
+    if (kind === 'library' && (!row[0].startsWith('library-') || !row[7] || !row[10])) return false;
     ids.add(row[0]);
     cities.add(row[3]);
   }
@@ -71,6 +73,6 @@ export function findPlaces(items: DirectoryPlace[], filters: typeof initialFilte
 export function directoryTransitPoints(items: DirectoryPlace[]): TransitMapPoint[] {
   return items.map(({ id, name, operator, kind, latitude, longitude, district, province, address, marketDays }) => ({
     id, name, latitude, longitude, canRoute: true,
-    address: [kind, marketDays ? marketDays.join(', ') : id.startsWith('taxi-') ? '' : operator, address, district, province].filter(Boolean).join(' · '),
+    address: [kind, marketDays ? marketDays.join(', ') : (id.startsWith('taxi-') || id.startsWith('library-')) ? '' : operator, address, district, province].filter(Boolean).join(' · '),
   }));
 }

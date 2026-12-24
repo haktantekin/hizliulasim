@@ -25,6 +25,7 @@ export type DrawerIconKey =
   | 'bread'
   | 'taxi'
   | 'market'
+  | 'library'
   | 'fuel'
   | 'restaurants'
   | 'walking'
@@ -77,6 +78,7 @@ export const drawerGroups = [
       { href: '/halk-ekmek-bufeleri', icon: 'bread', label: 'Halk Ekmek Büfeleri' },
       { href: '/taksi-duraklari', icon: 'taxi', label: 'Taksi Durakları' },
       { href: '/semt-pazarlari', icon: 'market', label: 'Semt Pazarları' },
+      { href: '/yakindaki-kutuphaneler', icon: 'library', label: 'Kütüphaneler' },
       { href: cityRestaurantsPath, icon: 'restaurants', label: 'Kent Lokantaları' },
       { href: '/tuvaletler', icon: 'toilets', label: 'Yakınımdaki Tuvaletler' },
     ],

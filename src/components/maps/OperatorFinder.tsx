@@ -1,7 +1,7 @@
 'use client';
 
 import { useOperatorDirectory } from '@/components/maps/useDirectories';
-import { LoaderCircle, LocateFixed, MapPin, Route, Search, Package, Wifi, Wheat, CarTaxiFront, ShoppingBasket } from 'lucide-react';
+import { LoaderCircle, LocateFixed, MapPin, Route, Search, Package, Wifi, Wheat, CarTaxiFront, ShoppingBasket, LibraryBig } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -28,6 +28,10 @@ const presentation = {
   cargo: {
     label: 'Kargo', search: 'Firma, şube, ilçe veya adres ara', Icon: Package, operator: 'Firma', all: 'Tüm firmalar',
     iconColor: 'text-violet-700', selectedColor: 'border-violet-600 ring-1 ring-violet-600',
+  },
+  library: {
+    label: 'Kütüphane', search: 'Kütüphane adı, ilçe veya adres ara', Icon: LibraryBig, operator: 'Konum kaynağı', all: 'Tüm kaynaklar',
+    iconColor: 'text-indigo-700', selectedColor: 'border-indigo-600 ring-1 ring-indigo-600',
   },
   market: {
     label: 'Semt pazarı', search: 'Pazar adı, mahalle veya adres ara', Icon: ShoppingBasket, operator: '', all: '',
@@ -129,7 +133,7 @@ export default function OperatorFinder({ category }: { category: DirectoryKind }
               <option value="">{all}</option>
               {operators.map(b => <option key={b}>{b}</option>)}
             </select>
-            <select aria-label="Nokta türü" className={control} value={filters.kind}
+            <select aria-label={category === 'library' ? 'Kütüphane türü' : 'Nokta türü'} className={control} value={filters.kind}
               onChange={event => change({ kind: event.target.value })}>
               <option value="">Tüm türler</option>
               {kinds.map(kind => <option key={kind}>{kind}</option>)}
@@ -156,7 +160,7 @@ export default function OperatorFinder({ category }: { category: DirectoryKind }
           <li key={s.id} className={'min-w-0 rounded-xl border bg-white p-4 ' + (selected === s.id ? selectedColor : 'border-gray-200')}>
             <p className={'mb-2 text-xs font-semibold ' + iconColor}>{s.marketDays
               ? s.marketDays.join(' · ') || 'Gün belirtilmemiş'
-              : s.kind + (operator ? ' · ' + s.operator : '')}</p>
+              : s.kind + (operator && category !== 'library' ? ' · ' + s.operator : '')}</p>
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h2 className="flex min-w-0 items-start gap-2 text-sm font-bold text-brand-dark-blue">
                 <Icon aria-hidden="true" className={'size-4 shrink-0 ' + iconColor} /><span className="wrap-break-word">{s.name}</span>

@@ -13,7 +13,7 @@ type DirectoryPoint = {
 import type { Coordinate } from '@/lib/transit/contracts';
 
 type Props = {
-  category: 'parking' | 'fuel' | 'pharmacy' | 'clinic' | 'atm' | 'cargo' | 'wifi' | 'bread' | 'taxi' | 'market';
+  category: 'parking' | 'fuel' | 'pharmacy' | 'clinic' | 'atm' | 'cargo' | 'wifi' | 'bread' | 'taxi' | 'market' | 'library';
   points: DirectoryPoint[];
   position: Coordinate | null;
   selected?: DirectoryPoint;
@@ -46,7 +46,7 @@ function popup(s: DirectoryPoint, category: Props['category']) {
   }
   if (s.canRoute === false) return box;
   const link = document.createElement('a');
-  link.href = pharmacy || category === 'clinic' || category === 'atm' || category === 'cargo' || category === 'wifi' || category === 'bread' || category === 'taxi' || category === 'market' ? placeRoute(s) : roadUrl(s.latitude, s.longitude, s.name, 'driving');
+  link.href = pharmacy || category === 'clinic' || category === 'atm' || category === 'cargo' || category === 'wifi' || category === 'bread' || category === 'taxi' || category === 'market' || category === 'library' ? placeRoute(s) : roadUrl(s.latitude, s.longitude, s.name, 'driving');
   link.textContent = 'Yol Tarifi Al';
   link.className = 'inline-flex min-h-10 items-center font-semibold underline';
   box.append(link);
@@ -62,6 +62,7 @@ export default function DirectoryMap({ category, points, position, selected, onS
   const bread = category === 'bread';
   const taxi = category === 'taxi';
   const market = category === 'market';
+  const library = category === 'library';
   const wifi = category === 'wifi';
   const cargo = category === 'cargo';
   const atm = category === 'atm';
@@ -107,10 +108,10 @@ export default function DirectoryMap({ category, points, position, selected, onS
         const cluster = 'cluster_id' in p;
         const size = cluster ? 40 : 30;
         const icon = leaflet.divIcon({
-          className: 'rounded-full border-2 border-white text-xs font-bold text-white shadow-md ' + (cluster ? 'bg-brand-dark-blue' : market ? 'bg-lime-700' : taxi ? 'bg-yellow-700' : bread ? 'bg-amber-700' : wifi ? 'bg-cyan-700' : cargo ? 'bg-violet-700' : atm ? 'bg-emerald-700' : clinic ? (p.canRoute ? 'bg-teal-700' : 'bg-amber-700') : pharmacy ? 'bg-red-700' : parking ? 'bg-blue-700' : 'bg-orange-600'),
-          iconSize: [size, size], html: '<span class="grid h-full w-full place-items-center">' + (cluster ? String(p.point_count) : market ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 10h18l-2 10H5zM7 10l4-7M17 10l-4-7M9 14v3M15 14v3"/></svg>' : taxi ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 12l2-5h12l2 5v6H4zM4 12h16M7 15h1M16 15h1M6 18v2M18 18v2M10 7V4h4v3"/></svg>' : bread ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 21V6M12 8Q7 5 12 2Q17 5 12 8ZM12 13Q5 13 5 7Q12 7 12 13ZM12 13Q19 13 19 7Q12 7 12 13ZM12 19Q5 19 5 13Q12 13 12 19ZM12 19Q19 19 19 13Q12 13 12 19Z"/></svg>' : wifi ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 8Q12 0 22 8M5 12Q12 6 19 12M8 16Q12 12 16 16M12 20h.01"/></svg>' : cargo ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10M8 5l9 5"/></svg>' : atm ? '₺' : clinic || pharmacy ? '✚' : parking ? 'P' : pump) + '</span>',
+          className: 'rounded-full border-2 border-white text-xs font-bold text-white shadow-md ' + (cluster ? 'bg-brand-dark-blue' : library ? 'bg-indigo-700' : market ? 'bg-lime-700' : taxi ? 'bg-yellow-700' : bread ? 'bg-amber-700' : wifi ? 'bg-cyan-700' : cargo ? 'bg-violet-700' : atm ? 'bg-emerald-700' : clinic ? (p.canRoute ? 'bg-teal-700' : 'bg-amber-700') : pharmacy ? 'bg-red-700' : parking ? 'bg-blue-700' : 'bg-orange-600'),
+          iconSize: [size, size], html: '<span class="grid h-full w-full place-items-center">' + (cluster ? String(p.point_count) : library ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 4h4v16H3zM9 4h4v16H9zM15 5l4-1 3 15-4 1zM3 8h4M9 8h4"/></svg>' : market ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 10h18l-2 10H5zM7 10l4-7M17 10l-4-7M9 14v3M15 14v3"/></svg>' : taxi ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 12l2-5h12l2 5v6H4zM4 12h16M7 15h1M16 15h1M6 18v2M18 18v2M10 7V4h4v3"/></svg>' : bread ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 21V6M12 8Q7 5 12 2Q17 5 12 8ZM12 13Q5 13 5 7Q12 7 12 13ZM12 13Q19 13 19 7Q12 7 12 13ZM12 19Q5 19 5 13Q12 13 12 19ZM12 19Q19 19 19 13Q12 13 12 19Z"/></svg>' : wifi ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 8Q12 0 22 8M5 12Q12 6 19 12M8 16Q12 12 16 16M12 20h.01"/></svg>' : cargo ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10M8 5l9 5"/></svg>' : atm ? '₺' : clinic || pharmacy ? '✚' : parking ? 'P' : pump) + '</span>',
         });
-        const marker = leaflet.marker(point, { icon, title: cluster ? p.point_count + (market ? ' semt pazarı, yakınlaştır' : taxi ? ' taksi durağı, yakınlaştır' : bread ? ' Halk Ekmek büfesi, yakınlaştır' : wifi ? ' Wi-Fi noktası, yakınlaştır' : cargo ? ' kargo noktası, yakınlaştır' : atm ? ' ATM, yakınlaştır' : clinic ? ' sağlık ocağı, yakınlaştır' : pharmacy ? ' eczane, yakınlaştır' : parking ? ' otopark, yakınlaştır' : ' istasyon, yakınlaştır') : p.name }).addTo(group);
+        const marker = leaflet.marker(point, { icon, title: cluster ? p.point_count + (library ? ' kütüphane, yakınlaştır' : market ? ' semt pazarı, yakınlaştır' : taxi ? ' taksi durağı, yakınlaştır' : bread ? ' Halk Ekmek büfesi, yakınlaştır' : wifi ? ' Wi-Fi noktası, yakınlaştır' : cargo ? ' kargo noktası, yakınlaştır' : atm ? ' ATM, yakınlaştır' : clinic ? ' sağlık ocağı, yakınlaştır' : pharmacy ? ' eczane, yakınlaştır' : parking ? ' otopark, yakınlaştır' : ' istasyon, yakınlaştır') : p.name }).addTo(group);
         marker.on('click', () => {
           if (cluster) map.setView(point, index.getClusterExpansionZoom(p.cluster_id));
           else onSelect(p.id);
@@ -131,7 +132,7 @@ export default function DirectoryMap({ category, points, position, selected, onS
       group.remove();
       user?.remove();
     };
-  }, [state, points, position, onSelect, parking, pharmacy, clinic, atm, cargo, wifi, bread, taxi, market]);
+  }, [state, points, position, onSelect, parking, pharmacy, clinic, atm, cargo, wifi, bread, taxi, market, library]);
 
   useEffect(() => {
     if (!state || state === 'error' || !selected) return;
@@ -147,7 +148,7 @@ export default function DirectoryMap({ category, points, position, selected, onS
   return (
     <MapFullscreenFrame className="h-full overflow-hidden rounded-xl border border-gray-200 bg-gray-100"
       onFullscreenChange={() => { if (state && state !== 'error') state.map.invalidateSize({ pan: false }); }}>
-      <div ref={container} role="region" aria-label={market ? 'Semt pazarları haritası' : taxi ? 'Taksi durakları haritası' : bread ? 'Halk Ekmek büfeleri haritası' : wifi ? 'Ücretsiz Wi-Fi noktaları haritası' : cargo ? 'Kargo ve teslimat noktaları haritası' : atm ? 'ATM haritası' : clinic ? 'Sağlık ocakları haritası' : pharmacy ? 'Nöbetçi eczane haritası' : parking ? 'Otopark haritası' : 'Benzin istasyonları haritası'} className="map-fullscreen-canvas h-full bg-[#f4f6f7]" />
+      <div ref={container} role="region" aria-label={library ? 'Kütüphaneler haritası' : market ? 'Semt pazarları haritası' : taxi ? 'Taksi durakları haritası' : bread ? 'Halk Ekmek büfeleri haritası' : wifi ? 'Ücretsiz Wi-Fi noktaları haritası' : cargo ? 'Kargo ve teslimat noktaları haritası' : atm ? 'ATM haritası' : clinic ? 'Sağlık ocakları haritası' : pharmacy ? 'Nöbetçi eczane haritası' : parking ? 'Otopark haritası' : 'Benzin istasyonları haritası'} className="map-fullscreen-canvas h-full bg-[#f4f6f7]" />
       {(!state || state === 'error') && <p role="status" className="absolute inset-0 z-[500] grid place-items-center bg-gray-100 px-4 text-center text-sm text-gray-600">
         {state === 'error' ? 'Harita yüklenemedi. Kayıtları listeden inceleyebilirsin.' : 'Harita yükleniyor…'}
       </p>}

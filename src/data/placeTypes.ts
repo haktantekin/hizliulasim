@@ -103,7 +103,7 @@ export const placeGroups: PlaceGroup[] = [
       { slug: "primary_school", label: "İlkokul" },
       { slug: "secondary_school", label: "Ortaokul / Lise" },
       { slug: "university", label: "Üniversite" },
-      { slug: "library", label: "Kütüphane" },
+      { slug: "yakindaki-kutuphaneler", label: "Kütüphaneler" },
       { slug: "police", label: "Polis merkezi" },
       { slug: "kargo-teslimat-noktalari", label: "Kargo ve Teslimat Noktaları" },
       { slug: "ucretsiz-wifi-noktalari", label: "Ücretsiz Wi-Fi Noktaları" },

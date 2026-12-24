@@ -309,6 +309,34 @@ export const DATA_SOURCES = {
     description: 'Semt pazarlarının yerleri ve pazar takvimi',
     official: true,
   },
+  libraryIstanbul: {
+    name: 'İBB – Kütüphane adresleri',
+    url: 'https://data.ibb.gov.tr/dataset/ibb-kutuphaneleri-lokasyon-calisma-gun-ve-saatleri',
+    displayUrl: 'data.ibb.gov.tr',
+    description: 'Kütüphane adları ve yer bilgileri',
+    official: true,
+  },
+  libraryIzmir: {
+    name: 'İzmir Büyükşehir Belediyesi',
+    url: 'https://acikveri.bizizmir.com/dataset/kutuphaneler',
+    displayUrl: 'acikveri.bizizmir.com',
+    description: 'Kütüphane adları ve yer bilgileri',
+    official: true,
+  },
+  libraryKonya: {
+    name: 'Konya Büyükşehir Belediyesi',
+    url: 'https://acikveri.konya.bel.tr/dataset/kutuphaneler',
+    displayUrl: 'acikveri.konya.bel.tr',
+    description: 'Kütüphane adları ve yer bilgileri',
+    official: true,
+  },
+  librarySelcuklu: {
+    name: 'Selçuklu Belediyesi',
+    url: 'https://acikveri.konya.bel.tr/dataset/selcuklu-belediyesi-kutuphane-istatistikleri',
+    displayUrl: 'acikveri.konya.bel.tr',
+    description: 'Kütüphane adları ve yer bilgileri',
+    official: true,
+  },
   taxiIstanbul: {
     name: 'İstanbul Büyükşehir Belediyesi – Taksi Durakları',
     url: 'https://data.ibb.gov.tr/dataset/taksi-duraklari-verisi',
@@ -390,7 +418,7 @@ export const DATA_SOURCES = {
     name: 'Overture Maps Places',
     url: 'https://docs.overturemaps.org/guides/places/',
     displayUrl: 'overturemaps.org',
-    description: 'ATM, kargo ve teslimat noktaları ile aile sağlığı merkezlerinin konum eşleştirmeleri',
+    description: 'Kütüphane, ATM, kargo ve teslimat noktaları ile aile sağlığı merkezlerinin konum eşleştirmeleri',
     official: false,
   },
   openStreetMap: {
