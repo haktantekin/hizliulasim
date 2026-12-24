@@ -38,7 +38,8 @@ export default async function YolTarifiPage({ searchParams }: YolTarifiPageProps
   const initialPharmaciesOpen = layer === 'eczaneler';
   const initialParkingOpen = layer === 'otoparklar';
   const initialFuelOpen = layer === 'benzin-istasyonlari';
-  const initialDirectory = layer === 'halk-ekmek-bufeleri' ? 'bread'
+  const initialDirectory = layer === 'taksi-duraklari' ? 'taxi'
+    : layer === 'halk-ekmek-bufeleri' ? 'bread'
     : layer === 'ucretsiz-wifi-noktalari' ? 'wifi'
     : layer === 'kargo-teslimat-noktalari' ? 'cargo'
     : layer === 'atmler' ? 'atms' : layer === 'saglik-ocaklari' ? 'clinics' : undefined;
@@ -73,6 +74,7 @@ export default async function YolTarifiPage({ searchParams }: YolTarifiPageProps
               <Link href="/kargo-teslimat-noktalari">Kargo ve Teslimat Noktaları</Link>
               <Link href="/ucretsiz-wifi-noktalari">Ücretsiz Wi-Fi Noktaları</Link>
               <Link href="/halk-ekmek-bufeleri">Halk Ekmek Büfeleri</Link>
+              <Link href="/taksi-duraklari">Taksi Durakları</Link>
               <Link href="/atmler">ATM’ler</Link>
               <Link href="/saglik-ocaklari">Sağlık Ocakları</Link>
               <Link href="/otobus-duraklari">İstanbul otobüs durakları</Link>
@@ -86,7 +88,7 @@ export default async function YolTarifiPage({ searchParams }: YolTarifiPageProps
               ...(pilotModes.includes('metro') ? ['metroIstanbul' as const] : []),
               ...(pilotModes.includes('minibus') ? ['ibbMinibus' as const] : []),
             ]}
-            note={`Toplu taşıma rotaları İETT GTFS verisiyle hesaplanır. Gerektiğinde Google Maps üzerinden ek rota aranır.${pilotModes.length ? ' Pilot hatların kapsamı sınırlıdır ve süreleri tahminidir.' : ''} Halk Ekmek büfeleri ve Wi-Fi noktaları belediye verilerine dayanır. Kargo ve teslimat noktaları OpenStreetMap ve Overture Maps verilerinden derlendi. Sağlık ocakları ile ATM konumları resmî kayıtlar, OpenStreetMap ve Overture Maps verilerinden derlenmiştir. Tahmini konumları gitmeden önce teyit edin. Otoparklar İSPARK ve OpenStreetMap, benzin istasyonları OpenStreetMap verilerine dayanır. Tuvalet noktaları İBB ve OpenStreetMap kaynaklarından gelir. AVM, cami ve benzin istasyonu pinleri mekânın konumunu gösterebilir.`}
+            note={`Toplu taşıma rotaları İETT GTFS verisiyle hesaplanır. Gerektiğinde Google Maps üzerinden ek rota aranır.${pilotModes.length ? ' Pilot hatların kapsamı sınırlıdır ve süreleri tahminidir.' : ''} Taksi durakları, Halk Ekmek büfeleri ve Wi-Fi noktaları belediye verilerine dayanır. Kargo ve teslimat noktaları OpenStreetMap ve Overture Maps verilerinden derlendi. Sağlık ocakları ile ATM konumları resmî kayıtlar, OpenStreetMap ve Overture Maps verilerinden derlenmiştir. Tahmini konumları gitmeden önce teyit edin. Otoparklar İSPARK ve OpenStreetMap, benzin istasyonları OpenStreetMap verilerine dayanır. Tuvalet noktaları İBB ve OpenStreetMap kaynaklarından gelir. AVM, cami ve benzin istasyonu pinleri mekânın konumunu gösterebilir.`}
             className="mt-2! border-gray-200 bg-white shadow-lg"
           />
           </div>

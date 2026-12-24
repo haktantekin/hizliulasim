@@ -16,6 +16,7 @@ const publicPaths = new Set([
   '/kargo-teslimat-noktalari',
   '/ucretsiz-wifi-noktalari',
   '/halk-ekmek-bufeleri',
+  '/taksi-duraklari',
   '/sarj-istasyonlari',
   '/veri-kaynaklari',
   '/iletisim',

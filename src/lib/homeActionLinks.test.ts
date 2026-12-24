@@ -26,6 +26,7 @@ test('ana sayfa ulaşım kartlarını rehber, günlük hizmetler ve engelsiz eri
     '/kargo-teslimat-noktalari',
     '/ucretsiz-wifi-noktalari',
     '/halk-ekmek-bufeleri',
+    '/taksi-duraklari',
     '/iletisim',
   ]);
   assert.deepEqual(homeAccessibilityItems.map((item) => item.href), [

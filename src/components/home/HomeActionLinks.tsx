@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import {
   Accessibility, Activity, BookOpenText, Bus, BusFront, Calculator, ChevronRight,
-  Cross, Stethoscope, Banknote, Package, Wifi, Wheat, Fuel, Mail, MapPinHouse, Navigation, ParkingCircle, Ship, SquareParking, Toilet, TrainFront,
+  Cross, Stethoscope, Banknote, Package, Wifi, Wheat, CarTaxiFront, Fuel, Mail, MapPinHouse, Navigation, ParkingCircle, Ship, SquareParking, Toilet, TrainFront,
   UtensilsCrossed, Zap, type LucideIcon,
 } from 'lucide-react';
 
@@ -28,6 +28,7 @@ const icons = {
   cargo: { Icon: Package, color: 'bg-violet-50 text-violet-700' },
   wifi: { Icon: Wifi, color: 'bg-cyan-50 text-cyan-700' },
   bread: { Icon: Wheat, color: 'bg-amber-50 text-amber-700' },
+  taxi: { Icon: CarTaxiFront, color: 'bg-yellow-50 text-yellow-700' },
   atm: { Icon: Banknote, color: 'bg-emerald-50 text-emerald-700' },
   clinic: { Icon: Stethoscope, color: 'bg-teal-50 text-teal-700' },
   pharmacy: { Icon: Cross, color: 'bg-red-50 text-red-600' },

@@ -47,7 +47,7 @@ export const placeGroups: PlaceGroup[] = [
       { slug: "subway_station", label: "Metro istasyonu" },
       { slug: "train_station", label: "Tren istasyonu" },
       { slug: "transit_station", label: "Aktarma istasyonu" },
-      { slug: "taxi_stand", label: "Taksi durağı" },
+      { slug: "taksi-duraklari", label: "Taksi Durakları" },
       { slug: "parking", label: "Otopark" },
       { slug: "gas_station", label: "Benzin istasyonu" },
     ],

@@ -4,7 +4,7 @@ import { useParkingLayer } from './useParkingLayer';
 import { useFuelLayer } from './useFuelLayer';
 import { useDirectoryLayers, type DirectoryLayer } from './useDirectoryLayers';
 import DirectionsMap from './DirectionsMap';
-import { Wheat, Wifi, Package, Banknote, Stethoscope, BusFront, Fuel, LocateFixed, LoaderCircle, Minus, Plus, Utensils } from 'lucide-react';
+import { CarTaxiFront, Wheat, Wifi, Package, Banknote, Stethoscope, BusFront, Fuel, LocateFixed, LoaderCircle, Minus, Plus, Utensils } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { emitTransitActivity } from '@/lib/activityEvent';
@@ -64,7 +64,7 @@ interface TransitExploreMapProps {
   selectedStep: number | null;
   journeyPosition: TransitMapPosition | null;
   mapInsets?: TransitMapInsets;
-  mobileMenu: Omit<TransitMobileMapMenuProps, 'showGuides' | 'showToilets' | 'showPharmacies' | 'showRestaurants' | 'showParking' | 'showFuel' | 'showBread' | 'onToggleBread' | 'showWifi' | 'onToggleWifi' | 'showCargo' | 'onToggleCargo' | 'showAtms' | 'showClinics' | 'onToggleAtms' | 'onToggleClinics' | 'onToggleFuel' | 'onToggleGuides' | 'onToggleToilets' | 'onTogglePharmacies' | 'onToggleRestaurants' | 'onToggleParking' | 'nearbyDisabled' | 'onToggleNearby'> & {
+  mobileMenu: Omit<TransitMobileMapMenuProps, 'showGuides' | 'showToilets' | 'showPharmacies' | 'showRestaurants' | 'showParking' | 'showFuel' | 'showTaxi' | 'onToggleTaxi' | 'showBread' | 'onToggleBread' | 'showWifi' | 'onToggleWifi' | 'showCargo' | 'onToggleCargo' | 'showAtms' | 'showClinics' | 'onToggleAtms' | 'onToggleClinics' | 'onToggleFuel' | 'onToggleGuides' | 'onToggleToilets' | 'onTogglePharmacies' | 'onToggleRestaurants' | 'onToggleParking' | 'nearbyDisabled' | 'onToggleNearby'> & {
     target: HTMLElement | null;
     onCloseNearby: () => void;
   };
@@ -97,10 +97,10 @@ export default function TransitExploreMap({
   const restaurants = usePointLayer('restaurants');
   const parking = useParkingLayer(startWithParking);
   const fuel = useFuelLayer(startWithFuel);
-  const { atms, clinics, cargo, wifi, bread } = useDirectoryLayers(initialDirectory);
-  const layers = [guides, toilets, parking, fuel, atms, clinics, cargo, wifi, bread, restaurants];
-  const points = useMemo(() => ({ guides: guides.points, toilets: toilets.points, restaurants: restaurants.points, parking: parking.points, fuel: fuel.points, bread: bread.points, wifi: wifi.points, cargo: cargo.points, atms: atms.points, clinics: clinics.points, pharmacies: pharmacyPoints }),
-    [guides.points, toilets.points, restaurants.points, parking.points, fuel.points, bread.points, wifi.points, cargo.points, atms.points, clinics.points, pharmacyPoints]);
+  const { atms, clinics, cargo, wifi, bread, taxi } = useDirectoryLayers(initialDirectory);
+  const layers = [guides, toilets, parking, fuel, atms, clinics, cargo, wifi, bread, taxi, restaurants];
+  const points = useMemo(() => ({ guides: guides.points, toilets: toilets.points, restaurants: restaurants.points, parking: parking.points, fuel: fuel.points, taxi: taxi.points, bread: bread.points, wifi: wifi.points, cargo: cargo.points, atms: atms.points, clinics: clinics.points, pharmacies: pharmacyPoints }),
+    [guides.points, toilets.points, restaurants.points, parking.points, fuel.points, taxi.points, bread.points, wifi.points, cargo.points, atms.points, clinics.points, pharmacyPoints]);
   const { origin, destination } = sharedWalkingEndpoints ?? {};
   const model = useMemo(() => {
     if (itinerary) return buildTransitMapModel(itinerary, selectedStep);
@@ -180,6 +180,8 @@ export default function TransitExploreMap({
           className={`inline-flex min-h-9 items-center gap-1.5 rounded-xl px-2.5 text-sm font-semibold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue ${enabled ? 'bg-blue-50 text-brand-dark-blue' : 'text-gray-600 hover:bg-gray-50'}`}>
           {layer === 'fuel' ? (
             <Fuel aria-hidden="true" className="size-4 shrink-0" color={TRANSIT_POINT_LAYERS.fuel.color} />
+          ) : layer === 'taxi' ? (
+            <CarTaxiFront aria-hidden="true" className="size-4 shrink-0" color={TRANSIT_POINT_LAYERS.taxi.color} />
           ) : layer === 'bread' ? (
             <Wheat aria-hidden="true" className="size-4 shrink-0" color={TRANSIT_POINT_LAYERS.bread.color} />
           ) : layer === 'wifi' ? (
@@ -217,9 +219,11 @@ export default function TransitExploreMap({
           showCargo={cargo.enabled}
           showWifi={wifi.enabled}
           showBread={bread.enabled}
+          showTaxi={taxi.enabled}
           onToggleCargo={cargo.toggle}
           onToggleWifi={wifi.toggle}
           onToggleBread={bread.toggle}
+          onToggleTaxi={taxi.toggle}
           showAtms={atms.enabled}
           showClinics={clinics.enabled}
           onToggleAtms={atms.toggle}

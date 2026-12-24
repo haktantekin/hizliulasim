@@ -8,6 +8,7 @@ export const operatorDirectories = {
   cargo: { path: '/kargo-teslimat-noktalari', size: 3024, cityCount: 78 },
   wifi: { path: '/ucretsiz-wifi-noktalari', size: 1205, cityCount: 4 },
   bread: { path: '/halk-ekmek-bufeleri', size: 781, cityCount: 2 },
+  taxi: { path: '/taksi-duraklari', size: 1122, cityCount: 3 },
 } as const;
 export type DirectoryKind = keyof typeof operatorDirectories;
 export type DirectorySnapshot<K extends DirectoryKind> = {
@@ -30,6 +31,7 @@ export function validDirectory<K extends DirectoryKind>(input: unknown, kind: K)
       || !row[3] || !row[4] || !row[5] || !row[8] || !row[9] || !row.slice(3).every(v => typeof v === 'string')) return false;
     if (kind === 'wifi' && (!row[0].startsWith('wifi-') || !['İstanbul', 'İzmir', 'Konya', 'Çanakkale'].includes(row[3]))) return false;
     if (kind === 'bread' && (!row[0].startsWith('bread-') || !['İstanbul', 'İzmir'].includes(row[3]))) return false;
+    if (kind === 'taxi' && (!row[0].startsWith('taxi-') || !['İstanbul', 'İzmir', 'Konya'].includes(row[3]))) return false;
     ids.add(row[0]);
     cities.add(row[3]);
   }
@@ -62,6 +64,6 @@ export function findPlaces(items: DirectoryPlace[], filters: typeof initialFilte
 export function directoryTransitPoints(items: DirectoryPlace[]): TransitMapPoint[] {
   return items.map(({ id, name, operator, kind, latitude, longitude, district, province, address }) => ({
     id, name, latitude, longitude, canRoute: true,
-    address: [kind, operator, address, district, province].filter(Boolean).join(' · '),
+    address: [kind, id.startsWith('taxi-') ? '' : operator, address, district, province].filter(Boolean).join(' · '),
   }));
 }

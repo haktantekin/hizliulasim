@@ -1,7 +1,7 @@
 'use client';
 
 import { useOperatorDirectory } from '@/components/maps/useDirectories';
-import { LoaderCircle, LocateFixed, MapPin, Route, Search, Package, Wifi, Wheat } from 'lucide-react';
+import { LoaderCircle, LocateFixed, MapPin, Route, Search, Package, Wifi, Wheat, CarTaxiFront } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -28,6 +28,10 @@ const presentation = {
   cargo: {
     label: 'Kargo', search: 'Firma, şube, ilçe veya adres ara', Icon: Package, operator: 'Firma', all: 'Tüm firmalar',
     iconColor: 'text-violet-700', selectedColor: 'border-violet-600 ring-1 ring-violet-600',
+  },
+  taxi: {
+    label: 'Taksi', search: 'Durak adı, ilçe veya adres ara', Icon: CarTaxiFront, operator: '', all: '',
+    iconColor: 'text-yellow-800', selectedColor: 'border-yellow-600 ring-1 ring-yellow-600',
   },
   bread: {
     label: 'Halk Ekmek', search: 'Büfe adı, ilçe veya mahalle ara', Icon: Wheat, operator: 'İşletme', all: 'Tüm işletmeler',
@@ -99,7 +103,7 @@ export default function OperatorFinder({ category }: { category: DirectoryKind }
             {locating ? 'Konum alınıyor…' : position ? 'Konumu kaldır' : 'Konumumu kullan'}
           </button>
         </div>
-        <div className="grid grid-cols-2 items-center gap-2 md:grid-cols-4">
+        <div className={'grid grid-cols-2 items-center gap-2' + (category === 'taxi' ? '' : ' md:grid-cols-4')}>
           <select aria-label="İl" className={control} value={filters.province} onChange={event => change({ province: event.target.value, district: '' })}>
             <option value="">Tüm iller</option>
             {cities.map(city => <option key={city}>{city}</option>)}
@@ -108,16 +112,18 @@ export default function OperatorFinder({ category }: { category: DirectoryKind }
             <option value="">Tüm ilçeler</option>
             {districts.map(d => <option key={d}>{d}</option>)}
           </select>
-          <select aria-label={operator} className={control} value={filters.operator}
-            onChange={event => change({ operator: event.target.value })}>
-            <option value="">{all}</option>
-            {operators.map(b => <option key={b}>{b}</option>)}
-          </select>
-          <select aria-label="Nokta türü" className={control} value={filters.kind}
-            onChange={event => change({ kind: event.target.value })}>
-            <option value="">Tüm türler</option>
-            {kinds.map(kind => <option key={kind}>{kind}</option>)}
-          </select>
+          {category !== 'taxi' && <>
+            <select aria-label={operator} className={control} value={filters.operator}
+              onChange={event => change({ operator: event.target.value })}>
+              <option value="">{all}</option>
+              {operators.map(b => <option key={b}>{b}</option>)}
+            </select>
+            <select aria-label="Nokta türü" className={control} value={filters.kind}
+              onChange={event => change({ kind: event.target.value })}>
+              <option value="">Tüm türler</option>
+              {kinds.map(kind => <option key={kind}>{kind}</option>)}
+            </select>
+          </>}
         </div>
         {error && <p role="status" className="text-sm text-red-800">{error}</p>}
       </div>
@@ -134,7 +140,7 @@ export default function OperatorFinder({ category }: { category: DirectoryKind }
       {!!cards.length && <ul aria-label={label + ' noktaları'} className="grid gap-3 md:grid-cols-2">
         {cards.map(({ point: s, distance }) => (
           <li key={s.id} className={'min-w-0 rounded-xl border bg-white p-4 ' + (selected === s.id ? selectedColor : 'border-gray-200')}>
-            <p className={'mb-2 text-xs font-semibold ' + iconColor}>{s.kind} · {s.operator}</p>
+            <p className={'mb-2 text-xs font-semibold ' + iconColor}>{s.kind}{category !== 'taxi' && ' · ' + s.operator}</p>
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h2 className="flex min-w-0 items-start gap-2 text-sm font-bold text-brand-dark-blue">
                 <Icon aria-hidden="true" className={'size-4 shrink-0 ' + iconColor} /><span className="wrap-break-word">{s.name}</span>

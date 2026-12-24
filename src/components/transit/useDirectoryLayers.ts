@@ -14,6 +14,7 @@ export function useDirectoryLayers(initial?: DirectoryLayer) {
   const cargo = useOperatorLayer('cargo', initial);
   const wifi = useOperatorLayer('wifi', initial);
   const bread = useOperatorLayer('bread', initial);
+  const taxi = useOperatorLayer('taxi', initial);
   const [showAtms, setAtms] = useState(initial === 'atms');
   const [showClinics, setClinics] = useState(initial === 'clinics');
   const atmQuery = useAtms(showAtms);
@@ -23,7 +24,7 @@ export function useDirectoryLayers(initial?: DirectoryLayer) {
   const clinicPoints = useMemo(() => showClinics && clinicQuery.data ? clinicTransitPoints(clinicQuery.data) : empty,
     [showClinics, clinicQuery.data]);
   return {
-    cargo, wifi, bread,
+    cargo, wifi, bread, taxi,
     atms: {
       layer: 'atms' as const, label: TRANSIT_POINT_LAYERS.atms.label, enabled: showAtms, points: atmPoints,
       status: atmQuery.data ? 'ready' : atmQuery.isError ? 'error' : 'loading',

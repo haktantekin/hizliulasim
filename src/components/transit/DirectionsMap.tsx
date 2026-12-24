@@ -3,7 +3,7 @@
 import dynamic from 'next/dynamic';
 import MapFullscreenFrame from '../maps/MapFullscreenFrame';
 import { useParkingLayer } from './useParkingLayer';
-import { Wheat, Wifi, Package, Banknote, Fuel, SquareParking, Stethoscope } from 'lucide-react';
+import { CarTaxiFront, Wheat, Wifi, Package, Banknote, Fuel, SquareParking, Stethoscope } from 'lucide-react';
 import { useDirectoryLayers } from './useDirectoryLayers';
 import { useFuelLayer } from './useFuelLayer';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -64,11 +64,11 @@ export function SimpleDirectionsMap({model, accessToken, google, onGoogleUnavail
   onGoogleUnavailable: () => void; onGoogleReady?: () => void; onPickOrigin?: (coordinates: Coordinate) => void;
 }) {
   const fuel = useFuelLayer();
-  const { atms, clinics, cargo, wifi, bread } = useDirectoryLayers();
+  const { atms, clinics, cargo, wifi, bread, taxi } = useDirectoryLayers();
   const parking = useParkingLayer(false, true);
   const points = useMemo(() => ({
-    ...empty, fuel: fuel.points, parking: parking.points, bread: bread.points, wifi: wifi.points, cargo: cargo.points, atms: atms.points, clinics: clinics.points,
-  }), [fuel.points, parking.points, bread.points, wifi.points, cargo.points, atms.points, clinics.points]);
+    ...empty, fuel: fuel.points, parking: parking.points, taxi: taxi.points, bread: bread.points, wifi: wifi.points, cargo: cargo.points, atms: atms.points, clinics: clinics.points,
+  }), [fuel.points, parking.points, taxi.points, bread.points, wifi.points, cargo.points, atms.points, clinics.points]);
   const [failed, setFailed] = useState(false);
   const [controls, setControls] = useState<TransitMapControls | null>(null);
   const unavailable = useCallback(() => setFailed(true), []);
@@ -84,6 +84,7 @@ export function SimpleDirectionsMap({model, accessToken, google, onGoogleUnavail
         { layer: cargo, Icon: Package, color: 'text-violet-700', short: 'Kargo' },
         { layer: wifi, Icon: Wifi, color: 'text-cyan-700', short: 'Wi-Fi' },
         { layer: bread, Icon: Wheat, color: 'text-amber-700', short: 'Ekmek' },
+        { layer: taxi, Icon: CarTaxiFront, color: 'text-yellow-700', short: 'Taksi' },
         { layer: atms, Icon: Banknote, color: 'text-emerald-700', short: 'ATM' },
         { layer: clinics, Icon: Stethoscope, color: 'text-sky-700', short: 'ASM' },
       ].map(({ layer, Icon, color, short }) => {

@@ -267,6 +267,27 @@ export const DATA_SOURCES = {
     description: 'Harita, yer arama ve yol tarifi hizmetleri',
     official: false,
   },
+  taxiIstanbul: {
+    name: 'İstanbul Büyükşehir Belediyesi – Taksi Durakları',
+    url: 'https://data.ibb.gov.tr/dataset/taksi-duraklari-verisi',
+    displayUrl: 'data.ibb.gov.tr',
+    description: 'İstanbul taksi duraklarının adları ve konumları',
+    official: true,
+  },
+  taxiIzmir: {
+    name: 'İzmir Büyükşehir Belediyesi – Taksi Durakları',
+    url: 'https://acikveri.bizizmir.com/dataset/taksi-durak-bilgileri',
+    displayUrl: 'acikveri.bizizmir.com',
+    description: 'İzmir taksi duraklarının adları ve konumları',
+    official: true,
+  },
+  taxiKonya: {
+    name: 'Konya Büyükşehir Belediyesi – Taksi Durakları',
+    url: 'https://acikveri.konya.bel.tr/dataset/taksi-duraklari',
+    displayUrl: 'acikveri.konya.bel.tr',
+    description: 'Konya taksi duraklarının adları ve konumları',
+    official: true,
+  },
   breadIstanbul: {
     name: 'İBB – İstanbul Halk Ekmek',
     url: 'https://data.ibb.gov.tr/dataset/istanbul-halk-ekmek-bufe-konumlari-veri-seti',
