@@ -6,8 +6,9 @@ import {
 } from './homeActionLinks.ts';
 import { drawerContact, drawerGroups } from './siteNavigation.ts';
 
-test('ana sayfa sol menüdeki ulaşım, blog ve araç sırasını kullanır', () => {
-  const [lines, blog, tools] = drawerGroups;
+test('ana sayfa ve sol menüde ulaşım araçları blog yazılarından önce gelir', () => {
+  const [lines, tools, blog] = drawerGroups;
+  assert.deepEqual(drawerGroups.map(group => group.label), ['Ulaşım Hatları', 'Ulaşım Araçları', 'Blog Yazıları']);
   assert.deepEqual(homeLineItems.slice(0, -1), lines.items);
   assert.equal(homeLineItems.at(-1)?.href, '/ulasim-durumu');
   assert.deepEqual(homeGuideItems, blog.items);
@@ -22,24 +23,25 @@ test('ana sayfa sol menüdeki ulaşım, blog ve araç sırasını kullanır', ()
 });
 
 test('mobilde tüm bağlantılar yalnızca bir kez yer alır ve bölüm satır sonunda açılır', () => {
-  const first = [...homeLineItems, ...homeGuideItems, ...homeServiceItems.slice(0, visibleToolCount)];
-  const more = [...homeServiceItems.slice(visibleToolCount), ...homeAccessibilityItems, homeContact];
+  const first = [...homeLineItems, ...homeServiceItems.slice(0, visibleToolCount)];
+  const more = [...homeServiceItems.slice(visibleToolCount), ...homeGuideItems, ...homeAccessibilityItems, homeContact];
   assert.deepEqual(more.slice(-4).map(item => item.href), [
     '/engelsiz-erisim/engelsiz-mekanlar', '/engelsiz-erisim/engelsiz-otoparklar',
     '/engelsiz-erisim/engelsiz-rota', '/iletisim',
   ]);
-  assert.equal(visibleToolCount % 6, 0);
+  assert.equal(first.length % 2, 0);
+  assert.equal(visibleToolCount % 3, 0);
   assert.equal(first.length, more.length);
   assert.equal(new Set([...first, ...more].map(item => item.href)).size, 28);
 });
 
-test('yardımcı araçlarda öncelikli altı bağlantı başta, engelsiz erişim en sondadır', () => {
+test('ulaşım araçlarında öncelikli altı bağlantı başta, engelsiz erişim en sondadır', () => {
   const tools = drawerGroups.find(group => group.id === 'tools')!.items;
   assert.deepEqual(tools.slice(0, 6).map(item => item.label), [
     'Yol Tarifi', 'Ulaşım Ücret Hesaplama', 'Nöbetçi Eczaneler',
     'Benzin İstasyonları', 'Otoparklar', 'Yakınımdaki Tuvaletler',
   ]);
   assert.equal(tools.at(-1)?.href, '/engelsiz-erisim');
-  assert.deepEqual(homeServiceItems.slice(0, visibleToolCount).map(item => item.icon),
+  assert.deepEqual(homeServiceItems.slice(0, 6).map(item => item.icon),
     ['navigation', 'calculator', 'pharmacy', 'fuel', 'parking', 'toilets']);
 });

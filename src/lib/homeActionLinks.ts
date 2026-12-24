@@ -37,7 +37,7 @@ function homeLinks(item: MenuItem): readonly HomeActionItem[] {
   return [item];
 }
 
-const [lines, blog, tools] = drawerGroups;
+const [lines, tools, blog] = drawerGroups;
 export const homeLineItems: readonly HomeActionItem[] = [
   ...lines.items,
   { href: '/ulasim-durumu', icon: 'status', label: 'İstanbul Ulaşım Durumu' },
@@ -46,5 +46,5 @@ export const homeGuideItems = blog.items;
 export const homeServiceItems = tools.items.flatMap(homeLinks);
 export const homeContact = drawerContact;
 
-// Split at a complete row in both the two- and three-column layouts.
-export const visibleToolCount = 6;
+// Five line links plus nine tools make seven mobile rows and keep desktop tool rows complete.
+export const visibleToolCount = 9;

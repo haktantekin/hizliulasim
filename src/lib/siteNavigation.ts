@@ -52,17 +52,8 @@ export const drawerGroups = [
     ],
   },
   {
-    id: 'blog',
-    label: 'Blog Yazıları',
-    items: [
-      { href: '/ulasim-rehberi', icon: 'map', label: 'Ulaşım Rehberi' },
-      { href: '/saat-bilgileri', icon: 'clock', label: 'Saat Bilgileri' },
-      { href: walkingRoutesPath, icon: 'walking', label: walkingRoutesTitle },
-    ],
-  },
-  {
     id: 'tools',
-    label: 'Yardımcı Araçlar',
+    label: 'Ulaşım Araçları',
     items: [
       { href: '/yol-tarifi', icon: 'navigation', label: 'Yol Tarifi' },
       { href: transitFarePath, icon: 'calculator', label: 'Ulaşım Ücret Hesaplama' },
@@ -81,6 +72,15 @@ export const drawerGroups = [
       { href: '/yakindaki-kutuphaneler', icon: 'library', label: 'Kütüphaneler' },
       { href: cityRestaurantsPath, icon: 'restaurants', label: 'Kent Lokantaları' },
       { href: '/engelsiz-erisim', icon: 'accessibility', label: 'Engelsiz Erişim' },
+    ],
+  },
+  {
+    id: 'blog',
+    label: 'Blog Yazıları',
+    items: [
+      { href: '/ulasim-rehberi', icon: 'map', label: 'Ulaşım Rehberi' },
+      { href: '/saat-bilgileri', icon: 'clock', label: 'Saat Bilgileri' },
+      { href: walkingRoutesPath, icon: 'walking', label: walkingRoutesTitle },
     ],
   },
 ] as const satisfies readonly { id: string; label: string; items: readonly DrawerNavigationItem[] }[];

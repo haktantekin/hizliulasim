@@ -81,17 +81,13 @@ function ActionGroup({ items, next = [] }: { items: readonly HomeActionItem[]; n
 
 export default function HomeActionLinks() {
   return (
-    <nav aria-labelledby="home-transport-tools" className="space-y-3">
-      <ActionGroup items={homeLineItems} next={homeGuideItems} />
-      <hr className="border-slate-200" />
-      <div>
-        <ActionGroup items={homeServiceItems.slice(0, visibleToolCount)} />
-        <MoreHomeActions>
-          <ActionGroup items={homeServiceItems.slice(visibleToolCount)} />
-          <hr className="my-3 border-slate-200" />
-          <ActionGroup items={homeAccessibilityItems} next={[homeContact]} />
-        </MoreHomeActions>
-      </div>
+    <nav aria-labelledby="home-transport-tools">
+      <ActionGroup items={homeLineItems} next={homeServiceItems.slice(0, visibleToolCount)} />
+      <MoreHomeActions>
+        <ActionGroup items={homeServiceItems.slice(visibleToolCount)} next={homeGuideItems} />
+        <hr className="my-3 border-slate-200" />
+        <ActionGroup items={homeAccessibilityItems} next={[homeContact]} />
+      </MoreHomeActions>
     </nav>
   );
 }
