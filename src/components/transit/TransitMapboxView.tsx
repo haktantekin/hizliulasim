@@ -24,7 +24,7 @@ import {
   type TransitMapInsets,
 } from './transit-explore-map';
 
-const pointLayers = ['toilets', 'guides', 'pharmacies', 'restaurants', 'parking', 'fuel', 'atms', 'clinics'] as const;
+const pointLayers = ['toilets', 'guides', 'pharmacies', 'restaurants', 'parking', 'fuel', 'atms', 'clinics', 'cargo'] as const;
 const routeSource = 'transit-journey';
 const landmarkSource = 'transit-route-landmarks';
 const landmarkPin = `${landmarkSource}-pin`;

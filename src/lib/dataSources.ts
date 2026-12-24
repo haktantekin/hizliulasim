@@ -285,7 +285,7 @@ export const DATA_SOURCES = {
     name: 'Overture Maps Places',
     url: 'https://docs.overturemaps.org/guides/places/',
     displayUrl: 'overturemaps.org',
-    description: 'ATM noktaları ve aile sağlığı merkezlerinin konum eşleştirmeleri',
+    description: 'ATM, kargo ve teslimat noktaları ile aile sağlığı merkezlerinin konum eşleştirmeleri',
     official: false,
   },
   openStreetMap: {

@@ -3,7 +3,7 @@
 import dynamic from 'next/dynamic';
 import MapFullscreenFrame from '../maps/MapFullscreenFrame';
 import { useParkingLayer } from './useParkingLayer';
-import { Banknote, Fuel, SquareParking, Stethoscope } from 'lucide-react';
+import { Package, Banknote, Fuel, SquareParking, Stethoscope } from 'lucide-react';
 import { useDirectoryLayers } from './useDirectoryLayers';
 import { useFuelLayer } from './useFuelLayer';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -64,11 +64,11 @@ export function SimpleDirectionsMap({model, accessToken, google, onGoogleUnavail
   onGoogleUnavailable: () => void; onGoogleReady?: () => void; onPickOrigin?: (coordinates: Coordinate) => void;
 }) {
   const fuel = useFuelLayer();
-  const { atms, clinics } = useDirectoryLayers();
+  const { atms, clinics, cargo } = useDirectoryLayers();
   const parking = useParkingLayer(false, true);
   const points = useMemo(() => ({
-    ...empty, fuel: fuel.points, parking: parking.points, atms: atms.points, clinics: clinics.points,
-  }), [fuel.points, parking.points, atms.points, clinics.points]);
+    ...empty, fuel: fuel.points, parking: parking.points, cargo: cargo.points, atms: atms.points, clinics: clinics.points,
+  }), [fuel.points, parking.points, cargo.points, atms.points, clinics.points]);
   const [failed, setFailed] = useState(false);
   const [controls, setControls] = useState<TransitMapControls | null>(null);
   const unavailable = useCallback(() => setFailed(true), []);
@@ -81,6 +81,7 @@ export function SimpleDirectionsMap({model, accessToken, google, onGoogleUnavail
       {[
         { layer: fuel, Icon: Fuel, color: 'text-orange-700', short: 'Benzin' },
         { layer: parking, Icon: SquareParking, color: 'text-blue-700', short: 'Otopark' },
+        { layer: cargo, Icon: Package, color: 'text-violet-700', short: 'Kargo' },
         { layer: atms, Icon: Banknote, color: 'text-emerald-700', short: 'ATM' },
         { layer: clinics, Icon: Stethoscope, color: 'text-sky-700', short: 'ASM' },
       ].map(({ layer, Icon, color, short }) => {

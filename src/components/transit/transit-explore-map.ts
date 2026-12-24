@@ -57,6 +57,9 @@ export const TRANSIT_POINT_LAYERS = {
   parking: {
     label: 'Otoparklar', color: '#1859b7', pictogram: 'M9.5 17V6.5h3.2a3.2 3.2 0 0 1 0 6.4H9.5',
   },
+  cargo: {
+    label: 'Kargo ve Teslimat', color: '#6d28d9', pictogram: 'M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8M8 6l8 4',
+  },
   atms: {
     label: 'ATM’ler', color: '#047857', pictogram: 'M5.5 7.5h13v9h-13zM10 12a2 2 0 1 0 4 0 2 2 0 1 0-4 0M8 12h.2M16 12h-.2',
   },
@@ -154,7 +157,7 @@ export function createTransitPointPopup(
 ) {
   const isRestaurant = layer === 'restaurants';
   const isParking = layer === 'parking';
-  const directory = layer === 'atms' || layer === 'clinics';
+  const directory = layer === 'cargo' || layer === 'atms' || layer === 'clinics';
   const isPharmacy = layer === 'pharmacies';
   const content = document.createElement('div');
   content.className = 'grid min-w-36 max-w-60 gap-1 pt-1 text-sm text-gray-800';
@@ -183,8 +186,8 @@ export function createTransitPointPopup(
       content.append(link);
     }
     const list = document.createElement('a');
-    list.href = layer === 'atms' ? '/atmler' : '/saglik-ocaklari';
-    list.textContent = layer === 'atms' ? 'ATM listesi' : 'Sağlık ocakları listesi';
+    list.href = layer === 'cargo' ? '/kargo-teslimat-noktalari' : layer === 'atms' ? '/atmler' : '/saglik-ocaklari';
+    list.textContent = layer === 'cargo' ? 'Kargo ve teslimat listesi' : layer === 'atms' ? 'ATM listesi' : 'Sağlık ocakları listesi';
     list.className = 'inline-flex min-h-9 items-center text-xs underline';
     content.append(list);
     return content;

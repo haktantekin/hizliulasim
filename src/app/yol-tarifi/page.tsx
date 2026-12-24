@@ -38,7 +38,7 @@ export default async function YolTarifiPage({ searchParams }: YolTarifiPageProps
   const initialPharmaciesOpen = layer === 'eczaneler';
   const initialParkingOpen = layer === 'otoparklar';
   const initialFuelOpen = layer === 'benzin-istasyonlari';
-  const initialDirectory = layer === 'atmler' ? 'atms' : layer === 'saglik-ocaklari' ? 'clinics' : undefined;
+  const initialDirectory = layer === 'kargo-teslimat-noktalari' ? 'cargo' : layer === 'atmler' ? 'atms' : layer === 'saglik-ocaklari' ? 'clinics' : undefined;
   const initialToiletsOpen = layer === 'tuvaletler';
   if (initialShortcut || initialPharmaciesOpen || initialToiletsOpen || initialFuelOpen || initialParkingOpen || initialDirectory) delete initialState.destinationQuery;
   const autoStart = !initialShortcut && !initialPharmaciesOpen && !initialState.arrivalAt
@@ -67,6 +67,7 @@ export default async function YolTarifiPage({ searchParams }: YolTarifiPageProps
             <p>İstanbul’da başlangıç ve varış noktalarını seçin. Toplu taşıma rotalarını süre, yürüyüş ve aktarma sayısına göre karşılaştırın.</p>
             <nav aria-label="Yol tarifi rehberleri" className="mt-2 grid gap-2 text-brand-dark-blue underline">
               <Link href="/otobus-hatlari">Otobüs saatleri</Link>
+              <Link href="/kargo-teslimat-noktalari">Kargo ve Teslimat Noktaları</Link>
               <Link href="/atmler">ATM’ler</Link>
               <Link href="/saglik-ocaklari">Sağlık Ocakları</Link>
               <Link href="/otobus-duraklari">İstanbul otobüs durakları</Link>
@@ -80,7 +81,7 @@ export default async function YolTarifiPage({ searchParams }: YolTarifiPageProps
               ...(pilotModes.includes('metro') ? ['metroIstanbul' as const] : []),
               ...(pilotModes.includes('minibus') ? ['ibbMinibus' as const] : []),
             ]}
-            note={`Toplu taşıma rotaları İETT GTFS verisiyle hesaplanır. Gerektiğinde Google Maps üzerinden ek rota aranır.${pilotModes.length ? ' Pilot hatların kapsamı sınırlıdır ve süreleri tahminidir.' : ''} Sağlık ocakları ile ATM konumları resmî kayıtlar, OpenStreetMap ve Overture Maps verilerinden derlenmiştir. Tahmini konumları gitmeden önce teyit edin. Otoparklar İSPARK ve OpenStreetMap, benzin istasyonları OpenStreetMap verilerine dayanır. Tuvalet noktaları İBB ve OpenStreetMap kaynaklarından gelir. AVM, cami ve benzin istasyonu pinleri mekânın konumunu gösterebilir.`}
+            note={`Toplu taşıma rotaları İETT GTFS verisiyle hesaplanır. Gerektiğinde Google Maps üzerinden ek rota aranır.${pilotModes.length ? ' Pilot hatların kapsamı sınırlıdır ve süreleri tahminidir.' : ''} Kargo ve teslimat noktaları OpenStreetMap ve Overture Maps verilerinden derlendi. Sağlık ocakları ile ATM konumları resmî kayıtlar, OpenStreetMap ve Overture Maps verilerinden derlenmiştir. Tahmini konumları gitmeden önce teyit edin. Otoparklar İSPARK ve OpenStreetMap, benzin istasyonları OpenStreetMap verilerine dayanır. Tuvalet noktaları İBB ve OpenStreetMap kaynaklarından gelir. AVM, cami ve benzin istasyonu pinleri mekânın konumunu gösterebilir.`}
             className="mt-2! border-gray-200 bg-white shadow-lg"
           />
           </div>
