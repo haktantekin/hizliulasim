@@ -30,7 +30,7 @@ export const homeAccessibilityItems = [
 ] as const satisfies readonly HomeActionItem[];
 
 function homeLinks(item: MenuItem): readonly HomeActionItem[] {
-  if (item.icon === 'accessibility') return homeAccessibilityItems;
+  if (item.icon === 'accessibility') return [];
   if (item.icon === 'pharmacy') {
     return [{ ...item, href: '#' + homePharmacySectionId, label: 'Yakınımdaki Nöbetçi Eczaneler' }];
   }

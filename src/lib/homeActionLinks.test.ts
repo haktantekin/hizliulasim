@@ -13,7 +13,7 @@ test('ana sayfa sol menüdeki ulaşım, blog ve araç sırasını kullanır', ()
   assert.deepEqual(homeGuideItems, blog.items);
   assert.deepEqual(homeGuideItems.map(item => item.href), ['/ulasim-rehberi', '/saat-bilgileri', '/yuruyus-rotalari']);
   assert.deepEqual(homeServiceItems.map(item => item.href), tools.items.flatMap(item => {
-    if (item.icon === 'accessibility') return homeAccessibilityItems.map(link => link.href);
+    if (item.icon === 'accessibility') return [];
     if (item.icon === 'pharmacy') return ['#yakindaki-eczaneler'];
     return [item.href];
   }));
@@ -23,7 +23,11 @@ test('ana sayfa sol menüdeki ulaşım, blog ve araç sırasını kullanır', ()
 
 test('mobilde tüm bağlantılar yalnızca bir kez yer alır ve bölüm satır sonunda açılır', () => {
   const first = [...homeLineItems, ...homeGuideItems, ...homeServiceItems.slice(0, visibleToolCount)];
-  const more = [...homeServiceItems.slice(visibleToolCount), homeContact];
+  const more = [...homeServiceItems.slice(visibleToolCount), ...homeAccessibilityItems, homeContact];
+  assert.deepEqual(more.slice(-4).map(item => item.href), [
+    '/engelsiz-erisim/engelsiz-mekanlar', '/engelsiz-erisim/engelsiz-otoparklar',
+    '/engelsiz-erisim/engelsiz-rota', '/iletisim',
+  ]);
   assert.equal(visibleToolCount % 6, 0);
   assert.ok(Math.abs(first.length - more.length) <= 1);
   assert.equal(new Set([...first, ...more].map(item => item.href)).size, 27);

@@ -7,6 +7,7 @@ import {
 
 import {
   homeLineItems,
+  homeAccessibilityItems,
   homeGuideItems,
   homeServiceItems,
   homeContact,
@@ -81,6 +82,8 @@ export default function HomeActionLinks() {
         <ActionGroup items={homeServiceItems.slice(0, visibleToolCount)} />
         <MoreHomeActions>
           <ActionGroup items={homeServiceItems.slice(visibleToolCount)} />
+          <hr className="my-3 border-slate-200" />
+          <ActionGroup items={homeAccessibilityItems} />
           <hr className="my-3 border-slate-200" />
           <ActionGroup items={[homeContact]} />
         </MoreHomeActions>
