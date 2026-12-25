@@ -19,3 +19,18 @@ test('keeps approximate and selected paths easy to distinguish on the quiet base
   });
   assert.equal(getTransitPathStyle({ size: 'full', dashed: false, highlighted: false, dimmed: true }).route.opacity, 0.3);
 });
+
+test('walking dots have aligned halos, gaps and a stronger active step at either size', () => {
+  for (const size of ['compact', 'full'] as const) {
+    const base = { size, dashed: false, dotted: true };
+    const active = getTransitPathStyle({ ...base, highlighted: true, dimmed: false });
+    const other = getTransitPathStyle({ ...base, highlighted: false, dimmed: true });
+    for (const { route, casing } of [active, other]) {
+      assert.equal(route.dashArray, `0 ${route.weight * 2}`);
+      assert.equal(route.dashArray, casing.dashArray);
+      assert.ok(casing.weight > route.weight && casing.weight < route.weight * 2);
+    }
+    assert.ok(active.route.weight > other.route.weight);
+    assert.ok(active.route.opacity > other.route.opacity);
+  }
+});

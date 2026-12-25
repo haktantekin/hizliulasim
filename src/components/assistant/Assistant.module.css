@@ -203,10 +203,8 @@
   background: #f26101;
   color: white;
 }
-@media (width < 48rem) {
-  :global(body:has(main[data-transit-map-screen] [data-route-visible="true"])) .launch {
-    display: none;
-  }
+:global(body:has(main[data-transit-map-screen] [data-route-visible="true"])) .launch {
+  display: none;
 }
 @media (max-width: 640px), (pointer: coarse) and (max-height: 540px) {
   .launch,

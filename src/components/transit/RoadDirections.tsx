@@ -76,7 +76,7 @@ export default function RoadDirections({destination, name, mode: initialMode, ac
     if (!origin) map.markers.shift();
     if (mode === 'driving') for (const marker of map.markers) delete marker.points[0].mode;
     if (path) {
-      map.segments.push({mode:'walking', coordinates:path.coordinates, color:'#1765ce', dashed:false, highlighted:false});
+      map.segments.push({mode:'walking', coordinates:path.coordinates, color:'#1765ce', dashed:false, dotted:mode === 'walking', highlighted:false});
       if (map.bounds) for (const p of path.coordinates) for (const axis of [0,1]) {
         map.bounds[0][axis] = Math.min(map.bounds[0][axis], p[axis]);
         map.bounds[1][axis] = Math.max(map.bounds[1][axis], p[axis]);

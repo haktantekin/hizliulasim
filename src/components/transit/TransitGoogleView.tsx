@@ -155,15 +155,17 @@ export default function TransitGoogleView({
     const listeners: google.maps.MapsEventListener[] = [];
     const active = model.segments.some(s => s.highlighted);
     for (const segment of model.segments) {
-      const { highlighted, dashed, color, coordinates } = segment;
+      const { highlighted, dashed, dotted, color, coordinates } = segment;
       if (coordinates.length < 2) continue;
       const path = coordinates.map(position);
-      const style = getTransitPathStyle({ size: 'full', highlighted, dashed, dimmed: active && !highlighted });
+      const style = getTransitPathStyle({ size: 'full', highlighted, dashed, dotted, dimmed: active && !highlighted });
       for (const [line, strokeColor, offset] of [[style.casing, '#ffffff', 0], [style.route, color, 1]] as const) {
         overlays.push(new google.maps.Polyline({
-          map, path, strokeColor, clickable: false, strokeWeight: line.weight, strokeOpacity: dashed ? 0 : line.opacity,
+          map, path, strokeColor, clickable: false, strokeWeight: line.weight, strokeOpacity: dashed || dotted ? 0 : line.opacity,
           zIndex: (highlighted ? 10 : 4) + offset,
-          icons: dashed ? [{ icon: { path: 'M 0,-1 0,1', scale: 6, strokeColor, strokeOpacity: line.opacity,
+          icons: dotted ? [{ icon: { path: google.maps.SymbolPath.CIRCLE, scale: line.weight / 2,
+            fillColor: strokeColor, fillOpacity: line.opacity, strokeWeight: 0 }, offset: '0px', repeat: `${style.route.weight * 2}px` }]
+            : dashed ? [{ icon: { path: 'M 0,-1 0,1', scale: 6, strokeColor, strokeOpacity: line.opacity,
             strokeWeight: line.weight }, offset: '6px', repeat: '22px' }] : undefined,
         }));
       }

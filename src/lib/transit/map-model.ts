@@ -10,6 +10,7 @@ export interface TransitMapSegment {
   coordinates: Coordinate[];
   color: string;
   dashed: boolean;
+  dotted?: boolean;
   highlighted: boolean;
 }
 
@@ -156,24 +157,33 @@ export function buildWalkingEndpointMapModel(origin: PlannerLocation, destinatio
 }
 
 export function buildTransitMapModel(itinerary: TransitItinerary, selectedStep: number | null = null, turn?: WalkingTurn): TransitMapModel {
-  const segments = itinerary.steps.map(({ mode, geometry, geometryQuality }, index) => ({
+  const segments: TransitMapSegment[] = itinerary.steps.map(({ mode, geometry, geometryQuality }, index) => ({
     mode,
     coordinates: geometry,
     color: getModePresentation(mode).color,
     dashed: geometryQuality === 'approximate',
+    dotted: mode === 'walking' && geometryQuality === 'exact',
     highlighted: index === selectedStep,
   }));
   const activeSegment = selectedStep === null ? undefined : segments[selectedStep];
   const endpoints = selectedStep === null ? [] : stepEndpoints(itinerary.steps[selectedStep]);
   const markers = buildMarkers(itinerary, endpoints);
   let focusedBounds = activeSegment ? getBounds([activeSegment], endpoints) : null;
-  if (activeSegment?.mode === 'walking' && turn && turn.start >= 0 && turn.end > turn.start && turn.end < activeSegment.coordinates.length) {
-    const coordinates = activeSegment.coordinates.slice(turn.start, turn.end + 1);
-    activeSegment.highlighted = false;
+  if (selectedStep !== null && activeSegment?.dotted && turn && turn.start >= 0 && turn.end > turn.start && turn.end < activeSegment.coordinates.length) {
+    const line = activeSegment.coordinates;
+    // A one-metre departure can disappear under the pin. Show the exit direction too.
+    const end = turn.meters < 6 ? Math.min(turn.end + 1, line.length - 1) : turn.end;
+    const coordinates = line.slice(turn.start, end + 1);
+    // Split at the turn so the muted dots never fill the active line's gaps.
+    const before = line.slice(0, turn.start + 1);
+    const after = line.slice(end);
+    const parts: TransitMapSegment[] = [];
+    if (before.length > 1) parts.push({ ...activeSegment, coordinates: before, color: '#788599', highlighted: false });
+    if (after.length > 1) parts.push({ ...activeSegment, coordinates: after, highlighted: false });
     const current = { ...activeSegment, coordinates, highlighted: true };
-    segments.push(current);
+    segments.splice(selectedStep, 1, ...parts, current);
     // For short walks show the stop as well as the current street.
-    if (selectedStep !== null && itinerary.steps[selectedStep].distanceMeters > 200) {
+    if (itinerary.steps[selectedStep].distanceMeters > 200) {
       focusedBounds = getBounds([current], []);
     }
   }

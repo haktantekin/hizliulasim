@@ -35,7 +35,7 @@ const startupTimeout = 12_000;
 type PointLayer = (typeof pointLayers)[number];
 type RouteProperties = {
   color: string;
-  dashed: boolean;
+  pattern: 'solid' | 'dashed' | 'dotted';
   highlighted: boolean;
   casingWidth: number;
   casingOpacity: number;
@@ -200,18 +200,20 @@ function addRouteLayers(map: MapboxMap) {
   // Draw the active section above the rest of the itinerary, including its outline.
   for (const highlighted of [false, true]) {
     for (const casing of [true, false]) {
-      for (const dashed of [false, true]) {
+      for (const pattern of ['solid', 'dashed', 'dotted'] as const) {
         map.addLayer({
-          id: `${routeSource}-${highlighted}-${casing}-${dashed}`,
+          id: `${routeSource}-${highlighted}-${casing}-${pattern}`,
           type: 'line',
           source: routeSource,
-          filter: ['all', ['==', ['get', 'highlighted'], highlighted], ['==', ['get', 'dashed'], dashed]],
+          filter: ['all', ['==', ['get', 'highlighted'], highlighted], ['==', ['get', 'pattern'], pattern]],
           layout: { 'line-cap': 'round', 'line-join': 'round' },
           paint: {
             'line-color': casing ? '#ffffff' : ['get', 'color'],
             'line-width': ['get', casing ? 'casingWidth' : 'routeWidth'],
             'line-opacity': ['get', casing ? 'casingOpacity' : 'routeOpacity'],
-            ...(dashed && { 'line-dasharray': casing ? [1.25, 0.9] : [2, 1.4] }),
+            ...(pattern === 'dashed' && { 'line-dasharray': casing ? [1.25, 0.9] : [2, 1.4] }),
+            // Mapbox measures intervals in line widths. The halo is 1.5 times wider.
+            ...(pattern === 'dotted' && { 'line-dasharray': [0, casing ? 2 / 1.5 : 2] }),
           },
         });
       }
@@ -278,13 +280,13 @@ function routeFeatures(model: TransitMapModel | null): FeatureCollection<LineStr
   return {
     type: 'FeatureCollection',
     features: segments.filter(({ coordinates }) => coordinates.length >= 2).map((segment) => {
-      const { color, coordinates, dashed, highlighted } = segment;
-      const { casing, route } = getTransitPathStyle({ size: 'full', dashed, highlighted, dimmed: hasActiveSegment && !highlighted });
+      const { color, coordinates, dashed, dotted, highlighted } = segment;
+      const { casing, route } = getTransitPathStyle({ size: 'full', dashed, dotted, highlighted, dimmed: hasActiveSegment && !highlighted });
       return {
         type: 'Feature',
         geometry: { type: 'LineString', coordinates: coordinates.map(longitudeLatitude) },
         properties: {
-          color, dashed, highlighted,
+          color, pattern: dotted ? 'dotted' : dashed ? 'dashed' : 'solid', highlighted,
           casingWidth: casing.weight, casingOpacity: casing.opacity,
           routeWidth: route.weight, routeOpacity: route.opacity,
         },

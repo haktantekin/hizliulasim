@@ -50,7 +50,16 @@ test('highlight the selected street, preserve the rest and return to the complet
   const second = buildTransitMapModel(itinerary, 0, path.turns![1]);
   assert.deepEqual(first.segments.filter(s => s.highlighted).map(s => s.coordinates), [path.coordinates.slice(0, 3)]);
   assert.deepEqual(second.segments.filter(s => s.highlighted).map(s => s.coordinates), [path.coordinates.slice(2)]);
-  assert.deepEqual(second.segments[0].coordinates, path.coordinates);
+  assert.ok(first.segments.every(segment => segment.dotted && !segment.dashed));
+  assert.equal(first.hasApproximateGeometry, false);
+  assert.deepEqual(first.segments.find(s => !s.highlighted)?.coordinates, path.coordinates.slice(2));
+  assert.deepEqual(second.segments.find(s => !s.highlighted)?.coordinates, path.coordinates.slice(0, 3));
+  assert.notEqual(second.segments[0].color, second.segments[1].color);
+  const tiny = buildTransitMapModel(itinerary, 0, { start: 0, end: 1, meters: 1, instruction: 'Devam et' });
+  assert.deepEqual(tiny.segments.find(s => s.highlighted)?.coordinates, path.coordinates.slice(0, 3));
+  const approximate = buildTransitMapModel({ ...itinerary, steps: [{ ...leg, geometryQuality: 'approximate' }] }, 0);
+  assert.equal(approximate.segments[0].dotted, false);
+  assert.equal(approximate.segments[0].dashed, true);
   assert.deepEqual(buildTransitMapModel(itinerary, null).bounds, [[41, 29], [41.002, 29.001]]);
   assert.equal(buildTransitMapModel(itinerary, null).segments.length, 1);
 });

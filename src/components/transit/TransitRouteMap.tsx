@@ -132,9 +132,9 @@ export function drawLeafletTransitRoute(
   const segments = activeSegment
     ? [...model.segments.filter(({ highlighted }) => !highlighted), activeSegment]
     : model.segments;
-  for (const { coordinates, color, dashed, highlighted } of segments) {
+  for (const { coordinates, color, dashed, dotted, highlighted } of segments) {
     if (coordinates.length < 2) continue;
-    const style = getTransitPathStyle({ size, dashed, highlighted, dimmed: Boolean(activeSegment) && !highlighted });
+    const style = getTransitPathStyle({ size, dashed, dotted, highlighted, dimmed: Boolean(activeSegment) && !highlighted });
     leaflet.polyline(coordinates, { ...style.casing, interactive: false }).addTo(group);
     leaflet.polyline(coordinates, { color, ...style.route, interactive: false }).addTo(group);
   }

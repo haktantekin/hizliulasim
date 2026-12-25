@@ -53,7 +53,7 @@ import TransitSavedShortcuts, { TransitSavedPanel, type TransitSavedPanelView } 
 import TransitSummary from './TransitSummary';
 import { useHasOfflineTransitRoute } from './useHasOfflineTransitRoute';
 import { useTransitJourney } from './useTransitJourney';
-import { useJourneyWalk } from './useJourneyWalk';
+import { useJourneyWalk, usePlannedWalks } from './useJourneyWalk';
 import { useTransitLiveJourneyShare } from './useTransitLiveJourneyShare';
 import { useTransitLocationLookup } from './useTransitLocationLookup';
 import { useSavedTransit } from './useSavedTransit';
@@ -325,17 +325,22 @@ function PlannerControls({
   const [overview, setOverview] = useState(false);
   const stepIndex = journeyStep?.stepIndex ?? null;
   const currentStep = stepIndex === null ? undefined : journey.itinerary?.steps[stepIndex];
-  const walk = useJourneyWalk(mapAllowed && !waitingForMap ? currentStep : undefined, journey.position, useGoogle && !mapboxRoute);
+  const itinerary = journey.itinerary ?? activeItinerary;
+  const canDrawWalks = !compact && mapAllowed && !waitingForMap;
+  const googleWalks = useGoogle && !mapboxRoute;
+  const plannedWalks = usePlannedWalks(canDrawWalks ? itinerary : null, googleWalks);
+  const walk = useJourneyWalk(canDrawWalks ? currentStep : undefined, journey.position, googleWalks, plannedWalks);
   const path = walk?.path;
   const mapItinerary = useMemo(() => {
-    const itinerary = journey.itinerary ?? activeItinerary;
-    if (!itinerary || !path || stepIndex === null) return itinerary;
+    if (!itinerary || (!path && !plannedWalks)) return itinerary;
     // Keep the original fare, offline itinerary and shared journey independent of map guidance.
-    const steps = itinerary.steps.map((step, i) => i === stepIndex && step.kind === 'walk'
-      ? { ...step, geometry: path.coordinates, geometryQuality: 'exact' as const, distanceMeters: path.meters }
-      : step);
+    const steps = itinerary.steps.map((step, i) => {
+      if (step.kind !== 'walk') return step;
+      const street = i === stepIndex && path ? path : plannedWalks?.get(step);
+      return street ? { ...step, geometry: street.coordinates, geometryQuality: 'exact' as const, distanceMeters: street.meters } : step;
+    });
     return { ...itinerary, steps };
-  }, [journey.itinerary, activeItinerary, path, stepIndex]);
+  }, [itinerary, path, stepIndex, plannedWalks]);
   const showRouteResult = !nearbyAnchor && !journeyStep && !savedPanel && !showPharmacyList;
   const mobilePlannerOpen = plannerRequested && (!activeItinerary || editingItinerary === activeItinerary);
   const showMobileRouteResult = Boolean(showRouteResult && !mobilePlannerOpen && activeItinerary && hiddenMobileItinerary !== activeItinerary);
