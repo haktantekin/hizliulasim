@@ -121,6 +121,7 @@ export function useTransitJourney(itinerary: TransitItinerary | null, requestRem
           if (code === 1) stopWatching();
           setRun((current) => current?.source === trackingSource ? {
             ...current,
+            position: null,
             status: code === 1 ? 'Konum izni kapalı. Adımları düğmelerle ilerletebilirsiniz.' : locationUnavailable,
           } : current);
         },

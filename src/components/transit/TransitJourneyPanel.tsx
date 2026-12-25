@@ -1,8 +1,10 @@
 'use client';
 
-import { ArrowLeft, ArrowRight, Navigation, Share2, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Map, Navigation, Share2, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
+import { formatTransitDistance } from '@/lib/transit/distance';
 import type { JourneyBoardingDetails } from '@/lib/transit/journey';
+import type { JourneyWalkGuide } from './useJourneyWalk';
 import TransitLiveJourneyShareControls, { type JourneyShareControls } from './TransitLiveJourneyShareControls';
 
 interface TransitJourneyPanelProps {
@@ -22,7 +24,12 @@ interface TransitJourneyPanelProps {
   alightingChoices?: { previous?: { name: string }; next?: { name: string } };
   onChangeAlighting: (direction: 'previous' | 'next') => void;
   replanning: boolean;
-  share: JourneyShareControls;
+  share?: JourneyShareControls;
+  walk: JourneyWalkGuide | null;
+  destination?: string;
+  overview: boolean;
+  onToggleMap?: () => void;
+  notices?: string[];
 }
 
 const alightingDirections = [
@@ -42,15 +49,57 @@ function BoardingStopName({ name, code }: JourneyBoardingDetails['board']) {
   );
 }
 
+function WalkDirections({ walk }: { walk: JourneyWalkGuide }) {
+  const { path, turn, index, select, meters, tracking, liveIndex } = walk;
+  if (!path?.turns?.length || !turn) {
+    return <p className="mt-1 text-xs text-gray-600">{path === undefined
+      ? 'Yürüyüş yolu hesaplanıyor…' : 'Sokak tarifi alınamadı. Planlanan yürüyüşü takip ediyorsun.'}</p>;
+  }
+  const next = path.turns[index + 1];
+  const button = 'grid size-9 shrink-0 place-items-center rounded-lg bg-white text-brand-dark-blue disabled:opacity-35';
+  return (
+    <div className="mt-1.5 rounded-xl border border-blue-100 bg-blue-50 px-2.5 py-2 text-brand-dark-blue">
+      <div className="flex items-center justify-between gap-1">
+        <div className="text-xs font-medium tabular-nums">
+          {tracking && index === liveIndex ? 'Konumundan' : 'Yürüyüş'} · {index + 1}/{path.turns.length}
+          <strong className="block text-sm">{formatTransitDistance(meters ?? turn.meters)}</strong>
+        </div>
+        {tracking && index !== liveIndex && (
+          <button type="button" onClick={() => select(liveIndex)} className="text-xs font-semibold underline">Konumuma dön</button>
+        )}
+        {path.turns.length > 1 && (
+          <div className="flex gap-1.5">
+            <button aria-label="Önceki yürüyüş yönü" type="button" className={button} disabled={!index} onClick={() => select(index - 1)}>
+              <ChevronLeft aria-hidden="true" className="size-5" />
+            </button>
+            <button aria-label="Sonraki yürüyüş yönü" type="button" className={button} disabled={!next} onClick={() => select(index + 1)}>
+              <ChevronRight aria-hidden="true" className="size-5" />
+            </button>
+          </div>
+        )}
+      </div>
+      <p className="mt-1 text-sm leading-snug font-bold wrap-break-word">{turn.instruction}</p>
+      {next && <p className="mt-1 text-xs leading-snug text-gray-700 wrap-break-word"><span className="font-semibold">Sonra</span> · {next.instruction}</p>}
+    </div>
+  );
+}
+
 export default function TransitJourneyPanel({
   stepNumber, stepCount, title, detail, boarding, status, complete, canGoBack, onBack, onAdvance, advanceLabel, advanceDisabled, onStop,
-  alightingChoices, onChangeAlighting, replanning, share,
+  alightingChoices, onChangeAlighting, replanning, share, walk, destination, overview, onToggleMap, notices,
 }: TransitJourneyPanelProps) {
   const headingId = useId();
   const shareId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const [shareOpen, setShareOpen] = useState(false);
-  const sharing = share.phase === 'active';
+  const sharing = share?.phase === 'active';
+  const scrollArea = useRef<HTMLDivElement>(null);
+  const walkTitle = boarding ? `${boarding.board.name} durağına yürü`
+    : destination && destination !== 'Hedef' ? `${destination} yönünde yürü` : title;
+  const info = [...new Set([...(notices ?? []), walk?.path?.copyright, ...(walk?.path?.warnings ?? [])].filter(Boolean))];
+  useEffect(() => {
+    scrollArea.current?.scrollTo(0, 0);
+  }, [stepNumber, complete]);
 
   useEffect(() => {
     heading.current?.focus({ preventScroll: true });
@@ -61,17 +110,21 @@ export default function TransitJourneyPanel({
       <header className="flex items-center gap-2 border-b border-gray-100 px-3 py-1.5 text-brand-dark-blue">
         <Navigation aria-hidden="true" className="size-4 shrink-0" />
         <h2 ref={heading} id={headingId} tabIndex={-1} className="min-w-0 flex-1 rounded-sm text-sm leading-tight font-bold focus-visible:outline-2 focus-visible:outline-brand-soft-blue">
-          Yolculuk takibi
+          {complete ? 'Yolculuk takibi' : <><span className="sr-only">Yolculuk takibi </span>Adım {stepNumber} / {stepCount}</>}
         </h2>
         {!complete && (
           <>
-            <span className="shrink-0 text-xs text-gray-600 tabular-nums">Adım {stepNumber} / {stepCount}</span>
-            <button type="button" aria-label={sharing ? 'Canlı paylaşım açık' : 'Canlı yolculuğu paylaş'}
+            {onToggleMap && (
+              <button type="button" onClick={onToggleMap} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-blue-50 px-2 text-xs font-semibold">
+                <Map aria-hidden="true" className="size-4" />{overview ? 'Adıma dön' : 'Tüm rota'}
+              </button>
+            )}
+            {share && <button type="button" aria-label={sharing ? 'Canlı paylaşım açık' : 'Canlı yolculuğu paylaş'}
               aria-expanded={shareOpen} aria-controls={shareId} onClick={() => setShareOpen((open) => !open)}
               className={`relative grid size-9 shrink-0 place-items-center rounded-lg hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-brand-soft-blue ${sharing ? 'bg-blue-100' : ''}`}>
               <Share2 aria-hidden="true" className="size-4" />
               {sharing && <span aria-hidden="true" className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-emerald-600" />}
-            </button>
+            </button>}
             <button type="button" aria-label="Yolculuğu bitir" title="Yolculuğu bitir" onClick={onStop}
               className="grid size-10 shrink-0 place-items-center rounded-lg hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-brand-soft-blue">
               <X aria-hidden="true" className="size-5" />
@@ -80,13 +133,15 @@ export default function TransitJourneyPanel({
         )}
       </header>
 
-      <div className="min-h-0 overflow-y-auto overscroll-contain px-3 py-2.5">
+      <div ref={scrollArea} className="min-h-0 overflow-y-auto overscroll-contain px-3 py-2.5">
         <div id={shareId} hidden={complete || !shareOpen} className="mb-2">
-          {shareOpen && !complete && <TransitLiveJourneyShareControls share={share} />}
+          {share && shareOpen && !complete && <TransitLiveJourneyShareControls share={share} />}
         </div>
         <div role="status" aria-live="polite" aria-atomic="true">
-          <p className="text-base leading-snug font-bold text-brand-dark-blue wrap-break-word">{title}</p>
-          {detail && <p className="mt-1 text-sm leading-snug text-gray-700 wrap-break-word">{detail}</p>}
+          <p className="text-base leading-snug font-bold text-brand-dark-blue wrap-break-word">{walk ? walkTitle : title}</p>
+          {walk && <WalkDirections walk={walk} />}
+          {walk && boarding && <p className="mt-1.5 text-sm text-gray-700">Durakta {boarding.headsign && `${boarding.headsign} yönündeki `}<strong>{boarding.lineCode}</strong> hattına bin.</p>}
+          {detail && !walk?.path && <p className="mt-1 text-sm leading-snug text-gray-700 wrap-break-word">{detail}</p>}
           {boarding && (
             <dl aria-label="Biniş ve aktarma bilgileri" className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2.5 gap-y-1 rounded-lg border border-blue-100 bg-blue-50/50 px-2.5 py-2 text-sm leading-snug text-brand-dark-blue">
               <dt className="text-xs font-medium text-gray-600">Biniş</dt>
@@ -100,6 +155,7 @@ export default function TransitJourneyPanel({
             </dl>
           )}
           {status && <p className="mt-1 text-xs leading-snug text-gray-600 wrap-break-word">{status}</p>}
+          {info.map((notice) => <p key={notice} className="mt-1 text-xs text-gray-600">{notice}</p>)}
         </div>
         {(alightingChoices?.previous || alightingChoices?.next) && (
           <div role="group" aria-label="İniş durağını değiştir" className="mt-2 flex flex-wrap gap-1.5">

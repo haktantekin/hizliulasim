@@ -251,7 +251,7 @@ function frameTransitOverview(map: MapboxMap, insets: TransitMapInsets) {
 
 function fitTransitRoute(map: MapboxMap, [southWest, northEast]: NonNullable<TransitMapModel['bounds']>, insets: TransitMapInsets) {
   map.fitBounds([longitudeLatitude(southWest), longitudeLatitude(northEast)], {
-    padding: getCameraPadding(map, insets, 36), maxZoom: 16, duration: 0, retainPadding: false,
+    padding: getCameraPadding(map, insets, 36), maxZoom: 18, linear: true, duration: 0, retainPadding: false,
   });
 }
 
@@ -373,6 +373,7 @@ export default function TransitMapboxView({
           container,
           accessToken,
           style: 'mapbox://styles/mapbox/light-v11',
+          projection: 'mercator',
           language: 'tr',
           center: longitudeLatitude(TRANSIT_EXPLORE_CENTER),
           zoom: overviewZoom(container.clientWidth, latestInsets.current),

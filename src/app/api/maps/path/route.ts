@@ -8,7 +8,8 @@ export async function POST(request: Request) {
   if (!validRoadPoint(body?.origin) || !validRoadPoint(body?.destination)
     || !['walking', 'driving'].includes(body.mode)) return new Response(null, { status: 400 });
   try {
-    const path = await roadPath(body.origin, body.destination, body.mode, body.google === true, request.signal);
+    const path = await roadPath(body.origin, body.destination, body.mode, body.google === true, request.signal,
+      body.guidance === true && body.mode === 'walking');
     return Response.json(path, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch {
     return Response.json({ error: 'Rota alınamadı.' }, { status: 503 });

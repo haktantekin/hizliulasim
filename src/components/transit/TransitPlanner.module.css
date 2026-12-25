@@ -40,6 +40,22 @@
 }
 
 @media (width < 48rem) {
+  /* One scroll surface, including the fare and actions, even in a short WebView. */
+  .results[aria-label][data-mobile-hidden="false"] {
+    display: block;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    touch-action: pan-y;
+  }
+
+  .results[data-expanded="true"] {
+    max-height: min(60dvh, 32rem);
+  }
+
+  .singleResult[data-route-visible="true"] {
+    max-height: min(48dvh, 26rem);
+  }
+
   .results[data-mobile-hidden="true"] {
     display: none;
   }

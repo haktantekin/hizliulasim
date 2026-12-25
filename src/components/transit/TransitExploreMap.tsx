@@ -11,6 +11,7 @@ import { emitTransitActivity } from '@/lib/activityEvent';
 import { requestCurrentPosition } from '@/lib/browserGeolocation';
 import type { TransitItinerary } from '@/lib/transit/contracts';
 import { buildTransitMapModel, buildWalkingEndpointMapModel } from '@/lib/transit/map-model';
+import type { WalkingTurn } from '@/lib/maps/road';
 import type { PlannerLocation } from '@/lib/transit/share-url';
 import type { TransitCmsPointLayer } from '@/lib/transit/points';
 import TransitMapMenu, { type TransitMapMenuProps } from './TransitMapMenu';
@@ -62,6 +63,7 @@ interface TransitExploreMapProps {
   accessToken?: string;
   itinerary: TransitItinerary | null;
   selectedStep: number | null;
+  walkingTurn?: WalkingTurn;
   journeyPosition: TransitMapPosition | null;
   mapInsets?: TransitMapInsets;
   mapMenu: Omit<TransitMapMenuProps, 'showGuides' | 'showToilets' | 'showPharmacies' | 'showRestaurants' | 'showParking' | 'showFuel' | 'showLibrary' | 'onToggleLibrary' | 'showMarket' | 'onToggleMarket' | 'showTaxi' | 'onToggleTaxi' | 'showBread' | 'onToggleBread' | 'showWifi' | 'onToggleWifi' | 'showCargo' | 'onToggleCargo' | 'showAtms' | 'showClinics' | 'onToggleAtms' | 'onToggleClinics' | 'onToggleFuel' | 'onToggleGuides' | 'onToggleToilets' | 'onTogglePharmacies' | 'onToggleRestaurants' | 'onToggleParking' | 'nearbyDisabled' | 'onToggleNearby'> & {
@@ -86,7 +88,7 @@ interface TransitExploreMapProps {
 const toolButton = 'grid size-10 shrink-0 place-items-center rounded-xl bg-white text-brand-dark-blue shadow-md ring-1 ring-slate-900/10 transition-colors hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue disabled:cursor-wait disabled:text-gray-400';
 
 export default function TransitExploreMap({
-  google, onGoogleReady, onGoogleUnavailable, accessToken, itinerary, selectedStep, journeyPosition, onSelectDestination, onOpenNearby, nearbyButtonRef,
+  google, onGoogleReady, onGoogleUnavailable, accessToken, itinerary, selectedStep, walkingTurn, journeyPosition, onSelectDestination, onOpenNearby, nearbyButtonRef,
   mapInsets = EMPTY_TRANSIT_MAP_INSETS, mapMenu, pharmacyPoints, showPharmacyList, pharmacyFocus,
   onTogglePharmacies, onClearPharmacyFocus,
   startWithToilets, startWithFuel, startWithParking, initialDirectory, sharedWalkingEndpoints,
@@ -102,10 +104,10 @@ export default function TransitExploreMap({
     [guides.points, toilets.points, restaurants.points, parking.points, fuel.points, library.points, market.points, taxi.points, bread.points, wifi.points, cargo.points, atms.points, clinics.points, pharmacyPoints]);
   const { origin, destination } = sharedWalkingEndpoints ?? {};
   const model = useMemo(() => {
-    if (itinerary) return buildTransitMapModel(itinerary, selectedStep);
+    if (itinerary) return buildTransitMapModel(itinerary, selectedStep, walkingTurn);
     // Keep both endpoints visible while a shared route is loading.
     return origin && destination ? buildWalkingEndpointMapModel(origin, destination) : null;
-  }, [itinerary, selectedStep, origin, destination]);
+  }, [itinerary, selectedStep, walkingTurn, origin, destination]);
   const [leafletUnavailable, setLeafletUnavailable] = useState(false);
   const [controls, setControls] = useState<TransitMapControls | null>(null);
   const mapOpened = useRef(false);

@@ -1,6 +1,7 @@
 import type { Coordinate, TransitBoardingPoint, TransitItinerary, TransitLeg, TransitMode } from './contracts.ts';
 import { getCanonicalStopHref, getModePresentation } from './presentation.ts';
 import type { PlannerLocation } from './share-url.ts';
+import type { WalkingTurn } from '../maps/road.ts';
 
 type MarkerRole = TransitBoardingPoint['role'];
 
@@ -154,7 +155,7 @@ export function buildWalkingEndpointMapModel(origin: PlannerLocation, destinatio
   };
 }
 
-export function buildTransitMapModel(itinerary: TransitItinerary, selectedStep: number | null = null): TransitMapModel {
+export function buildTransitMapModel(itinerary: TransitItinerary, selectedStep: number | null = null, turn?: WalkingTurn): TransitMapModel {
   const segments = itinerary.steps.map(({ mode, geometry, geometryQuality }, index) => ({
     mode,
     coordinates: geometry,
@@ -165,7 +166,17 @@ export function buildTransitMapModel(itinerary: TransitItinerary, selectedStep: 
   const activeSegment = selectedStep === null ? undefined : segments[selectedStep];
   const endpoints = selectedStep === null ? [] : stepEndpoints(itinerary.steps[selectedStep]);
   const markers = buildMarkers(itinerary, endpoints);
-  const focusedBounds = activeSegment ? getBounds([activeSegment], endpoints) : null;
+  let focusedBounds = activeSegment ? getBounds([activeSegment], endpoints) : null;
+  if (activeSegment?.mode === 'walking' && turn && turn.start >= 0 && turn.end > turn.start && turn.end < activeSegment.coordinates.length) {
+    const coordinates = activeSegment.coordinates.slice(turn.start, turn.end + 1);
+    activeSegment.highlighted = false;
+    const current = { ...activeSegment, coordinates, highlighted: true };
+    segments.push(current);
+    // For short walks show the stop as well as the current street.
+    if (selectedStep !== null && itinerary.steps[selectedStep].distanceMeters > 200) {
+      focusedBounds = getBounds([current], []);
+    }
+  }
   return {
     segments,
     markers,

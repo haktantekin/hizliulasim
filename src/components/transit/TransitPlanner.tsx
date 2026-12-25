@@ -53,6 +53,7 @@ import TransitSavedShortcuts, { TransitSavedPanel, type TransitSavedPanelView } 
 import TransitSummary from './TransitSummary';
 import { useHasOfflineTransitRoute } from './useHasOfflineTransitRoute';
 import { useTransitJourney } from './useTransitJourney';
+import { useJourneyWalk } from './useJourneyWalk';
 import { useTransitLiveJourneyShare } from './useTransitLiveJourneyShare';
 import { useTransitLocationLookup } from './useTransitLocationLookup';
 import { useSavedTransit } from './useSavedTransit';
@@ -219,7 +220,8 @@ function PlannerControls({
   const mapAllowed = consent === 'accepted';
   const startWithPharmacies = !compact && !initialShortcut && initialPharmaciesOpen === true;
   const { screenRef, searchRef, resultsRef, insets, navigationOffset } = useMapOverlayInsets(!compact);
-  const [mobilePlannerOpen, setMobilePlannerOpen] = useState(() => !initialShortcut && !startWithPharmacies && !initialDirectory);
+  const [plannerRequested, setMobilePlannerOpen] = useState(() => !initialShortcut && !startWithPharmacies && !initialDirectory);
+  const [editingItinerary, setEditingItinerary] = useState<TransitRouteItinerary | null>(null);
   const [tipPreview, setTipPreview] = useState<TipTarget>();
   const [mapMenuSlot, setMapMenuSlot] = useState<HTMLDivElement | null>(null);
   const [hiddenMobileItinerary, setHiddenMobileItinerary] = useState<TransitRouteItinerary | null>(null);
@@ -316,12 +318,28 @@ function PlannerControls({
     if (!remaining) throw new TransitRouteError('NO_ROUTE');
     return remaining;
   }, [destination.value, preference, travelMode]);
-  const journey = useTransitJourney(compact || googleRoute || mapboxRoute ? null : activeItinerary, requestRemainingRoute);
-  const journeyShare = useTransitLiveJourneyShare(journey.shareSource, journey.getShareSnapshot);
+  const journey = useTransitJourney(compact ? null : activeItinerary, requestRemainingRoute);
+  const providerRoute = googleRoute || mapboxRoute;
+  const journeyShare = useTransitLiveJourneyShare(providerRoute ? null : journey.shareSource, journey.getShareSnapshot);
   const journeyStep = journey.description;
+  const [overview, setOverview] = useState(false);
+  const stepIndex = journeyStep?.stepIndex ?? null;
+  const currentStep = stepIndex === null ? undefined : journey.itinerary?.steps[stepIndex];
+  const walk = useJourneyWalk(mapAllowed && !waitingForMap ? currentStep : undefined, journey.position, useGoogle && !mapboxRoute);
+  const path = walk?.path;
+  const mapItinerary = useMemo(() => {
+    const itinerary = journey.itinerary ?? activeItinerary;
+    if (!itinerary || !path || stepIndex === null) return itinerary;
+    // Keep the original fare, offline itinerary and shared journey independent of map guidance.
+    const steps = itinerary.steps.map((step, i) => i === stepIndex && step.kind === 'walk'
+      ? { ...step, geometry: path.coordinates, geometryQuality: 'exact' as const, distanceMeters: path.meters }
+      : step);
+    return { ...itinerary, steps };
+  }, [journey.itinerary, activeItinerary, path, stepIndex]);
   const showRouteResult = !nearbyAnchor && !journeyStep && !savedPanel && !showPharmacyList;
-  const showMobileRouteResult = Boolean(showRouteResult && activeItinerary && hiddenMobileItinerary !== activeItinerary);
-  const canStartJourney = Boolean(!googleRoute && !mapboxRoute && activeItinerary?.steps.length);
+  const mobilePlannerOpen = plannerRequested && (!activeItinerary || editingItinerary === activeItinerary);
+  const showMobileRouteResult = Boolean(showRouteResult && !mobilePlannerOpen && activeItinerary && hiddenMobileItinerary !== activeItinerary);
+  const canStartJourney = Boolean(activeItinerary?.steps.length);
   const canSaveOffline = Boolean(!googleRoute && !mapboxRoute && activeItinerary?.steps.length && origin.value && destination.value);
   const offlineSaveStatus = offlineSave?.itinerary === activeItinerary && (offlineSave.status !== 'saved' || hasOfflineRoute)
     ? offlineSave.status
@@ -502,6 +520,7 @@ function PlannerControls({
   function toggleMobilePlanner() {
     setMobilePlannerOpen(!mobilePlannerOpen);
     if (!mobilePlannerOpen) {
+      setEditingItinerary(activeItinerary);
       setNearbyAnchor(null);
       setSavedPanel(null);
       setPharmacyView((current) => current === 'list' ? 'map' : current);
@@ -522,6 +541,7 @@ function PlannerControls({
     if (showMobileRouteResult) {
       closeMobileRouteResult();
     } else {
+      setMobilePlannerOpen(false);
       setHiddenMobileItinerary(null);
       setNearbyAnchor(null);
       setSavedPanel(null);
@@ -530,6 +550,8 @@ function PlannerControls({
   }
 
   function startJourney() {
+    setOverview(false);
+    resultsRef.current?.scrollTo(0, 0);
     setMobilePlannerOpen(false);
     setPharmacyFocus(null);
     journey.start();
@@ -553,6 +575,7 @@ function PlannerControls({
 
   function collapseMobileDetails() {
     if (!compact && !window.matchMedia(TRANSIT_MAP_DESKTOP_QUERY).matches) {
+      resultsRef.current?.scrollTo(0, 0);
       setDetailsOpen(false);
       detailsToggle.current?.focus({ preventScroll: true });
     }
@@ -810,7 +833,9 @@ function PlannerControls({
           </div>
         )}
         <section ref={resultsRef} aria-label={showRouteResult ? 'Rota sonucu' : undefined}
-          data-mobile-hidden={!showMobileRouteResult && !savedPanel && !nearbyAnchor && !journeyStep && !showPharmacyList}
+          data-route-visible={showMobileRouteResult || !!journeyStep}
+          data-expanded={showMobileRouteResult && detailsOpen}
+          data-mobile-hidden={!showMobileRouteResult && !savedPanel && !nearbyAnchor && (!journeyStep || mobilePlannerOpen) && !showPharmacyList}
           className={`${styles.results} ${showRouteResult ? (hasRouteActions ? styles.withJourneyStart : '') : styles.singleResult} rounded-2xl border border-gray-200 bg-white shadow-lg`}>
           {savedPanel && (
             <TransitSavedPanel
@@ -876,7 +901,12 @@ function PlannerControls({
               onBack={journey.back}
               onAdvance={journey.advance}
               onStop={stopJourney}
-              share={journeyShare}
+              share={providerRoute ? undefined : journeyShare}
+              walk={walk}
+              destination={destination.value?.name}
+              overview={overview}
+              onToggleMap={mapAllowed ? () => setOverview(!overview) : undefined}
+              notices={providerRoute ? journey.itinerary?.metadata.notices : undefined}
             />
           )}
           {showRouteResult && summary && (
@@ -921,7 +951,7 @@ function PlannerControls({
             </div>
           )}
           {showRouteResult && result && (
-            <div id={detailsId} className={`${detailsOpen ? 'block' : 'hidden'} min-h-0 overflow-y-auto overscroll-contain p-3 pt-0 md:block md:pt-3`}>
+            <div id={detailsId} className={`${detailsOpen ? 'block' : 'hidden'} min-h-0 p-3 pt-0 md:block md:overflow-y-auto md:overscroll-contain md:pt-3`}>
               {result}
             </div>
           )}
@@ -932,8 +962,9 @@ function PlannerControls({
         google={useGoogle && !mapboxRoute}
         onGoogleReady={onGoogleReady}
         onGoogleUnavailable={onGoogleUnavailable}
-        itinerary={journey.itinerary ?? activeItinerary}
-        selectedStep={journeyStep ? journeyStep.stepIndex : route.kind === 'success' ? route.selectedStep : null}
+        itinerary={mapItinerary}
+        selectedStep={journeyStep ? (overview ? null : stepIndex) : route.kind === 'success' ? route.selectedStep : null}
+        walkingTurn={overview ? undefined : walk?.turn}
         journeyPosition={journey.position}
         pharmacyPoints={pharmacyPoints}
         showPharmacyList={showPharmacyList}

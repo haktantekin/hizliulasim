@@ -92,3 +92,54 @@ test('route quota exhausted or upstream Google quota error both use Mapbox', asy
   assert.equal((await path()).provider, 'mapbox');
   assert.deepEqual(calls.slice(1), ['example.org', 'maps.googleapis.com', 'api.mapbox.com']);
 });
+
+test('walking guidance requests Turkish steps, joins street shapes and skips the arrival marker', async t => {
+  const previous = process.env;
+  t.after(() => { process.env = previous; });
+  process.env = { ...previous, MAPBOX_PUBLIC_ACCESS_TOKEN: 'test' };
+  const steps = [
+    { geometry: '??gE?', distance: 110, maneuver: { instruction: 'yaya geçidi caddesinde devam edin.' } },
+    { geometry: 'gE??gE', distance: 80, maneuver: { instruction: 'Ana Sokağı caddesine doğru sola dönün.' } },
+    { geometry: '', distance: 0, maneuver: { type: 'arrive' } },
+  ];
+  const urls: URL[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    urls.push(new URL(url));
+    return Response.json({ code: 'Ok', routes: [{ geometry: '??gEgE', duration: 160, distance: 190, legs: [{ steps }] }] });
+  });
+  const route = async (guided: boolean) => roadPath(example.origin, example.destination, 'walking', false, undefined, guided);
+  const result = await route(true);
+  assert.equal(urls[0].searchParams.get('steps'), 'true');
+  assert.equal(urls[0].searchParams.get('language'), 'tr');
+  assert.deepEqual(result.coordinates, [[0, 0], [0.001, 0], [0.001, 0.001]]);
+  assert.deepEqual(result.turns, [
+    { start: 0, end: 1, meters: 110, instruction: 'Yaya geçidinde devam edin.' },
+    { start: 1, end: 2, meters: 80, instruction: 'Ana Sokağı yönüne doğru sola dönün.' },
+  ]);
+  assert.equal((await route(false)).turns, undefined);
+  assert.equal(urls[1].searchParams.has('steps'), false);
+  steps[1].geometry = '';
+  assert.equal((await route(true)).turns, undefined);
+});
+
+test('Google walking instructions are text and never fall back to another provider on a Google map', async t => {
+  const previous = process.env;
+  t.after(() => { process.env = previous; });
+  process.env = { ...previous, NODE_ENV: 'production', GOOGLE_MAPS_API_KEY: 'test', MAP_QUOTA_SECRET: 'a'.repeat(32),
+    GOOGLE_ROUTE_MONTHLY_LIMIT: '4', NEXT_PUBLIC_WP_API_URL: 'https://example.org/wp-json/wp/v2', MAPBOX_PUBLIC_ACCESS_TOKEN: 'test' };
+  const hosts: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (input: string) => {
+    const host = new URL(input).hostname;
+    hosts.push(host);
+    if (host === 'example.org') return Response.json({ allowed: true });
+    const distance = { value: 120 };
+    const polyline = { points: '??gE?' };
+    const steps = [{ distance, polyline, html_instructions: '<b>Sağa</b> dönün' }];
+    return Response.json({ status: 'OK', routes: [{ overview_polyline: polyline, legs: [{ duration: { value: 90 }, distance, steps }] }] });
+  });
+  const get = () => roadPath(example.origin, example.destination, 'walking', true, undefined, true);
+  assert.equal((await get()).turns?.[0].instruction, 'Sağa dönün');
+  process.env.GOOGLE_ROUTE_MONTHLY_LIMIT = '0';
+  await assert.rejects(get);
+  assert.deepEqual(hosts, ['example.org', 'maps.googleapis.com']);
+});
