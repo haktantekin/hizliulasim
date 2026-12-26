@@ -1,4 +1,5 @@
 import { placeRoute, roadUrl } from '@/lib/maps/road-url';
+import { venuePaths } from '@/lib/workplaces';
 import type { Coordinate } from '@/lib/transit/contracts';
 import { dutyScheduleLabel } from '@/lib/transit/duty-pharmacies';
 import type { TransitMapMarker, TransitMapModel } from '@/lib/transit/map-model';
@@ -59,6 +60,12 @@ export const TRANSIT_POINT_LAYERS = {
   },
   library: {
     label: 'Kütüphaneler', color: '#4338ca', pictogram: 'M3 4h4v16H3zM9 4h4v16H9zM15 5l4-1 3 15-4 1zM3 8h4M9 8h4',
+  },
+  cafes: {
+    label: 'Kafeler', color: '#92400e', pictogram: 'M3 8h14v6a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4zM17 8h2a3 3 0 1 1 0 6h-2M2 21h17M6 3v2m4-2v2m4-2v2',
+  },
+  work: {
+    label: 'Çalışılabilecek Mekanlar', color: '#0f766e', pictogram: 'M4 5h16v11H4zM4 16l-2 3h20l-2-3',
   },
   market: {
     label: 'Semt pazarları', color: '#4d7c0f', pictogram: 'M3 10h18l-2 10H5zM7 10l4-7M17 10l-4-7M9 14v3M15 14v3',
@@ -172,7 +179,7 @@ export function createTransitPointPopup(
 ) {
   const isRestaurant = layer === 'restaurants';
   const isParking = layer === 'parking';
-  const directory = layer === 'library' || layer === 'market' || layer === 'taxi' || layer === 'bread' || layer === 'wifi' || layer === 'cargo' || layer === 'atms' || layer === 'clinics';
+  const directory = layer === 'cafes' || layer === 'work' || layer === 'library' || layer === 'market' || layer === 'taxi' || layer === 'bread' || layer === 'wifi' || layer === 'cargo' || layer === 'atms' || layer === 'clinics';
   const isPharmacy = layer === 'pharmacies';
   const content = document.createElement('div');
   content.className = 'grid min-w-36 max-w-60 gap-1 pt-1 text-sm text-gray-800';
@@ -201,8 +208,8 @@ export function createTransitPointPopup(
       content.append(link);
     }
     const list = document.createElement('a');
-    list.href = layer === 'library' ? '/yakindaki-kutuphaneler' : layer === 'market' ? '/semt-pazarlari' : layer === 'taxi' ? '/taksi-duraklari' : layer === 'bread' ? '/halk-ekmek-bufeleri' : layer === 'wifi' ? '/ucretsiz-wifi-noktalari' : layer === 'cargo' ? '/kargo-teslimat-noktalari' : layer === 'atms' ? '/atmler' : '/saglik-ocaklari';
-    list.textContent = layer === 'library' ? 'Kütüphaneler' : layer === 'market' ? 'Semt pazarları' : layer === 'taxi' ? 'Taksi durakları' : layer === 'bread' ? 'Halk Ekmek büfeleri' : layer === 'wifi' ? 'Wi-Fi noktaları listesi' : layer === 'cargo' ? 'Kargo ve teslimat listesi' : layer === 'atms' ? 'ATM listesi' : 'Sağlık ocakları listesi';
+    list.href = layer === 'cafes' || layer === 'work' ? venuePaths[layer] : layer === 'library' ? '/yakindaki-kutuphaneler' : layer === 'market' ? '/semt-pazarlari' : layer === 'taxi' ? '/taksi-duraklari' : layer === 'bread' ? '/halk-ekmek-bufeleri' : layer === 'wifi' ? '/ucretsiz-wifi-noktalari' : layer === 'cargo' ? '/kargo-teslimat-noktalari' : layer === 'atms' ? '/atmler' : '/saglik-ocaklari';
+    list.textContent = layer === 'cafes' ? 'Kafe listesi' : layer === 'work' ? 'Çalışılabilecek Mekanlar' : layer === 'library' ? 'Kütüphaneler' : layer === 'market' ? 'Semt pazarları' : layer === 'taxi' ? 'Taksi durakları' : layer === 'bread' ? 'Halk Ekmek büfeleri' : layer === 'wifi' ? 'Wi-Fi noktaları listesi' : layer === 'cargo' ? 'Kargo ve teslimat listesi' : layer === 'atms' ? 'ATM listesi' : 'Sağlık ocakları listesi';
     list.className = 'inline-flex min-h-9 items-center text-xs underline';
     content.append(list);
     return content;

@@ -1,9 +1,26 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
+import { validVenueData } from '@/lib/workplaces';
 import { toCenter, type CenterRow } from '@/lib/healthCenters';
 import { toAtm, validAtms } from '@/lib/atms';
 import { toPlace, validDirectory, operatorDirectories, type DirectoryKind } from '@/lib/operatorDirectory';
+
+export function useWorkplaceDirectory(enabled = true) {
+  return useQuery({
+    queryKey: ['istanbul-workplaces'],
+    enabled,
+    staleTime: 60_000,
+    retry: 1,
+    queryFn: async ({ signal }) => {
+      const res = await fetch('/api/istanbul-mekanlari', { signal });
+      if (!res.ok) throw Error('Mekanlar alınamadı.');
+      const data: unknown = await res.json();
+      if (!validVenueData(data)) throw Error('Veri okunamadı.');
+      return data;
+    },
+  });
+}
 
 async function loadCenters({ signal }: { signal: AbortSignal }) {
   const response = await fetch('/api/saglik-ocaklari', { signal });

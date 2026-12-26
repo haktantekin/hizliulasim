@@ -38,7 +38,9 @@ export default async function YolTarifiPage({ searchParams }: YolTarifiPageProps
   const initialPharmaciesOpen = layer === 'eczaneler';
   const initialParkingOpen = layer === 'otoparklar';
   const initialFuelOpen = layer === 'benzin-istasyonlari';
-  const initialDirectory = layer === 'yakindaki-kutuphaneler' ? 'library'
+  const initialDirectory = layer === 'yakindaki-kafeler' ? 'cafes'
+    : layer === 'calisilabilecek-mekanlar' ? 'work'
+    : layer === 'yakindaki-kutuphaneler' ? 'library'
     : layer === 'semt-pazarlari' ? 'market'
     : layer === 'taksi-duraklari' ? 'taxi'
     : layer === 'halk-ekmek-bufeleri' ? 'bread'
@@ -79,6 +81,8 @@ export default async function YolTarifiPage({ searchParams }: YolTarifiPageProps
               <Link href="/taksi-duraklari">Taksi Durakları</Link>
               <Link href="/semt-pazarlari">Semt Pazarları</Link>
               <Link href="/yakindaki-kutuphaneler">Kütüphaneler</Link>
+              <Link href="/yakindaki-kafeler">Yakınımdaki Kafeler</Link>
+              <Link href="/calisilabilecek-mekanlar">Çalışılabilecek Mekanlar</Link>
               <Link href="/atmler">ATM’ler</Link>
               <Link href="/saglik-ocaklari">Sağlık Ocakları</Link>
               <Link href="/otobus-duraklari">İstanbul otobüs durakları</Link>

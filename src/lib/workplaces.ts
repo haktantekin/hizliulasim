@@ -1,4 +1,5 @@
 import type { Coordinate } from './transit/contracts.ts';
+import type { TransitMapPoint } from './transit/points.ts';
 import { haversineDistanceMeters } from './transit/distance.ts';
 import { slugify } from './slugify.ts';
 
@@ -33,6 +34,23 @@ export type Filters = {
 };
 export const emptyFilters: Filters = { search: '', district: '', kind: '', features: [], open: false };
 export const venuePaths = { cafes: '/yakindaki-kafeler', work: '/calisilabilecek-mekanlar' };
+
+export function venueMapPoints(
+  items: Venue[], cafes: boolean, work: boolean, features: readonly Feature[],
+) {
+  const points: Record<View, TransitMapPoint[]> = { cafes: [], work: [] };
+  for (const p of items) {
+    // Work takes precedence so a laptop-friendly cafe never gets two pins.
+    const layer = work && inView(p, 'work') ? 'work' : cafes && inView(p, 'cafes') ? 'cafes' : null;
+    if (!layer || !features.every(key => p[key] === 'yes')) continue;
+    const amenities = (Object.keys(venueFeatures) as Feature[]).filter(key => p[key] === 'yes').map(key => venueFeatures[key]);
+    points[layer].push({
+      id: 'venue-' + p.id, name: p.name, latitude: p.latitude, longitude: p.longitude, canRoute: true,
+      address: [venueKinds[p.kind], p.district, p.address, ...amenities, p.note].filter(Boolean).join(' · '),
+    });
+  }
+  return points;
+}
 const publicKeys = new Set([
   'name',
   'kind',

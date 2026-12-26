@@ -56,7 +56,7 @@ export default function DirectionsMap({ accessToken, google, onGoogleUnavailable
     : <LeafletView {...view} model={model} />;
 }
 
-const empty = { guides: [], toilets: [], parking: [], restaurants: [], pharmacies: [] };
+const empty = { guides: [], toilets: [], parking: [], restaurants: [], pharmacies: [], cafes: [], work: [] };
 const noop = () => {};
 
 export function SimpleDirectionsMap({model, accessToken, google, onGoogleUnavailable, googleGeometry, onPickOrigin, onGoogleReady}: {

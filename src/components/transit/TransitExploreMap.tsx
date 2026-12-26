@@ -66,7 +66,7 @@ interface TransitExploreMapProps {
   walkingTurn?: WalkingTurn;
   journeyPosition: TransitMapPosition | null;
   mapInsets?: TransitMapInsets;
-  mapMenu: Omit<TransitMapMenuProps, 'showGuides' | 'showToilets' | 'showPharmacies' | 'showRestaurants' | 'showParking' | 'showFuel' | 'showLibrary' | 'onToggleLibrary' | 'showMarket' | 'onToggleMarket' | 'showTaxi' | 'onToggleTaxi' | 'showBread' | 'onToggleBread' | 'showWifi' | 'onToggleWifi' | 'showCargo' | 'onToggleCargo' | 'showAtms' | 'showClinics' | 'onToggleAtms' | 'onToggleClinics' | 'onToggleFuel' | 'onToggleGuides' | 'onToggleToilets' | 'onTogglePharmacies' | 'onToggleRestaurants' | 'onToggleParking' | 'nearbyDisabled' | 'onToggleNearby'> & {
+  mapMenu: Omit<TransitMapMenuProps, 'showGuides' | 'showToilets' | 'showPharmacies' | 'showRestaurants' | 'showParking' | 'showFuel' | 'showLibrary' | 'onToggleLibrary' | 'venues' | 'showMarket' | 'onToggleMarket' | 'showTaxi' | 'onToggleTaxi' | 'showBread' | 'onToggleBread' | 'showWifi' | 'onToggleWifi' | 'showCargo' | 'onToggleCargo' | 'showAtms' | 'showClinics' | 'onToggleAtms' | 'onToggleClinics' | 'onToggleFuel' | 'onToggleGuides' | 'onToggleToilets' | 'onTogglePharmacies' | 'onToggleRestaurants' | 'onToggleParking' | 'nearbyDisabled' | 'onToggleNearby'> & {
     target: HTMLElement | null;
     onCloseNearby: () => void;
   };
@@ -98,10 +98,11 @@ export default function TransitExploreMap({
   const restaurants = usePointLayer('restaurants');
   const parking = useParkingLayer(startWithParking);
   const fuel = useFuelLayer(startWithFuel);
-  const { atms, clinics, cargo, wifi, bread, taxi, market, library } = useDirectoryLayers(initialDirectory);
-  const layers = [guides, toilets, parking, fuel, atms, clinics, cargo, wifi, bread, taxi, market, library, restaurants];
-  const points = useMemo(() => ({ guides: guides.points, toilets: toilets.points, restaurants: restaurants.points, parking: parking.points, fuel: fuel.points, library: library.points, market: market.points, taxi: taxi.points, bread: bread.points, wifi: wifi.points, cargo: cargo.points, atms: atms.points, clinics: clinics.points, pharmacies: pharmacyPoints }),
-    [guides.points, toilets.points, restaurants.points, parking.points, fuel.points, library.points, market.points, taxi.points, bread.points, wifi.points, cargo.points, atms.points, clinics.points, pharmacyPoints]);
+  const { atms, clinics, cargo, wifi, bread, taxi, market, library, cafes, work, venueFilters } = useDirectoryLayers(initialDirectory);
+  // Both venue layers share one request, so report a failure only once.
+  const layers = [guides, toilets, parking, fuel, atms, clinics, cargo, wifi, bread, taxi, market, library, cafes.enabled ? cafes : work, restaurants];
+  const points = useMemo(() => ({ guides: guides.points, toilets: toilets.points, restaurants: restaurants.points, parking: parking.points, fuel: fuel.points, cafes: cafes.points, work: work.points, library: library.points, market: market.points, taxi: taxi.points, bread: bread.points, wifi: wifi.points, cargo: cargo.points, atms: atms.points, clinics: clinics.points, pharmacies: pharmacyPoints }),
+    [guides.points, toilets.points, restaurants.points, parking.points, fuel.points, cafes.points, work.points, library.points, market.points, taxi.points, bread.points, wifi.points, cargo.points, atms.points, clinics.points, pharmacyPoints]);
   const { origin, destination } = sharedWalkingEndpoints ?? {};
   const model = useMemo(() => {
     if (itinerary) return buildTransitMapModel(itinerary, selectedStep, walkingTurn);
@@ -193,6 +194,7 @@ export default function TransitExploreMap({
           showTaxi={taxi.enabled}
           showMarket={market.enabled}
           showLibrary={library.enabled}
+          venues={{ cafes, work, ...venueFilters }}
           onToggleCargo={cargo.toggle}
           onToggleWifi={wifi.toggle}
           onToggleBread={bread.toggle}

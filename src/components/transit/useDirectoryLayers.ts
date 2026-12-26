@@ -2,15 +2,42 @@
 
 import { useMemo, useState } from 'react';
 import { directoryTransitPoints, type DirectoryKind } from '@/lib/operatorDirectory';
-import { useOperatorDirectory, useAtms, useHealthCenters } from '@/components/maps/useDirectories';
+import { useOperatorDirectory, useAtms, useHealthCenters, useWorkplaceDirectory } from '@/components/maps/useDirectories';
+import { venueMapPoints, type Feature, type View } from '@/lib/workplaces';
 import { atmTransitPoints } from '@/lib/atms';
 import { clinicTransitPoints } from '@/lib/healthCenters';
 import { TRANSIT_POINT_LAYERS, type TransitExplorePoint } from './transit-explore-map';
 
 const empty: TransitExplorePoint[] = [];
-export type DirectoryLayer = 'atms' | 'clinics' | DirectoryKind;
+export type DirectoryLayer = 'atms' | 'clinics' | DirectoryKind | View;
+
+function useVenueLayers(initial?: DirectoryLayer) {
+  const [cafes, setCafes] = useState(initial === 'cafes');
+  const [work, setWork] = useState(initial === 'work');
+  const [features, setFeatures] = useState<Feature[]>([]);
+  const query = useWorkplaceDirectory(cafes || work);
+  const status = query.data ? 'ready' : query.isError ? 'error' : 'loading';
+  const retry = () => { void query.refetch(); };
+  const points = useMemo(() => venueMapPoints((cafes || work) && query.data ? query.data.items : [], cafes, work, features),
+    [query.data, cafes, work, features]);
+  function layerState(layer: View, enabled: boolean, toggle: () => void) {
+    return { layer, label: TRANSIT_POINT_LAYERS[layer].label, enabled, points: points[layer], toggle, status, retry };
+  }
+  return {
+    cafes: layerState('cafes', cafes, () => { if (!work) setFeatures([]); setCafes(v => !v); }),
+    work: layerState('work', work, () => { if (!cafes) setFeatures([]); setWork(v => !v); }),
+    venueFilters: {
+      features,
+      failed: status === 'error',
+      retry,
+      count: query.data ? points.cafes.length + points.work.length : null,
+      toggle: (key: Feature) => setFeatures(prev => prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key]),
+    },
+  };
+}
 
 export function useDirectoryLayers(initial?: DirectoryLayer) {
+  const venues = useVenueLayers(initial);
   const cargo = useOperatorLayer('cargo', initial);
   const wifi = useOperatorLayer('wifi', initial);
   const bread = useOperatorLayer('bread', initial);
@@ -26,7 +53,7 @@ export function useDirectoryLayers(initial?: DirectoryLayer) {
   const clinicPoints = useMemo(() => showClinics && clinicQuery.data ? clinicTransitPoints(clinicQuery.data) : empty,
     [showClinics, clinicQuery.data]);
   return {
-    cargo, wifi, bread, taxi, market, library,
+    ...venues, cargo, wifi, bread, taxi, market, library,
     atms: {
       layer: 'atms' as const, label: TRANSIT_POINT_LAYERS.atms.label, enabled: showAtms, points: atmPoints,
       status: atmQuery.data ? 'ready' : atmQuery.isError ? 'error' : 'loading',

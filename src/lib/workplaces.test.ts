@@ -8,6 +8,7 @@ import {
   openAt,
   prepareVenues,
   validVenueData,
+  venueMapPoints,
   venuePaths,
   type Venue,
 } from './workplaces.ts';
@@ -32,6 +33,24 @@ const point: Venue = {
   hours: 'Mo-Fr 08:00-17:00',
 };
 const now = new Date('2026-12-21T05:00:00Z');
+test('Yol Tarifi uses the same directory, only draws a shared cafe once and combines features', () => {
+  const approved = { ...point, id: 'node-10', laptop: 'yes', power: 'yes' } as const;
+  const library = { ...point, id: 'node-12', kind: 'library' } as const;
+  const all = [point, approved, library];
+  assert.deepEqual(venueMapPoints(all, false, false, []), { cafes: [], work: [] });
+  assert.equal(venueMapPoints(all, true, false, []).cafes.length, 2);
+  const both = venueMapPoints(all, true, true, []);
+  assert.equal(both.cafes.length, 1);
+  assert.equal(both.work.length, 2);
+  assert.equal(new Set([...both.work, ...both.cafes].map(item => item.id)).size, 3);
+  const filtered = venueMapPoints(all, true, true, ['wifi', 'power', 'laptop']);
+  assert.equal(filtered.cafes.length, 0);
+  assert.equal(filtered.work.length, 1);
+  assert.match(filtered.work[0].address!, /Wi-Fi · Priz · Laptopa uygun/);
+  assert.equal(placeRoute(filtered.work[0]), placeRoute(approved));
+  assert.equal(venueMapPoints(all, false, true, ['quiet']).work.length, 0);
+});
+
 test('Only public Istanbul data is accepted', () => {
   const data = { version: 1, updatedAt: now.toISOString(), items: [point] };
   assert.ok(validVenueData(data));

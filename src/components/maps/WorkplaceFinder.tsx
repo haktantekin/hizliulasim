@@ -3,7 +3,7 @@
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useWorkplaceDirectory } from './useDirectories';
 import {
   Clock3,
   Coffee,
@@ -29,7 +29,6 @@ import {
   istanbulClock,
   openAt,
   prepareVenues,
-  validVenueData,
   venueFeatures,
   venueKinds,
   type View,
@@ -58,21 +57,9 @@ const chip = (active: boolean) =>
     ? 'border-brand-dark-blue bg-brand-dark-blue text-white'
     : 'border-slate-200 bg-white text-brand-dark-blue hover:bg-blue-50');
 const pageSize = 12;
-async function loadDirectory({ signal }: { signal: AbortSignal }) {
-  const res = await fetch('/api/istanbul-mekanlari', { signal });
-  if (!res.ok) throw Error('Mekanlar alınamadı.');
-  const data: unknown = await res.json();
-  if (!validVenueData(data)) throw Error('Veri okunamadı.');
-  return data;
-}
 
 export default function WorkplaceFinder({ view }: { view: View }) {
-  const query = useQuery({
-    queryKey: ['istanbul-workplaces'],
-    queryFn: loadDirectory,
-    staleTime: 60_000,
-    retry: 1,
-  });
+  const query = useWorkplaceDirectory();
   const [filters, setFilters] = useState(emptyFilters);
   const [position, setPosition] = useState<Coordinate | null>(null);
   const [locating, setLocating] = useState(false);
