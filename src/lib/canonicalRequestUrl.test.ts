@@ -36,6 +36,11 @@ test('verified moves combine protocol, domain, path and slash in one hop and pre
     ['/anasayfa', '/'],
     ['/eglence-merkezleri', '/ulasim-rehberi/eglence-merkezleri'],
     ['/ulasim-rehberi/okullar/23-nisan-kaptanoglu-ilkokulu', '/ulasim-rehberi/okullar'],
+    ['/ulasim-rehberi/saat-bilgileri/polatli-sincan', '/saat-bilgileri/polatli-sincan'],
+    [
+      '/ulasim-rehberi/ulasim-yapilari/fethi-pasa-korusu-sosyal-tesisleri',
+      '/ulasim-rehberi/sosyal-tesisler/fethi-pasa-korusu-sosyal-tesisleri',
+    ],
     ['/ulasim-rehberi/nasil-giderim/cevahir-avm', '/ulasim-rehberi/avmler/cevahir-avm'],
     ['/blog/avmler/flyinn-avm', '/ulasim-rehberi/avmler/flyinn-avm'],
     ['/ulasim-rehberi/ulasim-rehberi/pendik-yht-gari', '/ulasim-rehberi/ulasim-yapilari/pendik-yht-gari'],

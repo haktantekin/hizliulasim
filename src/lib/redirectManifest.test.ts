@@ -9,6 +9,24 @@ const {
   loadRedirectManifestWithFallback,
 } = require('./redirectManifest.ts') as typeof import('./redirectManifest');
 
+test('the offline manifest preserves article, train and bus moves without extra hops', async () => {
+  const { manifest, usedFallback } = await loadRedirectManifestWithFallback({
+    attempts: 1,
+    minimumRules: 100,
+    fallbackPayload: require('../data/redirects.snapshot.json'),
+    fetchImpl: async () => new Response('<html>Service unavailable</html>'),
+  });
+  assert.equal(usedFallback, true);
+  const rules = new Map(manifest.map(rule => [rule.source, rule.destination]));
+  assert.equal(rules.get('/ulasim-rehberi/bodrumdan-datcaya'), '/ulasim-rehberi/ilceler/bodrumdan-datcaya');
+  assert.equal(rules.get('/saat-bilgileri/istanbul-ankara-hizli-tren-saatleri'), '/saat-bilgileri/istanbul-ankara-tren-saatleri');
+  assert.equal(rules.get('/deniz-ulasimi/54e'), '/otobus-hatlari/54e');
+  for (const target of rules.values()) {
+    assert.equal(new URL(target, 'https://hizliulasim.com').origin, 'https://hizliulasim.com');
+    assert.ok(!rules.has(target), target);
+  }
+});
+
 test('builds permanent redirects and removes unsafe or looping records', () => {
   const redirects = buildRedirectManifest([
     { source: '/eski-sayfa', destination: '/yeni-sayfa/' },

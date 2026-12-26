@@ -38,6 +38,19 @@ const contentRedirects = new Map<string, string>([
   ['/mekanlar', '/ulasim-rehberi/mekanlar'],
   ['/okullar', '/ulasim-rehberi/okullar'],
   ['/ulasim-rehberi/okullar/23-nisan-kaptanoglu-ilkokulu', '/ulasim-rehberi/okullar'],
+  ['/ulasim-rehberi/saat-bilgileri/polatli-sincan', '/saat-bilgileri/polatli-sincan'],
+  [
+    '/ulasim-rehberi/etkinlikler/elmadag-kayak-merkezine-nasil-gidilir',
+    '/ulasim-rehberi/etkinlik-dugun-balo-salonlari',
+  ],
+  [
+    '/ulasim-rehberi/ulasim-yapilari/fethi-pasa-korusu-sosyal-tesisleri',
+    '/ulasim-rehberi/sosyal-tesisler/fethi-pasa-korusu-sosyal-tesisleri',
+  ],
+  [
+    '/ulasim-rehberi/korular/fethi-pasa-korusu-sosyal-tesisleri',
+    '/ulasim-rehberi/sosyal-tesisler/fethi-pasa-korusu-sosyal-tesisleri',
+  ],
   ['/ulasim-rehberi/nasil-giderim/2-mehmet-anadolu-lisesi', '/ulasim-rehberi/okullar/2-mehmet-anadolu-lisesi'],
   ['/ulasim-rehberi/nasil-giderim/29-mayis-devlet-hastanesi', '/ulasim-rehberi/hastaneler/29-mayis-devlet-hastanesi'],
   [

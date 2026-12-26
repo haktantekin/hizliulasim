@@ -108,20 +108,12 @@
     "destination": "/saat-bilgileri/asti-servis-saatleri"
   },
   {
-    "source": "/anasayfa",
-    "destination": "/"
-  },
-  {
     "source": "/ulasim-rehberi/ulasim-yapilari/fethi-pasa-korusu",
     "destination": "/ulasim-rehberi/korular/fethi-pasa-korusu"
   },
   {
     "source": "/ulasim-rehberi/ulasim-yapilari/kucuk-camlica-korusu",
     "destination": "/ulasim-rehberi/korular/kucuk-camlica-korusu"
-  },
-  {
-    "source": "/ulasim-rehberi/saat-bilgileri/polatli-sincan",
-    "destination": "/ulasim-rehberi/polatli-sincan"
   },
   {
     "source": "/ulasim-rehberi/ulasim-yapilari/harem-otogari",
@@ -134,10 +126,6 @@
   {
     "source": "/ulasim-rehberi/etkinlikler/bayramoglu-kadinlar-plaji-nasil-gidilir",
     "destination": "/ulasim-rehberi/plajlar/bayramoglu-kadinlar-plaji-nasil-gidilir"
-  },
-  {
-    "source": "/ulasim-rehberi/etkinlikler/elmadag-kayak-merkezine-nasil-gidilir",
-    "destination": "/ulasim-rehberi/etkinlikler"
   },
   {
     "source": "/ulasim-rehberi/ulasim-rehberi/4-levent",
@@ -206,10 +194,6 @@
   {
     "source": "/ulasim-rehberi/ulasim-rehberi/emirgan-korusu",
     "destination": "/ulasim-rehberi/korular/emirgan-korusu"
-  },
-  {
-    "source": "/ulasim-rehberi/ulasim-yapilari/fethi-pasa-korusu-sosyal-tesisleri",
-    "destination": "/ulasim-rehberi/korular/fethi-pasa-korusu-sosyal-tesisleri"
   },
   {
     "source": "/ne-kadar-yakar/ne-kadar-yakar/1-5-dizel-clio-kmde-ne-kadar-yakar",
@@ -412,10 +396,6 @@
     "destination": "/otobus-hatlari/tm16"
   },
   {
-    "source": "/ulasim-rehberi/ulasim-rehberi/abd-konsoloslugu-istanbul",
-    "destination": "/ulasim-rehberi/abd-konsoloslugu-istanbul"
-  },
-  {
     "source": "/ulasim-rehberi/saat-bilgileri/denizli-saraykoy-tren-saatleri",
     "destination": "/saat-bilgileri/denizli-saraykoy-tren-saatleri"
   },
@@ -472,10 +452,6 @@
     "destination": "/saat-bilgileri/kamil-koc-ucretsiz-servis-saatleri"
   },
   {
-    "source": "/ulasim-rehberi/sinema-tiyatrolar/cemil-topuzlu-acikhava-tiyatrosu-nasil-gidilir",
-    "destination": "/ulasim-rehberi/sinema-tiyatrolar/harbiye-cemil-topuzlu-acikhava"
-  },
-  {
     "source": "/ulasim-rehberi/havalimanlari/3-havalimani",
     "destination": "/"
   },
@@ -494,5 +470,665 @@
   {
     "source": "/ulasim-rehberi/ilceler/camlicaya-nasil-gidilir",
     "destination": "/ulasim-rehberi/korular/camlica-tepesine-nasil-gidilir"
+  },
+  {
+    "source": "/galatasaray-stadi-ali-sami-yen",
+    "destination": "/ulasim-rehberi/etkinlik-dugun-balo-salonlari/galatasaray-stadi-ali-sami-yen"
+  },
+  {
+    "source": "/ulasim-rehberi/ulasim-rehberi/29-mayis-devlet-hastanesi",
+    "destination": "/ulasim-rehberi/hastaneler/29-mayis-devlet-hastanesi"
+  },
+  {
+    "source": "/ulasim-rehberi/ne-kadar-yakar",
+    "destination": "/ne-kadar-yakar"
+  },
+  {
+    "source": "/saat-bilgileri/istanbul-ankara-hizli-tren-saatleri",
+    "destination": "/saat-bilgileri/istanbul-ankara-tren-saatleri"
+  },
+  {
+    "source": "/ulasim-rehberi/etkinlikler/habur",
+    "destination": "/ulasim-rehberi/ilceler/habur"
+  },
+  {
+    "source": "/ulasim-rehberi/catalca-tren-istasyonu",
+    "destination": "/ulasim-rehberi/ulasim-yapilari/catalca-tren-istasyonu"
+  },
+  {
+    "source": "/ulasim-rehberi/heybeliada",
+    "destination": "/ulasim-rehberi/ilceler/heybeliada"
+  },
+  {
+    "source": "/ulasim-rehberi/maslak",
+    "destination": "/ulasim-rehberi/ilceler/maslak"
+  },
+  {
+    "source": "/ulasim-rehberi/atakoy",
+    "destination": "/ulasim-rehberi/ilceler/atakoy"
+  },
+  {
+    "source": "/ulasim-rehberi/bodrumdan-datcaya",
+    "destination": "/ulasim-rehberi/ilceler/bodrumdan-datcaya"
+  },
+  {
+    "source": "/ulasim-rehberi/tophane",
+    "destination": "/ulasim-rehberi/ilceler/tophane"
+  },
+  {
+    "source": "/ulasim-rehberi/halic-metro-istasyonu",
+    "destination": "/ulasim-rehberi/ulasim-yapilari/halic-metro-istasyonu"
+  },
+  {
+    "source": "/ulasim-rehberi/yenikapi",
+    "destination": "/ulasim-rehberi/ilceler/yenikapi"
+  },
+  {
+    "source": "/saat-bilgileri/ankara-konya-hizli-tren-saatleri",
+    "destination": "/saat-bilgileri/konya-hizli-tren-saatleri"
+  },
+  {
+    "source": "/ulasim-rehberi/bostanci-iskelesi",
+    "destination": "/ulasim-rehberi/ulasim-yapilari/bostanci-iskelesi"
+  },
+  {
+    "source": "/saat-bilgileri/basmane-odemis-tren-saatleri",
+    "destination": "/saat-bilgileri/basmane-odemis"
+  },
+  {
+    "source": "/ulasim-rehberi/ilceler/adana",
+    "destination": "/ulasim-rehberi/iller/adana"
+  },
+  {
+    "source": "/saat-bilgileri/saat-bilgileri/sakarya-tren-saatleri",
+    "destination": "/saat-bilgileri/sakarya-tren-saatleri"
+  },
+  {
+    "source": "/ulasim-rehberi/ulasim-rehberi/eregli-yol-tarifi",
+    "destination": "/ulasim-rehberi/ilceler/eregli-yol-tarifi"
+  },
+  {
+    "source": "/ulasim-rehberi/ulasim-rehberi",
+    "destination": "/ulasim-rehberi"
+  },
+  {
+    "source": "/ulasim-rehberi/saat-bilgileri/aydin-incirliova-tren-saatleri",
+    "destination": "/saat-bilgileri/aydin-incirliova-tren-saatleri"
+  },
+  {
+    "source": "/ulasim-rehberi/istanbul-esenyurt-universitesi",
+    "destination": "/ulasim-rehberi/okullar/istanbul-esenyurt-universitesi"
+  },
+  {
+    "source": "/ulasim-rehberi/kibris-sehitleri-caddesi",
+    "destination": "/ulasim-rehberi/ilceler/kibris-sehitleri-caddesi"
+  },
+  {
+    "source": "/deniz-ulasimi/54e",
+    "destination": "/otobus-hatlari/54e"
+  },
+  {
+    "source": "/ulasim-rehberi/saat-bilgileri/aydin-denizli-tren-saatleri",
+    "destination": "/saat-bilgileri/aydin-denizli-tren-saatleri"
+  },
+  {
+    "source": "/minibus-hatlari/kadikoy",
+    "destination": "/minibus-hatlari/istanbul/kadikoy"
+  },
+  {
+    "source": "/ulasim-rehberi/istanbul-universitesi",
+    "destination": "/ulasim-rehberi/okullar/istanbul-universitesi"
+  },
+  {
+    "source": "/saat-bilgileri/odemis-tren-saatleri-izmir-torbali-bayindir-ve-gaziemir-seferleri",
+    "destination": "/saat-bilgileri/odemis-tren-saatleri"
+  },
+  {
+    "source": "/ulasim-rehberi/alsancak-gar",
+    "destination": "/ulasim-rehberi/otogarlar/alsancak-gar"
+  },
+  {
+    "source": "/saat-bilgileri/manisa-izmir-tren-saatleri",
+    "destination": "/saat-bilgileri/manisa-izmir"
+  },
+  {
+    "source": "/saat-bilgileri/tire-izmir-tren-saatleri",
+    "destination": "/saat-bilgileri/izmir-tire"
+  },
+  {
+    "source": "/ulasim-rehberi/ilceler/ankara",
+    "destination": "/ulasim-rehberi/iller/ankara"
+  },
+  {
+    "source": "/ulasim-rehberi/kozyatagi-metro-istasyonu",
+    "destination": "/ulasim-rehberi/ulasim-yapilari/kozyatagi-metro-istasyonu"
+  },
+  {
+    "source": "/saat-bilgileri/zonguldak-karabuk-tren-saatleri",
+    "destination": "/saat-bilgileri/zonguldak-karabuk"
+  },
+  {
+    "source": "/ulasim-rehberi/merter-metro-istasyonu",
+    "destination": "/ulasim-rehberi/ulasim-yapilari/merter-metro-istasyonu"
+  },
+  {
+    "source": "/ulasim-rehberi/kurtkoy-metro-istasyonu",
+    "destination": "/ulasim-rehberi/ulasim-yapilari/kurtkoy-metro-istasyonu"
+  },
+  {
+    "source": "/ulasim-rehberi/ilceler/izmir",
+    "destination": "/ulasim-rehberi/iller/izmir"
+  },
+  {
+    "source": "/ulasim-rehberi/korular/hacet-deresi",
+    "destination": "/ulasim-rehberi/korular"
+  },
+  {
+    "source": "/deniz-ulasimi/66",
+    "destination": "/otobus-duraklari"
+  },
+  {
+    "source": "/ulasim-rehberi/itu-ayazaga-kampusu",
+    "destination": "/ulasim-rehberi/okullar/itu-ayazaga-kampusu"
+  },
+  {
+    "source": "/ulasim-rehberi/fatih-belediyesi",
+    "destination": "/ulasim-rehberi/resmi-daireler/fatih-belediyesi"
+  },
+  {
+    "source": "/ulasim-rehberi/ilceler/siirt",
+    "destination": "/ulasim-rehberi/iller/siirt"
+  },
+  {
+    "source": "/ulasim-rehberi/kartal-marmaray-istasyonu",
+    "destination": "/ulasim-rehberi/ulasim-yapilari/kartal-marmaray-istasyonu"
+  },
+  {
+    "source": "/ulasim-rehberi/etkinlikler/blackwell-sushi-station-nasil-gidilir",
+    "destination": "/ulasim-rehberi/mekanlar"
+  },
+  {
+    "source": "/ulasim-rehberi/etkinlik-dugun-balo-salonlari/elmadag-kayak-merkezine-nasil-gidilir",
+    "destination": "/ulasim-rehberi/etkinlik-dugun-balo-salonlari"
+  },
+  {
+    "source": "/ulasim-rehberi/ulasim-yapilari/bolu-yedigoller",
+    "destination": "/ulasim-rehberi/goller"
+  },
+  {
+    "source": "/ulasim-rehberi/ulasim-yapilari/girne",
+    "destination": "/ulasim-rehberi"
+  },
+  {
+    "source": "/ulasim-rehberi/etkinlikler/girne",
+    "destination": "/ulasim-rehberi"
+  },
+  {
+    "source": "/ulasim-rehberi/adana",
+    "destination": "/ulasim-rehberi/iller/adana"
+  },
+  {
+    "source": "/yildiz",
+    "destination": "/ulasim-rehberi/korular/yildiz-korusu"
+  },
+  {
+    "source": "/ulasim-rehberi/etkinlikler/ekmeksiz-plaji-nasil-gidilir",
+    "destination": "/ulasim-rehberi/plajlar"
+  },
+  {
+    "source": "/saat-bilgileri/zonguldak-gokcebey-tren-saatleri",
+    "destination": "/saat-bilgileri/zonguldak-tren-saatleri"
+  },
+  {
+    "source": "/ulasim-rehberi/okullar/halic-universitesi:NbHali",
+    "destination": "/ulasim-rehberi/okullar/halic-universitesi"
+  },
+  {
+    "source": "/ulasim-rehberi/korular/cemile-sultan-korusu",
+    "destination": "/ulasim-rehberi/korular/cemile-sultan-korusu-nasil-gidilir"
+  },
+  {
+    "source": "/ulasim-rehberi/etkinlikler",
+    "destination": "/ulasim-rehberi/etkinlik-dugun-balo-salonlari"
+  },
+  {
+    "source": "/kategoriler/ulasim-rehberi",
+    "destination": "/ulasim-rehberi"
+  },
+  {
+    "source": "/SiteMap.aspx",
+    "destination": "/sitemap.xml"
+  },
+  {
+    "source": "/ulasim-rehberi/ulasim-rehberi/yildiz-korusu",
+    "destination": "/ulasim-rehberi/korular/yildiz-korusu"
+  },
+  {
+    "source": "/saat-bilgileri/saat-bilgileri/istanbul-ticaret-universitesi-servis-saatleri",
+    "destination": "/saat-bilgileri/istanbul-ticaret-universitesi-servis-saatleri"
+  },
+  {
+    "source": "/ulasim-rehberi/etkinlikler/basmaneden-otogara-nasil-gidilir",
+    "destination": "/ulasim-rehberi/otogarlar/basmaneden-otogara-nasil-gidilir"
+  },
+  {
+    "source": "/ulasim-rehberi/ulasim-rehberi/cubuklu-korusu",
+    "destination": "/ulasim-rehberi/korular/cubuklu-korusu"
+  },
+  {
+    "source": "/saat-bilgileri/saat-bilgileri/bartin-belediye-servis-saatleri",
+    "destination": "/saat-bilgileri/bartin-belediye-servis-saatleri"
+  },
+  {
+    "source": "/ulasim-rehberi/ulasim-yapilari/cam-ve-sakura-devlet-hastanesi",
+    "destination": "/ulasim-rehberi/hastaneler/cam-ve-sakura-devlet-hastanesi"
+  },
+  {
+    "source": "/saat-bilgileri/saat-bilgileri/nazilli-aydin-tren-saatleri",
+    "destination": "/saat-bilgileri/nazilli-aydin-tren-saatleri"
+  },
+  {
+    "source": "/saat-bilgileri/saat-bilgileri/alasehir-izmir-tren-saatleri",
+    "destination": "/saat-bilgileri/alasehir-izmir-tren-saatleri"
+  },
+  {
+    "source": "/saat-bilgileri/saat-bilgileri/nazilli-denizli-tren-saatleri",
+    "destination": "/saat-bilgileri/nazilli-denizli-tren-saatleri"
+  },
+  {
+    "source": "/ulasim-rehberi/ulasim-yapilari/forum-istanbul",
+    "destination": "/ulasim-rehberi/avmler/forum-istanbul"
+  },
+  {
+    "source": "/ulasim-rehberi/ulasim-rehberi/hacettepe",
+    "destination": "/ulasim-rehberi/okullar/hacettepe"
+  },
+  {
+    "source": "/ulasim-rehberi/ulasim-yapilari/belgrad-ormani",
+    "destination": "/ulasim-rehberi/korular/belgrad-ormani"
+  },
+  {
+    "source": "/ulasim-rehberi/sirkeci-marmaray-istasyonu",
+    "destination": "/ulasim-rehberi/ulasim-yapilari/sirkeci-marmaray-istasyonu"
+  },
+  {
+    "source": "/ulasim-rehberi/ulasim-rehberi/cemile-sultan-korusu-nasil-gidilir",
+    "destination": "/ulasim-rehberi/korular/cemile-sultan-korusu-nasil-gidilir"
+  },
+  {
+    "source": "/ulasim-rehberi/etkinlikler/palladium-avm",
+    "destination": "/ulasim-rehberi/avmler/palladium-avm"
+  },
+  {
+    "source": "/ulasim-rehberi/ulasim-yapilari/hilltown-kucukyali-avm",
+    "destination": "/ulasim-rehberi/avmler/hilltown-kucukyali-avm"
+  },
+  {
+    "source": "/ulasim-rehberi/ulasim-rehberi/sultanahmet-camii",
+    "destination": "/ulasim-rehberi/camiler/sultanahmet-camii"
+  },
+  {
+    "source": "/ulasim-rehberi/ulasim-yapilari/suleymaniye-camii",
+    "destination": "/ulasim-rehberi/camiler/suleymaniye-camii"
+  },
+  {
+    "source": "/ulasim-rehberi/ulasim-yapilari/amasya-15-piyade-egitim-tugayi",
+    "destination": "/ulasim-rehberi/askeriye/amasya-15-piyade-egitim-tugayi"
+  },
+  {
+    "source": "/saat-bilgileri/saat-bilgileri/manisa-izmir",
+    "destination": "/saat-bilgileri/manisa-izmir"
+  },
+  {
+    "source": "/ulasim-rehberi/etkinlikler/dolmabahce-sarayi-nasil-gidilir",
+    "destination": "/ulasim-rehberi/muzeler/dolmabahce-sarayi-nasil-gidilir"
+  },
+  {
+    "source": "/ulasim-rehberi/ulasim-yapilari/metrocity-avm",
+    "destination": "/ulasim-rehberi/avmler/metrocity-avm"
+  },
+  {
+    "source": "/ulasim-rehberi/ulasim-yapilari/atlas-sinemasi",
+    "destination": "/ulasim-rehberi/sinema-tiyatrolar/atlas-sinemasi"
+  },
+  {
+    "source": "/ulasim-rehberi/etkinlikler/29-mayis-devlet-hastanesi",
+    "destination": "/ulasim-rehberi/hastaneler/29-mayis-devlet-hastanesi"
+  },
+  {
+    "source": "/ulasim-rehberi/ulasim-yapilari/capitol-avm",
+    "destination": "/ulasim-rehberi/avmler/capitol-avm"
+  },
+  {
+    "source": "/ulasim-rehberi/etkinlikler/halic-kongre-merkezi",
+    "destination": "/ulasim-rehberi/etkinlik-dugun-balo-salonlari/halic-kongre-merkezi"
+  },
+  {
+    "source": "/ulasim-rehberi/etkinlikler/cubuklu-korusu",
+    "destination": "/ulasim-rehberi/korular/cubuklu-korusu"
+  },
+  {
+    "source": "/ulasim-rehberi/ulasim-yapilari/istinye-park",
+    "destination": "/ulasim-rehberi/avmler/istinye-park"
+  },
+  {
+    "source": "/ulasim-rehberi/ulasim-rehberi/2-matbaacilar-sitesi",
+    "destination": "/ulasim-rehberi/konaklama/2-matbaacilar-sitesi"
+  },
+  {
+    "source": "/deniz-ulasimi/um60",
+    "destination": "/otobus-hatlari/um60"
+  },
+  {
+    "source": "/ulasim-rehberi/ulasim-yapilari/ozdilekpark-istanbul-avm",
+    "destination": "/ulasim-rehberi/avmler/ozdilekpark-istanbul-avm"
+  },
+  {
+    "source": "/ulasim-rehberi/ulasim-yapilari/29-mayis-universitesi",
+    "destination": "/ulasim-rehberi/okullar/29-mayis-universitesi"
+  },
+  {
+    "source": "/ulasim-rehberi/ulasim-yapilari/flamingo-koy",
+    "destination": "/ulasim-rehberi/korular/flamingo-koy"
+  },
+  {
+    "source": "/saat-bilgileri/saat-bilgileri/menemen-horozkoy-tren-saatleri",
+    "destination": "/saat-bilgileri/menemen-horozkoy-tren-saatleri"
+  },
+  {
+    "source": "/ulasim-rehberi/saat-bilgileri/menemen-horozkoy-tren-saatleri",
+    "destination": "/saat-bilgileri/menemen-horozkoy-tren-saatleri"
+  },
+  {
+    "source": "/ulasim-rehberi/ulasim-yapilari/gebere-baraji",
+    "destination": "/ulasim-rehberi/goller/gebere-baraji"
+  },
+  {
+    "source": "/saat-bilgileri/saat-bilgileri/adana-dortyol-tren-saatleri",
+    "destination": "/saat-bilgileri/adana-dortyol-tren-saatleri"
+  },
+  {
+    "source": "/saat-bilgileri/saat-bilgileri/denizli-saraykoy-tren-saatleri",
+    "destination": "/saat-bilgileri/denizli-saraykoy-tren-saatleri"
+  },
+  {
+    "source": "/ulasim-rehberi/ulasim-yapilari/4-levent",
+    "destination": "/ulasim-rehberi/ilceler/4-levent"
+  },
+  {
+    "source": "/ulasim-rehberi/saat-bilgileri/alasehir-manisa",
+    "destination": "/saat-bilgileri/alasehir-manisa"
+  },
+  {
+    "source": "/ulasim-rehberi/etkinlikler/esra-erol-studyosuna-nasil-gidilir",
+    "destination": "/ulasim-rehberi/eglence-merkezleri/esra-erol-studyosuna-nasil-gidilir"
+  },
+  {
+    "source": "/ulasim-rehberi/ulasim-yapilari/eyup-sultan-camii",
+    "destination": "/ulasim-rehberi/camiler/eyup-sultan-camii"
+  },
+  {
+    "source": "/ulasim-rehberi/yenikapi-marmaray-istasyonu",
+    "destination": "/ulasim-rehberi/ulasim-yapilari/yenikapi-marmaray-istasyonu"
+  },
+  {
+    "source": "/ulasim-rehberi/ulasim-yapilari/camlica-tepesine-nasil-gidilir",
+    "destination": "/ulasim-rehberi/korular/camlica-tepesine-nasil-gidilir"
+  },
+  {
+    "source": "/ulasim-rehberi/saat-bilgileri/adana-ceyhan-tren-saatleri",
+    "destination": "/saat-bilgileri/adana-ceyhan-tren-saatleri"
+  },
+  {
+    "source": "/saat-bilgileri/saat-bilgileri/soke-izmir-tren-saatleri",
+    "destination": "/saat-bilgileri/soke-izmir-tren-saatleri"
+  },
+  {
+    "source": "/deniz-ulasimi/um40",
+    "destination": "/otobus-hatlari/um40"
+  },
+  {
+    "source": "/saat-bilgileri/saat-bilgileri/eskisehir-hizli-tren-kac-saat",
+    "destination": "/saat-bilgileri/eskisehir-hizli-tren-kac-saat"
+  },
+  {
+    "source": "/ulasim-rehberi/kadikoyden-uskudara",
+    "destination": "/ulasim-rehberi/ilceler/kadikoyden-uskudara"
+  },
+  {
+    "source": "/ulasim-rehberi/kadikoy",
+    "destination": "/ulasim-rehberi/ilceler/kadikoy"
+  },
+  {
+    "source": "/saat-bilgileri/saat-bilgileri/sivas-hizli-tren-saatleri",
+    "destination": "/saat-bilgileri/sivas-hizli-tren-saatleri"
+  },
+  {
+    "source": "/saat-bilgileri/saat-bilgileri/istanbul-konya-arasi-hizli-tren-kac-saat",
+    "destination": "/saat-bilgileri/istanbul-konya-arasi-hizli-tren-kac-saat"
+  },
+  {
+    "source": "/saat-bilgileri/saat-bilgileri/istanbul-ankara-tren-saatleri",
+    "destination": "/saat-bilgileri/istanbul-ankara-tren-saatleri"
+  },
+  {
+    "source": "/saat-bilgileri/saat-bilgileri/manisa-turgutlu",
+    "destination": "/saat-bilgileri/manisa-turgutlu"
+  },
+  {
+    "source": "/ulasim-rehberi/ege-universitesi-hastanesi",
+    "destination": "/ulasim-rehberi/hastaneler/ege-universitesi-hastanesi"
+  },
+  {
+    "source": "/deniz-ulasimi/deniz-ulasimi/um40",
+    "destination": "/otobus-hatlari/um40"
+  },
+  {
+    "source": "/ulasim-rehberi/etkinlikler/beyoglu-sinemasi",
+    "destination": "/ulasim-rehberi/sinema-tiyatrolar/beyoglu-sinemasi"
+  },
+  {
+    "source": "/ulasim-rehberi/ne-kadar-yakar/1-5-dizel-clio-kmde-ne-kadar-yakar",
+    "destination": "/ne-kadar-yakar/1-5-dizel-clio-kmde-ne-kadar-yakar"
+  },
+  {
+    "source": "/deniz-ulasimi/42k",
+    "destination": "/otobus-hatlari/42k"
+  },
+  {
+    "source": "/ulasim-rehberi/ulasim-yapilari/polonezkoy-tabiat-parki",
+    "destination": "/ulasim-rehberi/korular/polonezkoy-tabiat-parki"
+  },
+  {
+    "source": "/ulasim-rehberi/avrasya-tuneli-nasil-giderim",
+    "destination": "/ulasim-rehberi/ulasim-yapilari/avrasya-tuneli-nasil-giderim"
+  },
+  {
+    "source": "/ulasim-rehberi/halkali-marmaray-istasyonu",
+    "destination": "/ulasim-rehberi/ulasim-yapilari/halkali-marmaray-istasyonu"
+  },
+  {
+    "source": "/ulasim-rehberi/ulasim-yapilari/gedikpasa-ayakkabicilar",
+    "destination": "/ulasim-rehberi/ilceler/gedikpasa-ayakkabicilar"
+  },
+  {
+    "source": "/ulasim-rehberi/ulasim-yapilari/beykoz-korusu-sosyal-tesisleri",
+    "destination": "/ulasim-rehberi/sosyal-tesisler/beykoz-korusu-sosyal-tesisleri"
+  },
+  {
+    "source": "/ulasim-rehberi/ne-kadar-yakar/1-6-benzinli-arac-kmde-ne-yakar",
+    "destination": "/ne-kadar-yakar/1-6-benzinli-arac-kmde-ne-yakar"
+  },
+  {
+    "source": "/ulasim-rehberi/etkinlikler/galatasaray-stadi-ali-sami-yen",
+    "destination": "/ulasim-rehberi/etkinlik-dugun-balo-salonlari/galatasaray-stadi-ali-sami-yen"
+  },
+  {
+    "source": "/ulasim-rehberi/ulasim-yapilari/bayrampasa-2000-dugun-salonu",
+    "destination": "/ulasim-rehberi/etkinlik-dugun-balo-salonlari/bayrampasa-2000-dugun-salonu"
+  },
+  {
+    "source": "/ulasim-rehberi/saat-bilgileri/izmir-odemis-tren-saatleri",
+    "destination": "/saat-bilgileri/izmir-odemis-tren-saatleri"
+  },
+  {
+    "source": "/ulasim-rehberi/etkinlikler/camlica-tepesine-nasil-gidilir",
+    "destination": "/ulasim-rehberi/korular/camlica-tepesine-nasil-gidilir"
+  },
+  {
+    "source": "/ulasim-rehberi/abd-konsoloslugu-istanbul",
+    "destination": "/ulasim-rehberi/resmi-daireler/abd-konsoloslugu-istanbul"
+  },
+  {
+    "source": "/deniz-ulasimi/98g",
+    "destination": "/otobus-hatlari/98g"
+  },
+  {
+    "source": "/ulasim-rehberi/zincirlikuyu-metrobus",
+    "destination": "/ulasim-rehberi/ulasim-yapilari/zincirlikuyu-metrobus"
+  },
+  {
+    "source": "/ulasim-rehberi/ulasim-rehberi/istanbul-valiligi",
+    "destination": "/ulasim-rehberi/resmi-daireler/istanbul-valiligi"
+  },
+  {
+    "source": "/saat-bilgileri/saat-bilgileri/polatli-sincan",
+    "destination": "/saat-bilgileri/polatli-sincan"
+  },
+  {
+    "source": "/ulasim-rehberi/saat-bilgileri/zonguldak-karabuk",
+    "destination": "/saat-bilgileri/zonguldak-karabuk"
+  },
+  {
+    "source": "/ulasim-rehberi/saat-bilgileri/denizli-izmir-tren-saatleri",
+    "destination": "/saat-bilgileri/denizli-izmir-tren-saatleri"
+  },
+  {
+    "source": "/otobus-guzergahlari/12a",
+    "destination": "/otobus-hatlari/12a"
+  },
+  {
+    "source": "/ulasim-rehberi/ulasim-yapilari/validebag-korusu",
+    "destination": "/ulasim-rehberi/korular/validebag-korusu"
+  },
+  {
+    "source": "/ulasim-rehberi/ulasim-yapilari/hamzabeyli-sinir-kapisi",
+    "destination": "/ulasim-rehberi/ilceler/hamzabeyli-sinir-kapisi"
+  },
+  {
+    "source": "/deniz-ulasimi/mr51",
+    "destination": "/otobus-hatlari/mr51"
+  },
+  {
+    "source": "/ulasim-rehberi/etkinlikler/belgrad-ormani",
+    "destination": "/ulasim-rehberi/korular/belgrad-ormani"
+  },
+  {
+    "source": "/ulasim-rehberi/istanbul-finans-merkezi",
+    "destination": "/ulasim-rehberi/mekanlar/istanbul-finans-merkezi"
+  },
+  {
+    "source": "/ulasim-rehberi/ulasim-yapilari/aydos-ormani",
+    "destination": "/ulasim-rehberi/korular/aydos-ormani"
+  },
+  {
+    "source": "/deniz-ulasimi/ht20",
+    "destination": "/otobus-hatlari/ht20"
+  },
+  {
+    "source": "/ulasim-rehberi/saat-bilgileri/incirliova-torbali-tren-saatleri",
+    "destination": "/saat-bilgileri/incirliova-torbali-tren-saatleri"
+  },
+  {
+    "source": "/ulasim-rehberi/besiktas-deniz-muzesi",
+    "destination": "/ulasim-rehberi/muzeler/besiktas-deniz-muzesi"
+  },
+  {
+    "source": "/deniz-ulasimi/mr40",
+    "destination": "/otobus-hatlari/mr40"
+  },
+  {
+    "source": "/ulasim-rehberi/etkinlikler/polonezkoy-tabiat-parki",
+    "destination": "/ulasim-rehberi/korular/polonezkoy-tabiat-parki"
+  },
+  {
+    "source": "/deniz-ulasimi/ha-2",
+    "destination": "/otobus-hatlari/ha-2"
+  },
+  {
+    "source": "/deniz-ulasimi/59ch",
+    "destination": "/otobus-hatlari/59ch"
+  },
+  {
+    "source": "/deniz-ulasimi/tm16",
+    "destination": "/otobus-hatlari/tm16"
+  },
+  {
+    "source": "/deniz-ulasimi/14ks",
+    "destination": "/otobus-hatlari/14ks"
+  },
+  {
+    "source": "/ulasim-rehberi/kisikli",
+    "destination": "/ulasim-rehberi/ilceler/kisikli"
+  },
+  {
+    "source": "/ulasim-rehberi/cengelkoy",
+    "destination": "/ulasim-rehberi/ilceler/cengelkoy"
+  },
+  {
+    "source": "/ulasim-rehberi/adile-sultan-sarayi",
+    "destination": "/ulasim-rehberi/etkinlik-dugun-balo-salonlari/adile-sultan-sarayi"
+  },
+  {
+    "source": "/ulasim-rehberi/kucuksu-kasri",
+    "destination": "/ulasim-rehberi/turistik-yerler/kucuksu-kasri"
+  },
+  {
+    "source": "/ulasim-rehberi/ihlamur-kasri",
+    "destination": "/ulasim-rehberi/turistik-yerler/ihlamur-kasri"
+  },
+  {
+    "source": "/ulasim-rehberi/acibadem-hastanesi",
+    "destination": "/ulasim-rehberi/hastaneler/acibadem-hastanesi"
+  },
+  {
+    "source": "/ulasim-rehberi/kucukciftlik-park",
+    "destination": "/ulasim-rehberi/etkinlik-dugun-balo-salonlari/kucukciftlik-park"
+  },
+  {
+    "source": "/ulasim-rehberi/dudullu",
+    "destination": "/ulasim-rehberi/ilceler/dudullu"
+  },
+  {
+    "source": "/deniz-ulasimi/8k",
+    "destination": "/otobus-hatlari/8k"
+  },
+  {
+    "source": "/deniz-ulasimi/e-57",
+    "destination": "/otobus-hatlari/e-57"
+  },
+  {
+    "source": "/deniz-ulasimi/97",
+    "destination": "/otobus-hatlari/97"
+  },
+  {
+    "source": "/deniz-ulasimi/80t",
+    "destination": "/otobus-hatlari/80t"
+  },
+  {
+    "source": "/ulasim-rehberi/ulasim-yapilari/etlik-sehir-hastanesi",
+    "destination": "/ulasim-rehberi/hastaneler/etlik-sehir-hastanesi"
+  },
+  {
+    "source": "/ulasim-rehberi/saat-bilgileri/altinbas-shuttle-saatleri",
+    "destination": "/saat-bilgileri/altinbas-shuttle-saatleri"
+  },
+  {
+    "source": "/ulasim-rehberi/etkinlikler/anitkabire-nasil-gidilir",
+    "destination": "/ulasim-rehberi/muzeler/anitkabire-nasil-gidilir"
+  },
+  {
+    "source": "/deniz-ulasimi/u2",
+    "destination": "/otobus-hatlari/u2"
   }
 ]
