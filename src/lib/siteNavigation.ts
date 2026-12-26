@@ -26,6 +26,8 @@ export type DrawerIconKey =
   | 'taxi'
   | 'market'
   | 'library'
+  | 'cafes'
+  | 'work'
   | 'fuel'
   | 'restaurants'
   | 'walking'
@@ -70,6 +72,8 @@ export const drawerGroups = [
       { href: '/taksi-duraklari', icon: 'taxi', label: 'Taksi Durakları' },
       { href: '/semt-pazarlari', icon: 'market', label: 'Semt Pazarları' },
       { href: '/yakindaki-kutuphaneler', icon: 'library', label: 'Kütüphaneler' },
+      { href: '/yakindaki-kafeler', icon: 'cafes', label: 'Yakınımdaki Kafeler' },
+      { href: '/calisilabilecek-mekanlar', icon: 'work', label: 'Çalışılabilecek Mekanlar' },
       { href: cityRestaurantsPath, icon: 'restaurants', label: 'Kent Lokantaları' },
       { href: '/engelsiz-erisim', icon: 'accessibility', label: 'Engelsiz Erişim' },
     ],

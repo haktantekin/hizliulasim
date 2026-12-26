@@ -25,7 +25,7 @@ const ExploreCategories = () => {
               <span>{group.title}</span>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
-              {group.items.map((item) => ['atm', 'saglik-ocaklari', 'kargo-teslimat-noktalari', 'ucretsiz-wifi-noktalari', 'halk-ekmek-bufeleri', 'taksi-duraklari', 'semt-pazarlari', 'yakindaki-kutuphaneler'].includes(item.slug) ? (
+              {group.items.map((item) => ['atm', 'saglik-ocaklari', 'kargo-teslimat-noktalari', 'ucretsiz-wifi-noktalari', 'halk-ekmek-bufeleri', 'taksi-duraklari', 'semt-pazarlari', 'yakindaki-kutuphaneler', 'yakindaki-kafeler', 'calisilabilecek-mekanlar'].includes(item.slug) ? (
                 <Link key={item.slug} href={item.slug === 'atm' ? '/atmler' : '/' + item.slug}
                   className="rounded-full px-3 text-sm leading-relaxed text-brand-dark-blue">
                   {item.label}

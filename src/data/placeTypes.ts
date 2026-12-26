@@ -29,7 +29,7 @@ export const placeGroups: PlaceGroup[] = [
     icon: UtensilsCrossed,
     items: [
       { slug: "restaurant", label: "Restoran" },
-      { slug: "cafe", label: "Kafe" },
+      { slug: "yakindaki-kafeler", label: "Yakınımdaki Kafeler" },
       { slug: "bar", label: "Bar" },
       { slug: "halk-ekmek-bufeleri", label: "Halk Ekmek Büfeleri" },
       { slug: "bakery", label: "Fırın / Pastane" },
@@ -104,6 +104,7 @@ export const placeGroups: PlaceGroup[] = [
       { slug: "secondary_school", label: "Ortaokul / Lise" },
       { slug: "university", label: "Üniversite" },
       { slug: "yakindaki-kutuphaneler", label: "Kütüphaneler" },
+      { slug: "calisilabilecek-mekanlar", label: "Çalışılabilecek Mekanlar" },
       { slug: "police", label: "Polis merkezi" },
       { slug: "kargo-teslimat-noktalari", label: "Kargo ve Teslimat Noktaları" },
       { slug: "ucretsiz-wifi-noktalari", label: "Ücretsiz Wi-Fi Noktaları" },

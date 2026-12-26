@@ -31,8 +31,9 @@ test('mobilde tüm bağlantılar yalnızca bir kez yer alır ve bölüm satır s
   ]);
   assert.equal(first.length % 2, 0);
   assert.equal(visibleToolCount % 3, 0);
-  assert.equal(first.length, more.length);
-  assert.equal(new Set([...first, ...more].map(item => item.href)).size, 28);
+  assert.equal(more.length % 2, 0);
+  assert.equal(first.length + more.length, 30);
+  assert.equal(new Set([...first, ...more].map(item => item.href)).size, 30);
 });
 
 test('ulaşım araçlarında öncelikli altı bağlantı başta, engelsiz erişim en sondadır', () => {
