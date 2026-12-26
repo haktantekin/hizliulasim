@@ -29,6 +29,9 @@ function useVenueLayers(initial?: DirectoryLayer) {
     venueFilters: {
       features,
       failed: status === 'error',
+      backupDate: query.data?.source === 'backup'
+        ? new Date(query.data.updatedAt).toLocaleDateString('tr-TR', { timeZone: 'Europe/Istanbul' })
+        : null,
       retry,
       count: query.data ? points.cafes.length + points.work.length : null,
       toggle: (key: Feature) => setFeatures(prev => prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key]),

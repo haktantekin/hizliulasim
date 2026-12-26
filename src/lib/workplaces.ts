@@ -24,7 +24,7 @@ export type Venue = Record<Feature, 'yes' | 'no' | 'unknown'> & {
   hours: string;
   note: string;
 };
-export type VenueData = { version: 1; updatedAt: string; items: Venue[] };
+export type VenueData = { version: 1; updatedAt: string; items: Venue[]; source?: 'cms' | 'backup' };
 export type Filters = {
   search: string;
   district: string;

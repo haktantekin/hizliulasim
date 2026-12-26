@@ -26,6 +26,7 @@ export interface TransitMapMenuProps {
     features: Feature[];
     count: number | null;
     failed: boolean;
+    backupDate: string | null;
     retry: () => void;
     toggle: (key: Feature) => void;
   };
@@ -213,6 +214,7 @@ export default function TransitMapMenu({
                           Mekanlar yüklenemedi.
                           <button type="button" className="min-h-10 font-semibold text-brand-dark-blue underline" onClick={venues.retry}>Tekrar dene</button>
                         </> : venues.count === null ? 'Mekanlar yükleniyor…' : `İstanbul · ${venues.count.toLocaleString('tr-TR')} mekan`}
+                        {venues.backupDate && <span className="w-full text-gray-600">Yedek liste · {venues.backupDate}</span>}
                       </div>
                       <div className="grid grid-cols-2 gap-1.5">
                         {(['wifi', 'power', 'laptop'] as const).map(key => {

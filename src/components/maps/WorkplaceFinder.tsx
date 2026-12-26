@@ -411,7 +411,7 @@ export default function WorkplaceFinder({ view }: { view: View }) {
         </div>
       )}
       <p className="text-xs text-gray-600">
-        OpenStreetMap verisi ·{' '}
+        {query.data.source === 'backup' ? 'Yedek liste · ' : 'OpenStreetMap verisi · '}
         {new Date(query.data.updatedAt).toLocaleDateString('tr-TR', { timeZone: 'Europe/Istanbul' })}
       </p>
     </section>

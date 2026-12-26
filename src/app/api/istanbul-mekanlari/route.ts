@@ -1,4 +1,28 @@
-import { validVenueData } from '@/lib/workplaces';
+import { readFile } from 'node:fs/promises';
+import { gunzipSync } from 'node:zlib';
+import path from 'node:path';
+import { validVenueData, type VenueData } from '../../../lib/workplaces.ts';
+
+export const runtime = 'nodejs';
+
+let lastGood: VenueData | undefined;
+const maxBackupAge = 30 * 24 * 60 * 60 * 1000;
+
+function directory(data: VenueData, backup = false) {
+  return Response.json(
+    { version: data.version, updatedAt: data.updatedAt, items: data.items, source: backup ? 'backup' : 'cms' },
+    { headers: { 'Cache-Control': backup
+      ? 'public, max-age=0, s-maxage=30'
+      : 'public, max-age=30, s-maxage=120, stale-while-revalidate=30' } },
+  );
+}
+
+function unavailable() {
+  return Response.json(
+    { error: 'İstanbul mekanları şu anda alınamıyor.' },
+    { status: 503, headers: { 'Cache-Control': 'no-store' } },
+  );
+}
 
 export async function GET() {
   const wp =
@@ -25,19 +49,27 @@ export async function GET() {
       url.searchParams.set('retry', '1');
       response = await request();
     }
+    if (response.status >= 400 && response.status < 500 && ![408, 429].includes(response.status)) {
+      return unavailable();
+    }
     if (!response.ok) throw Error('CMS request failed');
     const data: unknown = await response.json();
     if (!validVenueData(data)) throw Error('Invalid response');
-    return Response.json(
-      { version: data.version, updatedAt: data.updatedAt, items: data.items },
-      {
-        headers: { 'Cache-Control': 'public, max-age=30, s-maxage=120, stale-while-revalidate=30' },
-      },
-    );
+    lastGood = data;
+    return directory(data);
   } catch {
-    return Response.json(
-      { error: 'İstanbul mekanları şu anda alınamıyor.' },
-      { status: 503, headers: { 'Cache-Control': 'no-store' } },
-    );
+    // A cold instance has no in-memory copy. Use only the verified public directory.
+    try {
+      if (!lastGood) {
+        const file = await readFile(path.join(process.cwd(), 'src/data/istanbul-workplaces.json.gz'));
+        const snapshot: unknown = JSON.parse(gunzipSync(file).toString('utf8'));
+        if (!validVenueData(snapshot)) return unavailable();
+        lastGood = snapshot;
+      }
+      if (Date.now() - Date.parse(lastGood.updatedAt) > maxBackupAge) return unavailable();
+      return directory(lastGood, true);
+    } catch {
+      return unavailable();
+    }
   }
 }
