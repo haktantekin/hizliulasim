@@ -78,9 +78,28 @@ test('line casing is normalized once, without redirecting UTF-8 escapes to thems
   }
 });
 
+test('the former train and guide links resolve directly to published pages', () => {
+  const replacements = [
+    ['/saat-bilgileri/baskentray-tren-saatleri', '/saat-bilgileri/ankara-banliyo-tren-saatleri'],
+    ['/ulasim-rehberi/nasil-giderim/bolu-yedigoller', '/ulasim-rehberi/goller/bolu-yedigoller-milli-parki'],
+  ];
+  for (const section of ['nasil-giderim', 'ulasim-rehberi']) {
+    replacements.push(
+      ['/ulasim-rehberi/' + section + '/hacet-deresi', '/ulasim-rehberi/korular/hacetderesi-tabiat-parki'],
+      ['/ulasim-rehberi/' + section + '/elmadag-kayak-merkezine-nasil-gidilir',
+        '/ulasim-rehberi/turistik-yerler/elmadag-kayak-merkezi'],
+    );
+  }
+  for (const [source, target] of replacements) {
+    const url = redirectFor('https://www.hizliulasim.com' + source + '/?ref=old');
+    assert.equal(url?.href, 'https://hizliulasim.com' + target + '?ref=old');
+    assert.equal(redirectFor(url.href), null);
+  }
+});
+
 test('near matches and unverified routes are not redirected', () => {
   for (const path of ['/deniz-ulasimi/km45', '/deniz-ulasimi/um61/eski', '/otobus-hatlari/34t',
-    '/saat-bilgileri/baskentray-tren-saatleri', '/ulasim-rehberi/ulasim-rehberi/yeni-mekan']) {
+    '/saat-bilgileri/baskentray-tren-saatleri-yeni', '/ulasim-rehberi/ulasim-rehberi/yeni-mekan', '/$', '/&']) {
     assert.equal(redirectFor('https://hizliulasim.com' + path), null);
   }
 });

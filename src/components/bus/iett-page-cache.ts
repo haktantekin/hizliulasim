@@ -2,6 +2,7 @@ import { cache } from 'react';
 import { unstable_cache } from 'next/cache';
 import { notFound } from 'next/navigation';
 import { officialStopGuide } from '@/lib/busDirectory';
+import { alternativeForLine } from '@/lib/istanbulLineAlternatives';
 import { createStopPageSource, IettStaticSourceError } from '@/lib/iett-static/source';
 import { officialLineGuide, readLinePage, readStopPage, routeCode, stopCode } from './iett-page-data';
 
@@ -35,7 +36,7 @@ function detail<T>(parse: (slug: string) => string | null, load: (code: string) 
 export const linePage = detail(routeCode, async (code) => {
   const data = await lineSnapshot(code);
   // Leave unknown codes as null (404). A verified guide can render without a timetable.
-  return data === null && officialLineGuide(code) ? undefined : data;
+  return data === null && (officialLineGuide(code) || alternativeForLine(code)) ? undefined : data;
 });
 export const stopPage = detail(stopCode, (code) => stopSnapshot(code).catch((error: unknown) => {
   if (error instanceof StopMissingFromSnapshot) return officialStopGuide(code) ? undefined : null;

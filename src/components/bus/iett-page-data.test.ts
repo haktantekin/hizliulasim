@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { IettStaticSourceError } from '../../lib/iett-static/source.ts';
+import { alternativeForLine, lineAlternatives } from '../../lib/istanbulLineAlternatives.ts';
 import { busPageGraph, officialLineGuide, readLinePage, readStopPage, routeCode, siteUrl, stopCode, stopPath } from './iett-page-data.ts';
 import type { IETTDurak, IETTHat, IETTPlanlananSefer } from '../../types/iett.ts';
 
@@ -34,6 +35,19 @@ test('verified route guides use their own source rather than an unrelated city o
     assert.ok(guide?.note && guide.minutes !== null && guide.minutes > 0);
   }
   for (const code of ['31K', '39D', '49Z', '82S']) assert.equal(officialLineGuide(code), null);
+});
+
+test('former services have directions and links, without reactivating any schedule', () => {
+  assert.equal(lineAlternatives.length, 4);
+  for (const code of ['31K', '39D', '49Z', '82S']) {
+    assert.equal(routeCode(code.toLowerCase()), code);
+    const item = alternativeForLine(code);
+    assert.ok(item && item.steps.length === 2);
+    assert.equal(officialLineGuide(code), null);
+    assert.match(item.source, /^https:\/\/(www\.)?iett\.istanbul\/Announcement\/Detail\/\d+$/);
+    assert.ok(item.steps.every(step => step.href !== '/otobus-hatlari/' + code.toLowerCase()));
+  }
+  assert.equal(alternativeForLine('31K2'), undefined);
 });
 
 test('AND2S has an official name and tariff but no published journey duration', () => {

@@ -4,6 +4,7 @@ import { connection } from 'next/server';
 import Link from 'next/link';
 import Breadcrumb from '@/components/ui/Breadcrumb';
 import { getIstanbulLines } from '@/services/bus-directory';
+import { lineAlternatives } from '@/lib/istanbulLineAlternatives';
 import { buildIettLineContextHref } from '@/lib/iett-route-variant-codes';
 import { formatIettFreshness } from '@/lib/iett-static/presentation';
 import BusPostsClient from '../BusPostsClient';
@@ -107,6 +108,15 @@ export default async function OtobusHatlariPage() {
           İETT hat listesi şu anda alınamadı. Hareket saatlerine aşağıdaki resmî kaynaktan ulaşabilirsiniz.
         </p>
       )}
+      <p className="mt-4 text-sm text-gray-600">
+        Eski hatlar için ulaşım seçenekleri
+        {lineAlternatives.filter(item => !lines.some(line => line.code === item.code)).map(({ code }) => (
+          <Link key={code} href={buildIettLineContextHref(code)} prefetch={false}
+            className="ml-3 inline-flex min-h-11 items-center font-semibold text-brand-dark-blue underline underline-offset-4">
+            {code}
+          </Link>
+        ))}
+      </p>
       <DataSourceNotice
         sources={['iett', 'ibbOpenData']}
         note="Otobüs hattı, durak, sefer ve güzergâh verileri İETT ile İBB Açık Veri kaynaklarından sağlanır."

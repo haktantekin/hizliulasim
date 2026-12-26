@@ -17,12 +17,14 @@ import { lineJourneys, mainStops } from '@/components/bus/line-journeys';
 import { lineOverview } from '@/components/bus/line-overview';
 import LineOverview from '@/components/bus/LineOverview';
 import { busPageGraph, officialLineGuide, siteUrl } from '@/components/bus/iett-page-data';
+import { alternativeForLine } from '@/lib/istanbulLineAlternatives';
 
 const DEFAULT_IMAGE = 'https://cms.hizliulasim.com/wp-content/uploads/2026/02/otobus-hatlari.jpeg';
 type Props = { params: Promise<{ hatKodu: string }> };
 
 const lineDetails = cache(async (hatKodu: string) => {
   const { code, data } = await linePage(hatKodu);
+  const alternative = data ? undefined : alternativeForLine(code);
   const isHospitalVariant = code === iettHospitalVariantCode;
   const guide = data ? null : officialLineGuide(code);
   const routeName = isHospitalVariant ? hospitalRouteName : data?.line.SHATADI ?? guide?.route;
@@ -30,19 +32,22 @@ const lineDetails = cache(async (hatKodu: string) => {
   const overview = data && routeName?.trim() ? lineOverview(code, routeName, mainStops(code, data), data.schedules) : null;
   const heading = guide ? guide.route + (code === '34T' ? ' Metrobüs Hattı' : ' Otobüs Hattı')
     : overview?.heading ?? 'Otobüs Saatleri ve Durakları – İstanbul';
-  return { code, data, guide, heading, overview, isHospitalVariant, canonical, title: `${code} ${heading}` };
+  const title = alternative
+    ? `${code} Yerine Hangi Hat Kullanılır? ${alternative.route}`
+    : `${code} ${heading}`;
+  return { code, data, guide, alternative, heading, overview, isHospitalVariant, canonical, title };
 });
 
 export async function generateMetadata(props: Props): Promise<Metadata> {
   const slug=(await props.params).hatKodu;
   const city=regions.find(item=>item.slug===slug);
   if(city)return regionMeta(city);
-  const { code, guide, overview, canonical, title } = await lineDetails(slug);
-  const description = guide
+  const { code, guide, alternative, overview, canonical, title } = await lineDetails(slug);
+  const description = alternative?.summary ?? (guide
     ? guide.minutes === null
       ? `${code} ${guide.route} için İETT hat bilgisi, tarife türü ve resmî sefer sorgulama bağlantısı.`
       : `${code} ${guide.route} hattının güzergâhı, İETT’nin belirttiği ${guide.minutes} dakikalık tek yön süresi ve resmî sefer bilgileri.`
-    : overview?.description ?? `İETT ${code} hattının planlanan hareket saatleri, güzergâhı ve yönlere göre sıralı durakları.`;
+    : overview?.description ?? `İETT ${code} hattının planlanan hareket saatleri, güzergâhı ve yönlere göre sıralı durakları.`);
   return {
     title,
     description,
@@ -71,12 +76,39 @@ export default async function BusRouteDetailPage(props: Props) {
   const slug=(await props.params).hatKodu;
   const city=regions.find(item=>item.slug===slug);
   if(city)return <RegionalPage city={city}/>;
-  const { code, data, guide, heading, overview, isHospitalVariant, canonical, title } = await lineDetails(slug);
+  const { code, data, guide, alternative, heading, overview, isHospitalVariant, canonical, title } = await lineDetails(slug);
   const items = [
     { label: 'Otobüs Hatları', href: '/otobus-hatlari' },
     { label: 'İstanbul', href: '/otobus-hatlari/istanbul' },
     { label: code },
   ];
+
+  if (alternative) {
+    return (
+      <div className="container mx-auto px-4 py-6">
+        <h1 className="mb-4 text-xl font-bold text-gray-900 md:text-2xl">{title}</h1>
+        <Breadcrumb className="mb-4" items={items} />
+        <article className="max-w-2xl space-y-3 rounded-xl border border-gray-200 bg-white p-5 text-gray-700">
+          <p>{alternative.summary}</p>
+          {alternative.steps.map(step => (
+            <section key={step.href}>
+              <h2 className="font-bold text-gray-900">
+                <Link href={step.href} className="text-brand-soft-blue underline">{step.label}</Link>
+              </h2>
+              <p>{step.detail}</p>
+            </section>
+          ))}
+          <h2 className="font-bold text-gray-900">Dönüşte hangi hattı kullanabilirim?</h2>
+          <p>{alternative.back}</p>
+          <p><Link className="text-brand-soft-blue underline" href="/yol-tarifi">Bulunduğum yerden yol tarifi al</Link></p>
+          <a href={alternative.source} className="inline-block text-brand-soft-blue underline">
+            İETT’nin {code} hattı hakkındaki duyurusu
+          </a>
+        </article>
+        <DataSourceNotice sources={['iett']} />
+      </div>
+    );
+  }
 
   if (guide) {
     return (

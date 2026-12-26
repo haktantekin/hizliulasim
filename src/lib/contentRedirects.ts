@@ -1,5 +1,20 @@
 // Exact paths only. The old categories also contain unrelated and still-valid pages.
+const yedigoller = '/ulasim-rehberi/goller/bolu-yedigoller-milli-parki';
+const elmadag = '/ulasim-rehberi/turistik-yerler/elmadag-kayak-merkezi';
+const hacetderesi = '/ulasim-rehberi/korular/hacetderesi-tabiat-parki';
 const contentRedirects = new Map<string, string>([
+  ['/saat-bilgileri/baskentray-tren-saatleri', '/saat-bilgileri/ankara-banliyo-tren-saatleri'],
+  ['/ulasim-rehberi/nasil-giderim/bolu-yedigoller', yedigoller],
+  ['/ulasim-rehberi/goller/bolu-yedigoller', yedigoller],
+  ['/ulasim-rehberi/ulasim-yapilari/bolu-yedigoller', yedigoller],
+  ['/ulasim-rehberi/nasil-giderim/hacet-deresi', hacetderesi],
+  ['/ulasim-rehberi/ulasim-rehberi/hacet-deresi', hacetderesi],
+  ['/ulasim-rehberi/korular/hacet-deresi', hacetderesi],
+  ['/ulasim-rehberi/nasil-giderim/elmadag-kayak-merkezine-nasil-gidilir', elmadag],
+  ['/ulasim-rehberi/ulasim-rehberi/elmadag-kayak-merkezine-nasil-gidilir', elmadag],
+  ['/blog/nasil-giderim/elmadag-kayak-merkezine-nasil-gidilir', elmadag],
+  ['/ulasim-rehberi/etkinlik-dugun-balo-salonlari/elmadag-kayak-merkezine-nasil-gidilir', elmadag],
+  ['/ulasim-rehberi/etkinlikler/elmadag-kayak-merkezine-nasil-gidilir', elmadag],
   // Resolve these known legacy URLs even when WordPress cannot serve the slug lookup.
   ['/anasayfa', '/'],
   ['/blog/avmler/212-outlet-avmye-nasil-gidilir', '/ulasim-rehberi/avmler/212-outlet-avmye-nasil-gidilir'],
@@ -39,10 +54,6 @@ const contentRedirects = new Map<string, string>([
   ['/okullar', '/ulasim-rehberi/okullar'],
   ['/ulasim-rehberi/okullar/23-nisan-kaptanoglu-ilkokulu', '/ulasim-rehberi/okullar'],
   ['/ulasim-rehberi/saat-bilgileri/polatli-sincan', '/saat-bilgileri/polatli-sincan'],
-  [
-    '/ulasim-rehberi/etkinlikler/elmadag-kayak-merkezine-nasil-gidilir',
-    '/ulasim-rehberi/etkinlik-dugun-balo-salonlari',
-  ],
   [
     '/ulasim-rehberi/ulasim-yapilari/fethi-pasa-korusu-sosyal-tesisleri',
     '/ulasim-rehberi/sosyal-tesisler/fethi-pasa-korusu-sosyal-tesisleri',

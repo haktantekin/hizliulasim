@@ -11,6 +11,7 @@ import { minibusPaths } from '@/services/cityMinibuses';
 import { fetchMinibusLines, fetchMinibusDistricts } from '@/services/minibus';
 import { istanbulMinibusPaths } from '@/lib/minibusDirectory';
 import { loadSitemapGroups } from '@/lib/sitemapData';
+import { lineAlternatives } from '@/lib/istanbulLineAlternatives';
 import { buildStopSitemap, serializeUrlSet, type SitemapEntry } from '@/lib/sitemapEngine';
 
 export const revalidate = 3600;
@@ -45,7 +46,8 @@ export async function GET(
       const groups = await loadSitemapGroups({
         minibusPaths: groupName === 'minibus-hatlari' ? await allMinibusPaths() : [],
         getBusCodes: async () => groupName === 'otobus-hatlari'
-          ? requireCodes((await getIstanbulLines()).lines.map(({ code }) => code)) : [],
+          ? [...requireCodes((await getIstanbulLines()).lines.map(({ code }) => code)),
+            ...lineAlternatives.map(({ code }) => code)] : [],
         ...(groupName === 'otobus-hatlari' && {
           getAnkaraBusCodes: async () => requireCodes((await getEgoBusLines()).map(({ code }) => code)),
           getIzmirBusCodes: async () => requireCodes((await getEshotBusLines()).map(({ code }) => code)),
