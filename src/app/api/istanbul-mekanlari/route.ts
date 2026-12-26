@@ -9,19 +9,29 @@ export async function GET() {
     const url = new URL(wp.replace(/(?:\/wp\/v2)?\/?$/u, '') + '/hizliulasim/v1/istanbul-workplaces');
     if (!['https:', 'http:'].includes(url.protocol) || url.search || url.hash || url.username || url.password)
       throw Error('Invalid endpoint');
-    const response = await fetch(url, {
-      signal: AbortSignal.timeout(10000),
-      cache: 'no-store',
-      redirect: 'error',
-      headers: { Accept: 'application/json' },
-    });
+    // The CMS proxy can serve old REST data past max-age. Share one key per minute.
+    url.searchParams.set('window', String(Math.floor(Date.now() / 60_000)));
+    const request = () =>
+      fetch(url, {
+        signal: AbortSignal.timeout(10000),
+        cache: 'no-store',
+        redirect: 'error',
+        headers: { Accept: 'application/json' },
+      });
+    let response = await request();
+    if (response.ok && !response.headers.get('content-type')?.includes('application/json')) {
+      // Some transient proxy failures return an HTML page with status 200.
+      await response.body?.cancel();
+      url.searchParams.set('retry', '1');
+      response = await request();
+    }
     if (!response.ok) throw Error('CMS request failed');
-    const data = await response.json();
+    const data: unknown = await response.json();
     if (!validVenueData(data)) throw Error('Invalid response');
     return Response.json(
       { version: data.version, updatedAt: data.updatedAt, items: data.items },
       {
-        headers: { 'Cache-Control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=60' },
+        headers: { 'Cache-Control': 'public, max-age=30, s-maxage=120, stale-while-revalidate=30' },
       },
     );
   } catch {
