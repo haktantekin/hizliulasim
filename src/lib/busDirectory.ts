@@ -11,6 +11,10 @@ const labels: Record<string, string> = {
 // İETT RouteDetail?hkod= and StationDetail?dkod= checked on 2026-12-26.
 // Only use these records when the local catalogue lacks the corresponding code.
 export const officialLineGuides = [
+  {
+    code: 'AND2S', name: 'Anadolu2 Depar / Sarıgazi', minutes: null,
+    note: 'İETT, AND2S kodunu Anadolu2 Depar / Sarıgazi adıyla listeliyor. Hat bilgisi bölümünde normal hat ve tek biletli tarife belirtiliyor. Yolculuğunuzdan önce İETT sayfasında hareket saatlerini ve geçtiği durakları kontrol edin.',
+  },
   { code: '11ÜS', name: 'Sultanbeyli – Üsküdar', minutes: 75, note: 'Ü işaretli seferler Ümraniye üzerinden geçer.' },
   {
     code: 'KM45', name: 'Marmara Üniversitesi / Küçükyalı Metro – Mimar Sinan Öğrenci Yurdu', minutes: 26,

@@ -39,7 +39,9 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   if(city)return regionMeta(city);
   const { code, guide, overview, canonical, title } = await lineDetails(slug);
   const description = guide
-    ? `${code} ${guide.route} hattının güzergâhı, İETT’nin belirttiği ${guide.minutes} dakikalık tek yön süresi ve resmî sefer bilgileri.`
+    ? guide.minutes === null
+      ? `${code} ${guide.route} için İETT hat bilgisi, tarife türü ve resmî sefer sorgulama bağlantısı.`
+      : `${code} ${guide.route} hattının güzergâhı, İETT’nin belirttiği ${guide.minutes} dakikalık tek yön süresi ve resmî sefer bilgileri.`
     : overview?.description ?? `İETT ${code} hattının planlanan hareket saatleri, güzergâhı ve yönlere göre sıralı durakları.`;
   return {
     title,
@@ -82,14 +84,14 @@ export default async function BusRouteDetailPage(props: Props) {
         <h1 className="mb-4 text-xl font-bold text-gray-900 md:text-2xl">{title}</h1>
         <Breadcrumb className="mb-4" items={items} />
         <section className="max-w-2xl space-y-3 rounded-xl border border-gray-200 bg-white p-5 text-gray-700">
-          <h2 className="font-bold text-gray-900">{code} güzergâhı ve sefer süresi</h2>
+          <h2 className="font-bold text-gray-900">{code} {guide.minutes === null ? 'hat ve tarife bilgisi' : 'güzergâhı ve sefer süresi'}</h2>
           {code === '11ÜS' && <p>
             <Link className="underline" href="/ulasim-rehberi/ilceler/uskudar">Üsküdar’a</Link> gitmek için Sultanbeyli
             kalkışlarını, <Link className="underline" href="/ulasim-rehberi/ilceler/sultanbeyli">Sultanbeyli’ye</Link> gitmek
             için Üsküdar kalkışlarını seçin.
           </p>}
           <p>{guide.note}</p>
-          <p>İETT tek yön için {guide.minutes} dakika belirtiyor. Yolculuk süresi trafiğe göre değişebilir.</p>
+          {guide.minutes !== null && <p>İETT tek yön için {guide.minutes} dakika belirtiyor. Yolculuk süresi trafiğe göre değişebilir.</p>}
           <p>Bu hattın saatleri şu anda Hızlı Ulaşım’da bulunmuyor.</p>
           <a href={guide.url} className="inline-block font-semibold text-brand-soft-blue underline">
             İETT’de {code} saatlerini ve duraklarını gör

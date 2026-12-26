@@ -31,9 +31,17 @@ test('verified route guides use their own source rather than an unrelated city o
   for (const code of ['KM45', '29T', '34T']) {
     const guide = officialLineGuide(code);
     assert.equal(guide?.url, 'https://iett.istanbul/RouteDetail?hkod=' + code);
-    assert.ok(guide?.note && guide.minutes > 0);
+    assert.ok(guide?.note && guide.minutes !== null && guide.minutes > 0);
   }
   for (const code of ['31K', '39D', '49Z', '82S']) assert.equal(officialLineGuide(code), null);
+});
+
+test('AND2S has an official name and tariff but no published journey duration', () => {
+  assert.equal(routeCode('and2s'), 'AND2S');
+  const guide = officialLineGuide('AND2S');
+  assert.equal(guide?.minutes, null);
+  assert.equal(guide?.route, 'Anadolu2 Depar / Sarıgazi');
+  assert.equal(guide?.url, 'https://iett.istanbul/RouteDetail?hkod=AND2S');
 });
 
 test('İETT detail URL validation does not invent a stop code or conflate Turkish letters', () => {

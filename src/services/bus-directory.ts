@@ -27,7 +27,7 @@ export const getIstanbulLines = cache(unstable_cache(async () => {
   const order = new Intl.Collator('tr-TR', { numeric: true });
   lines.sort((a, b) => order.compare(a.code, b.code));
   return { lines, metadata };
-}, ['iett-directory-lines-v2'], { revalidate: 300 }));
+}, ['iett-directory-lines-v3'], { revalidate: 300 }));
 
 async function readStopDirectory() {
   const directory = await loadIettStaticDirectory();
