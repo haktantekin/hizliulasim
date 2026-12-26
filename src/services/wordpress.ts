@@ -77,7 +77,7 @@ const isRenderedField = (value: unknown): value is { rendered: string } => (
   && typeof value.rendered === 'string'
 );
 
-const isWPPostDetailArray = (value: unknown): value is WPPostDetail[] => (
+export const isWPPostDetailArray = (value: unknown): value is WPPostDetail[] => (
   Array.isArray(value)
   && value.every((post) => (
     typeof post === 'object'
@@ -527,7 +527,14 @@ export const fetchPostBySlug = async (slug: string): Promise<(BlogPost & { seoDe
       return null;
     }
 
-    const post = posts[0];
+    return toArticle(posts[0]);
+  } catch (error) {
+    console.error('Error fetching post by slug:', error);
+    throw error;
+  }
+};
+
+export function toArticle(post: WPPostDetail): BlogPost & { seoDescription: string } {
     const authorData = post._embedded?.['author']?.[0] as WPAuthor;
     const featuredMedia = post._embedded?.['wp:featuredmedia']?.[0] as WPMedia;
     const title = decodeHtml(stripHtml(post.title.rendered));
@@ -570,11 +577,7 @@ export const fetchPostBySlug = async (slug: string): Promise<(BlogPost & { seoDe
       faq: parseFaq(m?._hizliulasim_faq),
       schema: parseSchema(m?._hizliulasim_schema),
     };
-  } catch (error) {
-    console.error('Error fetching post by slug:', error);
-    throw error;
-  }
-};
+}
 
 // Fetch category by slug
 export const fetchCategoryBySlug = async (slug: string): Promise<BlogCategory | null> => {

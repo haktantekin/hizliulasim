@@ -37,6 +37,7 @@ const contentRedirects = new Map<string, string>([
   ['/korular', '/ulasim-rehberi/korular'],
   ['/mekanlar', '/ulasim-rehberi/mekanlar'],
   ['/okullar', '/ulasim-rehberi/okullar'],
+  ['/ulasim-rehberi/okullar/23-nisan-kaptanoglu-ilkokulu', '/ulasim-rehberi/okullar'],
   ['/ulasim-rehberi/nasil-giderim/2-mehmet-anadolu-lisesi', '/ulasim-rehberi/okullar/2-mehmet-anadolu-lisesi'],
   ['/ulasim-rehberi/nasil-giderim/29-mayis-devlet-hastanesi', '/ulasim-rehberi/hastaneler/29-mayis-devlet-hastanesi'],
   [

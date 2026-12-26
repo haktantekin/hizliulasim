@@ -2,9 +2,7 @@ import { isAgentPage } from '@/lib/agentPaths';
 import { buildGuideNavigation } from '@/lib/guideQuickLinks';
 import ArticleIntro from '@/components/blog/ArticleIntro';
 import {
-  fetchCategoryBySlug,
   fetchInternalLinkCandidates,
-  fetchPostBySlug,
   fetchWalkingRouteCategories,
 } from '@/services/wordpress';
 import type { Metadata } from 'next';
@@ -28,6 +26,7 @@ import SemanticInternalLinks from '@/components/blog/SemanticInternalLinks';
 import { articleLineCodes } from "@/services/bus-directory";
 import { extractAnswerSummary } from '@/lib/answerSummary';
 import { loadArchiveCategories, loadArchiveTags, loadCategoryPosts } from '@/components/blog/loadCategoryPosts';
+import { loadArticle, lookupChildCategory } from '@/components/blog/loadArticle';
 import { archiveCopy, CATEGORY_POSTS_PER_PAGE, categoryPagePath, parseCategoryPage } from './categoryPagination';
 import { walkingRoutesSlug } from '@/lib/walkingRoutes';
 
@@ -51,7 +50,7 @@ export async function generateMetadata({ params, searchParams }: PageProps): Pro
   const mainCat = walking?.parent ?? allCategories.find((category) => category.slug === mainCategory);
   const cat = walking?.category
     ?? allCategories.find((category) => category.slug === categorySlug && category.parentId === mainCat?.id)
-    ?? await fetchCategoryBySlug(categorySlug);
+    ?? await lookupChildCategory(mainCategory, categorySlug);
 
   // 1) Sub-category page metadata
   if (cat) {
@@ -90,7 +89,7 @@ export async function generateMetadata({ params, searchParams }: PageProps): Pro
   }
 
   // 2) Post detail fallback metadata
-  const post = await fetchPostBySlug(categorySlug);
+  const post = await loadArticle(categorySlug);
   if (post) {
     const route = resolveRootPostRoute({
       mainCategorySlug: mainCategory,
@@ -162,7 +161,7 @@ export default async function SubCategoryPage({ params, searchParams }: PageProp
   const mainCategory = walking?.parent ?? allCategories.find((c) => c.slug === mainCategorySlug) ?? null;
   const category = walking?.category
     ?? allCategories.find((item) => item.slug === categorySlug && item.parentId === mainCategory?.id)
-    ?? await fetchCategoryBySlug(categorySlug);
+    ?? await lookupChildCategory(mainCategorySlug, categorySlug);
 
   if (category && (!mainCategory || category.parentId !== mainCategory.id)) {
     notFound();
@@ -284,7 +283,7 @@ export default async function SubCategoryPage({ params, searchParams }: PageProp
   }
 
   /* ────── CASE 2: Post detail (slug matched a post, not a category) ────── */
-  const post = await fetchPostBySlug(categorySlug);
+  const post = await loadArticle(categorySlug);
   if (post) {
     const route = resolveRootPostRoute({
       mainCategorySlug,

@@ -2,13 +2,13 @@ import { isAgentPage } from '@/lib/agentPaths';
 import { buildGuideNavigation } from '@/lib/guideQuickLinks';
 import ArticleIntro from '@/components/blog/ArticleIntro';
 import {
-  fetchPostBySlug,
   fetchCategoryBySlug,
   fetchInternalLinkCandidates,
   fetchWalkingRouteCategories,
 } from "@/services/wordpress";
 import type { Metadata } from "next";
 import { loadArchiveCategories } from '@/components/blog/loadCategoryPosts';
+import { loadArticle } from '@/components/blog/loadArticle';
 import Breadcrumb from "@/components/ui/Breadcrumb";
 import { Fragment } from "react";
 import PostLocationMap from "@/components/blog/PostLocationMap";
@@ -55,7 +55,7 @@ export default async function BlogPostPage({ params }: { params: Promise<{ mainC
     new Map([...categories, mainCat, cat].map((item) => [item.id, item])).values(),
   );
 
-  const post = await fetchPostBySlug(slug);
+  const post = await loadArticle(slug);
   if (!post || !post.categoryIds.includes(cat.id)) {
     notFound();
   }
@@ -170,7 +170,7 @@ export async function generateMetadata({ params }: { params: Promise<{ mainCateg
   const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://hizliulasim.com';
   const { cat } = await loadArticleCategories(mainCategory, category);
 
-  const post = await fetchPostBySlug(slug);
+  const post = await loadArticle(slug);
   if (!post || !post.categoryIds.includes(cat.id)) {
     notFound();
   }

@@ -25,6 +25,8 @@ const nextConfig: NextConfig = {
   trailingSlash: false,
   skipTrailingSlashRedirect: true,
   outputFileTracingIncludes: {
+    '/\\[mainCategory\\]/\\[category\\]': ['./src/data/public-guides.json.gz'],
+    '/\\[mainCategory\\]/\\[category\\]/\\[slug\\]': ['./src/data/public-guides.json.gz'],
     '/api/atmler': ['./src/data/atms.json.gz'],
     '/api/ankara-mekanlari': ['./src/data/ankara-workplaces.json.gz'],
     '/api/izmir-mekanlari': ['./src/data/izmir-workplaces.json.gz'],
