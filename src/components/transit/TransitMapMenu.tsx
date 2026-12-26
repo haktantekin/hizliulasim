@@ -2,7 +2,7 @@ import { Coffee, Laptop, Plug, LibraryBig, ShoppingBasket, CarTaxiFront, Wheat, 
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { offlineTransitRouteUrl } from '@/lib/transit/offline-route';
 import { TRANSIT_POINT_LAYERS } from './transit-explore-map';
-import { venueFeatures, type Feature } from '@/lib/workplaces';
+import { venueCities, venueCityKeys, venueFeatures, type Feature, type VenueCity } from '@/lib/workplaces';
 
 export interface TransitMapMenuProps {
   previewFilters?: boolean;
@@ -23,6 +23,9 @@ export interface TransitMapMenuProps {
   venues: {
     cafes: { enabled: boolean; toggle: () => void };
     work: { enabled: boolean; toggle: () => void };
+    city: VenueCity;
+    available: Feature[];
+    changeCity: (city: VenueCity) => void;
     features: Feature[];
     count: number | null;
     failed: boolean;
@@ -186,7 +189,7 @@ export default function TransitMapMenu({
         <SlidersHorizontal aria-hidden="true" className="size-5" />
       </button>
 
-      <div id={menuId} data-tip="filters" hidden={!open && !previewFilters} className="pointer-events-auto absolute top-full right-0 mt-2 max-h-[min(33rem,calc(100dvh-5rem))] md:max-h-[min(30rem,calc(100dvh-5rem-var(--transit-navigation-offset,0px)-env(safe-area-inset-top)))] w-64 max-w-[calc(100vw-1.5rem)] divide-y divide-slate-100 overflow-y-auto overscroll-contain rounded-2xl bg-white shadow-lg ring-1 ring-slate-900/10">
+      <div id={menuId} data-tip="filters" hidden={!open && !previewFilters} className="pointer-events-auto absolute top-full right-0 mt-2 max-h-[min(36rem,calc(100dvh-5rem))] md:max-h-[min(30rem,calc(100dvh-5rem-var(--transit-navigation-offset,0px)-env(safe-area-inset-top)))] w-64 max-w-[calc(100vw-1.5rem)] divide-y divide-slate-100 overflow-y-auto overscroll-contain rounded-2xl bg-white shadow-lg ring-1 ring-slate-900/10">
         {sections.map(({ id, label, options, showOfflineRoute }) => (
           <section key={id} hidden={previewFilters && options === modules} aria-labelledby={id} className={options === modules ? 'p-1 md:hidden' : 'p-1'}>
             <h2 id={id} className="px-2.5 pt-1 pb-0.5 text-xs font-semibold text-slate-600">{label}</h2>
@@ -209,19 +212,24 @@ export default function TransitMapMenu({
                   </button>
                   {venue === 'work' && (venues.cafes.enabled || venues.work.enabled) && (
                     <div role="group" aria-label="Mekan özellikleri" className="mx-1 my-1 rounded-xl bg-slate-50 p-2">
+                      <select aria-label="Mekan ili" value={venues.city}
+                        onChange={event => venues.changeCity(event.target.value as VenueCity)}
+                        className="mb-1.5 min-h-10 w-full rounded-lg border border-slate-200 bg-white px-2 text-sm font-semibold text-brand-dark-blue">
+                        {venueCityKeys.map(city => <option key={city} value={city}>{venueCities[city].label}</option>)}
+                      </select>
                       <div role="status" className="mb-1 flex flex-wrap items-center justify-between gap-x-1 text-xs font-medium text-gray-700">
                         {venues.failed ? <>
                           Mekanlar yüklenemedi.
                           <button type="button" className="min-h-10 font-semibold text-brand-dark-blue underline" onClick={venues.retry}>Tekrar dene</button>
-                        </> : venues.count === null ? 'Mekanlar yükleniyor…' : `İstanbul · ${venues.count.toLocaleString('tr-TR')} mekan`}
+                        </> : venues.count === null ? 'Mekanlar yükleniyor…' : `${venueCities[venues.city].label} · ${venues.count.toLocaleString('tr-TR')} mekan`}
                         {venues.backupDate && <span className="w-full text-gray-600">Yedek liste · {venues.backupDate}</span>}
                       </div>
                       <div className="grid grid-cols-2 gap-1.5">
-                        {(['wifi', 'power', 'laptop'] as const).map(key => {
+                        {venues.available.map(key => {
                           const Badge = key === 'wifi' ? Wifi : key === 'power' ? Plug : Laptop;
                           return <button key={key} type="button" aria-pressed={venues.features.includes(key)}
                             onClick={() => venues.toggle(key)}
-                            className="inline-flex min-h-10 items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold text-brand-dark-blue last:col-span-2 aria-pressed:border-brand-dark-blue aria-pressed:bg-brand-dark-blue aria-pressed:text-white">
+                            className="inline-flex min-h-10 items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold text-brand-dark-blue [&:last-child:nth-child(odd)]:col-span-2 aria-pressed:border-brand-dark-blue aria-pressed:bg-brand-dark-blue aria-pressed:text-white">
                             <Badge className="size-4" aria-hidden="true" />{venueFeatures[key]}
                           </button>;
                         })}

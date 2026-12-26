@@ -1,5 +1,6 @@
 'use client';
 
+import { cityAt, venueCities, type VenueCity } from '@/lib/workplaces';
 import { useParkingLayer } from './useParkingLayer';
 import { useFuelLayer } from './useFuelLayer';
 import { useDirectoryLayers, type DirectoryLayer } from './useDirectoryLayers';
@@ -20,6 +21,11 @@ import {
   type TransitExploreMapViewProps, type TransitExplorePoint, type TransitMapControls,
   type TransitMapInsets, type TransitMapPosition,
 } from './transit-explore-map';
+
+function venueFocus(city: VenueCity): TransitMapPosition {
+  const [latitude, longitude] = venueCities[city].center;
+  return { latitude, longitude, accuracy: 4500, zoom: 12 };
+}
 
 const emptyPoints: TransitExplorePoint[] = [];
 type PointLayerStatus = { kind: 'loading' | 'error' } | { kind: 'ready'; points: TransitExplorePoint[] };
@@ -78,6 +84,7 @@ interface TransitExploreMapProps {
   startWithToilets: boolean;
   startWithFuel: boolean;
   initialDirectory?: DirectoryLayer;
+  initialVenueCity?: VenueCity;
   startWithParking: boolean;
   sharedWalkingEndpoints?: { origin: PlannerLocation; destination: PlannerLocation };
   pharmacyFocus: TransitMapPosition | null;
@@ -91,14 +98,16 @@ export default function TransitExploreMap({
   google, onGoogleReady, onGoogleUnavailable, accessToken, itinerary, selectedStep, walkingTurn, journeyPosition, onSelectDestination, onOpenNearby, nearbyButtonRef,
   mapInsets = EMPTY_TRANSIT_MAP_INSETS, mapMenu, pharmacyPoints, showPharmacyList, pharmacyFocus,
   onTogglePharmacies, onClearPharmacyFocus,
-  startWithToilets, startWithFuel, startWithParking, initialDirectory, sharedWalkingEndpoints,
+  startWithToilets, startWithFuel, startWithParking, initialDirectory, initialVenueCity, sharedWalkingEndpoints,
 }: TransitExploreMapProps) {
   const guides = usePointLayer('guides');
   const toilets = usePointLayer('toilets', startWithToilets);
   const restaurants = usePointLayer('restaurants');
   const parking = useParkingLayer(startWithParking);
   const fuel = useFuelLayer(startWithFuel);
-  const { atms, clinics, cargo, wifi, bread, taxi, market, library, cafes, work, venueFilters } = useDirectoryLayers(initialDirectory);
+  const { atms, clinics, cargo, wifi, bread, taxi, market, library, cafes, work, venueFilters } = useDirectoryLayers(initialDirectory, initialVenueCity);
+  const [cityFocus, setCityFocus] = useState<TransitMapPosition | null>(() =>
+    initialVenueCity && initialVenueCity !== 'istanbul' ? venueFocus(initialVenueCity) : null);
   // Both venue layers share one request, so report a failure only once.
   const layers = [guides, toilets, parking, fuel, atms, clinics, cargo, wifi, bread, taxi, market, library, cafes.enabled ? cafes : work, restaurants];
   const points = useMemo(() => ({ guides: guides.points, toilets: toilets.points, restaurants: restaurants.points, parking: parking.points, fuel: fuel.points, cafes: cafes.points, work: work.points, library: library.points, market: market.points, taxi: taxi.points, bread: bread.points, wifi: wifi.points, cargo: cargo.points, atms: atms.points, clinics: clinics.points, pharmacies: pharmacyPoints }),
@@ -130,7 +139,7 @@ export default function TransitExploreMap({
   const currentPosition = journeyPosition ?? focusPosition;
   const view = {
     model, points, onSelectDestination, onOpenNearby: openNearbyFromPin, mapInsets: cameraInsets, currentPosition,
-    focusPosition: pharmacyFocus ?? focusPosition, onControlsReady: setControls,
+    focusPosition: pharmacyFocus ?? cityFocus ?? focusPosition, onControlsReady: setControls,
   };
   const loadingLayers = layers.filter(({ enabled, status }) => enabled && status === 'loading');
   const failedLayers = layers.filter(({ enabled, status }) => enabled && status === 'error');
@@ -159,6 +168,9 @@ export default function TransitExploreMap({
       navigator.geolocation,
       ({ coords: { latitude, longitude, accuracy } }) => {
         onClearPharmacyFocus();
+        setCityFocus(null);
+        const local = cityAt(latitude, longitude);
+        if (local) venueFilters.changeCity(local);
         setFocusPosition({ latitude, longitude, accuracy });
         setLocating(false);
         if (showNearby) onOpenNearby({ latitude, longitude, name: 'Konumum' });
@@ -177,7 +189,7 @@ export default function TransitExploreMap({
   const { target: mapMenuTarget, onCloseNearby, ...mapMenuProps } = mapMenu;
 
   return (
-    <section aria-label="İstanbul keşif ve rota haritası" className="absolute inset-0 isolate overflow-hidden bg-slate-100" style={overlayStyle}>
+    <section aria-label="Keşif ve rota haritası" className="absolute inset-0 isolate overflow-hidden bg-slate-100" style={overlayStyle}>
       {mapMenuTarget && createPortal(
         <TransitMapMenu
           {...mapMenuProps}
@@ -194,7 +206,14 @@ export default function TransitExploreMap({
           showTaxi={taxi.enabled}
           showMarket={market.enabled}
           showLibrary={library.enabled}
-          venues={{ cafes, work, ...venueFilters }}
+          venues={{ cafes, work, ...venueFilters, changeCity: city => {
+            onClearPharmacyFocus();
+            locationRequest.current++;
+            setLocating(false);
+            setLocationMessage('');
+            venueFilters.changeCity(city);
+            setCityFocus(venueFocus(city));
+          } }}
           onToggleCargo={cargo.toggle}
           onToggleWifi={wifi.toggle}
           onToggleBread={bread.toggle}

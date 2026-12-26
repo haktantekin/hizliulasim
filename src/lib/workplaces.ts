@@ -3,6 +3,24 @@ import type { TransitMapPoint } from './transit/points.ts';
 import { haversineDistanceMeters } from './transit/distance.ts';
 import { slugify } from './slugify.ts';
 
+export const venueCities = {
+  istanbul: { label: 'İstanbul', center: [41.015, 28.979], bounds: [40.7, 27.9, 41.7, 30] },
+  ankara: { label: 'Ankara', center: [39.9208, 32.8541], bounds: [38.67, 30.83, 40.77, 33.89] },
+  izmir: { label: 'İzmir', center: [38.427, 27.135], bounds: [37.81, 26.19, 39.41, 28.55] },
+} as const;
+export type VenueCity = keyof typeof venueCities;
+export const venueCityKeys = Object.keys(venueCities) as VenueCity[];
+
+export function venueCity(value: unknown): VenueCity {
+  return venueCityKeys.find(city => city === value) ?? 'istanbul';
+}
+export function cityAt(latitude: number, longitude: number) {
+  return venueCityKeys.find(city => {
+    const [south, west, north, east] = venueCities[city].bounds;
+    return latitude >= south && latitude <= north && longitude >= west && longitude <= east;
+  });
+}
+
 export const venueKinds = { cafe: 'Kafe', library: 'Kütüphane', coworking: 'Ortak çalışma alanı' } as const;
 export const venueFeatures = {
   wifi: 'Wi-Fi',
@@ -24,7 +42,7 @@ export type Venue = Record<Feature, 'yes' | 'no' | 'unknown'> & {
   hours: string;
   note: string;
 };
-export type VenueData = { version: 1; updatedAt: string; items: Venue[]; source?: 'cms' | 'backup' };
+export type VenueData = { version: 1; city?: VenueCity; updatedAt: string; items: Venue[]; source?: 'cms' | 'backup' };
 export type Filters = {
   search: string;
   district: string;
@@ -35,8 +53,12 @@ export type Filters = {
 export const emptyFilters: Filters = { search: '', district: '', kind: '', features: [], open: false };
 export const venuePaths = { cafes: '/yakindaki-kafeler', work: '/calisilabilecek-mekanlar' };
 
+export function venueListUrl(view: View, city: VenueCity) {
+  return venuePaths[view] + (city === 'istanbul' ? '' : '?il=' + city);
+}
+
 export function venueMapPoints(
-  items: Venue[], cafes: boolean, work: boolean, features: readonly Feature[],
+  items: Venue[], cafes: boolean, work: boolean, features: readonly Feature[], city: VenueCity = 'istanbul',
 ) {
   const points: Record<View, TransitMapPoint[]> = { cafes: [], work: [] };
   for (const p of items) {
@@ -46,7 +68,8 @@ export function venueMapPoints(
     const amenities = (Object.keys(venueFeatures) as Feature[]).filter(key => p[key] === 'yes').map(key => venueFeatures[key]);
     points[layer].push({
       id: 'venue-' + p.id, name: p.name, latitude: p.latitude, longitude: p.longitude, canRoute: true,
-      address: [venueKinds[p.kind], p.district, p.address, ...amenities, p.note].filter(Boolean).join(' · '),
+      href: venueListUrl(layer, city),
+      address: [venueKinds[p.kind], venueCities[city].label, p.district, p.address, ...amenities, p.note].filter(Boolean).join(' · '),
     });
   }
   return points;
@@ -64,10 +87,11 @@ const publicKeys = new Set([
   ...Object.keys(venueFeatures),
 ]);
 
-export function validVenueData(value: unknown): value is VenueData {
+export function validVenueData(value: unknown, city: VenueCity = 'istanbul'): value is VenueData {
   const data = value as VenueData;
   if (
     data?.version !== 1 ||
+    (data.city ?? 'istanbul') !== city ||
     typeof data.updatedAt !== 'string' ||
     !Number.isFinite(Date.parse(data.updatedAt)) ||
     !Array.isArray(data.items) ||
@@ -84,11 +108,8 @@ export function validVenueData(value: unknown): value is VenueData {
       typeof p.kind !== 'string' ||
       !Object.hasOwn(venueKinds, p.kind) ||
       !Number.isFinite(p.latitude) ||
-      p.latitude < 40.7 ||
-      p.latitude > 41.7 ||
       !Number.isFinite(p.longitude) ||
-      p.longitude < 27.9 ||
-      p.longitude > 30 ||
+      cityAt(p.latitude, p.longitude) !== city ||
       ![p.name, p.address, p.note, p.hours, p.district].every(
         (v) => typeof v === 'string' && v.length <= 2000,
       ) ||
@@ -163,16 +184,16 @@ export function hoursText(raw: string) {
         .replace(/\b(off|closed)\b/g, 'kapalı');
 }
 
-export function prepareVenues(items: Venue[], view: View) {
+export function prepareVenues(items: Venue[], view: View, city: VenueCity = 'istanbul') {
   return items
     .filter((p) => inView(p, view))
     .sort((a, b) => a.name.localeCompare(b.name, 'tr'))
     .map((v) => ({
       ...v,
-      province: 'İstanbul',
+      province: venueCities[city].label,
       kind: venueKinds[v.kind],
       category: v.kind,
-      search: slugify([v.name, v.address, v.district].join(' ')),
+      search: slugify([v.name, v.address, v.district, venueCities[city].label].join(' ')),
       hours: hoursText(v.hours),
       schedule: v.hours,
     }));

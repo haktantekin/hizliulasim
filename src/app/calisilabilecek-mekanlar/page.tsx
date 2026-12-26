@@ -1,20 +1,21 @@
 import type { Metadata } from 'next';
 import WorkplaceDirectory from '@/components/maps/WorkplaceDirectory';
 import { canonicalMetadata } from '@/lib/seoMetadata';
-import { venuePaths } from '@/lib/workplaces';
+import { venueCity, venuePaths } from '@/lib/workplaces';
 
 const title = 'Çalışılabilecek Mekanlar';
 const description =
-  'İstanbul’da kütüphaneleri, ortak çalışma alanlarını ve laptop kullanımına uygun kafeleri keşfet. Konumuna göre sırala ve yol tarifi al.';
+  'İstanbul, Ankara ve İzmir’de kütüphaneleri, ortak çalışma alanlarını ve laptop kullanımına uygun kafeleri keşfet. Konumuna göre sırala ve yol tarifi al.';
 const path = venuePaths.work;
 
 export const metadata: Metadata = {
   ...canonicalMetadata(path),
-  title: title + ' | İstanbul',
+  title: title + ' | İstanbul, Ankara ve İzmir',
   description,
-  openGraph: { title: title + ' | İstanbul | Hızlı Ulaşım', description, url: path, type: 'website' },
+  openGraph: { title: title + ' | İstanbul, Ankara ve İzmir | Hızlı Ulaşım', description, url: path, type: 'website' },
 };
 
-export default function Page() {
-  return <WorkplaceDirectory view="work" title={title} />;
+export default async function Page({ searchParams }: { searchParams: Promise<{ il?: string | string[] }> }) {
+  const city = venueCity((await searchParams).il);
+  return <WorkplaceDirectory key={city} initialCity={city} view="work" title={title} />;
 }

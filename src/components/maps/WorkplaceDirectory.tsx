@@ -1,11 +1,24 @@
+'use client';
+
+import { useState } from 'react';
 import Link from 'next/link';
 import { Coffee, Laptop } from 'lucide-react';
 import Breadcrumb from '@/components/ui/Breadcrumb';
 import DataSourceNotice from '@/components/ui/DataSourceNotice';
-import { venuePaths, type View } from '@/lib/workplaces';
+import { venueCities, venueCityKeys, venueListUrl, type View, type VenueCity } from '@/lib/workplaces';
+import type { Coordinate } from '@/lib/transit/contracts';
 import WorkplaceFinder from './WorkplaceFinder';
 
-export default function WorkplaceDirectory({ view, title }: { view: View; title: string }) {
+export default function WorkplaceDirectory({ view, title, initialCity }: { view: View; title: string; initialCity: VenueCity }) {
+  const [city, setCity] = useState(initialCity);
+  const [origin, setOrigin] = useState<Coordinate | null>(null);
+  function changeCity(next: VenueCity, position: Coordinate | null = null) {
+    setOrigin(position);
+    setCity(next);
+    const url = new URL(window.location.href);
+    url.searchParams.set('il', next);
+    window.history.replaceState(null, '', url);
+  }
   const cafes = view === 'cafes';
   const Icon = cafes ? Laptop : Coffee;
   return (
@@ -16,12 +29,12 @@ export default function WorkplaceDirectory({ view, title }: { view: View; title:
           <h1 className="text-xl font-bold text-gray-900 sm:text-2xl">{title}</h1>
           <p className="mt-1 text-sm leading-6 text-gray-700">
             {cafes
-              ? 'İstanbul’da en yakın kafeleri görmek için konumunu kullan.'
-              : 'İstanbul’da ders çalışmak veya bilgisayarını açmak için bir yer bul.'}
+              ? 'İstanbul, Ankara ve İzmir’de en yakın kafeleri görmek için konumunu kullan.'
+              : 'İstanbul, Ankara ve İzmir’de ders çalışmak veya bilgisayarını açmak için bir yer bul.'}
           </p>
         </div>
         <Link
-          href={cafes ? venuePaths.work : venuePaths.cafes}
+          href={venueListUrl(cafes ? 'work' : 'cafes', city)}
           prefetch={false}
           className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-brand-dark-blue hover:bg-blue-50"
         >
@@ -29,7 +42,18 @@ export default function WorkplaceDirectory({ view, title }: { view: View; title:
           {cafes ? 'Çalışılabilecek Mekanlar' : 'Yakınımdaki Kafeler'}
         </Link>
       </div>
-      <WorkplaceFinder view={view} />
+      <div className="mb-3 flex items-center gap-2">
+        <div role="group" aria-label="İl seçimi" className="inline-flex rounded-xl bg-slate-100 p-1">
+          {venueCityKeys.map(key => (
+            <button type="button" key={key} aria-pressed={city === key}
+              className="min-h-10 rounded-lg px-3 text-sm font-semibold text-brand-dark-blue aria-pressed:bg-brand-dark-blue aria-pressed:text-white"
+              onClick={() => { if (city !== key) changeCity(key); }}>
+              {venueCities[key].label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <WorkplaceFinder key={city} view={view} city={city} initialPosition={origin} onCity={changeCity} />
       {!cafes && (
         <p className="my-4 text-sm leading-6 text-gray-700">
           Bazı kütüphaneler öğrenci kartı, ortak çalışma alanları üyelik veya ücret isteyebilir. Gitmeden önce
@@ -41,7 +65,7 @@ export default function WorkplaceDirectory({ view, title }: { view: View; title:
       )}
       <DataSourceNotice
         sources={['openStreetMap']}
-        note="Yalnızca bilgisi bulunan özellikler gösterilir. Açık ve kapalı bilgisi İstanbul saatine göre hesaplanır. Özel günlerde saatler değişebilir."
+        note="Yalnızca bilgisi bulunan özellikler gösterilir. Açık ve kapalı bilgisi Türkiye saatine göre hesaplanır. Özel günlerde saatler değişebilir."
       />
       <p className="mt-3 text-xs leading-5 text-gray-600">
         Mekanlar ©{' '}
@@ -53,8 +77,8 @@ export default function WorkplaceDirectory({ view, title }: { view: View; title:
           topografya/veri
         </a>
         .{' '}
-        <a className="underline" href="/api/istanbul-mekanlari" download="istanbul-mekanlari.json">
-          İstanbul mekanları (JSON)
+        <a className="underline" href={`/api/${city}-mekanlari`} download={`${city}-mekanlari.json`}>
+          {venueCities[city].label} mekanları (JSON)
         </a>{' '}
         ·{' '}
         <a className="underline" href="https://opendatacommons.org/licenses/odbl/1-0/">

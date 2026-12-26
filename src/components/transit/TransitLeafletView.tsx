@@ -349,7 +349,7 @@ export default function TransitLeafletView({
       try {
         if (shouldLocate) {
           const position: LatLngTuple = [focusPosition.latitude, focusPosition.longitude];
-          centerAt(map, position, Math.max(map.getZoom(), 15), padding);
+          centerAt(map, position, focusPosition.zoom ?? Math.max(map.getZoom(), 15), padding);
           camera.overridden = true;
         } else if (shouldFitRoute) {
           map.fitBounds(bounds, {
@@ -381,7 +381,7 @@ export default function TransitLeafletView({
       <div
         ref={containerRef}
         role="region"
-        aria-label="İstanbul yol tarifi ve konum haritası"
+        aria-label="Yol tarifi ve konum haritası"
         data-map-engine="leaflet"
         className="map-fullscreen-canvas h-full"
       />

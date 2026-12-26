@@ -24,6 +24,9 @@ import { placeRoute } from '@/lib/maps/road-url';
 import type { Coordinate } from '@/lib/transit/contracts';
 import { formatTransitDistance } from '@/lib/transit/distance';
 import {
+  cityAt,
+  venueCities,
+  type VenueCity,
   emptyFilters,
   findVenues,
   istanbulClock,
@@ -58,10 +61,16 @@ const chip = (active: boolean) =>
     : 'border-slate-200 bg-white text-brand-dark-blue hover:bg-blue-50');
 const pageSize = 12;
 
-export default function WorkplaceFinder({ view }: { view: View }) {
-  const query = useWorkplaceDirectory();
+export default function WorkplaceFinder({ view, city, initialPosition, onCity }: {
+  view: View;
+  city: VenueCity;
+  initialPosition: Coordinate | null;
+  onCity: (city: VenueCity, position: Coordinate) => void;
+}) {
+  const query = useWorkplaceDirectory(city);
+  const label = venueCities[city].label;
   const [filters, setFilters] = useState(emptyFilters);
-  const [position, setPosition] = useState<Coordinate | null>(null);
+  const [position, setPosition] = useState<Coordinate | null>(initialPosition);
   const [locating, setLocating] = useState(false);
   const [error, setError] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
@@ -77,12 +86,15 @@ export default function WorkplaceFinder({ view }: { view: View }) {
       request.current?.abort();
     };
   }, []);
-  const items = useMemo(() => prepareVenues(query.data?.items ?? [], view), [query.data, view]);
+  const items = useMemo(() => prepareVenues(query.data?.items ?? [], view, city), [query.data, view, city]);
   const districts = useMemo(
     () => Array.from(new Set(items.map((p) => p.district))).sort((a, b) => a.localeCompare(b, 'tr')),
     [items],
   );
-  const features = useMemo(() => featureKeys.filter((key) => items.some((p) => p[key] === 'yes')), [items]);
+  const features = useMemo(
+    () => featureKeys.filter((key) => filters.features.includes(key) || items.some((p) => p[key] === 'yes')),
+    [items, filters.features],
+  );
   const kinds = useMemo(() => kindKeys.filter((key) => items.some((p) => p.category === key)), [items]);
   const clock = istanbulClock(now);
   const filterTime = filters.open ? now : null;
@@ -125,6 +137,8 @@ export default function WorkplaceFinder({ view }: { view: View }) {
     requestCurrentPosition(
       navigator.geolocation,
       ({ coords }) => {
+        const local = cityAt(coords.latitude, coords.longitude);
+        if (local && local !== city) return onCity(local, [coords.latitude, coords.longitude]);
         setPosition([coords.latitude, coords.longitude]);
         setLocating(false);
         change({});
@@ -144,18 +158,18 @@ export default function WorkplaceFinder({ view }: { view: View }) {
   if (!query.data)
     return query.isPending ? (
       <p role="status" className="grid min-h-64 place-items-center text-sm">
-        İstanbul mekanları yükleniyor…
+        {label} mekanları yükleniyor…
       </p>
     ) : (
       <div role="alert" className="my-4 space-y-3 rounded-xl border border-slate-200 p-4 text-sm">
-        <p>İstanbul mekanları şu anda yüklenemiyor.</p>
+        <p>{label} mekanları şu anda yüklenemiyor.</p>
         <button className={chip(false)} onClick={() => query.refetch()} disabled={query.isFetching}>
           {query.isFetching ? 'Yükleniyor…' : 'Tekrar dene'}
         </button>
       </div>
     );
   return (
-    <section className="mb-5 min-w-0 space-y-4" aria-label="İstanbul mekan arama">
+    <section className="mb-5 min-w-0 space-y-4" aria-label={label + " mekan arama"}>
       <div className="space-y-3 rounded-2xl border border-gray-200 bg-white p-3 sm:p-4">
         <div className="grid grid-cols-2 gap-2 lg:flex">
           <label className="relative col-span-2 min-w-0 lg:flex-1">
@@ -263,7 +277,7 @@ export default function WorkplaceFinder({ view }: { view: View }) {
       <div className="flex flex-wrap items-center justify-between gap-1 text-sm text-gray-600">
         <p role="status">
           <strong className="text-base text-gray-900">{rows.length.toLocaleString('tr-TR')} mekan</strong>
-          {position ? ' · Kuş uçuşu mesafeye göre' : ' · İstanbul'}
+          {' · ' + label}{position && ' · Kuş uçuşu mesafeye göre'}
         </p>
         {rows.length > 0 && (
           <button

@@ -1,5 +1,6 @@
 'use client';
 
+import type { VenueCity } from '@/lib/workplaces';
 import type { DirectoryLayer } from './useDirectoryLayers';
 
 import dynamic from 'next/dynamic';
@@ -91,6 +92,7 @@ export interface TransitPlannerProps {
   initialToiletsOpen?: boolean;
   initialFuelOpen?: boolean;
   initialDirectory?: DirectoryLayer;
+  initialVenueCity?: VenueCity;
   initialParkingOpen?: boolean;
   mapboxAccessToken?: string;
   pilotModes?: readonly TransitPilotMode[];
@@ -195,7 +197,7 @@ function useMapOverlayInsets(enabled: boolean) {
 
 function PlannerControls({
   variant, fixedDestination, initialState, initialLocateOrigin, initialShortcut, initialPharmaciesOpen,
-  initialToiletsOpen, initialFuelOpen, initialParkingOpen, initialDirectory, mapboxAccessToken, pilotModes, sourceNotice,
+  initialToiletsOpen, initialFuelOpen, initialParkingOpen, initialDirectory, initialVenueCity, mapboxAccessToken, pilotModes, sourceNotice,
 }: TransitPlannerProps) {
   const compact = variant !== 'full';
   const startWithParking = !compact && !initialShortcut && initialParkingOpen === true;
@@ -975,6 +977,7 @@ function PlannerControls({
         showPharmacyList={showPharmacyList}
         startWithToilets={startWithToilets}
         startWithFuel={startWithFuel}
+        initialVenueCity={initialVenueCity}
         initialDirectory={!compact && !initialShortcut ? initialDirectory : undefined}
         startWithParking={startWithParking}
         sharedWalkingEndpoints={sharedWalkingEndpoints}

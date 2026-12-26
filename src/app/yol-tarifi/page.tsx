@@ -1,3 +1,4 @@
+import { venueCity } from '@/lib/workplaces';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import StructuredData from '@/components/seo/StructuredData';
@@ -47,6 +48,7 @@ export default async function YolTarifiPage({ searchParams }: YolTarifiPageProps
     : layer === 'ucretsiz-wifi-noktalari' ? 'wifi'
     : layer === 'kargo-teslimat-noktalari' ? 'cargo'
     : layer === 'atmler' ? 'atms' : layer === 'saglik-ocaklari' ? 'clinics' : undefined;
+  const initialVenueCity = initialDirectory === 'cafes' || initialDirectory === 'work' ? venueCity(query.get('il')) : undefined;
   const initialToiletsOpen = layer === 'tuvaletler';
   if (initialShortcut || initialPharmaciesOpen || initialToiletsOpen || initialFuelOpen || initialParkingOpen || initialDirectory) delete initialState.destinationQuery;
   const autoStart = !initialShortcut && !initialPharmaciesOpen && !initialState.arrivalAt
@@ -58,7 +60,7 @@ export default async function YolTarifiPage({ searchParams }: YolTarifiPageProps
     <main data-transit-map-screen className="relative isolate h-dvh w-full overflow-hidden bg-gray-100">
       <StructuredData id="schema-route-planner" data={plannerSchema} />
       <TransitPlanner
-        key={JSON.stringify([initialState, initialShortcut, layer, locateOrigin])}
+        key={JSON.stringify([initialState, initialShortcut, layer, initialVenueCity, locateOrigin])}
         variant="full"
         initialState={autoStart ? { ...initialState, departureAt: new Date().toISOString() } : initialState}
         initialLocateOrigin={locateOrigin && !initialShortcut && !initialPharmaciesOpen && !initialToiletsOpen && !initialFuelOpen && !initialParkingOpen && !initialDirectory}
@@ -67,6 +69,7 @@ export default async function YolTarifiPage({ searchParams }: YolTarifiPageProps
         initialToiletsOpen={initialToiletsOpen}
         initialFuelOpen={initialFuelOpen}
         initialDirectory={initialDirectory}
+        initialVenueCity={initialVenueCity}
         initialParkingOpen={initialParkingOpen}
         pilotModes={pilotModes}
         mapboxAccessToken={mapboxToken?.startsWith('pk.') ? mapboxToken : undefined}

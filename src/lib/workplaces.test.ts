@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  cityAt,
+  venueCity,
   emptyFilters,
   findVenues,
   inView,
@@ -12,7 +14,7 @@ import {
   venuePaths,
   type Venue,
 } from './workplaces.ts';
-import { placeRoute } from './maps/road-url.ts';
+import { placeRoute, readRoadTarget } from './maps/road-url.ts';
 import { parseTransitPlannerUrl } from './transit/share-url.ts';
 import { headerDrawerItems, bottomDrawerItems } from './siteNavigation.ts';
 import { homeServiceItems } from './homeActionLinks.ts';
@@ -49,6 +51,32 @@ test('Yol Tarifi uses the same directory, only draws a shared cafe once and comb
   assert.match(filtered.work[0].address!, /Wi-Fi · Priz · Laptopa uygun/);
   assert.equal(placeRoute(filtered.work[0]), placeRoute(approved));
   assert.equal(venueMapPoints(all, false, true, ['quiet']).work.length, 0);
+});
+
+test('City, district, list links and directions stay together outside Istanbul', () => {
+  assert.equal(venueCity('unknown'), 'istanbul');
+  assert.equal(cityAt(40.99, 29.03), 'istanbul');
+  assert.equal(cityAt(36.9, 30.71), undefined);
+  for (const [city, province, district, latitude, longitude] of [
+    ['ankara', 'Ankara', 'Çankaya', 39.9208, 32.8541],
+    ['izmir', 'İzmir', 'Konak', 38.427, 27.135],
+  ] as const) {
+    const venue = { ...point, district, latitude, longitude, kind: 'coworking' } as const;
+    const payload = { version: 1, updatedAt: now.toISOString(), city, items: [venue] };
+    assert.equal(cityAt(latitude, longitude), city);
+    assert.ok(validVenueData(payload, city));
+    assert.equal(validVenueData({ ...payload }), false);
+    assert.ok(!validVenueData({ ...payload, items: [point] }, city));
+    const [p] = prepareVenues([venue], 'work', city);
+    assert.equal(p.province, province);
+    const pins = venueMapPoints([venue], true, true, ['wifi'], city);
+    assert.equal(pins.cafes.length, 0);
+    assert.equal(pins.work[0].href, '/calisilabilecek-mekanlar?il=' + city);
+    assert.ok(pins.work[0].address?.includes(province));
+    const link = new URL(placeRoute(pins.work[0]), 'https://hizliulasim.com');
+    assert.equal(link.searchParams.get('rota'), [latitude.toFixed(5), longitude.toFixed(5)].join(','));
+    assert.equal(readRoadTarget(link.searchParams)?.name, venue.name);
+  }
 });
 
 test('Only public Istanbul data is accepted', () => {

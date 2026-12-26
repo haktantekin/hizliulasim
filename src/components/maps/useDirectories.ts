@@ -1,22 +1,22 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { validVenueData } from '@/lib/workplaces';
+import { validVenueData, type VenueCity } from '@/lib/workplaces';
 import { toCenter, type CenterRow } from '@/lib/healthCenters';
 import { toAtm, validAtms } from '@/lib/atms';
 import { toPlace, validDirectory, operatorDirectories, type DirectoryKind } from '@/lib/operatorDirectory';
 
-export function useWorkplaceDirectory(enabled = true) {
+export function useWorkplaceDirectory(city: VenueCity, enabled = true) {
   return useQuery({
-    queryKey: ['istanbul-workplaces'],
+    queryKey: ['workplaces', city],
     enabled,
     staleTime: 60_000,
     retry: 1,
     queryFn: async ({ signal }) => {
-      const res = await fetch('/api/istanbul-mekanlari', { signal });
+      const res = await fetch(`/api/${city}-mekanlari`, { signal });
       if (!res.ok) throw Error('Mekanlar alınamadı.');
       const data: unknown = await res.json();
-      if (!validVenueData(data)) throw Error('Veri okunamadı.');
+      if (!validVenueData(data, city)) throw Error('Veri okunamadı.');
       return data;
     },
   });

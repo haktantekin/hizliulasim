@@ -26,6 +26,8 @@ const nextConfig: NextConfig = {
   skipTrailingSlashRedirect: true,
   outputFileTracingIncludes: {
     '/api/atmler': ['./src/data/atms.json.gz'],
+    '/api/ankara-mekanlari': ['./src/data/ankara-workplaces.json.gz'],
+    '/api/izmir-mekanlari': ['./src/data/izmir-workplaces.json.gz'],
     '/api/istanbul-mekanlari': ['./src/data/istanbul-workplaces.json.gz'],
     // The trace matcher uses substring matching. Keep these bytes out of the /live endpoint.
     '/api/transit/nearby-departures(?!/)': stopAssets,

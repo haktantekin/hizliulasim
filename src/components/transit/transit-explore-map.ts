@@ -21,6 +21,7 @@ export interface TransitMapPosition {
   latitude: number;
   longitude: number;
   accuracy: number;
+  zoom?: number;
 }
 
 export interface TransitMapControls {
@@ -208,7 +209,7 @@ export function createTransitPointPopup(
       content.append(link);
     }
     const list = document.createElement('a');
-    list.href = layer === 'cafes' || layer === 'work' ? venuePaths[layer] : layer === 'library' ? '/yakindaki-kutuphaneler' : layer === 'market' ? '/semt-pazarlari' : layer === 'taxi' ? '/taksi-duraklari' : layer === 'bread' ? '/halk-ekmek-bufeleri' : layer === 'wifi' ? '/ucretsiz-wifi-noktalari' : layer === 'cargo' ? '/kargo-teslimat-noktalari' : layer === 'atms' ? '/atmler' : '/saglik-ocaklari';
+    list.href = layer === 'cafes' || layer === 'work' ? (point.href ?? venuePaths[layer]) : layer === 'library' ? '/yakindaki-kutuphaneler' : layer === 'market' ? '/semt-pazarlari' : layer === 'taxi' ? '/taksi-duraklari' : layer === 'bread' ? '/halk-ekmek-bufeleri' : layer === 'wifi' ? '/ucretsiz-wifi-noktalari' : layer === 'cargo' ? '/kargo-teslimat-noktalari' : layer === 'atms' ? '/atmler' : '/saglik-ocaklari';
     list.textContent = layer === 'cafes' ? 'Kafe listesi' : layer === 'work' ? 'Çalışılabilecek Mekanlar' : layer === 'library' ? 'Kütüphaneler' : layer === 'market' ? 'Semt pazarları' : layer === 'taxi' ? 'Taksi durakları' : layer === 'bread' ? 'Halk Ekmek büfeleri' : layer === 'wifi' ? 'Wi-Fi noktaları listesi' : layer === 'cargo' ? 'Kargo ve teslimat listesi' : layer === 'atms' ? 'ATM listesi' : 'Sağlık ocakları listesi';
     list.className = 'inline-flex min-h-9 items-center text-xs underline';
     content.append(list);

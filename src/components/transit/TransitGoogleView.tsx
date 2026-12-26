@@ -215,7 +215,7 @@ export default function TransitGoogleView({
   }, [currentPosition, view]);
   useEffect(() => {
     if (!view || !focusPosition) return;
-    view.map.setZoom(15);
+    view.map.setZoom(focusPosition.zoom ?? 15);
     view.map.panTo({lat: focusPosition.latitude, lng: focusPosition.longitude});
   }, [view, focusPosition]);
 
