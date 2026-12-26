@@ -1,4 +1,5 @@
 import { regions } from './regional.ts';
+import { getContentRedirect } from './contentRedirects.ts';
 import { istanbulLineSlug, type StopGroup } from './busDirectory.ts';
 import { ADANA_BUS_PATH, adanaBusLinePath, isAdanaBusCode } from './adanaBus.ts';
 import { ANKARA_BUS_PATH, ankaraBusLinePath, isEgoLineCode } from './egoBus.ts';
@@ -65,6 +66,8 @@ function normalizeCanonicalUrl(rawUrl: string, baseUrl: string): string | null {
     if (segments[0] && LEGACY_ROOTS.has(segments[0].toLocaleLowerCase('tr-TR'))) return null;
 
     let pathname = parsed.pathname.replace(/\/{2,}/g, '/').replace(/\/+$/, '') || '/';
+    pathname = getContentRedirect(pathname) ?? pathname;
+    if (pathname.split('/').some((s) => LEGACY_ROOTS.has(s.toLowerCase()))) return null;
     if (segments[0] === walkingRoutesSlug && pathname !== walkingRoutesPath) {
       const city = walkingRouteCities.find(({ slug, cmsSlug }) => segments[1] === slug || segments[1] === cmsSlug);
       if (!city || segments.length > 3) return null;
@@ -260,6 +263,8 @@ export function buildSitemapGroups({
   for (const category of categories.filter((item) => item.count > 0)) {
     const path = categoryPath(category, categoriesById);
     if (!path) continue;
+    // Only the destination category owns its archive and modification timestamp.
+    if (getContentRedirect(path)) continue;
     const url = normalizeCanonicalUrl(path, baseUrl);
     if (!url) continue;
     const categoryLastModified = latestDate(

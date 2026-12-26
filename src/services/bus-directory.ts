@@ -1,7 +1,7 @@
 import { cache } from 'react';
 import { unstable_cache } from 'next/cache';
 import { getIett19vPatterns, hospitalRouteName } from '@/components/bus/bus-route-variants';
-import { groupIstanbulStops, istanbulLineSlug, legacyStopDestination } from '@/lib/busDirectory';
+import { groupIstanbulStops, istanbulLineSlug, legacyStopDestination, officialLineGuides, officialStopGuides } from '@/lib/busDirectory';
 import { iettHospitalVariantCode, iettHospitalVariantParentCode } from '@/lib/iett-route-variant-codes';
 import { IettStaticSourceError, loadIettStaticDirectory } from '@/lib/iett-static/source';
 import { getStaticHatlar, getStaticSchedules } from './iett-static';
@@ -19,19 +19,24 @@ export const getIstanbulLines = cache(unstable_cache(async () => {
       lines.push({ code: iettHospitalVariantCode, name: hospitalRouteName });
     }
   }
+  if (lines.length) {
+    for (const { code, name } of officialLineGuides) {
+      if (!lines.some(line => line.code === code)) lines.push({ code, name });
+    }
+  }
   const order = new Intl.Collator('tr-TR', { numeric: true });
   lines.sort((a, b) => order.compare(a.code, b.code));
   return { lines, metadata };
-}, ['iett-directory-lines-v1'], { revalidate: 300 }));
+}, ['iett-directory-lines-v2'], { revalidate: 300 }));
 
 async function readStopDirectory() {
   const directory = await loadIettStaticDirectory();
-  const groups = groupIstanbulStops(directory.data.stops);
+  const groups = groupIstanbulStops(directory.data.stops.length ? [...directory.data.stops, ...officialStopGuides] : []);
   if (!groups.length) throw new IettStaticSourceError('DATA_UNAVAILABLE');
   return { groups, usedFallback: directory.usedFallback };
 }
 
-const getStopDirectory = cache(unstable_cache(readStopDirectory, ['iett-directory-stops-v2'], { revalidate: 300 }));
+const getStopDirectory = cache(unstable_cache(readStopDirectory, ['iett-directory-stops-v3'], { revalidate: 300 }));
 
 export const getStopGroups = cache(async () => (await getStopDirectory()).groups);
 

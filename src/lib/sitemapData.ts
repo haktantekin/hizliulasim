@@ -7,6 +7,7 @@ import {
   type SitemapGroup,
 } from './sitemapEngine.ts';
 import { fetchAllWordPressCategories } from './wordpressCategories.ts';
+import { archiveSnapshot } from './archiveSnapshot.ts';
 import { dutyPharmacyFinderUrl } from './transit/duty-pharmacies.ts';
 import { cityRestaurantsPath, istanbulCityRestaurantsPath } from './city-restaurants.ts';
 import { transitFarePath } from './transit/fare-contract.ts';
@@ -68,7 +69,7 @@ async function fetchCategories(fetchImpl: SitemapFetch, apiBaseUrl: string): Pro
       requestInit: { next: { revalidate: REVALIDATE_SECONDS } },
     });
   } catch {
-    return [];
+    return apiBaseUrl === API_BASE_URL ? archiveSnapshot.categories : [];
   }
 }
 
@@ -91,7 +92,7 @@ async function fetchCmsItems(fetchImpl: SitemapFetch, cmsFeedUrl: string): Promi
 async function fetchFallbackPosts(
   fetchImpl: SitemapFetch,
   apiBaseUrl: string,
-): Promise<SitemapFallbackPost[]> {
+): Promise<SitemapFallbackPost[] | null> {
   const posts: SitemapFallbackPost[] = [];
   const perPage = 100;
 
@@ -101,13 +102,14 @@ async function fetchFallbackPosts(
         `${apiBaseUrl}/posts?per_page=${perPage}&page=${page}&_fields=slug,date_gmt,modified_gmt,categories`,
         { next: { revalidate: REVALIDATE_SECONDS } },
       );
-      if (!response.ok) break;
+      if (!response.ok) return null;
       const batch: SitemapFallbackPost[] = await response.json();
-      if (!Array.isArray(batch) || batch.length === 0) break;
+      if (!Array.isArray(batch)) return null;
+      if (batch.length === 0) break;
       posts.push(...batch);
       if (batch.length < perPage) break;
     } catch {
-      break;
+      return null;
     }
   }
   return posts;
@@ -161,11 +163,14 @@ export async function loadSitemapGroups({
     getMetroLineCodes?.().catch(() => undefined),
   ]);
 
-  const cmsItems = cmsFeedItems ?? buildFallbackPostEntries({
-    baseUrl,
-    categories,
-    posts: await fetchFallbackPosts(fetchImpl, normalizedApiBaseUrl),
-  });
+  let cmsItems = cmsFeedItems;
+  if (!cmsItems) {
+    const posts = await fetchFallbackPosts(fetchImpl, normalizedApiBaseUrl);
+    // A failed second page is not a complete feed. Keep all public sections discoverable.
+    cmsItems = posts === null && normalizedApiBaseUrl === API_BASE_URL && cmsFeedUrl === CMS_FEED_URL
+      ? archiveSnapshot.posts.map(({ url, modified }) => ({ url, modified }))
+      : buildFallbackPostEntries({ baseUrl, categories, posts: posts ?? [] });
+  }
 
   return buildSitemapGroups({
     baseUrl,

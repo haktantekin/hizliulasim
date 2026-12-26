@@ -33,6 +33,10 @@ function redirectFor(requestUrl: string) {
 test('verified moves combine protocol, domain, path and slash in one hop and preserve the query', () => {
   for (const [from, to] of [
     ['/blog/iletisim', '/iletisim'],
+    ['/anasayfa', '/'],
+    ['/eglence-merkezleri', '/ulasim-rehberi/eglence-merkezleri'],
+    ['/ulasim-rehberi/nasil-giderim/cevahir-avm', '/ulasim-rehberi/avmler/cevahir-avm'],
+    ['/blog/avmler/flyinn-avm', '/ulasim-rehberi/avmler/flyinn-avm'],
     ['/ulasim-rehberi/ulasim-rehberi/pendik-yht-gari', '/ulasim-rehberi/ulasim-yapilari/pendik-yht-gari'],
     ['/saat-bilgileri/ankara-eskisehir-hizli-tren-saatleri', '/saat-bilgileri/eskisehir-ankara-hizli-tren-saatleri'],
     ['/deniz-ulasimi/deniz-ulasimi/um61', '/otobus-hatlari/um61'],
@@ -46,7 +50,7 @@ test('verified moves combine protocol, domain, path and slash in one hop and pre
 
 test('both Cemil Topuzlu aliases lead straight to the Harbiye guide', () => {
   const target = 'https://hizliulasim.com/ulasim-rehberi/sinema-tiyatrolar/harbiye-cemil-topuzlu-acikhava';
-  for (const section of ['sinema-tiyatrolar', 'ulasim-yapilari']) {
+  for (const section of ['sinema-tiyatrolar', 'ulasim-yapilari', 'nasil-giderim']) {
     const old = 'https://www.hizliulasim.com/ulasim-rehberi/' + section + '/cemil-topuzlu-acikhava-tiyatrosu-nasil-gidilir/';
     assert.equal(redirectFor(old)?.href, target);
   }

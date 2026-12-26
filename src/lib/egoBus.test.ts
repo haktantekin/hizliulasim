@@ -4,6 +4,7 @@ import test from 'node:test';
 import { ankaraBusLinePath, parseEgoDetail, parseEgoDirectory, parseEgoVehicles } from './egoBus.ts';
 import { createEgoSnapshotReader } from './egoSnapshot.ts';
 import { buildSitemapGroups } from './sitemapEngine.ts';
+import { regions } from './regional.ts';
 
 test('uses the bus-only catalog and preserves suffixed route codes', () => {
   const lines = parseEgoDirectory(`
@@ -68,8 +69,8 @@ test('sitemap keeps İstanbul, Ankara, Eskişehir and Gaziantep bus URLs', () =>
     '/otobus-hatlari/ankara', '/otobus-hatlari/ankara/104-2', '/otobus-hatlari/ankara/442',
     '/otobus-hatlari/eskisehir', '/otobus-hatlari/eskisehir/11-kirmizi', '/otobus-hatlari/eskisehir/11-siyah',
     '/otobus-hatlari/gaziantep', '/otobus-hatlari/gaziantep/b06', '/otobus-hatlari/gaziantep/m15-1',
-    '/otobus-hatlari/istanbul', '/otobus-hatlari/izmir',
-  ]);
+    '/otobus-hatlari/istanbul', '/otobus-hatlari/izmir', ...regions.map(city => city.href),
+  ].sort((a, b) => a.localeCompare(b)));
 });
 
 test('uses the previous verified CMS package when a current shard fails its checksum', async () => {

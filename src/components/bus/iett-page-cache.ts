@@ -1,6 +1,7 @@
 import { cache } from 'react';
 import { unstable_cache } from 'next/cache';
 import { notFound } from 'next/navigation';
+import { officialStopGuide } from '@/lib/busDirectory';
 import { createStopPageSource, IettStaticSourceError } from '@/lib/iett-static/source';
 import { officialLineGuide, readLinePage, readStopPage, routeCode, stopCode } from './iett-page-data';
 
@@ -37,6 +38,6 @@ export const linePage = detail(routeCode, async (code) => {
   return data === null && officialLineGuide(code) ? undefined : data;
 });
 export const stopPage = detail(stopCode, (code) => stopSnapshot(code).catch((error: unknown) => {
-  if (error instanceof StopMissingFromSnapshot) return null;
+  if (error instanceof StopMissingFromSnapshot) return officialStopGuide(code) ? undefined : null;
   throw error;
 }));

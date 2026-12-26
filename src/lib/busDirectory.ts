@@ -8,8 +8,36 @@ const labels: Record<string, string> = {
   '0-9': '0–9', c: 'C / Ç', g: 'G / Ğ', i: 'I / İ', o: 'O / Ö', s: 'S / Ş', u: 'U / Ü',
 };
 
+// İETT RouteDetail?hkod= and StationDetail?dkod= checked on 2026-12-26.
+// Only use these records when the local catalogue lacks the corresponding code.
+export const officialLineGuides = [
+  { code: '11ÜS', name: 'Sultanbeyli – Üsküdar', minutes: 75, note: 'Ü işaretli seferler Ümraniye üzerinden geçer.' },
+  {
+    code: 'KM45', name: 'Marmara Üniversitesi / Küçükyalı Metro – Mimar Sinan Öğrenci Yurdu', minutes: 26,
+    note: 'Hat, Mimar Sinan Öğrenci Yurdu’ndan ring yapar. A işaretli seferler yurtta son bulur. -1 işaretli seferler Marmara Üniversitesi ile Şehit Mustafa Kaymakçı A.İ.H.L. arasında çalışır.',
+  },
+  {
+    code: '29T', name: 'Tarabyaüstü / Darüşşafaka – İstinye', minutes: 23,
+    note: '29T ring olarak çalışır. İstinye’den dönerken bineceğiniz durağı İETT’nin durak sırasından kontrol edin.',
+  },
+  {
+    code: '34T', name: 'Avcılar – Topkapı', minutes: 47,
+    note: '34T için metrobüs tarifesi geçerlidir. Avcılar’dan binerken Topkapı yönünü, Topkapı’dan binerken Avcılar yönünü kontrol edin.',
+  },
+];
+
+export const officialStopGuides = [
+  { SDPICARETNO: '259571', SDURAKADI: 'Aydoğdu Caddesi', district: 'Sancaktepe', YKOORDINATI: 40.990388, XKOORDINATI: 29.246683 },
+  { SDPICARETNO: '222531', SDURAKADI: 'Dumlupınar', district: 'Sultanbeyli', YKOORDINATI: 40.968269, XKOORDINATI: 29.255041 },
+];
+
+export function officialStopGuide(code: string) {
+  return officialStopGuides.find(stop => stop.SDPICARETNO === code);
+}
+
 export function istanbulLineSlug(code: string): string | null {
   const slug = code.trim().toLowerCase();
+  if (slug === '11üs') return encodeURIComponent(slug);
   if (!/^(?=.{1,32}$)(?=.*[0-9])[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || brokenLines.has(slug)) return null;
   return slug;
 }

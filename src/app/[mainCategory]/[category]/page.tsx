@@ -3,8 +3,6 @@ import { buildGuideNavigation } from '@/lib/guideQuickLinks';
 import ArticleIntro from '@/components/blog/ArticleIntro';
 import {
   fetchCategoryBySlug,
-  fetchArchiveTags,
-  fetchCategories,
   fetchInternalLinkCandidates,
   fetchPostBySlug,
   fetchWalkingRouteCategories,
@@ -29,7 +27,7 @@ import { rankInternalLinks } from '@/lib/internalLinking';
 import SemanticInternalLinks from '@/components/blog/SemanticInternalLinks';
 import { articleLineCodes } from "@/services/bus-directory";
 import { extractAnswerSummary } from '@/lib/answerSummary';
-import { loadCategoryPosts } from '@/components/blog/loadCategoryPosts';
+import { loadArchiveCategories, loadArchiveTags, loadCategoryPosts } from '@/components/blog/loadCategoryPosts';
 import { archiveCopy, CATEGORY_POSTS_PER_PAGE, categoryPagePath, parseCategoryPage } from './categoryPagination';
 import { walkingRoutesSlug } from '@/lib/walkingRoutes';
 
@@ -47,7 +45,7 @@ export async function generateMetadata({ params, searchParams }: PageProps): Pro
   if (isLegacyContentPath(`/${mainCategory}`)) notFound();
 
   // Resolve the taxonomy first so category pages do not probe posts by slug.
-  const allCategories = await fetchCategories();
+  const allCategories = await loadArchiveCategories();
   const walking = mainCategory === walkingRoutesSlug ? await fetchWalkingRouteCategories(allCategories, categorySlug) : null;
   if (mainCategory === walkingRoutesSlug && !walking) notFound();
   const mainCat = walking?.parent ?? allCategories.find((category) => category.slug === mainCategory);
@@ -65,7 +63,7 @@ export async function generateMetadata({ params, searchParams }: PageProps): Pro
     if (page === null) notFound();
     const il = (await searchParams).il;
     const filters = mainCategory === 'ulasim-rehberi' && il
-      ? resolveArchiveFilters(mainCat, allCategories, await fetchArchiveTags(), { il, kategori: cat.slug })
+      ? resolveArchiveFilters(mainCat, allCategories, await loadArchiveTags(), { il, kategori: cat.slug })
       : null;
     const { posts } = await loadCategoryPosts(cat.id, page, filters?.tagId);
     const canonical = `${SITE_URL}${categoryPagePath(`/${mainCategory}/${cat.slug}`, filters?.tagId ? 1 : page)}`;
@@ -158,7 +156,7 @@ export default async function SubCategoryPage({ params, searchParams }: PageProp
   if (isLegacyContentPath(`/${mainCategorySlug}`)) notFound();
 
   // Resolve the taxonomy first so category pages do not probe posts by slug.
-  const allCategories = await fetchCategories();
+  const allCategories = await loadArchiveCategories();
   const walking = mainCategorySlug === walkingRoutesSlug ? await fetchWalkingRouteCategories(allCategories, categorySlug) : null;
   if (mainCategorySlug === walkingRoutesSlug && !walking) notFound();
   const mainCategory = walking?.parent ?? allCategories.find((c) => c.slug === mainCategorySlug) ?? null;
@@ -175,7 +173,7 @@ export default async function SubCategoryPage({ params, searchParams }: PageProp
     const page = parseCategoryPage((await searchParams).page);
     if (page === null) notFound();
     const filters = mainCategory?.slug === 'ulasim-rehberi'
-      ? resolveArchiveFilters(mainCategory, allCategories, await fetchArchiveTags(), {
+      ? resolveArchiveFilters(mainCategory, allCategories, await loadArchiveTags(), {
           il: (await searchParams).il, kategori: category.slug,
         })
       : null;

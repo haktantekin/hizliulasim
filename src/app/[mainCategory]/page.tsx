@@ -1,13 +1,13 @@
 import { cache } from 'react';
 import { resolveArchiveFilters, supportsArchiveFilters } from '@/lib/archiveFilters';
-import { fetchCategoryBySlug, fetchCategories, fetchArchiveTags } from '@/services/wordpress';
+import { fetchCategoryBySlug } from '@/services/wordpress';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import MainCategoryClient from './MainCategoryClient';
 import { isLegacyContentPath } from '@/lib/legacyContentPaths';
 import StructuredData from '@/components/seo/StructuredData';
 
-import { loadCategoryPosts } from '@/components/blog/loadCategoryPosts';
+import { loadArchiveCategories, loadArchiveTags, loadCategoryPosts } from '@/components/blog/loadCategoryPosts';
 import { archiveCopy, CATEGORY_POSTS_PER_PAGE, categoryPagePath, parseCategoryPage } from './[category]/categoryPagination';
 
 type PageProps = {
@@ -19,13 +19,13 @@ const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://hizliulasim.com';
 
 const loadArchive = cache(async (slug: string, page: number, il: string, kategori: string) => {
   if (isLegacyContentPath('/' + slug)) notFound();
-  const category = await fetchCategoryBySlug(slug);
+  const allCategories = await loadArchiveCategories();
+  const category = allCategories.find(item => item.slug === slug && !item.parentId) ?? await fetchCategoryBySlug(slug);
   if (!category || category.slug !== slug) notFound();
 
   const needsFilters = supportsArchiveFilters(slug) && Boolean(il || kategori);
-  const [allCategories, tags, unfiltered] = await Promise.all([
-    fetchCategories(),
-    supportsArchiveFilters(slug) ? fetchArchiveTags() : [],
+  const [tags, unfiltered] = await Promise.all([
+    supportsArchiveFilters(slug) ? loadArchiveTags() : [],
     needsFilters ? null : loadCategoryPosts(category.id, page),
   ]);
   const subCategories = allCategories.filter(c => c.parentId === category.id);

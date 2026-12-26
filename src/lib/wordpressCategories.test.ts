@@ -8,6 +8,27 @@ import { fetchWordPressProxyPayload } from './wordpressProxy.ts';
 
 const { fetchAllWordPressCategories } = wordpressFetch;
 
+test('archive lists retry cached HTML and use pagination from the successful response', async () => {
+  let calls = 0;
+  const result = await wordpressFetch.readArchivePage<{ id: number }>('https://cms.example/posts', 1, 3600,
+    async (_, init) => {
+      calls++;
+      return init?.cache === 'no-store'
+        ? Response.json([{ id: 1 }], { headers: { 'X-WP-TotalPages': '5' } })
+        : new Response('<!doctype html>', { status: 200 });
+    });
+  assert.equal(calls, 2);
+  assert.equal(result?.posts[0].id, 1);
+  assert.equal(result?.headers.get('X-WP-TotalPages'), '5');
+});
+
+test('an outage cannot be mistaken for a valid out-of-range archive page', async () => {
+  const url = 'https://cms.example/posts';
+  await assert.rejects(wordpressFetch.readArchivePage(url, 2, 300, async () => new Response('', { status: 503 })), /503/);
+  const invalid = async () => Response.json({ code: 'rest_post_invalid_page_number' }, { status: 400 });
+  assert.equal(await wordpressFetch.readArchivePage(url, 2, 300, invalid), null);
+});
+
 test('retries a poisoned cached WordPress response with a fresh request', async () => {
   const fetchJsonWithFreshRetry = (
     wordpressFetch as typeof wordpressFetch & {

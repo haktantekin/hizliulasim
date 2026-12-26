@@ -8,6 +8,8 @@ import { getKonyaBusSitemapCodes } from '@/services/konya-bus';
 import { getAdanaBusSitemapCodes } from '@/services/adana-bus';
 import { getMetroLineCodes } from '@/services/metro';
 import { minibusPaths } from '@/services/cityMinibuses';
+import { fetchMinibusLines, fetchMinibusDistricts } from '@/services/minibus';
+import { istanbulMinibusPaths } from '@/lib/minibusDirectory';
 import { loadSitemapGroups } from '@/lib/sitemapData';
 import { buildStopSitemap, serializeUrlSet, type SitemapEntry } from '@/lib/sitemapEngine';
 
@@ -16,6 +18,13 @@ export const revalidate = 3600;
 function requireCodes(codes: string[]) {
   if (!codes.length) throw new Error('Bus directory unavailable');
   return codes;
+}
+
+async function allMinibusPaths() {
+  const [provinces, districts, lines] = await Promise.all([
+    minibusPaths(), fetchMinibusDistricts(), fetchMinibusLines(),
+  ]);
+  return [...provinces, ...istanbulMinibusPaths(districts, lines)];
 }
 
 export async function GET(
@@ -34,7 +43,7 @@ export async function GET(
       entries = buildStopSitemap('https://hizliulasim.com', await getStopGroups());
     } else {
       const groups = await loadSitemapGroups({
-        minibusPaths: groupName === 'minibus-hatlari' ? await minibusPaths() : [],
+        minibusPaths: groupName === 'minibus-hatlari' ? await allMinibusPaths() : [],
         getBusCodes: async () => groupName === 'otobus-hatlari'
           ? requireCodes((await getIstanbulLines()).lines.map(({ code }) => code)) : [],
         ...(groupName === 'otobus-hatlari' && {

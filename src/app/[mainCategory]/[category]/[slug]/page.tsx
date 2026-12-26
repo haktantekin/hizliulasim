@@ -3,12 +3,12 @@ import { buildGuideNavigation } from '@/lib/guideQuickLinks';
 import ArticleIntro from '@/components/blog/ArticleIntro';
 import {
   fetchPostBySlug,
-  fetchCategories,
   fetchCategoryBySlug,
   fetchInternalLinkCandidates,
   fetchWalkingRouteCategories,
 } from "@/services/wordpress";
 import type { Metadata } from "next";
+import { loadArchiveCategories } from '@/components/blog/loadCategoryPosts';
 import Breadcrumb from "@/components/ui/Breadcrumb";
 import { Fragment } from "react";
 import PostLocationMap from "@/components/blog/PostLocationMap";
@@ -28,7 +28,7 @@ import { extractAnswerSummary } from "@/lib/answerSummary";
 import { walkingRoutesSlug } from '@/lib/walkingRoutes';
 
 async function loadArticleCategories(mainCategory: string, category: string) {
-  const categories = await fetchCategories();
+  const categories = await loadArchiveCategories();
   if (mainCategory === walkingRoutesSlug) {
     const walking = await fetchWalkingRouteCategories(categories, category);
     if (!walking) notFound();

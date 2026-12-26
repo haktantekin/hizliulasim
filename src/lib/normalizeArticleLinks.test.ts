@@ -60,6 +60,15 @@ test('keeps valid city links, outside URLs and deep links intact', () => {
   assert.equal(normalizeArticleLinks(state), state.replace('TM9?', 'tm9?'));
 });
 
+test('repoints known guide links without touching other sites, markup, filters or anchors', () => {
+  const html = '<a href="https://www.hizliulasim.com/ulasim-rehberi/nasil-giderim/cevahir-avm/?x=1&amp;y=2#metro"><b>AVM</b></a>'
+    + '<a href="/okullar?page=2">Okullar</a><a href="https://example.org/okullar">Diğer</a>';
+  const expected = '<a href="/ulasim-rehberi/avmler/cevahir-avm?x=1&amp;y=2#metro"><b>AVM</b></a>'
+    + '<a href="/ulasim-rehberi/okullar?page=2">Okullar</a><a href="https://example.org/okullar">Diğer</a>';
+  assert.equal(normalizeArticleLinks(html), expected);
+  assert.equal(normalizeArticleLinks(expected), expected);
+});
+
 test('uses the active directory for legacy line anchors and preserves the route text', () => {
   const active = new Set(['sm4', 'tm9']);
   const route = '<a href="/otobus-hatlari/sm4-2">SM4</a>';

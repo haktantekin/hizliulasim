@@ -13,6 +13,7 @@ import {
   buildMinibusDistrictEntries,
   filterMinibusLinesForDistrict,
   findMinibusDistrict,
+  istanbulMinibusPaths,
   mergeMinibusDistrictCatalogs,
   MinibusDirectoryError,
   parseMinibusDirectoryPayload,
@@ -20,6 +21,31 @@ import {
   resolveMinibusDirectoryRoute,
   resolveMinibusLineRequest,
 } from './minibusDirectory.ts';
+
+test('the İBB snapshot resolves the same numbered routes as the published WordPress links', async () => {
+  const snapshot = JSON.parse(readFileSync(new URL('../data/minibus-lines.snapshot.json', import.meta.url), 'utf8'));
+  const lines = parseMinibusLinesPayload(snapshot.payload);
+  assert.equal(new Set(lines.map(l => l.slug)).size, lines.length);
+  const districts = parseMinibusDirectoryPayload(JSON.parse(
+    readFileSync(new URL('../data/minibus-districts.snapshot.json', import.meta.url), 'utf8')));
+  const paths = istanbulMinibusPaths([...districts, ...ankaraMinibusDistricts], lines);
+  assert.ok(paths.includes('istanbul/kadikoy'));
+  assert.ok(!paths.includes('istanbul/adalar'));
+  assert.equal(paths.length, new Set(paths).size);
+  for (const slug of [
+    'a30-4-guzergah-evren-mah-bagcilar-egt-ve-aras-hastanesi',
+    'bl145-1-guzergah-adi-celaliye-guzelce-buyukcekmece-tuyap',
+    'c88-pendik-harmandere',
+    'c88-pendik-hilal-konutlari-kurtkoy-emsey-hospital',
+    'c124-2-guzergah-icmeler-marmaray-aydinli-toplu-konutlari-bolgesi-birmes-sanayi-sitesi',
+  ]) {
+    const found = await resolveMinibusLineRequest('istanbul', slug, {
+      detail: async () => null, directory: async () => { throw new Error('unavailable'); }, snapshot: () => lines,
+    });
+    assert.equal(found?.slug, slug);
+    assert.equal(paths.includes('istanbul/' + slug), true);
+  }
+});
 
 test('Ankara exposes 15 distinct lines via eight districts without mixing in Istanbul', () => {
   assert.equal(getSupportedMinibusCity('ankara')?.name, 'Ankara');

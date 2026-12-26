@@ -5,16 +5,17 @@ import {
 } from '../../lib/iett-static/source.ts';
 import { getIettServiceDisplayCode, iettHospitalVariantCode, iettHospitalVariantParentCode } from '../../lib/iett-route-variant-codes.ts';
 import { buildDurakSlug } from '../../lib/slugify.ts';
+import { officialLineGuides } from '../../lib/busDirectory.ts';
 import type { IETTPlanlananSefer } from '../../types/iett.ts';
 
 export const siteUrl = 'https://hizliulasim.com';
 
-// İETT publishes this route, but some directory snapshots omit the line entirely.
 export function officialLineGuide(code: string) {
-  if (code !== '11ÜS') return null;
+  const guide = officialLineGuides.find(item => item.code === code);
+  if (!guide) return null;
   return {
-    route: 'Sultanbeyli – Üsküdar',
-    url: 'https://iett.istanbul/RouteDetail?hkod=11%C3%9CS',
+    route: guide.name, note: guide.note, minutes: guide.minutes,
+    url: 'https://iett.istanbul/RouteDetail?hkod=' + encodeURIComponent(code),
   };
 }
 
@@ -97,7 +98,8 @@ export async function readStopPage(code: string, deps: Dependencies = {}) {
 export type LinePageData = NonNullable<Awaited<ReturnType<typeof readLinePage>>>;
 export type StopPageData = NonNullable<Awaited<ReturnType<typeof readStopPage>>>;
 
-export function busPageGraph(url: string, title: string, items: { label: string; href?: string }[], stop?: StopPageData['stop']) {
+export function busPageGraph(url: string, title: string, items: { label: string; href?: string }[],
+  stop?: Pick<StopPageData['stop'], 'SDURAKADI' | 'SDPICARETNO' | 'YKOORDINATI' | 'XKOORDINATI'>) {
   const crumbs = [{ label: 'Ana Sayfa', href: '/' }, ...items];
   return {
     '@context': 'https://schema.org',

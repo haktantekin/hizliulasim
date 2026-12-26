@@ -1,4 +1,4 @@
-import type { WPCategory, WPPost, WPAuthor, WPMedia, BlogCategory, BlogPost } from '../types/WordPress';
+import type { WPPost, WPAuthor, WPMedia, BlogCategory, BlogPost } from '../types/WordPress';
 import { articleDates, articleAuthor } from '../lib/articlePublication.ts';
 import { normalizeGuideLocation } from '../lib/guideLocation.ts';
 import type { InternalLinkCandidate } from '../lib/internalLinking';
@@ -7,6 +7,7 @@ import { coordinatesInRouteSearchArea } from '../lib/transit/route-search-area.t
 import {
   fetchAllWordPressCategories,
   fetchWordPressJsonWithFreshRetry,
+  readArchivePage,
   type WordPressCategoryRecord,
 } from '../lib/wordpressCategories.ts';
 import { walkingRouteCities, walkingRouteCityTitle, walkingRoutesSlug } from '../lib/walkingRoutes.ts';
@@ -231,7 +232,7 @@ const parseSchema = (raw: unknown): Record<string, unknown> | undefined => {
   return undefined;
 };
 
-function toBlogCategory(category: WordPressCategoryRecord): BlogCategory {
+export function toBlogCategory(category: WordPressCategoryRecord): BlogCategory {
   const city = category.parent ? walkingRouteCities.find(({ cmsSlug }) => cmsSlug === category.slug) : undefined;
   const name = city ? walkingRouteCityTitle(city.name) : category.name;
   const fallbackDescription = city
@@ -249,7 +250,9 @@ function toBlogCategory(category: WordPressCategoryRecord): BlogCategory {
 }
 
 // Fetch categories from WordPress
-export const fetchCategories = async (): Promise<BlogCategory[]> => {
+export const fetchCategories = () => fetchCategoriesWithFallback(() => []);
+
+export const fetchCategoriesWithFallback = async (onUnavailable: () => BlogCategory[]): Promise<BlogCategory[]> => {
   try {
     const isClient = typeof window !== 'undefined';
     const categories = await fetchAllWordPressCategories({
@@ -267,7 +270,7 @@ export const fetchCategories = async (): Promise<BlogCategory[]> => {
       .map(toBlogCategory);
   } catch (error) {
     console.error('Error fetching categories:', error);
-    return [];
+    return onUnavailable();
   }
 };
 
@@ -334,33 +337,13 @@ export async function fetchPostsPage(params?: PostListParams): Promise<{
   queryParams.append('_fields', POST_LIST_FIELDS);
 
   const isClient = typeof window !== 'undefined';
-  let response: Response;
-
-  if (isClient) {
-    // Client-side: use local proxy to avoid CORS issues
-    queryParams.append('endpoint', 'posts');
-    response = await fetch(`/api/wp/proxy?${queryParams.toString()}`);
-  } else {
-    // Server-side: call WordPress API directly
-    response = await fetch(`${API_BASE_URL}/posts?${queryParams.toString()}`, {
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      next: { revalidate: WORDPRESS_REVALIDATE_SECONDS },
-    });
-  }
-
-  if (response.status === 400 && (params?.page ?? 1) > 1) {
-    const error = await response.json().catch(() => null);
-    if (error?.code === 'rest_post_invalid_page_number') return null;
-  }
-  if (!response.ok) {
-    throw new Error(`HTTP error! status: ${response.status}`);
-  }
-
-  const posts: WPPostSummary[] = await response.json();
-  const total = Number(response.headers.get('X-WP-Total') ?? NaN);
-  const pageCount = Number(response.headers.get('X-WP-TotalPages') ?? NaN);
+  if (isClient) queryParams.append('endpoint', 'posts');
+  const url = (isClient ? '/api/wp/proxy?' : API_BASE_URL + '/posts?') + queryParams.toString();
+  const result = await readArchivePage<WPPostSummary>(url, params?.page ?? 1, WORDPRESS_REVALIDATE_SECONDS);
+  if (!result) return null;
+  const { posts, headers } = result;
+  const total = Number(headers.get('X-WP-Total') ?? NaN);
+  const pageCount = Number(headers.get('X-WP-TotalPages') ?? NaN);
 
   const mappedPosts = posts.map((post): BlogPost => {
     const authorData = post._embedded?.['author']?.[0] as WPAuthor;
@@ -595,29 +578,15 @@ export const fetchPostBySlug = async (slug: string): Promise<(BlogPost & { seoDe
 
 // Fetch category by slug
 export const fetchCategoryBySlug = async (slug: string): Promise<BlogCategory | null> => {
-  try {
-    const response = await fetch(`${API_BASE_URL}/categories?slug=${encodeURIComponent(slug)}`, {
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      next: { revalidate: WORDPRESS_REVALIDATE_SECONDS },
-    });
-
-    if (!response.ok) {
-      throw new Error(`HTTP error! status: ${response.status}`);
-    }
-
-    const categories: WPCategory[] = await response.json();
-    
-    if (categories.length === 0) {
-      return null;
-    }
-
-    return toBlogCategory(categories[0]);
-  } catch (error) {
-    console.error('Error fetching category by slug:', error);
-    return null;
-  }
+  // A failed API request is not evidence that the archive has been deleted.
+  const categories = await fetchWordPressJsonWithFreshRetry<WordPressCategoryRecord[]>({
+    url: API_BASE_URL + '/categories?slug=' + encodeURIComponent(slug),
+    revalidateSeconds: WORDPRESS_REVALIDATE_SECONDS,
+    validate: (value): value is WordPressCategoryRecord[] => Array.isArray(value)
+      && value.every(item => Number.isSafeInteger(item?.id) && typeof item.slug === 'string'
+        && typeof item.name === 'string' && typeof item.description === 'string'),
+  });
+  return categories.length ? toBlogCategory(categories[0]) : null;
 };
 
 export async function fetchWalkingRouteCategories(categories: BlogCategory[], citySlug: string) {

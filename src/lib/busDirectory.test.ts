@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { groupIstanbulStops, istanbulLineSlug, legacyStopDestination, legacyStopName } from './busDirectory.ts';
+import { groupIstanbulStops, istanbulLineSlug, legacyStopDestination, legacyStopName, officialStopGuides } from './busDirectory.ts';
 import { buildFallbackPostEntries, buildSitemapGroups, buildStopSitemap, serializeSitemapIndex, serializeUrlSet } from './sitemapEngine.ts';
 import { loadSitemapGroups } from './sitemapData.ts';
+import { regions } from './regional.ts';
+import { archiveSnapshot, savedArchivePage } from './archiveSnapshot.ts';
 
 const baseUrl = 'https://hizliulasim.com';
 
@@ -19,9 +21,34 @@ test('WP cannot restore retired lines, while the current E-3 route remains disco
   assert.deepEqual(entries.map(({ url }) => new URL(url).pathname), [
     '/otobus-hatlari', '/otobus-hatlari/19v', '/otobus-hatlari/19v-1',
     '/otobus-hatlari/ankara', '/otobus-hatlari/ankara/442', '/otobus-hatlari/e-3', '/otobus-hatlari/istanbul',
-    '/otobus-hatlari/izmir', '/otobus-hatlari/izmir/446',
-  ]);
+    '/otobus-hatlari/izmir', '/otobus-hatlari/izmir/446', ...regions.map(city => city.href),
+  ].sort((a, b) => a.localeCompare(b)));
   assert.match(serializeSitemapIndex(groups, baseUrl), /sitemaps\/otobus-duraklari\.xml/);
+});
+
+test('sitemap retains the verified Turkish line code and emits only the current guide URL', () => {
+  const groups = buildSitemapGroups({
+    baseUrl, staticPaths: [], categories: [], busCodes: ['11ÜS', '11üs'],
+    cmsItems: [
+      { url: '/ulasim-rehberi/nasil-giderim/cevahir-avm' },
+      { url: '/ulasim-rehberi/avmler/cevahir-avm/' },
+      { url: '/ulasim-rehberi/nasil-giderim/unknown' },
+      { url: '/eglence-merkezleri' },
+    ],
+  });
+  assert.deepEqual(groups.find(g => g.name === 'ulasim-rehberi')?.entries.map(e => e.url), [
+    baseUrl + '/ulasim-rehberi/avmler/cevahir-avm', baseUrl + '/ulasim-rehberi/eglence-merkezleri',
+  ]);
+  assert.equal(groups.flatMap(g => g.entries).filter(e => e.url.endsWith('/11%C3%BCs')).length, 1);
+});
+
+test('official stops have distinct canonical links and cannot override a newer directory entry', () => {
+  const listed = buildStopSitemap(baseUrl, groupIstanbulStops([
+    { SDPICARETNO: '222531', SDURAKADI: 'Yeni Durak' }, ...officialStopGuides,
+  ])).map(item => item.url);
+  assert.equal(listed.filter(u => u.endsWith('-222531')).length, 1);
+  assert.ok(listed.includes(baseUrl + '/otobus-duraklari/yeni-durak-222531'));
+  assert.ok(listed.includes(baseUrl + '/otobus-duraklari/aydogdu-caddesi-259571'));
 });
 
 test('Beylerbeyi no longer redirects away from its canonical station', () => {
@@ -80,6 +107,27 @@ test('WP fallback reads UTC fields, never guesses a local time', () => {
   });
   assert.equal(entries[0].modified, '2026-12-11T21:30:00.000Z');
   assert.equal(entries[1].modified, undefined);
+});
+
+test('a non-JSON CMS response keeps full article sitemaps and accurate archive pagination', async () => {
+  const groups = await loadSitemapGroups({
+    getBusCodes: async () => ['KM45'],
+    fetchImpl: async () => new Response('<html>Service unavailable</html>'),
+  });
+  for (const path of ['ulasim-rehberi', 'saat-bilgileri', 'yuruyus-rotalari', 'ne-kadar-yakar']) {
+    const links = groups.find(group => group.name === path)!.entries.map(entry => entry.url);
+    assert.ok(links.length > 1);
+    assert.equal(links.length, new Set(links).size);
+    assert.ok(links.every(link => link.startsWith(baseUrl + '/' + path)));
+  }
+  for (const category of archiveSnapshot.categories) {
+    assert.equal(savedArchivePage(category.id, 1, 20)?.total, category.count);
+  }
+  const train = archiveSnapshot.tags.find(t => t.slug === 'tren-seferleri')!;
+  const page = savedArchivePage(6, 1, 20, train.id);
+  assert.ok(page && page.posts.length && page.posts.every(p => p.tags.includes(train.id)));
+  assert.equal(savedArchivePage(6, 999, 20), null);
+  assert.equal(savedArchivePage(9999999, 1, 20), null);
 });
 
 test('the production index covers routing and stops and propagates a failed bus catalogue', async () => {

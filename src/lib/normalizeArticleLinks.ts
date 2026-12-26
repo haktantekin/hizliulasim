@@ -1,3 +1,5 @@
+import { getContentRedirect } from './contentRedirects.ts';
+
 // WordPress posts can contain old links created when every matching number was
 // treated as a line code. Change only internal HTML anchors, never plain text.
 const movedSchedules = new Map([
@@ -72,6 +74,12 @@ export function normalizeArticleLinks(html: string, activeLines?: ReadonlySet<st
   return html.replace(/<a\b[^>]*\shref=(["'])([^"']+)\1[^>]*>([\s\S]*?)<\/a>/gi,
     (anchor: string, quote: string, href: string, body: string, index: number) => {
       const path = href.replace(/^https?:\/\/(?:www\.)?hizliulasim\.com(?=\/)/i, '');
+      const [pathname] = path.split(/[?#]/, 1);
+      const moved = getContentRedirect(pathname);
+      if (moved) {
+        return anchor.replace(/(\shref=)(["'])[^"']+\2/i,
+          (_full, attr) => attr + quote + moved + path.slice(pathname.length) + quote);
+      }
       const match = /^\/(otobus-hatlari|rayli-sistemler|saat-bilgileri)\/([a-z0-9-]+)\/?([?#].*)?$/i.exec(path);
       if (!match) return anchor;
       const [, group, code, suffix = ''] = match;

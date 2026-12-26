@@ -28,7 +28,8 @@ const lineDetails = cache(async (hatKodu: string) => {
   const routeName = isHospitalVariant ? hospitalRouteName : data?.line.SHATADI ?? guide?.route;
   const canonical = siteUrl + '/otobus-hatlari/' + encodeURIComponent(code.toLocaleLowerCase('tr-TR'));
   const overview = data && routeName?.trim() ? lineOverview(code, routeName, mainStops(code, data), data.schedules) : null;
-  const heading = guide ? guide.route + ' Otobüs Hattı' : overview?.heading ?? 'Otobüs Saatleri ve Durakları – İstanbul';
+  const heading = guide ? guide.route + (code === '34T' ? ' Metrobüs Hattı' : ' Otobüs Hattı')
+    : overview?.heading ?? 'Otobüs Saatleri ve Durakları – İstanbul';
   return { code, data, guide, heading, overview, isHospitalVariant, canonical, title: `${code} ${heading}` };
 });
 
@@ -38,7 +39,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   if(city)return regionMeta(city);
   const { code, guide, overview, canonical, title } = await lineDetails(slug);
   const description = guide
-    ? `${code} ${guide.route} hattında yön seçimi, Ü işaretli seferler ve İETT'nin güncel saat ve durak bilgilerine bağlantı.`
+    ? `${code} ${guide.route} hattının güzergâhı, İETT’nin belirttiği ${guide.minutes} dakikalık tek yön süresi ve resmî sefer bilgileri.`
     : overview?.description ?? `İETT ${code} hattının planlanan hareket saatleri, güzergâhı ve yönlere göre sıralı durakları.`;
   return {
     title,
@@ -81,15 +82,17 @@ export default async function BusRouteDetailPage(props: Props) {
         <h1 className="mb-4 text-xl font-bold text-gray-900 md:text-2xl">{title}</h1>
         <Breadcrumb className="mb-4" items={items} />
         <section className="max-w-2xl space-y-3 rounded-xl border border-gray-200 bg-white p-5 text-gray-700">
-          <h2 className="font-bold text-gray-900">11ÜS ile hangi yöne binmeliyim?</h2>
-          <p>
+          <h2 className="font-bold text-gray-900">{code} güzergâhı ve sefer süresi</h2>
+          {code === '11ÜS' && <p>
             <Link className="underline" href="/ulasim-rehberi/ilceler/uskudar">Üsküdar’a</Link> gitmek için Sultanbeyli
             kalkışlarını, <Link className="underline" href="/ulasim-rehberi/ilceler/sultanbeyli">Sultanbeyli’ye</Link> gitmek
-            için Üsküdar kalkışlarını seçin. Tarifede <strong>Ü</strong> işaretli seferler Ümraniye üzerinden geçer.
-          </p>
+            için Üsküdar kalkışlarını seçin.
+          </p>}
+          <p>{guide.note}</p>
+          <p>İETT tek yön için {guide.minutes} dakika belirtiyor. Yolculuk süresi trafiğe göre değişebilir.</p>
           <p>Bu hattın saatleri şu anda Hızlı Ulaşım’da bulunmuyor.</p>
           <a href={guide.url} className="inline-block font-semibold text-brand-soft-blue underline">
-            İETT’de 11ÜS saatlerini ve duraklarını gör
+            İETT’de {code} saatlerini ve duraklarını gör
           </a>
         </section>
         <DataSourceNotice sources={['iett']} />

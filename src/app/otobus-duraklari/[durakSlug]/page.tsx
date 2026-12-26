@@ -13,7 +13,9 @@ import StructuredData from '@/components/seo/StructuredData';
 import { stopPage } from '@/components/bus/iett-page-cache';
 import { busPageGraph, siteUrl, stopCode, stopPath } from '@/components/bus/iett-page-data';
 import { BROKEN_DURAK_SLUGS } from '@/broken-redirects';
-import { legacyStopName, legacyStopSearchPath } from '@/lib/busDirectory';
+import { legacyStopName, legacyStopSearchPath, officialStopGuide } from '@/lib/busDirectory';
+import { buildTransitPlannerDestinationUrl, buildTransitPlannerStopOriginUrl } from '@/lib/transit/share-url';
+import Breadcrumb from '@/components/ui/Breadcrumb';
 import { IettStaticSourceError } from '@/lib/iett-static/source';
 import { getLegacyStopDestination } from '@/services/bus-directory';
 
@@ -34,12 +36,14 @@ async function stopDetails({ params }: Props) {
   }
   if (!numericCode && BROKEN_DURAK_SLUGS.has(durakSlug)) permanentRedirect('/otobus-hatlari');
   const { code, data } = await stopPage(durakSlug);
-  const stop = data?.stop;
+  const guide = data ? undefined : officialStopGuide(code);
+  const stop = data?.stop ?? guide;
   const path = '/otobus-duraklari/' + durakSlug;
   if (stop && path !== stopPath(stop)) permanentRedirect(stopPath(stop));
   const overview = data ? (await getStopDirections(data)).overview : undefined;
-  const title = overview?.title ?? `İETT Durağı (${code})`;
-  return { code, data, overview, title, canonical: siteUrl + path };
+  const title = guide ? guide.SDURAKADI + ' Durağı (' + code + ') – ' + guide.district
+    : overview?.title ?? `İETT Durağı (${code})`;
+  return { code, data, guide, overview, title, canonical: siteUrl + path };
 }
 
 export async function generateMetadata(props: Props): Promise<Metadata> {
@@ -84,7 +88,33 @@ function StopSummary({ overview, showLinks }: {
 }
 
 export default async function DurakDetayPage(props: Props) {
-  const { code, data, overview, title, canonical } = await stopDetails(props);
+  const { code, data, guide, overview, title, canonical } = await stopDetails(props);
+  if (guide) {
+    const items = [{ label: 'Otobüs Durakları', href: '/otobus-duraklari' }, { label: guide.SDURAKADI }];
+    const from = buildTransitPlannerStopOriginUrl(guide);
+    const to = buildTransitPlannerDestinationUrl({
+      name: title, latitude: guide.YKOORDINATI, longitude: guide.XKOORDINATI,
+    }, { locateOrigin: true });
+    return (
+      <div className="container mx-auto px-4 py-6">
+        <StructuredData id="schema-iett-stop" data={busPageGraph(canonical, title, items, guide)} />
+        <h1 className="mb-4 text-xl font-bold text-gray-900 md:text-2xl">{title}</h1>
+        <Breadcrumb className="mb-4" items={items} />
+        <section className="max-w-2xl space-y-3 rounded-xl border border-gray-200 bg-white p-5 text-gray-700">
+          <p>{guide.district} ilçesindeki {guide.SDURAKADI} durağını bulmak için tabeladaki {code} kodunu kontrol edin.</p>
+          <div className="flex flex-wrap gap-5 font-semibold text-brand-dark-blue underline">
+            <Link href={to} prefetch={false}>Bu durağa yol tarifi</Link>
+            {from && <Link href={from} prefetch={false}>Bu duraktan yola çık</Link>}
+          </div>
+          <p>Bu durağın hat ve varış bilgilerini şu anda İETT’den kontrol edebilirsiniz.</p>
+          <a href={'https://iett.istanbul/StationDetail?dkod=' + code} className="inline-block font-semibold text-brand-soft-blue underline">
+            İETT’de {code} kodlu durağı gör
+          </a>
+        </section>
+        <DataSourceNotice sources={['iett']} />
+      </div>
+    );
+  }
   return (
     <div className="container mx-auto px-4 py-8">
       {data && <StructuredData id="schema-iett-stop" data={busPageGraph(canonical, title, [

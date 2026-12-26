@@ -485,6 +485,11 @@ export function buildMinibusDistrictEntries(
   }));
 }
 
+export function istanbulMinibusPaths(districts: MinibusDistrict[], lines: MinibusLine[]): string[] {
+  const served = districts.filter(d => d.citySlug === 'istanbul' && filterMinibusLinesForDistrict(lines, d).length);
+  return [...new Set([...served, ...lines].map(item => 'istanbul/' + item.slug))];
+}
+
 export function buildMinibusCityLandingEntries(
   districts: MinibusDistrict[],
   cityValue: string,

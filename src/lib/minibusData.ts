@@ -132,7 +132,8 @@ function normalizedSourceId(value: string): string | null {
 }
 
 function officialLineSlug(value: string): string {
-  return slugify(value.normalize('NFKD').replace(/\p{Mark}/gu, ''));
+  // Match the CMS separators in names such as "4.Güzergah" and "Kurtköy/Emsey".
+  return slugify(value.normalize('NFKD').replace(/\p{Mark}/gu, '').replace(/[./–—]/g, '-'));
 }
 
 export function parseMinibusLinesPayload(payload: unknown): MinibusLine[] {

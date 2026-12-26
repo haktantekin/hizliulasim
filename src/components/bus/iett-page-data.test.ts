@@ -27,6 +27,15 @@ test('the official 11ÜS guide does not substitute other lines or invent service
   assert.equal(officialLineGuide('39D'), null);
 });
 
+test('verified route guides use their own source rather than an unrelated city or schedule', () => {
+  for (const code of ['KM45', '29T', '34T']) {
+    const guide = officialLineGuide(code);
+    assert.equal(guide?.url, 'https://iett.istanbul/RouteDetail?hkod=' + code);
+    assert.ok(guide?.note && guide.minutes > 0);
+  }
+  for (const code of ['31K', '39D', '49Z', '82S']) assert.equal(officialLineGuide(code), null);
+});
+
 test('İETT detail URL validation does not invent a stop code or conflate Turkish letters', () => {
   assert.equal(routeCode('tm9'), 'TM9');
   assert.equal(routeCode('19v-1'), '19V-1');
