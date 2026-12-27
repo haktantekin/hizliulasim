@@ -29,9 +29,8 @@ import {
   type PlannerRoute,
 } from '@/lib/transit/presentation';
 import { buildTransitPlannerUrl, type InitialPlannerState, type PlannerLocation } from '@/lib/transit/share-url';
-import type { NearbyDeparturesStop } from '@/lib/transit/nearby-departures-contract';
 import { coordinatesInRouteSearchArea } from '@/lib/transit/route-search-area';
-import { getFavoriteStopId, type SavedTransitStop, type TransitShortcut } from '@/lib/transit/saved-transit';
+import type { SavedTransitStop, TransitShortcut } from '@/lib/transit/saved-transit';
 import { useAppSelector } from '@/store/hooks';
 import HomeLogoLink from '../ui/HomeLogoLink';
 import ScreenTips from '../ui/ScreenTips';
@@ -266,8 +265,7 @@ function PlannerControls({
   const [offlineSave, setOfflineSave] = useState<OfflineSaveState | null>(null);
   const hasOfflineRoute = useHasOfflineTransitRoute();
   const [{ destination: shortcutLocation }, editShortcut] = useReducer(reducePlanner, {}, createPlannerState);
-  const { saved, ready, authLoading, error, isAccount, isSaving, retry, setPlace, toggleStop, removeStop } = useSavedTransit(!compact);
-  const favoriteStopIds = useMemo(() => new Set(saved.stops.map(({ id }) => id)), [saved.stops]);
+  const { saved, ready, authLoading, error, isAccount, isSaving, retry, setPlace, removeStop } = useSavedTransit(!compact);
   const detailsId = useId();
   const detailsToggle = useRef<HTMLButtonElement>(null);
   const nearbyButton = useRef<HTMLButtonElement>(null);
@@ -452,11 +450,6 @@ function PlannerControls({
   async function removeSavedStop({ id }: SavedTransitStop) {
     const didRemove = await removeStop(id);
     if (activeSavedPanel.current === savedPanel) setSavedMessage(didRemove ? '' : 'Durak kaldırılamadı. Tekrar deneyin.');
-  }
-
-  function toggleFavoriteStop(stop: NearbyDeparturesStop) {
-    const [latitude, longitude] = stop.coordinate;
-    return toggleStop({ id: getFavoriteStopId(stop), name: stop.name, latitude, longitude, ...(stop.stopCode && { stopCode: stop.stopCode }) });
   }
 
   function closeNearby() {
@@ -878,9 +871,6 @@ function PlannerControls({
               key={`${nearbyAnchor.latitude},${nearbyAnchor.longitude},${nearbyAnchor.name}`}
               anchor={nearbyAnchor}
               onClose={closeNearby}
-              favoriteStopIds={favoriteStopIds}
-              favoritesDisabled={!ready || isSaving}
-              onToggleFavoriteStop={toggleFavoriteStop}
             />
           )}
           {showPharmacyList && (

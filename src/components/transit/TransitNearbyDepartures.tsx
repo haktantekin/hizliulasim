@@ -1,8 +1,8 @@
 'use client';
 
-import { BusFront, LoaderCircle, LockKeyhole, RefreshCw, Star, X } from 'lucide-react';
+import { BusFront, LoaderCircle, LockKeyhole, RefreshCw, X } from 'lucide-react';
 import Link from 'next/link';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { BROKEN_DURAK_SLUGS } from '@/broken-redirects';
 import AuthModal from '@/components/ui/AuthModal';
@@ -10,15 +10,14 @@ import { buildDurakSlug } from '@/lib/slugify';
 import type { NearbyCancellation, NearbyDeparture, NearbyDeparturesStop, NearbyLiveArrival, NearbyLiveStop } from '@/lib/transit/nearby-departures-contract';
 import { readDepartureBoard } from '@/lib/transit/read-departure-board';
 import { getFavoriteStopId } from '@/lib/transit/saved-transit';
+import { useStopFavorites } from './useStopFavorites';
 import { useAppSelector } from '@/store/hooks';
 
 interface NearbyProps {
   anchor: { latitude: number; longitude: number; name: string };
   compact?: boolean;
   favoriteStopId?: string;
-  favoriteStopIds: ReadonlySet<string>;
-  favoritesDisabled: boolean;
-  onToggleFavoriteStop: (stop: NearbyDeparturesStop) => Promise<boolean>;
+  onFavoriteRemoved?: () => void;
   onClose: () => void;
   exactStopCode?: never;
 }
@@ -199,18 +198,14 @@ function DepartureBoard({ stop, now, compact = false, live }: {
   );
 }
 
-function StopDepartures({ stop, now, compact, showDistance, isFavorite, favoritesDisabled, onToggleFavoriteStop, live }: {
+function StopDepartures({ stop, now, compact, showDistance, favoriteButton, live }: {
   stop: NearbyDeparturesStop;
   now: number;
   compact: boolean;
   showDistance: boolean;
-  isFavorite: boolean;
-  favoritesDisabled: boolean;
-  onToggleFavoriteStop: NearbyProps['onToggleFavoriteStop'];
+  favoriteButton: ReactNode;
   live?: LiveRequestResult | null;
 }) {
-  const errorId = useId();
-  const [favoriteError, setFavoriteError] = useState(false);
   const distance = stop.distanceMeters < 1_000
     ? `${meters.format(stop.distanceMeters)} m`
     : `${kilometers.format(stop.distanceMeters / 1_000)} km`;
@@ -234,24 +229,8 @@ function StopDepartures({ stop, now, compact, showDistance, isFavorite, favorite
             <span className="sr-only">Kuş uçuşu </span>{distance}
           </span>
         )}
-        <button
-          type="button"
-          title={isFavorite ? 'Favorilerden çıkar' : 'Favorilere ekle'}
-          aria-label={`Favori durak ${stop.name}${stop.stopCode ? ` (${stop.stopCode})` : ''}`}
-          aria-pressed={isFavorite}
-          aria-describedby={favoriteError ? errorId : undefined}
-          disabled={favoritesDisabled}
-          onClick={async () => setFavoriteError(!await onToggleFavoriteStop(stop))}
-          className={`${iconButton} disabled:opacity-50`}
-        >
-          <Star aria-hidden="true" className={`size-5 ${isFavorite ? 'fill-amber-400 text-amber-700' : ''}`} />
-        </button>
+        {favoriteButton}
       </div>
-      {favoriteError && (
-        <p id={errorId} role="alert" className="border-b border-red-100 bg-red-50 px-3 py-2 text-xs text-red-800">
-          Favori kaydı güncellenemedi. Tekrar deneyin.
-        </p>
-      )}
       <DepartureBoard stop={stop} now={now} compact={compact} live={live} />
     </li>
   );
@@ -262,6 +241,7 @@ export default function TransitNearbyDepartures(props: TransitNearbyDeparturesPr
   const nearby = exactStopCode === undefined ? props : null;
   const compact = nearby?.compact ?? false;
   const favoriteStopId = nearby?.favoriteStopId;
+  const favorites = useStopFavorites(Boolean(nearby), nearby?.onFavoriteRemoved);
   const name = nearby?.anchor.name;
   const latitude = nearby?.anchor.latitude;
   const longitude = nearby?.anchor.longitude;
@@ -347,11 +327,13 @@ export default function TransitNearbyDepartures(props: TransitNearbyDeparturesPr
   useEffect(() => {
     const controller = new AbortController();
     const params = new URLSearchParams();
-    if (latitude !== undefined && longitude !== undefined) {
+    // Use the same stop-specific schedules and cache as the detail page.
+    if (requestedStopCode) {
+      params.set('stopCode', requestedStopCode);
+    } else if (latitude !== undefined && longitude !== undefined) {
       params.set('lat', latitude.toFixed(5));
       params.set('lng', longitude.toFixed(5));
     }
-    if (requestedStopCode) params.set('stopCode', requestedStopCode);
     let lastStartedAt = -Infinity;
     let loading = false;
     async function refreshBoard() {
@@ -374,7 +356,7 @@ export default function TransitNearbyDepartures(props: TransitNearbyDeparturesPr
         if (!result.ok) throw new Error('Sefer bilgisi alınamadı.');
         function display(data: unknown, pending: boolean) {
           if (controller.signal.aborted) return;
-          const stops = readStops(data, exactStopCode);
+          const stops = readStops(data, requestedStopCode);
           const receivedAt = Date.now();
           setNow(receivedAt);
           setResponse({ key: requestKey, kind: 'success', stops, pending, receivedAt });
@@ -480,6 +462,9 @@ export default function TransitNearbyDepartures(props: TransitNearbyDeparturesPr
           </Heading>
           {nearby && <p className="truncate text-xs text-gray-600" title={name}>{name} · İETT</p>}
         </div>
+        {nearby && favoriteStopId && requestedStopCode && !hasStops && favorites.star({
+          ...nearby.anchor, id: favoriteStopId, stopCode: requestedStopCode,
+        })}
         {current?.kind === 'success' && (
           <button type="button" aria-label="Seferleri yenile" title="Seferleri yenile" onClick={retry} className={iconButton}>
             <RefreshCw aria-hidden="true" className="size-4" />
@@ -547,15 +532,17 @@ export default function TransitNearbyDepartures(props: TransitNearbyDeparturesPr
                 stop={stop}
                 now={now}
                 compact={compact}
-                showDistance={!compact || !favoriteStopId}
-                isFavorite={nearby.favoriteStopIds.has(getFavoriteStopId(stop))}
-                favoritesDisabled={nearby.favoritesDisabled}
-                onToggleFavoriteStop={nearby.onToggleFavoriteStop}
+                showDistance={!favoriteStopId}
+                favoriteButton={favorites.star({
+                  id: getFavoriteStopId(stop), name: stop.name, stopCode: stop.stopCode ?? undefined,
+                  latitude: stop.coordinate[0], longitude: stop.coordinate[1],
+                })}
                 live={live}
               />
             ))}
           </ol>
         )}
+        {favorites.feedback}
       </div>
     </section>
     {authModalOpen && createPortal(

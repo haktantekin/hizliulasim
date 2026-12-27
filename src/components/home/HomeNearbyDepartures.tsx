@@ -3,10 +3,7 @@
 import { BusFront, LocateFixed, Search } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import TransitNearbyDepartures from '@/components/transit/TransitNearbyDepartures';
-import { useSavedTransit } from '@/components/transit/useSavedTransit';
 import { requestCurrentPosition } from '@/lib/browserGeolocation';
-import type { NearbyDeparturesStop } from '@/lib/transit/nearby-departures-contract';
-import { getFavoriteStopId } from '@/lib/transit/saved-transit';
 import type { PlannerLocation } from '@/lib/transit/share-url';
 import type { IettStopSearchResult } from '@/services/iett-static';
 
@@ -24,7 +21,6 @@ export default function HomeNearbyDepartures() {
   const [matches, setMatches] = useState<IettStopSearchResult[] | null>(null);
   const [selection, setSelection] = useState<Selection | null>(null);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
-  const { saved, ready, isSaving, toggleStop } = useSavedTransit();
 
   useEffect(() => () => activeRequest.current?.abort(), []);
 
@@ -90,13 +86,6 @@ export default function HomeNearbyDepartures() {
     });
   }
 
-  function toggleFavorite({ stopId, stopCode, name, coordinate }: NearbyDeparturesStop) {
-    return toggleStop({
-      id: getFavoriteStopId({ stopId, stopCode }),
-      name, latitude: coordinate[0], longitude: coordinate[1], stopCode: stopCode ?? undefined,
-    });
-  }
-
   return (
     <section data-tip="nearby" aria-labelledby="home-nearby-heading" className="grid gap-2.5 rounded-2xl border border-gray-200 bg-white p-3 sm:p-4">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
@@ -152,8 +141,7 @@ export default function HomeNearbyDepartures() {
       {selection && (
         <TransitNearbyDepartures compact anchor={selection.anchor}
           favoriteStopId={selection.stopCode ? `code:${selection.stopCode}` : undefined}
-          favoriteStopIds={new Set(saved.stops.map(({ id }) => id))} favoritesDisabled={!ready || isSaving}
-          onToggleFavoriteStop={toggleFavorite} onClose={closeResults} />
+          onClose={closeResults} />
       )}
     </section>
   );

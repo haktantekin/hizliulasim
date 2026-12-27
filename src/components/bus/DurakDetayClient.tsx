@@ -1,15 +1,15 @@
 'use client';
 
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import type { StopPageData } from './iett-page-data';
 import type { IETTDurak } from '@/types/iett';
-import { MapPin, Star } from 'lucide-react';
+import { MapPin } from 'lucide-react';
 import Breadcrumb from '@/components/ui/Breadcrumb';
 import StopPlannerLink from './StopPlannerLink';
 import DurakHatlarClient from '@/components/bus/DurakHatlarClient';
 import TransitNearbyDepartures from '@/components/transit/TransitNearbyDepartures';
-import { useSavedTransit } from '@/components/transit/useSavedTransit';
+import { useStopFavorites } from '@/components/transit/useStopFavorites';
 import Link from 'next/link';
 import IettDataFreshness from './IettDataFreshness';
 import { parseIettFreshnessHeaders, type IettFreshness } from '@/lib/iett-static/presentation';
@@ -39,8 +39,6 @@ type StopResult = { code: string } & (
 
 export default function DurakDetayClient({ durakKodu, initialData, heading, summary, children }: Props) {
   const [result, setResult] = useState<StopResult | null>(null);
-  const [favoriteError, setFavoriteError] = useState<string | null>(null);
-  const favoriteErrorId = useId();
   const current: StopResult | null = initialData
     ? { code: durakKodu, kind: 'success', durak: initialData.stop, freshness: initialData.freshness }
     : result?.code === durakKodu ? result : null;
@@ -50,9 +48,7 @@ export default function DurakDetayClient({ durakKodu, initialData, heading, summ
     id: getFavoriteStopId({ stopId: durakKodu, stopCode: durakKodu }),
     stopCode: durakKodu, name: durak.SDURAKADI, latitude: durak.YKOORDINATI, longitude: durak.XKOORDINATI,
   }) : null;
-  const { saved, ready, isSaving, error: savedTransitError, retry, toggleStop } = useSavedTransit(Boolean(favoriteStop));
-  const isFavorite = saved.stops.some(({ id }) => id === favoriteStop?.id);
-  const updateFailed = favoriteError !== null && favoriteError === favoriteStop?.id;
+  const favorites = useStopFavorites(Boolean(favoriteStop));
 
   useEffect(() => {
     if (initialData) return;
@@ -153,20 +149,7 @@ export default function DurakDetayClient({ durakKodu, initialData, heading, summ
             </div>
             <IettDataFreshness freshness={current.freshness} className="mt-2" />
           </div>
-          {favoriteStop && (
-            <button
-              type="button"
-              aria-label={`Favori durak ${favoriteStop.name} (${durakKodu})`}
-              aria-pressed={isFavorite}
-              aria-describedby={updateFailed ? favoriteErrorId : undefined}
-              title={isFavorite ? 'Favorilerden çıkar' : 'Favorilere ekle'}
-              disabled={!ready || isSaving}
-              onClick={async () => setFavoriteError(await toggleStop(favoriteStop) ? null : favoriteStop.id)}
-              className="grid size-11 shrink-0 place-items-center rounded-xl border border-gray-200 text-brand-dark-blue hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-brand-soft-blue disabled:opacity-50"
-            >
-              <Star aria-hidden="true" className={`size-5 ${isFavorite ? 'fill-amber-400 text-amber-700' : ''}`} />
-            </button>
-          )}
+          {favoriteStop && favorites.star(favoriteStop, true)}
         </div>
         {summary}
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -177,13 +160,7 @@ export default function DurakDetayClient({ durakKodu, initialData, heading, summ
             </a>
           )}
         </div>
-        {updateFailed && <p id={favoriteErrorId} role="alert" className="mt-2 text-sm text-red-800">Favori kaydı güncellenemedi. Tekrar deneyin.</p>}
-        {favoriteStop && savedTransitError && (
-          <p role="status" className="mt-2 text-sm text-red-800">
-            {savedTransitError}{' '}
-            <button type="button" onClick={retry} className="font-semibold underline underline-offset-2">Tekrar dene</button>
-          </p>
-        )}
+        {favorites.feedback}
       </div>
 
       <Breadcrumb

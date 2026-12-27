@@ -9,11 +9,20 @@ interface AuthModalProps {
   isOpen: boolean;
   onClose: () => void;
   defaultTab?: 'login' | 'register';
+  stopFavorite?: {
+    label: string;
+    onSignedIn: (userId: number) => void;
+    onSaveOnDevice: () => void;
+  };
 }
 
 type Tab = 'login' | 'register';
 
-const AuthModal = ({ isOpen, onClose, defaultTab = 'login' }: AuthModalProps) => {
+function AuthModal({ isOpen, ...props }: AuthModalProps) {
+  return isOpen ? <AuthForm key={props.defaultTab ?? 'login'} {...props} /> : null;
+}
+
+function AuthForm({ onClose, defaultTab = 'login', stopFavorite }: Omit<AuthModalProps, 'isOpen'>) {
   const [tab, setTab] = useState<Tab>(defaultTab);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -50,32 +59,23 @@ const AuthModal = ({ isOpen, onClose, defaultTab = 'login' }: AuthModalProps) =>
 
   const loginMutation = useLogin();
   const registerMutation = useRegister();
-  const googleMutation = useGoogleLogin();
+  const { mutate: signInWithGoogle, isPending: googlePending } = useGoogleLogin();
 
-  const isLoading = loginMutation.isPending || registerMutation.isPending || googleMutation.isPending;
+  const isLoading = loginMutation.isPending || registerMutation.isPending || googlePending;
 
-  useEffect(() => {
-    if (isOpen) setTab(defaultTab);
-  }, [isOpen, defaultTab]);
-
-  const resetForm = () => {
-    setEmail('');
-    setPassword('');
-    setName('');
-    setUsername('');
-    setUsernameStatus('idle');
-    setError('');
-  };
+  useEffect(() => () => {
+    if (usernameTimerRef.current) clearTimeout(usernameTimerRef.current);
+  }, []);
 
   const switchTab = (newTab: Tab) => {
     setTab(newTab);
     setError('');
   };
 
-  const handleClose = () => {
-    resetForm();
-    onClose();
-  };
+  const finishSignIn = useCallback(({ user }: { user: { id: number } }) => {
+    if (stopFavorite) stopFavorite.onSignedIn(user.id);
+    else onClose();
+  }, [onClose, stopFavorite]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -85,10 +85,7 @@ const AuthModal = ({ isOpen, onClose, defaultTab = 'login' }: AuthModalProps) =>
       loginMutation.mutate(
         { email, password },
         {
-          onSuccess: () => {
-            resetForm();
-            onClose();
-          },
+          onSuccess: finishSignIn,
           onError: (err) => setError(err.message),
         }
       );
@@ -108,10 +105,7 @@ const AuthModal = ({ isOpen, onClose, defaultTab = 'login' }: AuthModalProps) =>
       registerMutation.mutate(
         { email, password, name, username },
         {
-          onSuccess: () => {
-            resetForm();
-            onClose();
-          },
+          onSuccess: finishSignIn,
           onError: (err) => setError(err.message),
         }
       );
@@ -120,16 +114,11 @@ const AuthModal = ({ isOpen, onClose, defaultTab = 'login' }: AuthModalProps) =>
 
   const handleGoogleCredential = useCallback((credential: string) => {
     setError('');
-    googleMutation.mutate(credential, {
-      onSuccess: () => {
-        resetForm();
-        onClose();
-      },
+    signInWithGoogle(credential, {
+      onSuccess: finishSignIn,
       onError: (err) => setError(err.message),
     });
-  }, [googleMutation, onClose]);
-
-  if (!isOpen) return null;
+  }, [signInWithGoogle, finishSignIn]);
 
   return (
     <div
@@ -139,25 +128,32 @@ const AuthModal = ({ isOpen, onClose, defaultTab = 'login' }: AuthModalProps) =>
       {/* Overlay */}
       <div
         className="absolute inset-0 bg-black/50"
-        onClick={handleClose}
+        onClick={onClose}
         aria-hidden="true"
       />
 
       {/* Modal */}
-      <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
+      <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain">
         {/* Header */}
         <div className="flex items-center justify-between p-5 border-b border-gray-100">
           <h2 className="text-lg font-semibold text-brand-soft-blue">
             {tab === 'login' ? 'Giriş Yap' : 'Kayıt Ol'}
           </h2>
           <button
-            onClick={handleClose}
+            onClick={onClose}
             className="p-1 text-gray-400 hover:text-gray-600 transition-colors"
             aria-label="Kapat"
           >
             <X size={20} />
           </button>
         </div>
+
+        {stopFavorite && (
+          <div className="mx-5 mt-4 rounded-xl bg-blue-50 px-3 py-2.5 text-sm text-brand-dark-blue">
+            <p className="font-semibold wrap-break-word">{stopFavorite.label}</p>
+            <p className="mt-0.5 text-xs leading-5">Giriş yaptığında bu durak hesabındaki favorilere eklenecek.</p>
+          </div>
+        )}
 
         {/* Tabs */}
         <div className="flex border-b border-gray-100">
@@ -185,7 +181,7 @@ const AuthModal = ({ isOpen, onClose, defaultTab = 'login' }: AuthModalProps) =>
 
         <div className="px-5 pt-5">
           <GoogleSignInButton
-            disabled={googleMutation.isPending}
+            disabled={googlePending}
             onCredential={handleGoogleCredential}
             onError={setError}
           />
@@ -303,7 +299,7 @@ const AuthModal = ({ isOpen, onClose, defaultTab = 'login' }: AuthModalProps) =>
           </div>
 
           {error && (
-            <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-600">
+            <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-600">
               {error}
             </div>
           )}
@@ -322,10 +318,16 @@ const AuthModal = ({ isOpen, onClose, defaultTab = 'login' }: AuthModalProps) =>
               <span>{tab === 'login' ? 'Giriş Yap' : 'Kayıt Ol'}</span>
             )}
           </button>
+          {stopFavorite && (
+            <button type="button" onClick={stopFavorite.onSaveOnDevice} disabled={isLoading}
+              className="min-h-11 w-full rounded-xl border border-gray-200 text-sm font-semibold text-brand-dark-blue hover:bg-blue-50 disabled:opacity-50">
+              Sadece bu cihazda kaydet
+            </button>
+          )}
         </form>
       </div>
     </div>
   );
-};
+}
 
 export default AuthModal;

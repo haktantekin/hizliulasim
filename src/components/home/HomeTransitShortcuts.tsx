@@ -4,10 +4,13 @@ import { Briefcase, BusFront, House, Navigation, Plus, Star, WifiOff } from 'luc
 import Link from 'next/link';
 import { useId, useRef, useState } from 'react';
 import TransitNearbyDepartures from '@/components/transit/TransitNearbyDepartures';
-import type { NearbyDeparturesStop } from '@/lib/transit/nearby-departures-contract';
 import { offlineTransitRouteUrl } from '@/lib/transit/offline-route';
-import { getFavoriteStopId, type SavedTransit, type SavedTransitStop } from '@/lib/transit/saved-transit';
+import type { SavedTransit } from '@/lib/transit/saved-transit';
 import { buildTransitPlannerDestinationUrl } from '@/lib/transit/share-url';
+
+function stopLabel(stop: SavedTransit['stops'][number]) {
+  return stop.stopCode ? `${stop.name} (${stop.stopCode})` : stop.name;
+}
 
 const places = [
   { key: 'home', label: 'Ev', Icon: House },
@@ -22,13 +25,11 @@ interface HomeTransitShortcutsProps {
   ready: boolean;
   error: string | null;
   retry: () => void;
-  toggleStop: (stop: SavedTransitStop) => Promise<boolean>;
-  isSaving: boolean;
   hasOfflineRoute: boolean;
 }
 
 export default function HomeTransitShortcuts({
-  saved, ready, error, retry, toggleStop, isSaving, hasOfflineRoute,
+  saved, ready, error, retry, hasOfflineRoute,
 }: HomeTransitShortcutsProps) {
   const favoritesId = useId();
   const departuresId = useId();
@@ -46,18 +47,6 @@ export default function HomeTransitShortcuts({
   function closeDepartures() {
     setSelectedStopId(null);
     departuresTrigger.current?.focus({ preventScroll: true });
-  }
-
-  async function toggleFavorite({ stopId, stopCode, name, coordinate }: NearbyDeparturesStop) {
-    const [latitude, longitude] = coordinate;
-    const success = await toggleStop({
-      id: getFavoriteStopId({ stopId, stopCode }), name, latitude, longitude, stopCode: stopCode ?? undefined,
-    });
-    if (success) {
-      setSelectedStopId(null);
-      favoritesTrigger.current?.focus({ preventScroll: true });
-    }
-    return success;
   }
 
   return (
@@ -119,7 +108,7 @@ export default function HomeTransitShortcuts({
                   <li key={stop.id} className="flex items-center gap-1 py-0.5">
                     <button
                       type="button"
-                      aria-label={`${stop.name} durağının yaklaşan seferleri`}
+                      aria-label={`${stopLabel(stop)} durağının yaklaşan seferleri`}
                       aria-expanded={selectedStopId === stop.id}
                       aria-controls={selectedStopId === stop.id ? departuresId : undefined}
                       onClick={(event) => {
@@ -136,8 +125,8 @@ export default function HomeTransitShortcuts({
                     </button>
                     <a
                       href={buildTransitPlannerDestinationUrl(stop)}
-                      aria-label={`${stop.name} durağına yol tarifi`}
-                      title={`${stop.name} durağına yol tarifi`}
+                      aria-label={`${stopLabel(stop)} durağına yol tarifi`}
+                      title={`${stopLabel(stop)} durağına yol tarifi`}
                       className={`${actionClass} shrink-0 whitespace-nowrap`}
                     >
                       <Navigation aria-hidden="true" className="size-4 shrink-0" /> <span className="max-[360px]:sr-only">Yol Tarifi</span>
@@ -158,9 +147,10 @@ export default function HomeTransitShortcuts({
                   key={selectedStop.id}
                   anchor={selectedStop}
                   favoriteStopId={selectedStop.id}
-                  favoriteStopIds={new Set(saved.stops.map(({ id }) => id))}
-                  favoritesDisabled={!ready || isSaving}
-                  onToggleFavoriteStop={toggleFavorite}
+                  onFavoriteRemoved={() => {
+                    setSelectedStopId(null);
+                    favoritesTrigger.current?.focus({ preventScroll: true });
+                  }}
                   onClose={closeDepartures}
                 />
               </div>

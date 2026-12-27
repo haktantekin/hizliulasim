@@ -94,19 +94,21 @@ export function useSavedTransit(enabled = true) {
     networkMode: 'always',
     retry: false,
   });
+  async function commitAccountChange(accountId: number, change: AccountSavedTransitChange) {
+    const records = await requestAccountSavedTransit(accountId, change);
+    const key = [...accountSavedTransitQueryKey, accountId];
+    await queryClient.cancelQueries({ queryKey: key, exact: true });
+    if (getAccountId() !== accountId) return false;
+    if (queryClient.getQueryState(key)) queryClient.setQueryData(key, records);
+    return change.action !== 'save-stop' || records.stops.some(({ id }) => id === change.stop.id);
+  }
+
   const { mutateAsync } = useMutation({
     mutationKey: queryKey,
     scope: { id: `account-saved-transit:${userId}` },
     gcTime: 0,
     networkMode: 'always',
-    mutationFn: async (change: AccountSavedTransitChange) => {
-      if (!userId) return false;
-      const records = await requestAccountSavedTransit(userId, change);
-      await queryClient.cancelQueries({ queryKey, exact: true });
-      if (getAccountId() !== userId) return false;
-      if (queryClient.getQueryState(queryKey)) queryClient.setQueryData(queryKey, records);
-      return true;
-    },
+    mutationFn: async (change: AccountSavedTransitChange) => userId ? commitAccountChange(userId, change) : false,
   });
   const isSaving = useIsMutating({ mutationKey: queryKey, exact: true }) > 0;
   const ready = enabled && !auth.isLoading && (isAccount ? query.isSuccess : raw !== undefined);
@@ -152,14 +154,21 @@ export function useSavedTransit(enabled = true) {
       if (location && !valid) return false;
       return save({ action: 'set-place', shortcut, location: valid });
     },
-    async toggleStop(stop: SavedTransitStop) {
+    async addStop(stop: SavedTransitStop, signedInId?: number) {
       const valid = parseSavedTransitStop(stop);
       if (!valid) return false;
-      const current = isAccount ? saved : parseSavedTransit(getSnapshot());
-      if (current.stops.some(({ id }) => id === valid.id)) return save({ action: 'remove-stop', id: valid.id });
-      const added = await save({ action: 'save-stop', stop: valid });
-      if (added) emitTransitActivity('favorite');
-      return added;
+      // The login callback may still hold the guest render. Bind the write to the
+      // account that just signed in, and never toggle an already saved stop off.
+      const change = { action: 'save-stop', stop: valid } as const;
+      try {
+        const added = signedInId !== undefined
+          ? await commitAccountChange(signedInId, change)
+          : await save(change);
+        if (added) emitTransitActivity('favorite');
+        return added;
+      } catch {
+        return false;
+      }
     },
     removeStop: (id: string) => save({ action: 'remove-stop', id }),
   };
