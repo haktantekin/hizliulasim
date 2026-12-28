@@ -52,3 +52,14 @@ test('stale CMS data does not suppress direct İBB recovery', async () => {
   assert.equal(result?.index, 55);
   assert.equal(result?.history.length, 1);
 });
+
+test('CMS cache key rotates once per five-minute observation window', async () => {
+  const keys: string[] = [];
+  const send: typeof fetch = async url => {
+    keys.push(String(url));
+    return Response.json({ current: 42, at: now / 1000, history: [] });
+  };
+  for (const offset of [0, 299999, 300000]) await trafficSnapshot(send, now + offset);
+  assert.equal(keys[0], keys[1]);
+  assert.notEqual(keys[1], keys[2]);
+});

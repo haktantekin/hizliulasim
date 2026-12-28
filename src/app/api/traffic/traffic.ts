@@ -113,9 +113,13 @@ const trafficCache = 'https://cms.hizliulasim.com/wp-json/hizliulasim/v1/traffic
 export async function trafficSnapshot(send: typeof fetch = fetch, now = Date.now()) {
   // İBB is reachable from the CMS when direct requests from Frankfurt time out.
   // Retry only this public read. The route's CDN cache absorbs normal demand.
+  // The host's page cache can keep a REST URL past its HTTP max-age.
+  // All readers in one five-minute window share the same cache entry.
+  const url = new URL(trafficCache);
+  url.searchParams.set('window', String(Math.floor(now / 300_000)));
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const response = await send(trafficCache, {
+      const response = await send(url, {
         headers: { Accept: 'application/json' }, cache: 'no-store', redirect: 'error',
         signal: AbortSignal.timeout(attempt ? 3400 : 4900),
       });
