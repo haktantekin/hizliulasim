@@ -23,9 +23,9 @@ export function matchingDepartures<T extends { direction: string }>(rows: T[], d
   return key ? rows.filter(row => directionKey(row.direction) === key) : rows;
 }
 
-export function boardForDirection(stop: NearbyDeparturesStop, direction: string): NearbyDeparturesStop {
+export function boardForDirection(stop: NearbyDeparturesStop, direction: string, lineCode?: string): NearbyDeparturesStop {
   if (!direction) return { ...stop, departures: stop.departures.slice(0, 4) };
-  const departures = matchingDepartures(stop.departures, direction);
+  const departures = matchingDepartures(stop.departures, direction).filter(row => !lineCode || row.lineCode === lineCode);
   // General notices specify an origin, not a headsign. Only attribute a notice to a
   // specific direction when the timetable confirmed cancellation of that trip.
   const cancellations = stop.cancellations?.filter(notice => departures.some(row =>

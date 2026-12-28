@@ -24,14 +24,18 @@ class AlertRequest {
 function add_action($name, $callback) { $GLOBALS['hooks'][$name] = $callback; }
 function wp_generate_uuid4() { return '00000000-0000-4000-8000-' . bin2hex(random_bytes(6)); }
 function wp_is_uuid($v) { return strlen($v) === 36; }
-function get_option($key) { return '1'; }
+function get_option($key) { return '2'; }
 function sanitize_text_field($v) { return $v; }
 function wp_json_encode($v) { return json_encode($v); }
 function is_wp_error($v) { return $v instanceof WP_Error; }
 function hizliulasim_get_user_from_token($request) { return (object) ['ID' => 379]; }
 function hizliulasim_saved_transit_stop_key($id) { return '_hizliulasim_saved_transit_stop_' . hash('sha256', $id); }
 function get_user_meta($uid, $key, $single) {
-    return (int)$uid === 379 && $key === hizliulasim_saved_transit_stop_key('code:222491') ? ['stopCode' => '222491'] : null;
+    if ((int)$uid !== 379) return null;
+    foreach (['code:222491', 'bus:222491:11SA:Uğur Mumcu'] as $id) {
+        if ($key === hizliulasim_saved_transit_stop_key($id)) return ['id'=>$id, 'stopCode'=>'222491'];
+    }
+    return null;
 }
 class AlertTestDB {
     public $prefix = 'test_';
@@ -41,8 +45,8 @@ class AlertTestDB {
         $this->db = new PDO('sqlite::memory:');
         $this->db->exec("CREATE TABLE test_hu_stop_alerts (id INTEGER PRIMARY KEY AUTOINCREMENT,
             uid INTEGER, device TEXT, favorite TEXT, stop_code TEXT, line TEXT, stop_name, subscription, settings, tracks,
-            starts INTEGER, ends INTEGER, expires INTEGER, due INTEGER DEFAULT 0, lease TEXT DEFAULT '',
-            UNIQUE (device,stop_code,line))");
+            day_mask INTEGER DEFAULT 31, starts INTEGER, ends INTEGER, expires INTEGER, due INTEGER DEFAULT 0, lease TEXT DEFAULT '',
+            UNIQUE (device,favorite,line))");
     }
     function prepare($sql, ...$params) {
         return preg_replace_callback('/%[sd]/', function ($token) use (&$params) {
@@ -118,4 +122,20 @@ expect(!$run(['action'=>'list'] + $base)->data['rules'], 'device logout');
 $run($save);
 $hooks['deleted_user'](379);
 expect(!$run(['action'=>'list'] + $base)->data['rules'], 'delete user');
+// A directional favorite coexists with the previous generic alert, including on the same device.
+$run($save);
+$weekend = ['start'=>'08:00', 'end'=>'10:00', 'days'=>[6,7]];
+$busRule = ['direction'=>'Uğur Mumcu', 'weekdays'=>$weekend] + $rule;
+$busSave = ['direction'=>'Uğur Mumcu', 'rule'=>$busRule] + $save;
+foreach ([[],[0],[8],[1,1],['1'],null] as $badDays) {
+    $badRule = ['weekdays'=>['days'=>$badDays] + $weekend] + $busRule;
+    expect($run(['rule'=>$badRule] + $busSave)->data['status'] === 400, 'invalid days');
+}
+expect($run(['direction'=>'Kadıköy'] + $busSave)->data['status'] === 409, 'wrong direction');
+expect(count($run($busSave)->data['rules']) === 2, 'directional rule isolation');
+expect(count($claim('2027-01-02 08:00')['jobs']) === 1, 'Saturday start');
+expect(!$claim('2027-01-02 10:00')['jobs'], 'Saturday end');
+expect($claim('2027-01-03 09:00')['jobs'][0]['rule']->direction === 'Uğur Mumcu', 'Sunday direction');
+expect(count($claim('2027-01-04 08:01')['jobs']) === 1, 'previous weekday alert only');
+expect(count($run(['action'=>'remove'] + $busSave)->data['rules']) === 1, 'remove only exact rule');
 echo "Stop alert CMS tests passed\n";

@@ -4,7 +4,10 @@ import { generateRequestDetails, generateVAPIDKeys } from 'web-push';
 import { enablePush } from './stop-alert-device.ts';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
-import { alertMinutes, inAlertWindow, matchApproaches, validStopRule, type StopRule } from './stop-alerts.ts';
+import { busChoices, readFavoriteBus, splitBusFavorites } from './favorite-bus.ts';
+import { parseSavedTransit, readSavedTransit } from './saved-transit.ts';
+import { boardForDirection } from './stop-directions.ts';
+import { alertMinutes, ruleFavoriteId, inAlertWindow, matchApproaches, validStopRule, type StopRule } from './stop-alerts.ts';
 import { dispatchStopAlerts, type AlertJob } from '../../services/dispatch-stop-alerts.ts';
 import { validEndpoint, validPush } from '../../services/stop-alerts.ts';
 import { parseIettStopArrivals } from '../../services/iett-stop-arrivals.ts';
@@ -163,4 +166,64 @@ test('VAPID ile şifreli bildirim paketi yerelde oluşturulur', () => {
   assert.ok(request.headers.Authorization);
   assert.equal(String(request.headers.TTL), '60');
   assert.equal(request.endpoint, sub.endpoint);
+});
+
+test('hat, yön ve biniş durağı birlikte saklanır, aynı duraktaki diğer hat ve yönler ayrılır', () => {
+  const row = {
+    HATKODU: '11SA', YON: 'G', YON_ADI: 'UĞUR MUMCU', SIRANO: 22,
+    DURAKKODU: '222491', DURAKADI: 'BAKKAL', XKOORDINATI: 29.23764, YKOORDINATI: 40.97757,
+    DURAKTIPI: '', ISLETMEBOLGE: '', ISLETMEALTBOLGE: '', ILCEADI: '',
+  };
+  const buses = busChoices('11SA', [
+    row, row, { ...row, YON: 'D', YON_ADI: 'YENİDOĞAN PERONLAR', DURAKKODU: '222492' },
+    { ...row, HATKODU: 'UM73' }, { ...row, DURAKKODU: '' }, { ...row, YON_ADI: ' ' },
+    { ...row, YKOORDINATI: 0 }, { ...row, DURAKKODU: 'xyz' },
+  ]);
+  assert.deepEqual(buses.map(b => b.id), ['bus:222491:11SA:Uğur Mumcu', 'bus:222492:11SA:Yenidoğan Peronlar']);
+  const first = buses[0];
+  const ordinary = { id: 'code:222491', name: first.name, latitude: first.latitude, longitude: first.longitude, stopCode: first.stopCode };
+  assert.equal(readFavoriteBus({ ...first, stopCode: '222492' }), null);
+  assert.equal(readFavoriteBus({ ...first, stopCode: undefined }), null);
+  const account = readSavedTransit({ stops: [ordinary, ...buses] });
+  const device = parseSavedTransit(JSON.stringify(account));
+  assert.deepEqual(splitBusFavorites(device.stops), { buses, regular: [ordinary] });
+  assert.equal(ruleFavoriteId(first), first.id);
+  assert.equal(ruleFavoriteId(rule), ordinary.id);
+  const scheduled = { lineCode: '11SA', direction: 'UĞUR MUMCU', departureAt: iso(now), source: 'scheduled' as const };
+  assert.deepEqual(boardForDirection({ stopId: '1', name: 'BAKKAL', stopCode: '222491', coordinate: [41,29], distanceMeters: 0,
+    departures: [scheduled, { ...scheduled, lineCode: 'UM73' }, { ...scheduled, direction: 'Yenİdoğan' }] },
+    first.direction, first.lineCode).departures, [scheduled]);
+});
+
+test('özel günlerde İstanbul saati, hafta sonu, geçersiz gün ve aralık denetimleri', () => {
+  const weekdays = { days: [2, 6, 7], start: '07:10', end: '09:00' };
+  const custom = { ...rule, weekdays, direction: 'Kadıköy' };
+  assert.ok(validStopRule(custom));
+  for (const [time, expected] of [
+    ['2026-12-28T04:10Z', false], ['2026-12-29T04:09Z', false], ['2026-12-29T04:10Z', true],
+    ['2026-12-29T06:00Z', false], ['2027-01-02T05:00Z', true], ['2027-01-03T05:00Z', true],
+  ] as const) assert.equal(inAlertWindow(custom, Date.parse(time)), expected);
+  for (const days of [[], [3,3], [1.5], [0], [8], ['1'], null, '1']) {
+    assert.equal(validStopRule({ ...custom, weekdays: { ...weekdays, days } }), false);
+  }
+  for (const direction of ['', ' ', null, 2, 'Yön bilgisi yok']) {
+    assert.equal(validStopRule({ ...custom, direction }), false);
+  }
+});
+
+test('özel bildirim hem hattı hem yönü eşleştirir ve yalnızca seçili günlerde her aracı bildirir', async () => {
+  const custom = { ...rule, lineCode: '11SA', direction: 'Uğur Mumcu',
+    weekdays: { start: '07:00', end: '09:00', days: [1, 7] } };
+  const data = { updatedAt: iso(now), arrivals: [
+    vehicle(3, '11SA', 'YENİDOĞAN PERONLAR'), vehicle(4, 'UM73', 'UĞUR MUMCU'),
+    vehicle(5, '11SA', 'UĞUR MUMCU'), vehicle(9, '11SA', 'Ugur Mumcu')] };
+  assert.equal(matchApproaches(custom, data, [], now)?.due.length, 2);
+  const sent: number[] = [];
+  let reads = 0;
+  for (const time of [now, now + 24 * 60 * minute]) {
+    await dispatchStopAlerts([{ ...job, rule: custom }], { now: () => time, load: async () => { reads++; return data; },
+      send: async (_subscription, message) => { sent.push(message.eta); } });
+  }
+  assert.equal(reads, 1);
+  assert.deepEqual(sent, [now + 5 * minute, now + 9 * minute]);
 });

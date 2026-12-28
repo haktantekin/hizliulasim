@@ -24,7 +24,7 @@ interface NearbyProps {
   exactStopCode?: never;
 }
 
-type TransitNearbyDeparturesProps = NearbyProps | { exactStopCode: string; stopName?: string; showDirections?: boolean; onLoginRequest?: () => void };
+type TransitNearbyDeparturesProps = NearbyProps | { exactStopCode: string; stopName?: string; showDirections?: boolean; bus?: { lineCode: string; direction: string }; onLoginRequest?: () => void };
 
 type RequestResult = { key: string } & (
   { kind: 'success'; stops: NearbyDeparturesStop[]; pending: boolean; receivedAt: number; refreshFailed?: boolean }
@@ -129,14 +129,15 @@ function DepartureRows({ stop, now, compact = false }: { stop: NearbyDeparturesS
   );
 }
 
-function LiveArrivalRows({ code, name, now, compact = false, live, direction = '' }: {
-  code: string; name: string; now: number; direction?: string; compact?: boolean; live?: LiveRequestResult | null;
+function LiveArrivalRows({ code, name, now, compact = false, live, direction = '', lineCode }: {
+  code: string; name: string; now: number; direction?: string; lineCode?: string; compact?: boolean; live?: LiveRequestResult | null;
 }) {
   if (live === undefined || live?.kind === 'unauthorized') return null;
   const liveStop = live?.kind === 'success' ? live.stops.get(code) : undefined;
   const age = liveStop?.status === 'available' ? now - Date.parse(liveStop.updatedAt) : Infinity;
   const fresh = liveStop?.status === 'available' && age >= -15_000 && age < liveFreshnessMs ? liveStop : null;
-  const arrivals = matchingDepartures(fresh?.arrivals ?? [], direction).filter(({ estimatedAt }) => Date.parse(estimatedAt) + 60_000 > now)
+  const arrivals = matchingDepartures(fresh?.arrivals ?? [], direction).filter(row =>
+    (!lineCode || row.lineCode === lineCode) && Date.parse(row.estimatedAt) + 60_000 > now)
     .sort((left, right) => Date.parse(left.estimatedAt) - Date.parse(right.estimatedAt)).slice(0, compact ? 2 : direction ? undefined : 4);
 
   return (
@@ -269,16 +270,19 @@ export default function TransitNearbyDepartures(props: TransitNearbyDeparturesPr
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const requestedStopCode = exactStopCode ?? /^code:(\d{1,12})$/u.exec(favoriteStopId ?? '')?.[1];
-  const showDirections = Boolean(props.exactStopCode && props.showDirections);
+  const bus = props.exactStopCode !== undefined ? props.bus : undefined;
+  const showDirections = Boolean(props.exactStopCode && !bus && props.showDirections);
+  const groupDirections = showDirections || !!bus;
   const accountId = !authLoading && isAuthenticated ? user?.id : undefined;
-  const { direction, select } = useStopDirection(showDirections && !authLoading ? exactStopCode : undefined, accountId);
-  const requestKey = JSON.stringify([latitude, longitude, requestedStopCode, attempt, showDirections]);
+  const { direction: selectedDirection, select } = useStopDirection(showDirections && !authLoading ? exactStopCode : undefined, accountId);
+  const direction = bus?.direction ?? selectedDirection;
+  const requestKey = JSON.stringify([latitude, longitude, requestedStopCode, attempt, groupDirections]);
   const current = response?.key === requestKey ? response : null;
   const nearbyStops = current?.kind === 'success' ? current.stops : [];
   const stops = favoriteStopId ? nearbyStops.filter((stop) => getFavoriteStopId(stop) === favoriteStopId).slice(0, 1)
     : nearbyStops.slice(0, compact ? 2 : undefined);
   const fullBoard = exactStopCode === undefined ? undefined : nearbyStops.find((stop) => stop.stopCode === exactStopCode);
-  const exactStop = fullBoard && showDirections ? boardForDirection(fullBoard, direction) : fullBoard;
+  const exactStop = fullBoard && groupDirections ? boardForDirection(fullBoard, direction, bus?.lineCode) : fullBoard;
   const hasStops = nearby ? stops.length > 0 : Boolean(exactStop);
   const displayedStops = nearby ? stops : exactStop ? [exactStop] : [];
   const hasUpcoming = displayedStops.some((stop) => stop.departures.some((row) =>
@@ -287,7 +291,7 @@ export default function TransitNearbyDepartures(props: TransitNearbyDeparturesPr
   // The exact stop is known even when the public schedule is still loading or unavailable.
   const liveStopCodes = exactStopCode && stopCodePattern.test(exactStopCode) ? exactStopCode
     : [...new Set(displayedStops.flatMap(({ stopCode }) => stopCode && stopCodePattern.test(stopCode) ? [stopCode] : []))].slice(0, 3).join(',');
-  const liveKey = accountId !== undefined && liveStopCodes ? JSON.stringify([accountId, liveStopCodes, attempt, liveAttempt, showDirections]) : null;
+  const liveKey = accountId !== undefined && liveStopCodes ? JSON.stringify([accountId, liveStopCodes, attempt, liveAttempt, groupDirections]) : null;
   const live = liveKey ? liveResponse?.key === liveKey ? liveResponse : null : undefined;
   const liveBoard = live?.kind === 'success' && exactStopCode ? live.stops.get(exactStopCode) : undefined;
   const directions = showDirections ? availableDirections([
@@ -353,7 +357,7 @@ export default function TransitNearbyDepartures(props: TransitNearbyDeparturesPr
     // Use the same stop-specific schedules and cache as the detail page.
     if (requestedStopCode) {
       params.set('stopCode', requestedStopCode);
-      if (showDirections) params.set('scope', 'directions');
+      if (groupDirections) params.set('scope', 'directions');
     } else if (latitude !== undefined && longitude !== undefined) {
       params.set('lat', latitude.toFixed(5));
       params.set('lng', longitude.toFixed(5));
@@ -411,7 +415,7 @@ export default function TransitNearbyDepartures(props: TransitNearbyDeparturesPr
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', resume);
     };
-  }, [latitude, longitude, exactStopCode, requestedStopCode, requestKey, showDirections]);
+  }, [latitude, longitude, exactStopCode, requestedStopCode, requestKey, groupDirections]);
 
   useEffect(() => {
     if (!liveKey) return;
@@ -419,7 +423,7 @@ export default function TransitNearbyDepartures(props: TransitNearbyDeparturesPr
     const controller = new AbortController();
     const stopCodes = new Set(liveStopCodes.split(','));
     const params = new URLSearchParams({ stopCodes: liveStopCodes });
-    if (showDirections) params.set('scope', 'directions');
+    if (groupDirections) params.set('scope', 'directions');
     let lastStartedAt = -Infinity;
     let loading = false;
     let authExpired = false;
@@ -465,7 +469,7 @@ export default function TransitNearbyDepartures(props: TransitNearbyDeparturesPr
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, [liveKey, liveStopCodes, showDirections]);
+  }, [liveKey, liveStopCodes, groupDirections]);
 
   return (
     <>
@@ -535,7 +539,7 @@ export default function TransitNearbyDepartures(props: TransitNearbyDeparturesPr
           </div>
         )}
         {props.exactStopCode !== undefined && (
-          <LiveArrivalRows code={props.exactStopCode} name={exactStop?.name ?? props.stopName ?? props.exactStopCode} now={now} live={live} direction={direction} />
+          <LiveArrivalRows code={props.exactStopCode} name={exactStop?.name ?? props.stopName ?? props.exactStopCode} now={now} live={live} direction={direction} lineCode={bus?.lineCode} />
         )}
         <div role="status" className={hasStops ? 'sr-only' : nearby ? undefined : 'grid min-h-32 place-items-center text-center'}>
           {!current && (

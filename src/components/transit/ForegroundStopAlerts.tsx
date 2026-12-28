@@ -3,7 +3,7 @@
 import { BellRing, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { alertChange, loadLocal, writeLocal } from '@/lib/transit/stop-alert-device';
-import { approachMessage, inAlertWindow, matchApproaches } from '@/lib/transit/stop-alerts';
+import { approachMessage, inAlertWindow, matchApproaches, ruleFavoriteId } from '@/lib/transit/stop-alerts';
 import type { NearbyLiveDeparturesResponse } from '@/lib/transit/nearby-departures-contract';
 import { useSavedTransit } from './useSavedTransit';
 
@@ -13,7 +13,7 @@ type Notice = ReturnType<typeof approachMessage> & { shown: number };
 export default function ForegroundStopAlerts({ uid }: { uid: number }) {
   const [active, setActive] = useState(false);
   const [messages, setMessages] = useState<Notice[]>([]);
-  const { saved, ready } = useSavedTransit(active);
+  const { saved, buses, ready } = useSavedTransit(active);
   useEffect(() => {
     function refresh() { setActive(loadLocal(uid).length > 0); }
     refresh();
@@ -31,7 +31,8 @@ export default function ForegroundStopAlerts({ uid }: { uid: number }) {
     let busy = false;
     async function poll() {
       const rows = loadLocal(uid);
-      const valid = rows.filter(row => saved.stops.some(s => s.stopCode === row.rule.stopCode));
+      const ids = new Set([...saved.stops, ...buses].map(s => s.id));
+      const valid = rows.filter(row => ids.has(ruleFavoriteId(row.rule)));
       if (rows.length !== valid.length) writeLocal(uid, valid);
       if (!valid.length) {
         setActive(false);
@@ -88,7 +89,7 @@ export default function ForegroundStopAlerts({ uid }: { uid: number }) {
       document.removeEventListener('visibilitychange', check);
       window.removeEventListener(alertChange, check);
     };
-  }, [uid, active, ready, saved.stops]);
+  }, [uid, active, ready, saved.stops, buses]);
 
   useEffect(() => {
     if (!messages.length) return;

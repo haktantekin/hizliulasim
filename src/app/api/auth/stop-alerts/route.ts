@@ -1,5 +1,7 @@
 import { readStopPage } from '@/components/bus/iett-page-data';
 import { iett19vPatterns } from '@/components/bus/bus-route-variants';
+import { busChoices, validDirection } from '@/lib/transit/favorite-bus';
+import { getStaticRouteStops } from '@/services/iett-static';
 import { validStopRule, type StopRule } from '@/lib/transit/stop-alerts';
 import { fetchIettStopArrivals } from '@/services/iett-stop-arrivals';
 import { getLiveIettToken, verifyLiveIettSession } from '@/services/iett-live';
@@ -40,6 +42,7 @@ export async function POST(request: Request) {
   const { action, userId, stopCode, lineCode, rule, subscription } = body;
   const endpoint = action === 'save' ? subscription?.endpoint : body.endpoint;
   if (endpoint != null && !validEndpoint(endpoint)) return json({}, 400);
+  if (action === 'remove' && body.direction !== undefined && !validDirection(body.direction)) return json({}, 400);
   if (action === 'remove' && (!endpoint || typeof lineCode !== 'string' || !/^[0-9A-ZÇĞİÖŞÜ-]{1,32}$/u.test(lineCode))) return json({}, 400);
   if (action === 'save' && (!validPush(subscription) || !validStopRule(rule) || rule.stopCode !== stopCode)) return json({}, 400);
   try {
@@ -49,7 +52,7 @@ export async function POST(request: Request) {
       const { rules } = await alertStore<{ rules: StopRule[] }>({ ...common, ...params }, token);
       return rules.filter(item => validStopRule(item) && item.stopCode === stopCode);
     };
-    if (action === 'remove') return json({ rules: await store({ lineCode }) });
+    if (action === 'remove') return json({ rules: await store({ lineCode, direction: body.direction }) });
     const session = await verifyLiveIettSession(token);
     if (session !== 'valid') return json({}, session === 'invalid' ? 401 : 503);
     const [stop, existing] = await Promise.all([
@@ -82,12 +85,21 @@ export async function POST(request: Request) {
     }
     if (!settings) return json({}, 503);
     if (!stop || !lines.some(line => line.code === rule.lineCode)) return json({}, 400);
-    const { minutes, weekdays } = rule;
+    const { minutes, weekdays, direction } = rule;
+    if (direction) {
+      const rows = ['19V', '19V-1'].includes(rule.lineCode)
+        ? iett19vPatterns.filter(pattern => pattern.displayCode === rule.lineCode).flatMap(pattern => pattern.stops)
+        : (await getStaticRouteStops(rule.lineCode)).data;
+      if (!busChoices(rule.lineCode, rows).some(bus => bus.stopCode === stopCode && bus.direction === direction)) {
+        return json({}, 400);
+      }
+    }
     return json({ rules: await store({
-      name: stop.name, lineCode: rule.lineCode, subscription: { endpoint, keys: {
+      name: stop.name, lineCode: rule.lineCode, direction, subscription: { endpoint, keys: {
         auth: subscription.keys.auth, p256dh: subscription.keys.p256dh,
       } },
-      rule: { stopCode, lineCode: rule.lineCode, minutes, weekdays: weekdays && { start: weekdays.start, end: weekdays.end } },
+      rule: { stopCode, lineCode: rule.lineCode, minutes, direction,
+        weekdays: weekdays && { start: weekdays.start, end: weekdays.end, days: weekdays.days } },
     }) });
   } catch (error) {
     return json({}, error instanceof AlertServiceError ? error.status : 503);

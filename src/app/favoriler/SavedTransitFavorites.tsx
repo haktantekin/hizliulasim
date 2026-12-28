@@ -15,7 +15,7 @@ const rowClass = 'flex min-w-0 items-center gap-3 rounded-xl bg-gray-50 px-3 py-
 const removeClass = 'grid size-10 shrink-0 place-items-center rounded-lg text-gray-600 hover:bg-red-50 hover:text-red-700 focus-visible:outline-2 focus-visible:outline-brand-soft-blue disabled:opacity-50';
 
 export default function SavedTransitFavorites() {
-  const { saved, ready, error, isAccount, isSaving, retry, setPlace, removeStop } = useSavedTransit();
+  const { saved, buses, ready, error, isAccount, isSaving, retry, setPlace, removeStop } = useSavedTransit();
   const [removalFailed, setRemovalFailed] = useState(false);
 
   async function remove(action: () => Promise<boolean>) {
@@ -65,6 +65,26 @@ export default function SavedTransitFavorites() {
           </ul>
         ) : <p className="text-sm text-gray-600">Kayıtlı Ev veya İş adresi yok.</p>}
       </section>
+
+      {buses.length > 0 && <section aria-label="Favori otobüsler">
+        <h2 className="mb-2 text-sm font-bold text-gray-800">Favori otobüsler</h2>
+        <ul className="grid gap-2">
+          {buses.map(bus => (
+            <li key={bus.id} className={rowClass}>
+              <BusFront aria-hidden className="size-4 shrink-0 text-brand-soft-blue" />
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold wrap-break-word text-gray-800">{bus.lineCode} · {bus.direction} yönü</p>
+                <p className="text-xs text-gray-600">{bus.name} · {bus.stopCode}</p>
+              </div>
+              <StopAlertButton stop={bus} />
+              <button type="button" aria-label={bus.lineCode + ' ' + bus.direction + ' yönü ' + bus.name + ' favorisini kaldır'}
+                disabled={isSaving} onClick={() => void remove(() => removeStop(bus.id))} className={removeClass}>
+                <Trash2 aria-hidden className="size-4" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>}
 
       <section aria-label="Favori duraklar">
         <h2 className="mb-2 text-sm font-bold text-gray-800">Favori duraklar</h2>

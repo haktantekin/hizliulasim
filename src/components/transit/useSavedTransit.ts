@@ -9,6 +9,8 @@ import {
 } from '@/lib/transit/saved-transit';
 import type { PlannerLocation } from '@/lib/transit/share-url';
 import { loadLocal, writeLocal } from '@/lib/transit/stop-alert-device';
+import { splitBusFavorites } from '@/lib/transit/favorite-bus';
+import { ruleFavoriteId } from '@/lib/transit/stop-alerts';
 import { store } from '@/store';
 import { useAppSelector } from '@/store/hooks';
 
@@ -103,7 +105,7 @@ export function useSavedTransit(enabled = true) {
     if (change.action === 'remove-stop') {
       try {
         const rows = loadLocal(accountId);
-        if (rows.length) writeLocal(accountId, rows.filter(row => 'code:' + row.rule.stopCode !== change.id));
+        if (rows.length) writeLocal(accountId, rows.filter(row => ruleFavoriteId(row.rule) !== change.id));
       } catch { /* Private storage may be disabled. */ }
     }
     if (queryClient.getQueryState(key)) queryClient.setQueryData(key, records);
@@ -119,7 +121,9 @@ export function useSavedTransit(enabled = true) {
   });
   const isSaving = useIsMutating({ mutationKey: queryKey, exact: true }) > 0;
   const ready = enabled && !auth.isLoading && (isAccount ? query.isSuccess : raw !== undefined);
-  const saved = ready ? (isAccount ? query.data ?? emptySaved : local) : emptySaved;
+  const records = ready ? (isAccount ? query.data ?? emptySaved : local) : emptySaved;
+  const { buses, regular } = useMemo(() => splitBusFavorites(records.stops), [records.stops]);
+  const saved = { places: records.places, stops: regular };
 
   async function save(change: AccountSavedTransitChange) {
     if (!ready) return false;
@@ -150,6 +154,7 @@ export function useSavedTransit(enabled = true) {
 
   return {
     saved,
+    buses,
     ready,
     authLoading: auth.isLoading,
     isAccount,

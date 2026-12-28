@@ -1,7 +1,7 @@
 <?php
 /**
  * Plugin Name: Hızlı Ulaşım – Favori durak bildirimleri
- * Version: 1.0.0
+ * Version: 1.1.0
  * Description: Cihaza özel yaklaşma kuralları ve dakika bazlı iş kuyruğu.
  */
 defined('ABSPATH') || exit;
@@ -24,7 +24,7 @@ function hu_sa_allowed($request) {
 function hu_sa_table() {
     global $wpdb;
     $table = $wpdb->prefix . 'hu_stop_alerts';
-    if (get_option('hu_sa_version') !== '1') {
+    if (get_option('hu_sa_version') !== '2') {
         require_once ABSPATH . 'wp-admin/includes/upgrade.php';
         dbDelta("CREATE TABLE $table (
             id bigint unsigned NOT NULL AUTO_INCREMENT,
@@ -37,19 +37,24 @@ function hu_sa_table() {
             subscription text NOT NULL,
             settings text NOT NULL,
             tracks mediumtext NOT NULL,
+            day_mask tinyint unsigned NOT NULL DEFAULT 31,
             starts smallint NOT NULL DEFAULT -1,
             ends smallint NOT NULL DEFAULT -1,
             expires bigint unsigned NOT NULL DEFAULT 0,
             due bigint unsigned NOT NULL DEFAULT 0,
             lease char(36) NOT NULL DEFAULT '',
             PRIMARY KEY  (id),
-            UNIQUE KEY one_line (device,stop_code,line),
+            UNIQUE KEY favorite_line (device,favorite,line),
             KEY owner (uid,favorite),
             KEY expiry (expires),
             KEY queue (due)
         ) " . $wpdb->get_charset_collate() . ';');
         if ($wpdb->last_error) return false;
-        update_option('hu_sa_version', '1', false);
+        // v1 only allowed one rule per stop and line. Keep existing rules and their weekday default.
+        if (!$wpdb->get_var("SHOW INDEX FROM $table WHERE Key_name='favorite_line'")) return false;
+        if ($wpdb->get_var("SHOW INDEX FROM $table WHERE Key_name='one_line'") &&
+            $wpdb->query("ALTER TABLE $table DROP INDEX one_line") === false) return false;
+        update_option('hu_sa_version', '2', false);
     }
     return $table;
 }
@@ -69,17 +74,28 @@ function hu_sa_minute($value) {
     return (int) $match[1] * 60 + (int) $match[2];
 }
 
+function hu_sa_day_mask($days) {
+    if (!is_array($days) || !$days || count($days) > 7) return 0;
+    $mask = 0;
+    foreach ($days as $day) {
+        if (!is_int($day) || $day < 1 || $day > 7 || ($mask & (1 << ($day - 1)))) return 0;
+        $mask |= 1 << ($day - 1);
+    }
+    return $mask;
+}
+
 // A lease protects overlapping cron runs. Replacing a rule creates a new id,
 // so a late result can never overwrite a user's edit.
 function hu_sa_claim($table, $now) {
     global $wpdb;
     $local = (new DateTimeImmutable('@' . $now))->setTimezone(new DateTimeZone('Europe/Istanbul'));
-    $minute = (int) $local->format('N') <= 5 ? (int) $local->format('G') * 60 + (int) $local->format('i') : -1;
+    $day = 1 << ((int) $local->format('N') - 1);
+    $minute = (int) $local->format('G') * 60 + (int) $local->format('i');
     $lease = wp_generate_uuid4();
     $count = $wpdb->query($wpdb->prepare(
         "UPDATE $table SET lease=%s, due=%d WHERE due<=%d AND (expires=0 OR expires>%d)
-         AND (starts=-1 OR (starts<=%d AND ends>%d)) ORDER BY due,id LIMIT 150",
-        $lease, max($now + 52, $now - $now % 60 + 60), $now, $now, $minute, $minute
+         AND (starts=-1 OR ((day_mask & %d)<>0 AND starts<=%d AND ends>%d)) ORDER BY due,id LIMIT 150",
+        $lease, max($now + 52, $now - $now % 60 + 60), $now, $now, $day, $minute, $minute
     ));
     if ($count === false) return hu_sa_error(503);
     $jobs = array();
@@ -142,32 +158,41 @@ function hu_sa_request($request) {
     $line = $body['lineCode'] ?? '';
     if (!preg_match('/\A\d{1,12}\z/', $code)) return hu_sa_error();
     if ($action !== 'list' && !preg_match('/\A[0-9A-ZÇĞİÖŞÜ-]{1,32}\z/u', $line)) return hu_sa_error();
-    $where = array('uid' => $uid, 'device' => $device, 'stop_code' => $code, 'line' => $line);
+    $direction = $body['direction'] ?? '';
+    if (!is_string($direction) || ($direction !== '' && (!preg_match('/\A[^\p{Cc}]{1,140}\z/u', $direction) || trim($direction) !== $direction))) return hu_sa_error();
+    $favorite = $direction === '' ? 'code:' . $code : 'bus:' . $code . ':' . $line . ':' . $direction;
+    $key = hizliulasim_saved_transit_stop_key($favorite);
+    $where = array('uid' => $uid, 'device' => $device, 'stop_code' => $code, 'line' => $line, 'favorite' => $key);
 
     if ($action === 'remove') {
         if ($wpdb->delete($table, $where) === false) return hu_sa_error(503);
     } elseif ($action === 'save') {
-        $key = hizliulasim_saved_transit_stop_key('code:' . $code);
         $stop = get_user_meta($uid, $key, true);
         if (!is_array($stop) || ($stop['stopCode'] ?? '') !== $code) return hu_sa_error(409);
         $rule = $body['rule'] ?? array();
         $subscription = $body['subscription'] ?? array();
-        if (($rule['stopCode'] ?? '') !== $code || ($rule['lineCode'] ?? '') !== $line ||
+        if (($rule['direction'] ?? '') !== $direction || ($rule['stopCode'] ?? '') !== $code || ($rule['lineCode'] ?? '') !== $line ||
             !in_array($rule['minutes'] ?? 0, array(5, 10, 15), true) || !array_key_exists('weekdays', $rule) ||
             empty($subscription['endpoint']) || hash('sha256', $subscription['endpoint']) !== $device ||
             empty($body['name'])) return hu_sa_error();
         $start = $end = -1;
+        $mask = 31;
         if ($rule['weekdays'] !== null) {
+            if (!is_array($rule['weekdays'])) return hu_sa_error();
+            if (array_key_exists('days', $rule['weekdays'])) {
+                $mask = hu_sa_day_mask($rule['weekdays']['days']);
+                if (!$mask) return hu_sa_error();
+            }
             $start = hu_sa_minute($rule['weekdays']['start'] ?? '');
             $end = hu_sa_minute($rule['weekdays']['end'] ?? '');
             if ($start < 0 || $start >= $end) return hu_sa_error();
         }
-        $count = $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM $table WHERE uid=%d AND NOT (device=%s AND stop_code=%s AND line=%s)", $uid, $device, $code, $line));
+        $count = $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM $table WHERE uid=%d AND NOT (device=%s AND favorite=%s AND line=%s)", $uid, $device, $key, $line));
         if ($count >= 30) return hu_sa_error(429);
         // Shared browsers must not receive the previous account's notifications.
         $wpdb->query($wpdb->prepare("DELETE FROM $table WHERE device=%s AND uid<>%d", $device, $uid));
         $saved = $wpdb->replace($table, $where + array(
-            'favorite' => $key, 'stop_name' => sanitize_text_field($body['name']),
+            'day_mask' => $mask, 'stop_name' => sanitize_text_field($body['name']),
             'subscription' => wp_json_encode($subscription), 'settings' => wp_json_encode($rule),
             'tracks' => '[]', 'starts' => $start, 'ends' => $end, 'expires' => $start === -1 ? $now + DAY_IN_SECONDS : 0,
         ));
