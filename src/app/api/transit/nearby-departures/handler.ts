@@ -60,6 +60,7 @@ export function createNearbyDeparturesHandler(now = () => new Date(), lookupStop
     let point = canonicalizeRouteCoordinates(latitude, longitude);
     if (!point && !byStopCode) return json({ error: 'Yalnızca İstanbul çevresindeki konumlarda sefer aranabilir.' }, 400);
 
+    const groupDirections = Boolean(byStopCode && searchParams.get('scope') === 'directions');
     const streaming = byStopCode && acceptsNdjson(request);
     const started = performance.now();
     const timings: string[] = [];
@@ -122,7 +123,7 @@ export function createNearbyDeparturesHandler(now = () => new Date(), lookupStop
           onScheduled = (board) => resolve({ ...board, pending: true });
         }) : null;
       const hours = byStopCode && hourCache ? { cache: hourCache, report: (source: HourSource) => sources.push(source) } : undefined;
-      const final = withAbort(getNearbyDepartures(point, now(), signal, stopCode, loadAlerts, lineCodes, mark, onScheduled, hours), signal);
+      const final = withAbort(getNearbyDepartures(point, now(), signal, stopCode, loadAlerts, lineCodes, mark, onScheduled, hours, groupDirections), signal);
       if (!preview) return result(await final);
       // Wait for validated rows before committing HTTP 200. Empty boards and early failures need just one line.
       const first = await Promise.race([preview, final]);

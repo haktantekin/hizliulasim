@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 import type { TransitConnection } from '../../../../lib/transit/contracts.ts';
+import { availableDirections, boardForDirection, matchingDepartures } from '../../../../lib/transit/stop-directions.ts';
 import { streamScheduledStopDepartures } from '../../../../lib/transit/router.ts';
 import { indexedBoardings, prepareStopHours, type HourCache } from '../../../../lib/transit/stop-hours.ts';
 import { clearTransitSnapshotCacheForTests, loadActiveSnapshot } from '../../../../lib/transit/snapshot-source.ts';
@@ -414,4 +415,33 @@ test('a new catalogue is read once across parts and a bad cached part cannot rep
   const bad = await sharedAsset(hash, bytes.length, async () => Buffer.from('invalid'), cache);
   assert.equal(bad.toString(), 'invalid'); // The outer reader checks the origin digest before parsing.
   assert.equal(entries.size, 0);
+});
+
+test('favorite direction keeps later departures even when the first four go elsewhere', async (t) => {
+  const fixture = fixtureStorage(t);
+  const connections = [1, 2, 3, 4, 5, 6].map(n => connection(36_000 + 60 * n, {
+    headsign: n === 6 ? 'SABİHA GÖKÇEN HAVALİMANI' : 'UĞUR MUMCU',
+  }));
+  fixture.publish('current', 'board', { overrides: { [connectionPath(10)]: { connections } } });
+  const ordinary = (await (await handler(new Request(url))).json()).stops[0];
+  assert.equal(ordinary.departures.length, 4);
+  const favorite = (await (await handler(new Request(url + '&scope=directions'))).json()).stops[0];
+  assert.equal(favorite.departures.length, 5);
+  assert.equal(boardForDirection(favorite, '').departures.length, 4);
+  assert.equal(boardForDirection(favorite, 'Uğur Mumcu').departures.length, 4);
+  assert.equal(boardForDirection(favorite, 'Sabiha Gökçen Havalimanı').departures.length, 1);
+  assert.equal(boardForDirection(favorite, 'Samandıra Metro').departures.length, 0);
+});
+
+test('the favorite selector merges equivalent live and scheduled names but not distinct terminals', () => {
+  assert.deepEqual(availableDirections(['UĞUR MUMCU', 'Ugur Mumcu', 'Uğur Mumcu Mahallesi', 'Yön bilgisi yok']),
+    ['Uğur Mumcu', 'Uğur Mumcu Mahallesi']);
+  const arrivals = [
+    { lineCode: '11SA', direction: 'UĞUR MUMCU' },
+    { lineCode: 'UM73', direction: 'SABİHA GÖKÇEN HAVALİMANI' },
+    { lineCode: '11SA', direction: 'Yenidoğan Peronlar' },
+  ];
+  assert.deepEqual(matchingDepartures(arrivals, 'Uğur Mumcu'), [arrivals[0]]);
+  assert.deepEqual(matchingDepartures(arrivals, 'Sabiha Gökçen Havalimanı'), [arrivals[1]]);
+  assert.deepEqual(matchingDepartures(arrivals, ''), arrivals);
 });

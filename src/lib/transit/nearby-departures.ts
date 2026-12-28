@@ -1,3 +1,4 @@
+import { directionKey } from './stop-directions.ts';
 import { indexedBoardings, type Boarding, type HourCache, type HourSource } from './stop-hours.ts';
 import { getIettServiceDisplayCode } from '../iett-route-variant-codes.ts';
 import { repairTurkishMojibake } from '../textEncoding.ts';
@@ -12,7 +13,7 @@ import { loadActiveSnapshotWithPreflight, loadSnapshotShard, TransitSnapshotErro
 import { findNearbyDepartureStops, getNearbyStopGridPaths, loadNearbyStopGrid } from './spatial.ts';
 
 const departureHorizonMs = 90 * 60 * 1000;
-const maxDeparturesPerStop = 4;
+const maxDeparturesPerGroup = 4;
 
 function matchesDeparture(first: Boarding, second: Boarding): boolean {
   const a = first.connection;
@@ -83,7 +84,8 @@ export async function getNearbyDepartures(point: Coordinate, now: Date, signal: 
   loadAlerts?: () => Promise<IettAlertsResult>, knownLineCodes?: readonly string[],
   onStage?: (stage: 'schedule' | 'cancellations') => void,
   onScheduled?: (result: NearbyDeparturesResponse) => void,
-  hours?: { cache: HourCache; report: (source: HourSource) => void }): Promise<NearbyDeparturesResponse> {
+  hours?: { cache: HourCache; report: (source: HourSource) => void },
+  groupDirections = false): Promise<NearbyDeparturesResponse> {
   const checkTime = () => signal.throwIfAborted();
   checkTime();
   const alerts = loadAlerts ? optionalWithin(Promise.resolve().then(loadAlerts).then((result) =>
@@ -108,17 +110,25 @@ export async function getNearbyDepartures(point: Coordinate, now: Date, signal: 
   })]));
 
   const schedules = new Map<string, Boarding[]>(nearby.map(({ stop }) => [stop.stopId, []]));
+  // A favorite is one exact platform. The first four buses may all have the same headsign.
+  const byDirection = groupDirections && stopCode && nearby.length === 1 ? new Map<string, Boarding[]>() : null;
   const ambiguousDepartures = new Set<Boarding>();
   const until = new Date(now.getTime() + departureHorizonMs);
   // Scan every earlier bucket and every bucket starting at the cutoff before returning the first departures.
-  const readBucket = (startsAt: number) => [...schedules.values()].some((selections) => (
-    selections.length < maxDeparturesPerStop || selections[maxDeparturesPerStop - 1].departureEpochMs >= startsAt
+  const readBucket = (startsAt: number) => byDirection !== null || [...schedules.values()].some((selections) => (
+    selections.length < maxDeparturesPerGroup || selections[maxDeparturesPerGroup - 1].departureEpochMs >= startsAt
   ));
   const source = hours && stopCode && nearby.length === 1
     ? indexedBoardings(snapshot, nearby[0].stop.stopId, now, until, checkTime, readBucket, hours.cache, hours.report)
     : streamScheduledStopDepartures(snapshot, new Set(schedules.keys()), now, until, checkTime, readBucket);
   for await (const departure of source) {
-    const next = schedules.get(departure.connection.fromStopId)!;
+    let next = schedules.get(departure.connection.fromStopId)!;
+    if (byDirection) {
+      const { routeId, headsign, patternId } = departure.connection;
+      const group = JSON.stringify([routeId, directionKey(headsign) || patternId]);
+      next = byDirection.get(group) ?? [];
+      byDirection.set(group, next);
+    }
     const duplicate = next.find((item) => matchesDeparture(item, departure));
     if (duplicate) {
       if (duplicate.connection.tripId !== departure.connection.tripId || duplicate.serviceDate !== departure.serviceDate) {
@@ -128,7 +138,11 @@ export async function getNearbyDepartures(point: Coordinate, now: Date, signal: 
     }
     next.push(departure);
     next.sort((a, b) => a.departureEpochMs - b.departureEpochMs);
-    if (next.length > maxDeparturesPerStop) next.pop();
+    if (next.length > maxDeparturesPerGroup) next.pop();
+  }
+
+  if (byDirection) {
+    schedules.set(nearby[0].stop.stopId, [...byDirection.values()].flat().sort((a, b) => a.departureEpochMs - b.departureEpochMs));
   }
 
   const lines = new Map<string, Promise<string>>();
@@ -167,7 +181,7 @@ export async function getNearbyDepartures(point: Coordinate, now: Date, signal: 
     if (--pendingSchedules === 0) onStage?.('cancellations');
     if (onScheduled && alerts && nearby.length === 1 && stopCode && stop.stopCode === stopCode && board.departures.length) {
       // Confirmation mutates departures below. The preview must always remain a distinct schedule-only copy.
-      onScheduled({ stops: [{ ...board, departures: board.departures.slice(0, 3).map((row) => ({ ...row })) }] });
+      onScheduled({ stops: [{ ...board, departures: (byDirection ? board.departures : board.departures.slice(0, 3)).map((row) => ({ ...row })) }] });
     }
     const alertResult = await alerts;
     checkTime();

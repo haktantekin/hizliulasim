@@ -1,17 +1,9 @@
 'use client';
 
-import StopAlertButton from '@/components/transit/StopAlertButton';
-import { Briefcase, BusFront, House, Navigation, Plus, Star, WifiOff } from 'lucide-react';
-import Link from 'next/link';
-import { useId, useRef, useState } from 'react';
-import TransitNearbyDepartures from '@/components/transit/TransitNearbyDepartures';
+import { Briefcase, House, Plus, Star, WifiOff } from 'lucide-react';
 import { offlineTransitRouteUrl } from '@/lib/transit/offline-route';
 import type { SavedTransit } from '@/lib/transit/saved-transit';
 import { buildTransitPlannerDestinationUrl } from '@/lib/transit/share-url';
-
-function stopLabel(stop: SavedTransit['stops'][number]) {
-  return stop.stopCode ? `${stop.name} (${stop.stopCode})` : stop.name;
-}
 
 const places = [
   { key: 'home', label: 'Ev', Icon: House },
@@ -19,37 +11,16 @@ const places = [
 ] as const;
 
 const shortcutClass = 'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2 text-xs font-semibold whitespace-nowrap text-brand-dark-blue hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue disabled:opacity-50 sm:px-3 sm:text-sm';
-const actionClass = 'inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-brand-soft-blue hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-brand-soft-blue';
 
 interface HomeTransitShortcutsProps {
   saved: SavedTransit;
   ready: boolean;
-  error: string | null;
-  retry: () => void;
   hasOfflineRoute: boolean;
 }
 
 export default function HomeTransitShortcuts({
-  saved, ready, error, retry, hasOfflineRoute,
+  saved, ready, hasOfflineRoute,
 }: HomeTransitShortcutsProps) {
-  const favoritesId = useId();
-  const departuresId = useId();
-  const favoritesTrigger = useRef<HTMLButtonElement>(null);
-  const departuresTrigger = useRef<HTMLButtonElement>(null);
-  const [favoritesOpen, setFavoritesOpen] = useState(false);
-  const [selectedStopId, setSelectedStopId] = useState<string | null>(null);
-  const selectedStop = saved.stops.find(({ id }) => id === selectedStopId);
-
-  function toggleFavorites() {
-    setFavoritesOpen(!favoritesOpen);
-    setSelectedStopId(null);
-  }
-
-  function closeDepartures() {
-    setSelectedStopId(null);
-    departuresTrigger.current?.focus({ preventScroll: true });
-  }
-
   return (
     <div className="grid gap-2">
       <div role="group" aria-label="Kayıtlı yer kısayolları" className="flex flex-wrap items-center gap-1.5">
@@ -75,89 +46,14 @@ export default function HomeTransitShortcuts({
             </a>
           );
         })}
-        <button
-          ref={favoritesTrigger}
-          type="button"
-          aria-expanded={favoritesOpen}
-          aria-controls={favoritesId}
-          onClick={toggleFavorites}
-          className={`${shortcutClass} aria-expanded:border-blue-200 aria-expanded:bg-blue-50`}
-        >
+        <a href="#favori-duraklar" className={shortcutClass}>
           <Star aria-hidden="true" className={`size-4 shrink-0 ${saved.stops.length ? 'fill-amber-300 text-amber-700' : ''}`} />
           Favori Duraklar
-        </button>
+        </a>
         {hasOfflineRoute && (
           <a href={offlineTransitRouteUrl} className={shortcutClass}>
             <WifiOff aria-hidden="true" className="size-4 shrink-0" /> Kayıtlı rotayı aç
           </a>
-        )}
-      </div>
-
-      <div id={favoritesId} hidden={!favoritesOpen}>
-        {favoritesOpen && (
-          <div className="grid gap-2 rounded-xl border border-slate-200 bg-white p-2.5">
-            {error ? (
-              <div className="rounded-lg bg-red-50 px-2 text-sm text-red-800">
-                <p role="alert" className="pt-2">{error}</p>
-                <button type="button" onClick={retry} className={actionClass}>Tekrar dene</button>
-              </div>
-            ) : !ready ? (
-              <p role="status" className="text-sm text-gray-600">Kayıtlar yükleniyor…</p>
-            ) : saved.stops.length ? (
-              <ul aria-label="Kayıtlı duraklar" className="max-h-48 divide-y divide-slate-100 overflow-y-auto overscroll-contain">
-                {saved.stops.map((stop) => (
-                  <li key={stop.id} className="flex items-center gap-1 py-0.5">
-                    <button
-                      type="button"
-                      aria-label={`${stopLabel(stop)} durağının yaklaşan seferleri`}
-                      aria-expanded={selectedStopId === stop.id}
-                      aria-controls={selectedStopId === stop.id ? departuresId : undefined}
-                      onClick={(event) => {
-                        departuresTrigger.current = event.currentTarget;
-                        setSelectedStopId(selectedStopId === stop.id ? null : stop.id);
-                      }}
-                      className={`${actionClass} min-w-0 flex-1 text-left aria-expanded:bg-blue-50`}
-                    >
-                      <BusFront aria-hidden="true" className="size-4 shrink-0" />
-                      <span className="min-w-0">
-                        <span className="block truncate" title={stop.name}>{stop.name}</span>
-                        {stop.stopCode && <span className="block text-xs text-gray-600">Durak {stop.stopCode}</span>}
-                      </span>
-                    </button>
-                    <StopAlertButton stop={stop} />
-                    <a
-                      href={buildTransitPlannerDestinationUrl(stop)}
-                      aria-label={`${stopLabel(stop)} durağına yol tarifi`}
-                      title={`${stopLabel(stop)} durağına yol tarifi`}
-                      className={`${actionClass} shrink-0 whitespace-nowrap`}
-                    >
-                      <Navigation aria-hidden="true" className="size-4 shrink-0" /> <span className="max-[360px]:sr-only">Yol Tarifi</span>
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <div className="text-sm text-gray-600">
-                <p>Yakındaki Seferler’de yıldızı kullanarak durak kaydedebilirsin.</p>
-                <Link href="/yol-tarifi" prefetch={false} className={actionClass}>Yol Tarifi’ni aç</Link>
-              </div>
-            )}
-
-            {selectedStop && (
-              <div id={departuresId} className="max-h-64 overflow-y-auto overscroll-contain rounded-xl border border-slate-200">
-                <TransitNearbyDepartures
-                  key={selectedStop.id}
-                  anchor={selectedStop}
-                  favoriteStopId={selectedStop.id}
-                  onFavoriteRemoved={() => {
-                    setSelectedStopId(null);
-                    favoritesTrigger.current?.focus({ preventScroll: true });
-                  }}
-                  onClose={closeDepartures}
-                />
-              </div>
-            )}
-          </div>
         )}
       </div>
     </div>

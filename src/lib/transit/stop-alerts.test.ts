@@ -115,6 +115,8 @@ test('İETT ekranı dört satır, bildirimler tüm geçerli canlı tahminleri ok
   const url = 'https://test.invalid/?stopCodes=222491';
   const options = { headers: { cookie: 'auth_token=local' } };
   assert.equal((await serve(new Request(url + '&scope=alerts'))).status, 401);
+  assert.equal((await serve(new Request(url + '&scope=directions'))).status, 401);
+  assert.equal((await (await serve(new Request(url + '&scope=directions', options))).json()).stops[0].arrivals.length, 5);
   assert.equal((await (await serve(new Request(url, options))).json()).stops[0].arrivals.length, 4);
   assert.equal((await (await serve(new Request(url + '&scope=alerts', options))).json()).stops[0].arrivals.length, 5);
 });

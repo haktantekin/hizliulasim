@@ -8,6 +8,8 @@ import { BROKEN_DURAK_SLUGS } from '@/broken-redirects';
 import AuthModal from '@/components/ui/AuthModal';
 import { buildDurakSlug } from '@/lib/slugify';
 import type { NearbyCancellation, NearbyDeparture, NearbyDeparturesStop, NearbyLiveArrival, NearbyLiveStop } from '@/lib/transit/nearby-departures-contract';
+import { availableDirections, boardForDirection, matchingDepartures } from '@/lib/transit/stop-directions';
+import { keepGuestDirection, useStopDirection } from './useStopDirection';
 import { readDepartureBoard } from '@/lib/transit/read-departure-board';
 import { getFavoriteStopId } from '@/lib/transit/saved-transit';
 import { useStopFavorites } from './useStopFavorites';
@@ -22,7 +24,7 @@ interface NearbyProps {
   exactStopCode?: never;
 }
 
-type TransitNearbyDeparturesProps = NearbyProps | { exactStopCode: string };
+type TransitNearbyDeparturesProps = NearbyProps | { exactStopCode: string; stopName?: string; showDirections?: boolean; onLoginRequest?: () => void };
 
 type RequestResult = { key: string } & (
   { kind: 'success'; stops: NearbyDeparturesStop[]; pending: boolean; receivedAt: number; refreshFailed?: boolean }
@@ -127,15 +129,52 @@ function DepartureRows({ stop, now, compact = false }: { stop: NearbyDeparturesS
   );
 }
 
+function LiveArrivalRows({ code, name, now, compact = false, live, direction = '' }: {
+  code: string; name: string; now: number; direction?: string; compact?: boolean; live?: LiveRequestResult | null;
+}) {
+  if (live === undefined || live?.kind === 'unauthorized') return null;
+  const liveStop = live?.kind === 'success' ? live.stops.get(code) : undefined;
+  const age = liveStop?.status === 'available' ? now - Date.parse(liveStop.updatedAt) : Infinity;
+  const fresh = liveStop?.status === 'available' && age >= -15_000 && age < liveFreshnessMs ? liveStop : null;
+  const arrivals = matchingDepartures(fresh?.arrivals ?? [], direction).filter(({ estimatedAt }) => Date.parse(estimatedAt) + 60_000 > now)
+    .sort((left, right) => Date.parse(left.estimatedAt) - Date.parse(right.estimatedAt)).slice(0, compact ? 2 : direction ? undefined : 4);
+
+  return (
+    <div className="border-t border-emerald-100 bg-emerald-50/40 px-3 py-2">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+        <p className="text-xs font-semibold text-emerald-900">Canlı tahmin</p>
+        {fresh && <p className="text-[11px] text-gray-600">Güncelleme <time dateTime={fresh.updatedAt}>{istanbulTime.format(new Date(fresh.updatedAt))}</time></p>}
+      </div>
+      {arrivals.length > 0 ? (
+        <ul className="divide-y divide-emerald-100" aria-label={`${name} canlı tahminleri`}>
+          {arrivals.map(({ lineCode, direction, estimatedAt }) => {
+            const departure = new Date(estimatedAt);
+            const minutes = Math.max(0, Math.ceil((departure.getTime() - now) / 60_000));
+            return (
+              <li key={JSON.stringify([lineCode, direction, estimatedAt])} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 py-2">
+                <strong className="rounded-md bg-emerald-100 px-1.5 py-0.5 text-xs text-emerald-900">{lineCode}</strong>
+                <span className="text-sm leading-snug text-gray-800 wrap-break-word"><span className="sr-only">Yön </span>{direction}</span>
+                <div className="grid justify-items-end gap-0.5 whitespace-nowrap tabular-nums text-emerald-900">
+                  <time dateTime={estimatedAt} className="text-sm leading-tight font-bold">{istanbulTime.format(departure)}</time>
+                  <span className="text-[11px] leading-tight">{minutes === 0 ? 'Şimdi' : `${minutes} dk`}</span>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="mt-1 text-xs text-gray-600">
+          {live === null ? 'Canlı tahmin yükleniyor…' : fresh ? 'Yaklaşan otobüs tahmini bulunamadı.' : 'Canlı tahmin şu anda alınamıyor.'}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function DepartureBoard({ stop, now, compact = false, live }: {
   stop: NearbyDeparturesStop; now: number; compact?: boolean; live?: LiveRequestResult | null;
 }) {
   const notices = Array.isArray(stop.cancellations) ? stop.cancellations.filter(isCancellation) : [];
-  const liveStop = stop.stopCode && live?.kind === 'success' ? live.stops.get(stop.stopCode) : undefined;
-  const age = liveStop?.status === 'available' ? now - Date.parse(liveStop.updatedAt) : Infinity;
-  const fresh = liveStop?.status === 'available' && age >= -15_000 && age < liveFreshnessMs ? liveStop : null;
-  const arrivals = fresh?.arrivals.filter(({ estimatedAt }) => Date.parse(estimatedAt) + 60_000 > now)
-    .sort((left, right) => Date.parse(left.estimatedAt) - Date.parse(right.estimatedAt)).slice(0, compact ? 2 : 4) ?? [];
 
   return (
     <>
@@ -145,35 +184,8 @@ function DepartureBoard({ stop, now, compact = false, live }: {
         </p>
       )}
       <DepartureRows stop={stop} now={now} compact={compact} />
-      {stop.stopCode && live !== undefined && live?.kind !== 'unauthorized' && (
-        <div className="border-t border-emerald-100 bg-emerald-50/40 px-3 py-2">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-            <p className="text-xs font-semibold text-emerald-900">Canlı tahmin</p>
-            {fresh && <p className="text-[11px] text-gray-600">Güncelleme <time dateTime={fresh.updatedAt}>{istanbulTime.format(new Date(fresh.updatedAt))}</time></p>}
-          </div>
-          {arrivals.length > 0 ? (
-            <ul className="divide-y divide-emerald-100" aria-label={`${stop.name} canlı tahminleri`}>
-              {arrivals.map(({ lineCode, direction, estimatedAt }) => {
-                const departure = new Date(estimatedAt);
-                const minutes = Math.max(0, Math.ceil((departure.getTime() - now) / 60_000));
-                return (
-                  <li key={JSON.stringify([lineCode, direction, estimatedAt])} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 py-2">
-                    <strong className="rounded-md bg-emerald-100 px-1.5 py-0.5 text-xs text-emerald-900">{lineCode}</strong>
-                    <span className="text-sm leading-snug text-gray-800 wrap-break-word"><span className="sr-only">Yön </span>{direction}</span>
-                    <div className="grid justify-items-end gap-0.5 whitespace-nowrap tabular-nums text-emerald-900">
-                      <time dateTime={estimatedAt} className="text-sm leading-tight font-bold">{istanbulTime.format(departure)}</time>
-                      <span className="text-[11px] leading-tight">{minutes === 0 ? 'Şimdi' : `${minutes} dk`}</span>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : (
-            <p className="mt-1 text-xs text-gray-600">
-              {live === null ? 'Canlı tahmin yükleniyor…' : fresh ? 'Yaklaşan otobüs tahmini bulunamadı.' : 'Canlı tahmin şu anda alınamıyor.'}
-            </p>
-          )}
-        </div>
+      {stop.stopCode && live !== undefined && (
+        <LiveArrivalRows code={stop.stopCode} name={stop.name} now={now} compact={compact} live={live} />
       )}
       {notices.length > 0 && (
         <details open={notices.length === 1} className="border-t border-amber-100 bg-amber-50/50 text-xs text-amber-950">
@@ -257,22 +269,33 @@ export default function TransitNearbyDepartures(props: TransitNearbyDeparturesPr
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const requestedStopCode = exactStopCode ?? /^code:(\d{1,12})$/u.exec(favoriteStopId ?? '')?.[1];
-  const requestKey = `${latitude},${longitude}:${requestedStopCode ?? ''}:${attempt}`;
+  const showDirections = Boolean(props.exactStopCode && props.showDirections);
+  const accountId = !authLoading && isAuthenticated ? user?.id : undefined;
+  const { direction, select } = useStopDirection(showDirections && !authLoading ? exactStopCode : undefined, accountId);
+  const requestKey = JSON.stringify([latitude, longitude, requestedStopCode, attempt, showDirections]);
   const current = response?.key === requestKey ? response : null;
   const nearbyStops = current?.kind === 'success' ? current.stops : [];
   const stops = favoriteStopId ? nearbyStops.filter((stop) => getFavoriteStopId(stop) === favoriteStopId).slice(0, 1)
     : nearbyStops.slice(0, compact ? 2 : undefined);
-  const exactStop = exactStopCode === undefined ? undefined : nearbyStops.find((stop) => stop.stopCode === exactStopCode);
+  const fullBoard = exactStopCode === undefined ? undefined : nearbyStops.find((stop) => stop.stopCode === exactStopCode);
+  const exactStop = fullBoard && showDirections ? boardForDirection(fullBoard, direction) : fullBoard;
   const hasStops = nearby ? stops.length > 0 : Boolean(exactStop);
   const displayedStops = nearby ? stops : exactStop ? [exactStop] : [];
   const hasUpcoming = displayedStops.some((stop) => stop.departures.some((row) =>
     row.source === 'scheduled' && Date.parse(row.departureAt) >= now));
   const stopStatus = !current || (current.kind === 'success' && current.pending && !hasUpcoming) ? 'loading' : current.kind === 'error' ? 'error' : hasUpcoming ? 'ready' : 'empty';
-  const liveStopCodes = [...new Set(displayedStops
-    .flatMap(({ stopCode }) => stopCode && stopCodePattern.test(stopCode) ? [stopCode] : []))].slice(0, 3).join(',');
-  const accountId = !authLoading && isAuthenticated ? user?.id : undefined;
-  const liveKey = accountId !== undefined && liveStopCodes ? JSON.stringify([accountId, liveStopCodes, attempt, liveAttempt]) : null;
+  // The exact stop is known even when the public schedule is still loading or unavailable.
+  const liveStopCodes = exactStopCode && stopCodePattern.test(exactStopCode) ? exactStopCode
+    : [...new Set(displayedStops.flatMap(({ stopCode }) => stopCode && stopCodePattern.test(stopCode) ? [stopCode] : []))].slice(0, 3).join(',');
+  const liveKey = accountId !== undefined && liveStopCodes ? JSON.stringify([accountId, liveStopCodes, attempt, liveAttempt, showDirections]) : null;
   const live = liveKey ? liveResponse?.key === liveKey ? liveResponse : null : undefined;
+  const liveBoard = live?.kind === 'success' && exactStopCode ? live.stops.get(exactStopCode) : undefined;
+  const directions = showDirections ? availableDirections([
+    direction,
+    ...(fullBoard?.departures.map(row => row.direction) ?? []),
+    ...(liveBoard?.status === 'available' && now - Date.parse(liveBoard.updatedAt) < liveFreshnessMs
+      ? liveBoard.arrivals.map(row => row.direction) : []),
+  ]) : [];
   const needsLogin = Boolean(liveStopCodes) && !authLoading && (!isAuthenticated || live?.kind === 'unauthorized');
   const liveExpiry = live?.kind === 'success' ? Math.min(...[...live.stops.values()].flatMap((stop) => {
     if (stop.status !== 'available') return [];
@@ -330,6 +353,7 @@ export default function TransitNearbyDepartures(props: TransitNearbyDeparturesPr
     // Use the same stop-specific schedules and cache as the detail page.
     if (requestedStopCode) {
       params.set('stopCode', requestedStopCode);
+      if (showDirections) params.set('scope', 'directions');
     } else if (latitude !== undefined && longitude !== undefined) {
       params.set('lat', latitude.toFixed(5));
       params.set('lng', longitude.toFixed(5));
@@ -387,7 +411,7 @@ export default function TransitNearbyDepartures(props: TransitNearbyDeparturesPr
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', resume);
     };
-  }, [latitude, longitude, exactStopCode, requestedStopCode, requestKey]);
+  }, [latitude, longitude, exactStopCode, requestedStopCode, requestKey, showDirections]);
 
   useEffect(() => {
     if (!liveKey) return;
@@ -395,6 +419,7 @@ export default function TransitNearbyDepartures(props: TransitNearbyDeparturesPr
     const controller = new AbortController();
     const stopCodes = new Set(liveStopCodes.split(','));
     const params = new URLSearchParams({ stopCodes: liveStopCodes });
+    if (showDirections) params.set('scope', 'directions');
     let lastStartedAt = -Infinity;
     let loading = false;
     let authExpired = false;
@@ -440,14 +465,16 @@ export default function TransitNearbyDepartures(props: TransitNearbyDeparturesPr
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, [liveKey, liveStopCodes]);
+  }, [liveKey, liveStopCodes, showDirections]);
 
   return (
     <>
     <section
       aria-labelledby={headingId}
       data-stop-status={stopStatus}
-      className={nearby ? 'grid min-h-0 grid-rows-[auto_minmax(0,1fr)]' : 'grid h-[19rem] min-h-0 grid-rows-[auto_minmax(0,1fr)]'}
+      className={nearby ? 'grid min-h-0 grid-rows-[auto_minmax(0,1fr)]' : showDirections
+        ? 'grid h-[22rem] min-h-0 grid-rows-[auto_auto_minmax(0,1fr)]'
+        : 'grid h-[19rem] min-h-0 grid-rows-[auto_minmax(0,1fr)]'}
       onKeyDown={(event) => {
         if (onClose && event.key === 'Escape' && !event.defaultPrevented) {
           event.stopPropagation();
@@ -476,7 +503,18 @@ export default function TransitNearbyDepartures(props: TransitNearbyDeparturesPr
           </button>
         )}
       </header>
+      {showDirections && (
+        <label className="flex min-w-0 items-center gap-2 px-2.5 pt-2 text-sm font-semibold text-brand-dark-blue">
+          Yön
+          <select value={direction} onChange={event => select(event.target.value)} aria-label="Otobüs yönü"
+            className="min-h-10 min-w-0 flex-1 truncate rounded-lg border border-slate-200 bg-white px-2 text-sm font-medium">
+            <option value="">Tüm yönler</option>
+            {directions.map(name => <option key={name} value={name}>{name} yönü</option>)}
+          </select>
+        </label>
+      )}
       <div
+        key={direction}
         className={compact ? 'min-h-0 pt-2.5' : nearby
           ? 'min-h-0 overflow-y-auto overscroll-contain p-2.5'
           : 'min-h-0 overflow-y-auto p-2.5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-soft-blue'}
@@ -484,6 +522,21 @@ export default function TransitNearbyDepartures(props: TransitNearbyDeparturesPr
         role={nearby ? undefined : 'group'}
         aria-labelledby={nearby ? undefined : headingId}
       >
+        {needsLogin && (
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-x-2 rounded-lg border border-blue-100 bg-blue-50/70 px-2.5 py-1.5 text-xs text-brand-dark-blue">
+            <span className="flex items-center gap-1.5"><LockKeyhole aria-hidden="true" className="size-3.5 shrink-0" />Canlı tahminler üyeler için</span>
+            <button ref={loginButton} type="button" onClick={() => {
+              if (props.exactStopCode !== undefined && !isAuthenticated) props.onLoginRequest?.();
+              setAuthModalOpen(true);
+            }}
+              className="min-h-8 rounded px-1 font-semibold text-brand-soft-blue underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-brand-soft-blue">
+              {live?.kind === 'unauthorized' ? 'Yeniden giriş yap' : 'Giriş yap'}
+            </button>
+          </div>
+        )}
+        {props.exactStopCode !== undefined && (
+          <LiveArrivalRows code={props.exactStopCode} name={exactStop?.name ?? props.stopName ?? props.exactStopCode} now={now} live={live} direction={direction} />
+        )}
         <div role="status" className={hasStops ? 'sr-only' : nearby ? undefined : 'grid min-h-32 place-items-center text-center'}>
           {!current && (
             <p className="flex items-center gap-2 p-1 text-sm text-gray-700">
@@ -494,7 +547,7 @@ export default function TransitNearbyDepartures(props: TransitNearbyDeparturesPr
             <p className="p-1 text-sm text-gray-700">{hasStops ? foundMessage : emptyMessage}</p>
           )}
           {current?.kind === 'outside' && <p className="p-1 text-sm text-gray-700">{nearby ? 'Yakındaki seferler İstanbul’daki İETT durakları için gösteriliyor.' : emptyMessage}</p>}
-          {current?.kind === 'error' && <p className="p-1 text-sm text-gray-700">Sefer bilgisi şu anda alınamadı.</p>}
+          {current?.kind === 'error' && <p className="p-1 text-sm text-gray-700">{nearby ? 'Sefer bilgisi' : 'Planlı saatler'} şu anda alınamadı.</p>}
         </div>
         {current?.kind === 'error' && (
           <button type="button" onClick={retry} className="min-h-10 rounded px-1 text-sm font-semibold text-brand-soft-blue underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-brand-soft-blue">Tekrar dene</button>
@@ -512,17 +565,8 @@ export default function TransitNearbyDepartures(props: TransitNearbyDeparturesPr
             {current.refreshFailed && <p role="status" className="bg-amber-50 px-3 py-2 text-xs text-amber-950">
               Güncelleme tamamlanamadı. İptal durumunu tekrar kontrol edin.
             </p>}
-            <DepartureBoard stop={exactStop} now={now} live={live} />
+            <DepartureBoard stop={exactStop} now={now} />
           </>
-        )}
-        {needsLogin && (
-          <div className="mb-2 flex flex-wrap items-center justify-between gap-x-2 rounded-lg border border-blue-100 bg-blue-50/70 px-2.5 py-1.5 text-xs text-brand-dark-blue">
-            <span className="flex items-center gap-1.5"><LockKeyhole aria-hidden="true" className="size-3.5 shrink-0" />Canlı tahminler üyeler için</span>
-            <button ref={loginButton} type="button" onClick={() => setAuthModalOpen(true)}
-              className="min-h-8 rounded px-1 font-semibold text-brand-soft-blue underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-brand-soft-blue">
-              {live?.kind === 'unauthorized' ? 'Yeniden giriş yap' : 'Giriş yap'}
-            </button>
-          </div>
         )}
         {nearby && stops.length > 0 && (
           <ol className={`grid gap-2 ${compact && stops.length > 1 ? 'md:grid-cols-2' : ''}`} aria-label={listLabel}>
@@ -554,7 +598,9 @@ export default function TransitNearbyDepartures(props: TransitNearbyDeparturesPr
             closeAuthModal();
           }
         }}>
-        <AuthModal isOpen onClose={closeAuthModal} />
+        <AuthModal isOpen onClose={closeAuthModal} onSignedIn={userId => {
+          if (exactStopCode && showDirections && !isAuthenticated) keepGuestDirection(exactStopCode, userId);
+        }} />
       </div>, document.body,
     )}
     </>

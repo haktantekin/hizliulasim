@@ -1,7 +1,8 @@
 'use client';
 
+import { metroCode, stopCaption, stopLabel as favoriteLabel } from '@/lib/transit/metro-favorites';
 import StopAlertButton from '@/components/transit/StopAlertButton';
-import { Briefcase, BusFront, House, Navigation, Pencil, Plus, Star, Trash2, X } from 'lucide-react';
+import { Briefcase, BusFront, TrainFront, House, Navigation, Pencil, Plus, Star, Trash2, X } from 'lucide-react';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import type { SavedTransit, SavedTransitStop, TransitShortcut } from '@/lib/transit/saved-transit';
 
@@ -119,17 +120,19 @@ export function TransitSavedPanel({
             {saved.stops.length ? (
               <ul aria-label="Kayıtlı duraklar" className="grid gap-1.5">
                 {saved.stops.map((stop) => {
-                  const stopLabel = stop.stopCode ? `${stop.name} (${stop.stopCode})` : stop.name;
+                  const stopLabel = favoriteLabel(stop);
+                  const Icon = metroCode(stop.id) ? TrainFront : BusFront;
+                  const caption = stopCaption(stop);
                   return (
                     <li key={stop.id} className="flex items-center gap-1 rounded-xl border border-gray-200 bg-slate-50 p-1">
                       <button
                         type="button" aria-label={`${stopLabel} durağına yol tarifi`} onClick={() => onStopSelected(stop)}
                         className="flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1 text-left text-brand-dark-blue hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-brand-soft-blue"
                       >
-                        <BusFront aria-hidden="true" className="size-4 shrink-0" />
+                        <Icon aria-hidden="true" className="size-4 shrink-0" />
                         <span className="grid min-w-0 flex-1 gap-0.5">
                           <span className="text-sm leading-snug font-semibold wrap-break-word">{stop.name}</span>
-                          {stop.stopCode && <span className="text-xs text-gray-600">Durak {stop.stopCode}</span>}
+                          {caption && <span className="text-xs text-gray-600">{caption}</span>}
                         </span>
                         <Navigation aria-hidden="true" className="size-3.5 shrink-0" />
                       </button>
@@ -146,7 +149,7 @@ export function TransitSavedPanel({
                 })}
               </ul>
             ) : (
-              <p className="text-sm text-gray-700">Yakındaki Seferler’de yıldızı kullanarak durak kaydedebilirsin.</p>
+              <p className="text-sm text-gray-700">Ana sayfadan otobüs durağı veya metro istasyonu kaydedebilirsin.</p>
             )}
 
             <h3 className="mt-3 mb-1.5 text-xs font-semibold text-gray-700">Ev ve İş</h3>

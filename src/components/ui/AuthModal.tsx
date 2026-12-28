@@ -8,6 +8,7 @@ import GoogleSignInButton from '../auth/GoogleSignInButton';
 interface AuthModalProps {
   isOpen: boolean;
   onClose: () => void;
+  onSignedIn?: (userId: number) => void;
   defaultTab?: 'login' | 'register';
   stopFavorite?: {
     label: string;
@@ -22,7 +23,7 @@ function AuthModal({ isOpen, ...props }: AuthModalProps) {
   return isOpen ? <AuthForm key={props.defaultTab ?? 'login'} {...props} /> : null;
 }
 
-function AuthForm({ onClose, defaultTab = 'login', stopFavorite }: Omit<AuthModalProps, 'isOpen'>) {
+function AuthForm({ onClose, onSignedIn, defaultTab = 'login', stopFavorite }: Omit<AuthModalProps, 'isOpen'>) {
   const [tab, setTab] = useState<Tab>(defaultTab);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -74,8 +75,11 @@ function AuthForm({ onClose, defaultTab = 'login', stopFavorite }: Omit<AuthModa
 
   const finishSignIn = useCallback(({ user }: { user: { id: number } }) => {
     if (stopFavorite) stopFavorite.onSignedIn(user.id);
-    else onClose();
-  }, [onClose, stopFavorite]);
+    else {
+      onSignedIn?.(user.id);
+      onClose();
+    }
+  }, [onClose, onSignedIn, stopFavorite]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type Dispatch, type KeyboardEvent, type ReactNode } from 'react';
-import { Briefcase, BusFront, House, Loader2, LocateFixed, LockKeyhole, MapPin, X, type LucideIcon } from 'lucide-react';
+import { Briefcase, BusFront, TrainFront, House, Loader2, LocateFixed, LockKeyhole, MapPin, X, type LucideIcon } from 'lucide-react';
+import { metroCode, stopCaption } from '@/lib/transit/metro-favorites';
 import type { DistanceSuggestion } from '@/lib/transit/destination-suggestions';
 import { formatTransitDistance } from '@/lib/transit/distance';
 import type { PlannerAction, PlannerEndpoint, PlannerEndpointRole } from '@/lib/transit/presentation';
@@ -44,9 +45,10 @@ function getSavedSuggestions({ places, stops }: SavedTransit): SavedLocationSugg
   });
   return [
     ...suggestions,
-    ...stops.map(({ id, name, latitude, longitude, stopCode }) => ({
-      id: `favorite:${id}`, title: name, detail: stopCode ? `Durak ${stopCode}` : undefined,
-      icon: BusFront, location: { name, latitude, longitude },
+    ...stops.map(stop => ({
+      id: `favorite:${stop.id}`, title: stop.name, detail: stopCaption(stop),
+      icon: metroCode(stop.id) ? TrainFront : BusFront,
+      location: { name: stop.name, latitude: stop.latitude, longitude: stop.longitude },
     })),
   ];
 }

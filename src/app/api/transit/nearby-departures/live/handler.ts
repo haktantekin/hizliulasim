@@ -50,7 +50,8 @@ export function createLiveArrivalsHandler({ verifySession, loadArrivals, now = D
     if (session === 'unavailable') return json({ code: 'AUTH_UNAVAILABLE' }, 503);
 
     const body: NearbyLiveDeparturesResponse = { stops: await Promise.all(stopCodes.map(loadStop)) };
-    if (new URL(request.url).searchParams.get('scope') !== 'alerts') {
+    const scope = new URL(request.url).searchParams.get('scope');
+    if (scope !== 'alerts' && !(scope === 'directions' && stopCodes.length === 1)) {
       body.stops = body.stops.map(stop => stop.status === 'available'
         ? { ...stop, arrivals: stop.arrivals.slice(0, 4) } : stop);
     }

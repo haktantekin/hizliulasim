@@ -174,7 +174,8 @@ export default function DurakDetayClient({ durakKodu, initialData, heading, summ
       {showDirectionFirst && lines}
       <div data-stop-page className="mb-6 grid items-start gap-4 lg:grid-cols-2">
         <div className="min-w-0 rounded-2xl border border-gray-200 bg-white">
-          <TransitNearbyDepartures exactStopCode={durakKodu} />
+          <TransitNearbyDepartures exactStopCode={durakKodu} stopName={name}
+            showDirections={favorites.saved.stops.some(stop => stop.id === favoriteStop?.id)} />
         </div>
         {durak.YKOORDINATI && durak.XKOORDINATI && (
           <DurakMap lat={durak.YKOORDINATI} lng={durak.XKOORDINATI} durakAdi={durak.SDURAKADI} />

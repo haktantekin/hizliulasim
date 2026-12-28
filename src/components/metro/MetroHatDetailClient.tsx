@@ -3,6 +3,8 @@
 import { useState, useEffect } from 'react';
 import dynamic from 'next/dynamic';
 import type { MetroLine, MetroStation, MetroAnnouncement } from '@/types/metro';
+import { useStopFavorites } from '@/components/transit/useStopFavorites';
+import { toFavoriteMetroStation } from '@/lib/transit/metro-favorites';
 import { fetchMetroClientList } from '@/lib/metroClient';
 import { buildMetroDetailHeadings } from '@/lib/metroRoutes';
 import { EquipmentBadges, EquipmentNotice, useEquipment } from './EquipmentPanel';
@@ -42,6 +44,7 @@ export default function MetroHatDetailClient({ hatKodu }: Props) {
   const [error, setError] = useState(false);
   const [activeTab, setActiveTab] = useState<'stations' | 'announcements'>('stations');
   const headings = buildMetroDetailHeadings(hatKodu);
+  const favorites = useStopFavorites(Boolean(headings));
 
   useEffect(() => {
     let cancelled = false;
@@ -184,33 +187,38 @@ export default function MetroHatDetailClient({ hatKodu }: Props) {
       </div>
 
       {/* Tab content */}
+      {favorites.feedback}
       {activeTab === 'stations' && (
         <div className="space-y-1">
           <EquipmentNotice query={equipment}/>
-          {stations.map((station, i) => (
-            <div
-              key={station.Id}
-              className="flex items-center gap-3 p-3 bg-white border border-gray-50 rounded-lg"
-            >
-              <div className="flex flex-col items-center">
-                <div
-                  className="w-3 h-3 rounded-full border-2"
-                  style={{ borderColor: colorToCSS(line.Color) }}
-                />
-                {i < stations.length - 1 && (
+          {stations.map((station, i) => {
+            const stop = headings && toFavoriteMetroStation(station);
+            return (
+              <div
+                key={station.Id}
+                className="flex items-center gap-3 p-3 bg-white border border-gray-50 rounded-lg"
+              >
+                <div className="flex flex-col items-center">
                   <div
-                    className="w-0.5 h-4 mt-0.5"
-                    style={{ backgroundColor: colorToCSS(line.Color) }}
+                    className="w-3 h-3 rounded-full border-2"
+                    style={{ borderColor: colorToCSS(line.Color) }}
                   />
-                )}
+                  {i < stations.length - 1 && (
+                    <div
+                      className="w-0.5 h-4 mt-0.5"
+                      style={{ backgroundColor: colorToCSS(line.Color) }}
+                    />
+                  )}
+                </div>
+                <div className="flex-1">
+                  <span className="text-sm font-medium text-gray-800">{station.Description || station.Name}</span>
+                  <EquipmentBadges items={equipment.isError ? [] : equipment.data?.items.filter(item => item.lineId === line.Id && item.stationId === station.Id) ?? []}/>
+                </div>
+                <span className="text-xs text-gray-400">{i + 1}</span>
+                {stop && favorites.star(stop)}
               </div>
-              <div className="flex-1">
-                <span className="text-sm font-medium text-gray-800">{station.Description || station.Name}</span>
-                <EquipmentBadges items={equipment.isError ? [] : equipment.data?.items.filter(item => item.lineId === line.Id && item.stationId === station.Id) ?? []}/>
-              </div>
-              <span className="text-xs text-gray-400">{i + 1}</span>
-            </div>
-          ))}
+            );
+          })}
 
           {stations.length === 0 && (
             <div className="text-center py-8 text-gray-400 text-sm">

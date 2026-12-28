@@ -1,6 +1,8 @@
+import { metroCode, stopCaption, stopLabel } from '@/lib/transit/metro-favorites';
+import { metroLinePath } from '@/lib/metroRoutes';
 import StopAlertButton from '@/components/transit/StopAlertButton';
 import { useState } from 'react';
-import { Briefcase, BusFront, House, Navigation, Trash2 } from 'lucide-react';
+import { Briefcase, BusFront, TrainFront, House, Navigation, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useSavedTransit } from '@/components/transit/useSavedTransit';
 
@@ -68,20 +70,26 @@ export default function SavedTransitFavorites() {
         <h2 className="mb-2 text-sm font-bold text-gray-800">Favori duraklar</h2>
         {saved.stops.length ? (
           <ul className="grid gap-2">
-            {saved.stops.map((stop) => (
-              <li key={stop.id} className={rowClass}>
-                <BusFront aria-hidden="true" className="size-4 shrink-0 text-brand-soft-blue" />
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-semibold break-words text-gray-800">{stop.name}</p>
-                  {stop.stopCode && <p className="text-xs text-gray-600">Durak {stop.stopCode}</p>}
-                </div>
-                <StopAlertButton stop={stop} />
-                <button type="button" aria-label={`${stop.name}${stop.stopCode ? ` (${stop.stopCode})` : ''} durağını kaldır`} disabled={isSaving}
-                  onClick={() => void remove(() => removeStop(stop.id))} className={removeClass}>
-                  <Trash2 aria-hidden="true" className="size-4" />
-                </button>
-              </li>
-            ))}
+            {saved.stops.map((stop) => {
+              const code = metroCode(stop.id);
+              const Icon = code ? TrainFront : BusFront;
+              const caption = stopCaption(stop);
+              return (
+                <li key={stop.id} className={rowClass}>
+                  <Icon aria-hidden="true" className="size-4 shrink-0 text-brand-soft-blue" />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold break-words text-gray-800">{stop.name}</p>
+                    {code ? <Link href={metroLinePath(code)} className="text-xs text-brand-soft-blue underline">{caption}</Link>
+                      : caption && <p className="text-xs text-gray-600">{caption}</p>}
+                  </div>
+                  <StopAlertButton stop={stop} />
+                  <button type="button" aria-label={`${stopLabel(stop)} durağını kaldır`} disabled={isSaving}
+                    onClick={() => void remove(() => removeStop(stop.id))} className={removeClass}>
+                    <Trash2 aria-hidden="true" className="size-4" />
+                  </button>
+                </li>
+              );
+            })}
           </ul>
         ) : <p className="text-sm text-gray-600">Kayıtlı durak yok.</p>}
       </section>

@@ -1,6 +1,7 @@
 import { Suspense } from 'react';
 import HomeNearbyDepartures from "@/components/home/HomeNearbyDepartures";
 import HomeNearbyPharmacies from "@/components/home/HomeNearbyPharmacies";
+import HomeFavoriteStops from "@/components/home/HomeFavoriteStops";
 import HomeSearchBar from "@/components/home/HomeSearchBar";
 import DistrictIsparkWidget from "@/components/home/DistrictIsparkWidget";
 import TransitDirectionsWidget from "@/components/home/TransitDirectionsWidget";
@@ -41,6 +42,7 @@ export default function Home() {
       />
       <div className="grid grid-cols-1 gap-3 sm:gap-4">
         <HomeSearchBar />
+        <HomeFavoriteStops />
         <section aria-labelledby="home-transport-tools" className="space-y-3">
           <h2 id="home-transport-tools" className="text-lg font-bold text-brand-dark-blue">Hızlı Ulaşım - Ulaşım Araçları</h2>
           <HomeActionLinks />

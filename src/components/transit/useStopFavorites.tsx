@@ -6,6 +6,8 @@ import { Star } from 'lucide-react';
 import StopAlertButton from './StopAlertButton';
 import AuthModal from '@/components/ui/AuthModal';
 import type { SavedTransitStop } from '@/lib/transit/saved-transit';
+import { stopLabel } from '@/lib/transit/metro-favorites';
+import { keepGuestDirection } from './useStopDirection';
 import { useSavedTransit } from './useSavedTransit';
 
 function StopLogin({ stop, onClose, onSave }: {
@@ -27,7 +29,7 @@ function StopLogin({ stop, onClose, onSave }: {
       onCancel={event => { event.preventDefault(); onClose(); }}
       onKeyDown={event => { if (event.key === 'Escape') event.stopPropagation(); }}>
       <AuthModal isOpen onClose={onClose} stopFavorite={{
-        label: stop.stopCode ? `${stop.name} · Durak ${stop.stopCode}` : stop.name,
+        label: stopLabel(stop),
         onSignedIn: onSave,
         onSaveOnDevice: () => onSave(),
       }} />
@@ -36,7 +38,7 @@ function StopLogin({ stop, onClose, onSave }: {
   );
 }
 
-export function useStopFavorites(enabled: boolean, onRemoved?: () => void) {
+export function useStopFavorites(enabled: boolean, onRemoved?: () => void, onSaved?: (stop: SavedTransitStop) => void) {
   const { saved, ready, isAccount, isSaving, addStop, removeStop, error, retry } = useSavedTransit(enabled);
   const [pending, setPending] = useState<SavedTransitStop | null>(null);
   const [busy, setBusy] = useState(false);
@@ -57,12 +59,16 @@ export function useStopFavorites(enabled: boolean, onRemoved?: () => void) {
     setBusy(false);
     if (!ok) setFailed(stop.id);
     else if (remove) onRemoved?.();
+    else {
+      if (accountId && stop.stopCode) keepGuestDirection(stop.stopCode, accountId);
+      onSaved?.(stop);
+    }
   }
 
   function star(stop: SavedTransitStop, bordered = false) {
     const selected = saved.stops.some(({ id }) => id === stop.id);
     const prompt = !isAccount && !selected;
-    const label = stop.stopCode ? `${stop.name} (${stop.stopCode})` : stop.name;
+    const label = stopLabel(stop);
     return (
       <>
         <button type="button" aria-label={`Favori durak ${label}`} aria-pressed={selected}
@@ -104,5 +110,5 @@ export function useStopFavorites(enabled: boolean, onRemoved?: () => void) {
       }} />}
     </>
   );
-  return { star, feedback };
+  return { star, feedback, saved, ready, error, isAccount };
 }
