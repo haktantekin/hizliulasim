@@ -52,3 +52,16 @@ test('leased queue recovers from 503, never resubmits a push', async t => {
   assert.equal((await cmsPost(url, init, 'queue', send, pause)).status, 200);
   assert.equal(send.mock.callCount(), 4);
 });
+
+test('pre-write TLS failure is retried before dispatching the body', async () => {
+  let calls = 0;
+  let sent = 0;
+  const result = await cmsPost(url, init, 'analytics', async () => {
+    if (++calls === 1) throw new Error('not sent', { cause: { code: 'CMS_BEFORE_WRITE' } });
+    sent++;
+    return new Response(null, {status: 204});
+  }, pause);
+  assert.equal(result.status, 204);
+  assert.equal(sent, 1);
+  assert.equal(calls, 2);
+});

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readTraffic } from './traffic.ts';
+import { readTraffic, trafficSnapshot } from './traffic.ts';
 
 const now = Date.parse('2026-12-28T11:45:00Z');
 const hourly = '<ResponseTrafficIndexHistory><TrafficIndex>54</TrafficIndex><TrafficIndexDate>2026-12-28T14:00:00</TrafficIndexDate></ResponseTrafficIndexHistory>';
@@ -31,4 +31,24 @@ test('most recent valid JSON observation preferred, no future values', async () 
       { TrafficIndex: 34, TrafficIndexDate: '2026-12-28T14:00:00' },
       { TrafficIndex: 99, TrafficIndexDate: '2026-12-28T15:00:00' }]), now);
   assert.equal(data?.index, 34);
+});
+
+test('CMS cache retries a refused read and preserves observation time', async () => {
+  let reads = 0;
+  const result = await trafficSnapshot(async url => {
+    assert.equal(new URL(String(url)).hostname, 'cms.hizliulasim.com');
+    if (++reads === 1) return new Response(null, { status: 503 });
+    return Response.json({ current: 68, at: now / 1000 - 12, history: [] });
+  }, now);
+  assert.equal(reads, 2);
+  assert.equal(result?.index, 68);
+  assert.equal(result?.date, new Date(now - 12000).toISOString());
+});
+
+test('stale CMS data does not suppress direct İBB recovery', async () => {
+  const result = await trafficSnapshot(async url => String(url).includes('cms.hizliulasim')
+    ? Response.json({ current: 32, at: now / 1000 - 1800, history: [] })
+    : new Response(String(url).endsWith('Index') ? '<Result>55</Result>' : hourly), now);
+  assert.equal(result?.index, 55);
+  assert.equal(result?.history.length, 1);
 });

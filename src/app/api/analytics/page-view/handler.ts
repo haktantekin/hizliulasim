@@ -1,3 +1,4 @@
+import { sendCmsRequest } from '../../../../services/cms-connection.ts';
 import { cmsPost } from '../../../../services/cms-post.ts';
 import { getAnonymousAnalyticsSecret } from '../../../../lib/anonymousAnalyticsSecret.ts';
 import { defaultAnalyticsApi, getAnalyticsUpstream } from '../upstream.ts';
@@ -25,7 +26,7 @@ interface AnalyticsDependencies {
   siteUrl?: string;
   vercelRuntime?: boolean;
   observeTraffic?: boolean;
-  fetchImpl?: typeof fetch;
+  fetchImpl?: typeof sendCmsRequest;
 }
 
 function emptyResponse(status: number) {
@@ -38,7 +39,7 @@ export function createAnalyticsPost(event: AnalyticsEvent, {
   siteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim() || 'https://hizliulasim.com',
   vercelRuntime = process.env.VERCEL === '1',
   observeTraffic = trafficCheckEnabled(),
-  fetchImpl = fetch,
+  fetchImpl = sendCmsRequest,
 }: AnalyticsDependencies = {}) {
   const upstream = getAnalyticsUpstream(wpApi, event);
   const siteOrigin = URL.canParse(siteUrl) ? new URL(siteUrl).origin : undefined;
@@ -131,7 +132,7 @@ export function createAnalyticsPost(event: AnalyticsEvent, {
         credentials: 'omit',
         redirect: 'error',
         referrerPolicy: 'no-referrer',
-        signal: AbortSignal.timeout(5_000),
+        signal: AbortSignal.timeout(9_000),
       }, 'analytics', fetchImpl);
       if (result.status !== 204) return emptyResponse(502);
       const response = emptyResponse(204);

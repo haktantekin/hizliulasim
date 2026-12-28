@@ -66,7 +66,6 @@ function parseHistoryPayload(payload: string): { index: number; date: string }[]
   return parseArrayItems(payload);
 }
 
-
 function indexValid(index: number) {
   return Number.isFinite(index) && index >= 0 && index <= 100;
 }
@@ -93,14 +92,46 @@ export async function readTraffic(send: typeof fetch = fetch, now = Date.now()) 
     read(TRAFFIC_CURRENT_API, send).then(parseCurrentPayload),
     read(TRAFFIC_HISTORY_API, send).then(parseHistoryPayload),
   ]);
-  const history = (hourly.status === 'fulfilled' ? hourly.value : [])
+  return selectIndex(current.status === 'fulfilled' ? current.value : NaN, now, hourly.status === 'fulfilled' ? hourly.value : [], now);
+}
+
+function selectIndex(index: number, observed: number, rows: ReturnType<typeof parseHistoryPayload>, now: number) {
+  const history = rows
     .filter(row => indexValid(row.index) && timestamp(row.date) <= now + 60_000 && timestamp(row.date) >= now - 25 * 3_600_000)
     .sort((a, b) => timestamp(b.date) - timestamp(a.date));
-  if (current.status === 'fulfilled' && indexValid(current.value)) {
-    return { index: current.value, date: new Date(now).toISOString(), history, source: 'current' };
+  if (indexValid(index) && now - observed <= 600_000 && observed <= now + 60_000) {
+    return { index, date: new Date(observed).toISOString(), history, source: 'current' };
   }
   if (history[0] && now - timestamp(history[0].date) <= 90 * 60_000) {
     return { ...history[0], history, source: 'hourly' };
   }
   return null;
+}
+
+const trafficCache = 'https://cms.hizliulasim.com/wp-json/hizliulasim/v1/traffic-index';
+
+export async function trafficSnapshot(send: typeof fetch = fetch, now = Date.now()) {
+  // İBB is reachable from the CMS when direct requests from Frankfurt time out.
+  // Retry only this public read. The route's CDN cache absorbs normal demand.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const response = await send(trafficCache, {
+        headers: { Accept: 'application/json' }, cache: 'no-store', redirect: 'error',
+        signal: AbortSignal.timeout(attempt ? 3400 : 4900),
+      });
+      if (!response.ok) {
+        await response.body?.cancel();
+        if (response.status < 500 || response.headers.has('retry-after')) break;
+        continue;
+      }
+      const data = await response.json();
+      const result = selectIndex(numericIndex(data?.current), numericIndex(data?.at) * 1000,
+        parseHistoryPayload(JSON.stringify(data?.history ?? [])), now);
+      if (result) return { ...result, via: 'cms' };
+      break;
+    } catch {
+      // An interrupted cache read is safe to repeat.
+    }
+  }
+  return readTraffic(send, now);
 }

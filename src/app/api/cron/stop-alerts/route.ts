@@ -25,10 +25,10 @@ export async function GET(request: Request) {
     });
     stage = 'finish';
     if (results.length) await alertStore({ action: 'finish', lease, results });
-    if (jobs.length) console.info('stop-alerts', { jobs: jobs.length, ...stats });
+    if (jobs.length) process.stdout.write('stop-alerts ' + JSON.stringify({ jobs: jobs.length, ...stats }) + '\n');
     return Response.json(stats, { headers: { 'Cache-Control': 'no-store' } });
   } catch {
-    console.warn('stop-alerts failed', stage);
+    process.stderr.write('stop-alerts failed ' + stage + '\n');
     return new Response(null, { status: 503 });
   }
 }

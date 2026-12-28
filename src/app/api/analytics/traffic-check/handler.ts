@@ -1,3 +1,4 @@
+import { sendCmsRequest } from '../../../../services/cms-connection.ts';
 import { cmsPost } from '../../../../services/cms-post.ts';
 import type { checkBotId } from 'botid/server';
 import { getAnonymousAnalyticsSecret } from '../../../../lib/anonymousAnalyticsSecret.ts';
@@ -16,7 +17,7 @@ interface TrafficCheckDependencies {
   siteUrl?: string;
   vercelProduction?: boolean;
   verificationTimeoutMs?: number;
-  fetchImpl?: typeof fetch;
+  fetchImpl?: typeof sendCmsRequest;
 }
 
 function emptyResponse(status: number) {
@@ -78,7 +79,7 @@ export function createTrafficCheckPost({
   siteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim() || 'https://hizliulasim.com',
   vercelProduction = trafficCheckEnabled(),
   verificationTimeoutMs = 2_000,
-  fetchImpl = fetch,
+  fetchImpl = sendCmsRequest,
 }: TrafficCheckDependencies) {
   const upstream = getAnalyticsUpstream(wpApi, 'traffic-check');
   const siteOrigin = URL.canParse(siteUrl) ? new URL(siteUrl).origin : undefined;
@@ -108,7 +109,7 @@ export function createTrafficCheckPost({
           'X-Hizliulasim-Analytics-Tab': tab,
           'X-Hizliulasim-Analytics-Verdict': verdict,
         },
-        signal: AbortSignal.timeout(4_000),
+        signal: AbortSignal.timeout(7_000),
         cache: 'no-store',
         credentials: 'omit',
         redirect: 'error',

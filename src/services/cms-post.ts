@@ -6,7 +6,7 @@ const delay = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, m
 
 function beforeConnect(error: unknown) {
   const cause = (error as { cause?: { code?: string; syscall?: string } })?.cause;
-  return cause?.code === 'UND_ERR_CONNECT_TIMEOUT' || cause?.code === 'EAI_AGAIN'
+  return cause?.code === 'CMS_BEFORE_WRITE' || cause?.code === 'UND_ERR_CONNECT_TIMEOUT' || cause?.code === 'EAI_AGAIN'
     || cause?.code === 'ECONNREFUSED' || (cause?.code === 'ETIMEDOUT' && cause.syscall === 'connect');
 }
 
@@ -29,7 +29,7 @@ function waitMs(attempt: number, response?: Response) {
 }
 
 export async function cmsPost(
-  url: URL, init: CmsPostInit, operation: CmsOperation, send: typeof fetch = fetch, pause = delay,
+  url: URL, init: CmsPostInit, operation: CmsOperation, send: (url: URL, init: CmsPostInit) => Promise<Response> = fetch, pause = delay,
 ): Promise<Response> {
   // Use one deadline for all attempts. Queue claims are leased and completion
   // writes are conditional on that lease. Never replay an actual web push.
@@ -41,7 +41,7 @@ export async function cmsPost(
       response = await send(url, init);
     } catch (error) {
       if (attempt >= 2 || init.signal.aborted || !beforeConnect(error)) {
-        if (process.env.VERCEL === '1') console.warn('cms-post', operation, init.signal.aborted ? 'deadline' : 'transport', attempt + 1);
+        if (process.env.VERCEL === '1') process.stderr.write(`cms-post ${operation} ${init.signal.aborted ? 'deadline' : 'transport'} ${attempt + 1}\n`);
         throw error;
       }
     }
@@ -52,8 +52,8 @@ export async function cmsPost(
     if (response && (wait === null || init.signal.aborted)) {
       if (process.env.VERCEL === '1' && response.status >= 500) {
         const type = response.headers.get('content-type') ?? '';
-        console.warn('cms-post', operation, response.status, type.includes('json') ? 'json' : type.includes('html') ? 'html' : 'other',
-          gatewayBusy(response) ? 'gateway' : 'upstream', attempt + 1);
+        const kind = type.includes('json') ? 'json' : type.includes('html') ? 'html' : 'other';
+        process.stderr.write(`cms-post ${operation} ${response.status} ${kind} ${gatewayBusy(response) ? 'gateway' : 'upstream'} ${attempt + 1}\n`);
       }
       return response;
     }
