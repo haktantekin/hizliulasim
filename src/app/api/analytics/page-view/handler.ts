@@ -1,3 +1,4 @@
+import { cmsPost } from '../../../../services/cms-post.ts';
 import { getAnonymousAnalyticsSecret } from '../../../../lib/anonymousAnalyticsSecret.ts';
 import { defaultAnalyticsApi, getAnalyticsUpstream } from '../upstream.ts';
 import { countryLogOnly, trafficCheckEnabled } from '../traffic-check/config.ts';
@@ -67,7 +68,7 @@ export function createAnalyticsPost(event: AnalyticsEvent, {
       const activity = await readActivity(request, event);
       if (!activity) return emptyResponse(400);
       try {
-        const result = await fetchImpl(upstream, {
+        const result = await cmsPost(upstream, {
           method: 'POST',
           headers: { 'X-Hizliulasim-Analytics-Key': secret, 'Content-Type': 'application/json' },
           body: JSON.stringify(activity),
@@ -77,7 +78,7 @@ export function createAnalyticsPost(event: AnalyticsEvent, {
           referrerPolicy: 'no-referrer',
           // Leave a second for transport before the client deadline and the next 10s batch.
           signal: AbortSignal.timeout(8_000),
-        });
+        }, 'analytics', fetchImpl);
         return emptyResponse(result.status === 204 ? 204 : 502);
       } catch {
         return emptyResponse(502);
@@ -123,7 +124,7 @@ export function createAnalyticsPost(event: AnalyticsEvent, {
       if (path) headers['X-Hizliulasim-Analytics-Network'] = analyticsNetwork(request.headers, secret);
     }
     try {
-      const result = await fetchImpl(upstream, {
+      const result = await cmsPost(upstream, {
         method: 'POST',
         headers,
         cache: 'no-store',
@@ -131,7 +132,7 @@ export function createAnalyticsPost(event: AnalyticsEvent, {
         redirect: 'error',
         referrerPolicy: 'no-referrer',
         signal: AbortSignal.timeout(5_000),
-      });
+      }, 'analytics', fetchImpl);
       if (result.status !== 204) return emptyResponse(502);
       const response = emptyResponse(204);
       if (logOnly || result.headers.get(EVENTS_HEADER) === 'omit') {

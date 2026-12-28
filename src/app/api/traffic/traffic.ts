@@ -1,0 +1,106 @@
+const TRAFFIC_CURRENT_API =
+  'https://api.ibb.gov.tr/tkmservices/api/TrafficData/v1/TrafficIndex';
+const TRAFFIC_HISTORY_API =
+  'https://api.ibb.gov.tr/tkmservices/api/TrafficData/v1/TrafficIndexHistory/24/H';
+
+function parseXmlValue(xml: string, tag: string): string {
+  const match = xml.match(new RegExp(`<${tag}>([^<]*)</${tag}>`));
+  return match ? match[1] : '';
+}
+
+function parseArrayItems(xml: string): { index: number; date: string }[] {
+  const items: { index: number; date: string }[] = [];
+  const regex =
+    /<ResponseTrafficIndexHistory>[\s\S]*?<TrafficIndex>(\d+)<\/TrafficIndex>[\s\S]*?<TrafficIndexDate>([^<]*)<\/TrafficIndexDate>[\s\S]*?<\/ResponseTrafficIndexHistory>/g;
+  let m: RegExpExecArray | null;
+  while ((m = regex.exec(xml)) !== null) {
+    items.push({ index: Number(m[1]), date: m[2] });
+  }
+  return items;
+}
+
+function numericIndex(value: unknown) {
+  return typeof value === 'number' || (typeof value === 'string' && value.trim()) ? Number(value) : NaN;
+}
+
+function parseCurrentIndex(xml: string): number {
+  const result = Number(parseXmlValue(xml, 'Result') || NaN);
+  if (Number.isFinite(result) && result >= 0) return result;
+
+  const trafficIndex = Number(parseXmlValue(xml, 'TrafficIndex') || NaN);
+  if (Number.isFinite(trafficIndex) && trafficIndex >= 0) return trafficIndex;
+
+  return NaN;
+}
+
+function parseCurrentPayload(payload: string): number {
+  try {
+    const json = JSON.parse(payload) as { Result?: number; TrafficIndex?: number };
+    const fromResult = numericIndex(json?.Result);
+    if (Number.isFinite(fromResult) && fromResult >= 0) return fromResult;
+
+    const fromTrafficIndex = numericIndex(json?.TrafficIndex);
+    if (Number.isFinite(fromTrafficIndex) && fromTrafficIndex >= 0) return fromTrafficIndex;
+  } catch {
+    // Not JSON, continue with XML parser fallback.
+  }
+
+  return parseCurrentIndex(payload);
+}
+
+function parseHistoryPayload(payload: string): { index: number; date: string }[] {
+  try {
+    const json = JSON.parse(payload) as Array<{ TrafficIndex?: number; TrafficIndexDate?: string }>;
+    if (Array.isArray(json)) {
+      return json
+        .map(item => ({
+          index: numericIndex(item?.TrafficIndex),
+          date: typeof item?.TrafficIndexDate === 'string' ? item.TrafficIndexDate : '',
+        }))
+        .filter(item => indexValid(item.index) && item.date);
+    }
+  } catch {
+    // Not JSON, continue with XML parser fallback.
+  }
+
+  return parseArrayItems(payload);
+}
+
+
+function indexValid(index: number) {
+  return Number.isFinite(index) && index >= 0 && index <= 100;
+}
+
+function timestamp(value: string) {
+  // İBB's hourly values have no offset and use Istanbul local time.
+  return Date.parse(/(?:Z|[+-]\d\d:\d\d)$/i.test(value) ? value : value + '+03:00');
+}
+
+async function read(url: string, send: typeof fetch) {
+  const response = await send(url, {
+    headers: { Accept: 'application/xml, application/json' }, cache: 'no-store',
+    redirect: 'error', signal: AbortSignal.timeout(4200),
+  });
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new Error('HTTP ' + response.status);
+  }
+  return response.text();
+}
+
+export async function readTraffic(send: typeof fetch = fetch, now = Date.now()) {
+  const [current, hourly] = await Promise.allSettled([
+    read(TRAFFIC_CURRENT_API, send).then(parseCurrentPayload),
+    read(TRAFFIC_HISTORY_API, send).then(parseHistoryPayload),
+  ]);
+  const history = (hourly.status === 'fulfilled' ? hourly.value : [])
+    .filter(row => indexValid(row.index) && timestamp(row.date) <= now + 60_000 && timestamp(row.date) >= now - 25 * 3_600_000)
+    .sort((a, b) => timestamp(b.date) - timestamp(a.date));
+  if (current.status === 'fulfilled' && indexValid(current.value)) {
+    return { index: current.value, date: new Date(now).toISOString(), history, source: 'current' };
+  }
+  if (history[0] && now - timestamp(history[0].date) <= 90 * 60_000) {
+    return { ...history[0], history, source: 'hourly' };
+  }
+  return null;
+}

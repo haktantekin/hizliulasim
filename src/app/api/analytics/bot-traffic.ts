@@ -1,3 +1,4 @@
+import { cmsPost } from '../../../services/cms-post.ts';
 import { isAgentPage } from '../../../lib/agentPaths.ts';
 import { getAnonymousAnalyticsSecret } from '../../../lib/anonymousAnalyticsSecret.ts';
 import { getAnalyticsPublicPath } from './page-view/path.ts';
@@ -35,7 +36,7 @@ export function createBotReporter({
       || new URL(request.url).searchParams.has('_rsc')) return null;
 
     // Never relay visitor headers, identifiers, query parameters or the raw user agent.
-    return fetchImpl(endpoint, {
+    return cmsPost(endpoint, {
       method: 'POST',
       headers: {
         'X-Hizliulasim-Analytics-Key': secret,
@@ -48,7 +49,7 @@ export function createBotReporter({
       credentials: 'omit',
       redirect: 'error',
       referrerPolicy: 'no-referrer',
-    }).then(() => {}, () => {
+    }, 'analytics', fetchImpl).then(() => {}, () => {
       // Best effort only. A reporting failure cannot affect the page or create a visitor.
     });
   };

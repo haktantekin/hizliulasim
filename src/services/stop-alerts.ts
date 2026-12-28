@@ -1,3 +1,4 @@
+import { cmsPost } from './cms-post.ts';
 import { createHash, createHmac } from 'node:crypto';
 import type { PushSubscription } from 'web-push';
 
@@ -58,12 +59,13 @@ export async function alertStore<T>(data: object, token?: string): Promise<T> {
   }
   const body = JSON.stringify({ ...data, issuedAt: Date.now() });
   const signature = createHmac('sha256', secret).update(body).digest('hex');
-  const response = await fetch(url, {
+  const queue = 'action' in data && (data.action === 'claim' || data.action === 'finish');
+  const response = await cmsPost(url, {
     method: 'POST', redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(7000),
     headers: { 'Content-Type': 'application/json', 'X-HU-Stop-Signature': signature,
       ...(token && { Authorization: 'Bearer ' + token }) },
     body,
-  });
+  }, queue ? 'queue' : 'alerts');
   if (!response.ok) throw new AlertServiceError(response.status);
   return response.json();
 }

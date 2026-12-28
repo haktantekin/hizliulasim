@@ -13,17 +13,22 @@ export async function GET(request: Request) {
   }
   const vapidDetails = pushSettings();
   if (!vapidDetails) return new Response(null, { status: 503 });
+  let stage = 'claim';
   try {
     const { jobs, lease } = await alertStore<{ jobs: AlertJob[]; lease: string }>({ action: 'claim' });
+    stage = 'dispatch';
     const { results, stats } = await dispatchStopAlerts(jobs, {
       load: fetchIettStopArrivals,
       send: (sub, message, TTL) => sendNotification(sub, JSON.stringify(message), {
         vapidDetails, TTL, timeout: 5000, urgency: 'high',
       }),
     });
+    stage = 'finish';
     if (results.length) await alertStore({ action: 'finish', lease, results });
+    if (jobs.length) console.info('stop-alerts', { jobs: jobs.length, ...stats });
     return Response.json(stats, { headers: { 'Cache-Control': 'no-store' } });
   } catch {
+    console.warn('stop-alerts failed', stage);
     return new Response(null, { status: 503 });
   }
 }

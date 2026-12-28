@@ -1,3 +1,4 @@
+import { cmsPost } from '../../../../services/cms-post.ts';
 import type { checkBotId } from 'botid/server';
 import { getAnonymousAnalyticsSecret } from '../../../../lib/anonymousAnalyticsSecret.ts';
 import { defaultAnalyticsApi, getAnalyticsUpstream } from '../upstream.ts';
@@ -100,7 +101,7 @@ export function createTrafficCheckPost({
     const verdict = request.headers.get('x-is-human')?.trim()
       ? await verifyBasic(checkBotId, verificationTimeoutMs) : 'unavailable';
     try {
-      await fetchImpl(upstream, {
+      await cmsPost(upstream, {
         method: 'POST',
         headers: {
           'X-Hizliulasim-Analytics-Key': secret,
@@ -112,7 +113,7 @@ export function createTrafficCheckPost({
         credentials: 'omit',
         redirect: 'error',
         referrerPolicy: 'no-referrer',
-      });
+      }, 'analytics', fetchImpl);
     } catch {
       // An observation must never retry the page view or affect access to the site.
     }
