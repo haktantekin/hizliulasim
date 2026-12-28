@@ -35,6 +35,8 @@ const nextConfig: NextConfig = {
     '/api/transit/nearby-departures(?!/)': stopAssets,
     '/otobus-duraklari/\\[durakSlug\\]': stopAssets,
     '/api/cron/stop-hours': stopAssets,
+    '/api/iett/hatlar': stopAssets,
+    '/api/iett/durak-detay': stopAssets,
     '/otobus-hatlari/\\[hatKodu\\]': ['./src/data/regional/*.json.gz'],
     '/api/bolgesel/*/*': ['./src/data/regional/*.json.gz'],
     '/api/bolgesel/*': ['./src/data/regional/*.json.gz'],

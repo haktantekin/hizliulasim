@@ -1,3 +1,5 @@
+import { gatewayRetryMs } from '../../../services/cms-post.ts';
+
 const TRAFFIC_CURRENT_API =
   'https://api.ibb.gov.tr/tkmservices/api/TrafficData/v1/TrafficIndex';
 const TRAFFIC_HISTORY_API =
@@ -110,13 +112,16 @@ function selectIndex(index: number, observed: number, rows: ReturnType<typeof pa
 
 const trafficCache = 'https://cms.hizliulasim.com/wp-json/hizliulasim/v1/traffic-index';
 
-export async function trafficSnapshot(send: typeof fetch = fetch, now = Date.now()) {
+export async function trafficSnapshot(send: typeof fetch = fetch, now = Date.now(),
+  pause = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))) {
   // İBB is reachable from the CMS when direct requests from Frankfurt time out.
   // Retry only this public read. The route's CDN cache absorbs normal demand.
   // The host's page cache can keep a REST URL past its HTTP max-age.
   // All readers in one five-minute window share the same cache entry.
   const url = new URL(trafficCache);
   url.searchParams.set('window', String(Math.floor(now / 300_000)));
+  const started = Date.now();
+  let direct: ReturnType<typeof readTraffic> | undefined;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const response = await send(url, {
@@ -125,7 +130,17 @@ export async function trafficSnapshot(send: typeof fetch = fetch, now = Date.now
       });
       if (!response.ok) {
         await response.body?.cancel();
-        if (response.status < 500 || response.headers.has('retry-after')) break;
+        if (response.status < 500 || attempt) break;
+        const delay = gatewayRetryMs(response.headers.get('retry-after'));
+        if (delay === null || Date.now() - started + delay > 9500) break;
+        if (delay > 0) {
+          // Try İBB while the host cools down. Do not delay a direct success.
+          const retryAt = Date.now() + delay + 150;
+          direct = readTraffic(send, now);
+          const result = await direct;
+          if (result) return result;
+          await pause(Math.max(0, retryAt - Date.now()));
+        }
         continue;
       }
       const data = await response.json();
@@ -137,5 +152,5 @@ export async function trafficSnapshot(send: typeof fetch = fetch, now = Date.now
       // An interrupted cache read is safe to repeat.
     }
   }
-  return readTraffic(send, now);
+  return direct ?? readTraffic(send, now);
 }

@@ -77,8 +77,8 @@ export function createAnalyticsPost(event: AnalyticsEvent, {
           credentials: 'omit',
           redirect: 'error',
           referrerPolicy: 'no-referrer',
-          // Leave a second for transport before the client deadline and the next 10s batch.
-          signal: AbortSignal.timeout(8_000),
+          // Allow one gateway cooldown within the ten-second batch interval.
+          signal: AbortSignal.timeout(9_000),
         }, 'analytics', fetchImpl);
         return emptyResponse(result.status === 204 ? 204 : 502);
       } catch {

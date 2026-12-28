@@ -1,9 +1,13 @@
 import { NextResponse } from 'next/server';
 import { getStaticRouteStops, iettStaticResponseHeaders } from '@/services/iett-static';
 import { iettStaticErrorResponse } from '../static-response';
+import { cacheCatalog } from '../catalog-cache';
+import { normalizeIettStaticCode } from '@/lib/iett-static/contracts';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+
+const stops = cacheCatalog('stops', getStaticRouteStops);
 
 export async function GET(request: Request) {
   try {
@@ -17,7 +21,8 @@ export async function GET(request: Request) {
       );
     }
 
-    const result = await getStaticRouteStops(hatKodu);
+    const code = normalizeIettStaticCode(hatKodu);
+    const result = code ? await stops(code) : await getStaticRouteStops(hatKodu);
     return NextResponse.json(result.data, { headers: iettStaticResponseHeaders(result.metadata) });
   } catch (error) {
     const unavailable = iettStaticErrorResponse(error);

@@ -27,7 +27,7 @@ export function createBotRelay({
       || !timingSafeEqual(Buffer.from(proof), Buffer.from(botProof(secret, bot, path, time)))) return reply(403);
     try {
       const response = await cmsPost(endpoint, {
-        method: 'POST', headers: botCmsHeaders(secret, bot, path), signal: AbortSignal.timeout(8500),
+        method: 'POST', headers: botCmsHeaders(secret, bot, path), signal: AbortSignal.timeout(9500),
         cache: 'no-store', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer',
       }, 'analytics', send);
       return reply(response.status === 204 ? 204 : 502);

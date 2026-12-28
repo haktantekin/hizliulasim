@@ -20,12 +20,19 @@ function gatewayBusy(response: Response) {
     && !response.headers.has('x-litespeed-cache-control');
 }
 
+export function gatewayRetryMs(retry: string | null, now = Date.now()) {
+  if (!retry) return 0;
+  const ms = /^\d+$/.test(retry) ? Number(retry) * 1000 : Date.parse(retry) - now;
+  // The production gateway asks clients to wait six seconds. Obey it once
+  // within the request deadline, with time left for a WordPress response.
+  return Number.isFinite(ms) && ms <= 6500 ? Math.max(0, ms) : null;
+}
+
 function waitMs(attempt: number, response?: Response) {
   const backoff = [180, 420, 950][attempt] + Math.floor(Math.random() * 130);
-  const retry = response?.headers.get('retry-after');
-  if (!retry) return backoff;
-  const ms = /^\d+$/.test(retry) ? Number(retry) * 1000 : Date.parse(retry) - Date.now();
-  return Number.isFinite(ms) && ms <= 1800 ? Math.max(ms, backoff) : null;
+  const ms = gatewayRetryMs(response?.headers.get('retry-after') ?? null);
+  if (ms === null) return null;
+  return ms > 1800 ? ms + Math.floor(Math.random() * 200) : Math.max(ms, backoff);
 }
 
 export async function cmsPost(
@@ -34,6 +41,7 @@ export async function cmsPost(
   // Use one deadline for all attempts. Queue claims are leased and completion
   // writes are conditional on that lease. Never replay an actual web push.
   const queue = operation === 'queue';
+  const started = Date.now();
   for (let attempt = 0; ; attempt++) {
     init.signal.throwIfAborted();
     let response: Response | undefined;
@@ -49,7 +57,7 @@ export async function cmsPost(
     const repeatable = !response || gatewayBusy(response)
       || (queue && (response.status === 502 || response.status === 503 || response.status === 504));
     const wait = repeatable && attempt < (queue ? 3 : 2) ? waitMs(attempt, response) : null;
-    if (response && (wait === null || init.signal.aborted)) {
+    if (response && (wait === null || Date.now() - started + wait > 7000 || init.signal.aborted)) {
       if (process.env.VERCEL === '1' && response.status >= 500) {
         const type = response.headers.get('content-type') ?? '';
         const kind = type.includes('json') ? 'json' : type.includes('html') ? 'html' : 'other';

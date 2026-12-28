@@ -45,6 +45,25 @@ test('CMS cache retries a refused read and preserves observation time', async ()
   assert.equal(result?.date, new Date(now - 12000).toISOString());
 });
 
+test('a gateway cooldown allows direct recovery or one delayed retry, never simultaneous CMS reads', async () => {
+  for (const available of [true, false]) {
+    let attempts = 0;
+    const delays: number[] = [];
+    const result = await trafficSnapshot(async url => {
+      if (String(url).includes('cms.hizliulasim')) {
+        if (++attempts === 1) return new Response(null, { status: 503, headers: { 'retry-after': '6' } });
+        return Response.json({ current: 48, at: now / 1000, history: [] });
+      }
+      if (available && String(url).endsWith('Index')) return new Response('<Result>52</Result>');
+      return unavailable();
+    }, now, async ms => { delays.push(ms); });
+    assert.equal(result?.index, available ? 52 : 48);
+    assert.equal(attempts, available ? 1 : 2);
+    assert.equal(delays.length, available ? 0 : 1);
+    if (!available) assert.ok(delays[0] >= 5800 && delays[0] <= 6150);
+  }
+});
+
 test('stale CMS data does not suppress direct İBB recovery', async () => {
   const result = await trafficSnapshot(async url => String(url).includes('cms.hizliulasim')
     ? Response.json({ current: 32, at: now / 1000 - 1800, history: [] })

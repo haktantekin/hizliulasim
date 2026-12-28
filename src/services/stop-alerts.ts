@@ -62,7 +62,7 @@ export async function alertStore<T>(data: object, token?: string): Promise<T> {
   const signature = createHmac('sha256', secret).update(body).digest('hex');
   const queue = 'action' in data && (data.action === 'claim' || data.action === 'finish');
   const response = await cmsPost(url, {
-    method: 'POST', redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(queue ? 9000 : 7000),
+    method: 'POST', redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(queue ? 10_000 : 9000),
     headers: { 'Content-Type': 'application/json', 'X-HU-Stop-Signature': signature,
       ...(token && { Authorization: 'Bearer ' + token }) },
     body,

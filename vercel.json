@@ -11,8 +11,10 @@
   ],
   "functions": {
     "src/app/api/analytics/*/route.ts": { "regions": ["fra1"] },
+    "src/app/api/iett/hatlar/route.ts": { "regions": ["fra1"] },
+    "src/app/api/iett/durak-detay/route.ts": { "regions": ["fra1"] },
     "src/app/api/traffic/route.ts": { "regions": ["fra1"], "maxDuration": 15 },
-    "src/app/api/auth/stop-alerts/route.ts": { "regions": ["fra1"], "maxDuration": 20 },
+    "src/app/api/auth/stop-alerts/route.ts": { "regions": ["fra1"], "maxDuration": 35 },
     "src/app/api/cron/stop-alerts/route.ts": { "regions": ["fra1"], "maxDuration": 60 },
     "src/app/api/metro/ekipman/route.ts": {
       "regions": ["fra1"],

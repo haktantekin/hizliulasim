@@ -109,7 +109,7 @@ export function createTrafficCheckPost({
           'X-Hizliulasim-Analytics-Tab': tab,
           'X-Hizliulasim-Analytics-Verdict': verdict,
         },
-        signal: AbortSignal.timeout(7_000),
+        signal: AbortSignal.timeout(9_000),
         cache: 'no-store',
         credentials: 'omit',
         redirect: 'error',

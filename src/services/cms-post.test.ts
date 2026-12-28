@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { cmsPost } from './cms-post.ts';
+import { cmsPost, gatewayRetryMs } from './cms-post.ts';
 
 const url = new URL('https://cms.example.com/wp-json/test');
 const init = { method: 'POST' as const, body: 'example', signal: new AbortController().signal };
@@ -16,6 +16,21 @@ test('one logical write after explicit hosting gateway refusal', async t => {
   assert.equal((await cmsPost(url, init, 'analytics', fn, pause)).status, 204);
   assert.equal(fn.mock.callCount(), 2);
   assert.equal(fn.mock.calls[0].arguments[1]?.body, fn.mock.calls[1].arguments[1]?.body);
+});
+
+test('respect the six-second CMS cooldown for a gateway refusal without repeating accepted writes', async t => {
+  for (const operation of ['analytics', 'queue', 'alerts'] as const) {
+    const send = t.mock.fn<typeof fetch>(async () => new Response(null, { status: 204 }));
+    send.mock.mockImplementationOnce(async () => rejected({ 'retry-after': '6' }));
+    const waits: number[] = [];
+    const response = await cmsPost(url, init, operation, send, async ms => { waits.push(ms); });
+    assert.equal(response.status, 204);
+    assert.equal(waits.length, 1);
+    assert.ok(waits[0] >= 6000 && waits[0] < 6200);
+    assert.equal(send.mock.callCount(), 2);
+  }
+  assert.equal(gatewayRetryMs('Mon, 28 Dec 2026 12:20:06 GMT', Date.parse('2026-12-28T12:20:00Z')), 6000);
+  assert.equal(gatewayRetryMs('bad-date'), null);
 });
 
 test('no replay of ambiguous analytics responses or long Retry-After', async t => {

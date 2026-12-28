@@ -99,7 +99,7 @@ export function createTrafficObserver({
         referrerPolicy: 'no-referrer',
         cache: 'no-store',
         redirect: 'error',
-        signal: AbortSignal.timeout(8_000),
+        signal: AbortSignal.timeout(12_000),
       });
       complete(result.status === 204 && result.headers.get('X-Hizliulasim-Analytics-Events') === 'omit');
     } catch {
