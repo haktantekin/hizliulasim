@@ -1,3 +1,4 @@
+import { createBotRelay } from '../bot/handler.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createAnalyticsPost, createPageViewPost } from './handler.ts';
@@ -494,4 +495,29 @@ test('hides upstream errors and makes no repeat count attempt', async (t) => {
   assert.equal(result.status, 502);
   assert.equal(await result.text(), '');
   assert.equal(fetchImpl.mock.callCount(), 1);
+});
+
+test('production proxy routes signed bot events to Frankfurt without forwarding user headers or secrets', async t => {
+  const proxy = t.mock.fn<typeof fetch>(async () => new Response(null, { status: 204 }));
+  const send = t.mock.fn<typeof fetch>(async () => new Response(null, { status: 204 }));
+  const report = createBotReporter({ ...config, relay: true, fetchImpl: proxy });
+  const path = '/otobus-hatlari/89m';
+  await report(new Request('https://untrusted.example' + path + '?private', {
+    headers: { 'User-Agent': 'Googlebot/2.1', Cookie: 'private', Authorization: 'secret', 'X-HU-Bot': 'other' },
+  }), path);
+  assert.equal(proxy.mock.callCount(), 1);
+  const [url, init] = proxy.mock.calls[0].arguments;
+  assert.equal(String(url), 'https://hizliulasim.com/api/analytics/bot');
+  const headers = new Headers(init?.headers);
+  assert.deepEqual([...headers.keys()], ['x-hu-bot', 'x-hu-path', 'x-hu-proof', 'x-hu-time']);
+  assert.equal(headers.get('x-hu-bot'), 'googlebot');
+  assert.equal(headers.get('x-hu-path'), path);
+  const post = createBotRelay({ ...config, send });
+  const submit = () => new Request(String(url), { method: 'POST', headers });
+  assert.equal((await post(submit())).status, 204);
+  assert.equal(String(send.mock.calls[0].arguments[0]), 'https://cms.example.com/wp-json/hizliulasim/v1/analytics/bot');
+  assert.equal((await createBotRelay({ ...config, send, now: () => Date.now() + 61000 })(submit())).status, 403);
+  headers.set('x-hu-path', '/');
+  assert.equal((await post(submit())).status, 403);
+  assert.equal(send.mock.callCount(), 1);
 });
