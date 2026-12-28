@@ -28,7 +28,7 @@ async function run() {
   const supportsSystemCa = process.allowedNodeEnvironmentFlags.has('--use-system-ca');
   if (command === 'build') {
     // Keep the checked-in ranges for offline builds and transient feed failures.
-    if (process.env.VERCEL === '1') {
+    if (process.env.VERCEL === '1' || process.env.HU_EDGE_PROVIDER === 'cloudflare-tunnel') {
       const ranges = fileURLToPath(new URL('./build-analytics-networks.mjs', import.meta.url));
       await new Promise(done => {
         execFile(process.execPath, [ranges], { timeout: 15000, windowsHide: true }, error => {

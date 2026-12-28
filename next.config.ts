@@ -67,6 +67,7 @@ const nextConfig: NextConfig = {
     minimumCacheTTL: 31536000, // 1 year
   },
   experimental: {
+    ...(process.env.HU_BUILD_ON_VDS === '1' ? { cpus: 2 } : {}),
     turbopackChunking: {
       generateComponentChunks: true,
       priorityRoutes: [

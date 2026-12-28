@@ -11,6 +11,7 @@ export async function POST(request: NextRequest) {
     configuredSecret: process.env.REVALIDATION_SECRET ?? '',
     providedSecret,
     deployHookUrl: process.env.VERCEL_DEPLOY_HOOK_URL ?? '',
+    rebuildDirectory: process.env.HU_REBUILD_DIR,
   });
 
   return NextResponse.json(result.body, { status: result.status });

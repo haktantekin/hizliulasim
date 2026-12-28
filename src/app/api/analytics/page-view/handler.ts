@@ -1,5 +1,6 @@
 import { sendCmsRequest } from '../../../../services/cms-connection.ts';
 import { cmsPost } from '../../../../services/cms-post.ts';
+import { edgeCountry, trustedEdge } from '../../../../lib/requestEdge.ts';
 import { getAnonymousAnalyticsSecret } from '../../../../lib/anonymousAnalyticsSecret.ts';
 import { defaultAnalyticsApi, getAnalyticsUpstream } from '../upstream.ts';
 import { countryLogOnly, trafficCheckEnabled } from '../traffic-check/config.ts';
@@ -37,7 +38,7 @@ export function createAnalyticsPost(event: AnalyticsEvent, {
   secret = getAnonymousAnalyticsSecret(),
   wpApi = defaultAnalyticsApi,
   siteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim() || 'https://hizliulasim.com',
-  vercelRuntime = process.env.VERCEL === '1',
+  vercelRuntime = trustedEdge(),
   observeTraffic = trafficCheckEnabled(),
   fetchImpl = sendCmsRequest,
 }: AnalyticsDependencies = {}) {
@@ -120,7 +121,7 @@ export function createAnalyticsPost(event: AnalyticsEvent, {
       if (platform) headers['X-Hizliulasim-Analytics-Platform'] = platform;
     }
     if (event === 'page-view' && tabId !== null && vercelRuntime) {
-      const country = request.headers.get('x-vercel-ip-country');
+      const country = edgeCountry(request.headers);
       if (country !== null && /^[A-Z]{2}$/u.test(country)) headers[COUNTRY_HEADER] = country;
       if (path) headers['X-Hizliulasim-Analytics-Network'] = analyticsNetwork(request.headers, secret);
     }

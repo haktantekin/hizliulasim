@@ -1,6 +1,28 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import test from 'node:test';
+import { mkdtemp, readdir, rmdir, unlink } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { triggerRedirectDeploy } from './redirectDeploy.ts';
+
+test('only a signed CMS request may queue a rebuild, with no duplicate jobs or Vercel requests', async t => {
+  const rebuildDirectory = await mkdtemp(join(tmpdir(), 'hu-redirect-'));
+  t.after(async () => {
+    await unlink(join(rebuildDirectory, 'redirects.pending'));
+    await rmdir(rebuildDirectory);
+  });
+  const config = {
+    rebuildDirectory, configuredSecret: 'test', deployHookUrl: '', providedSecret: 'test',
+    fetchImpl: async () => { throw new Error('Unexpected Vercel call'); },
+  };
+  assert.equal((await triggerRedirectDeploy({ ...config, providedSecret: '' })).status, 401);
+  assert.deepEqual(await readdir(rebuildDirectory), []);
+  assert.equal((await triggerRedirectDeploy(config)).status, 202);
+  assert.equal((await triggerRedirectDeploy(config)).status, 202);
+  assert.deepEqual(await readdir(rebuildDirectory), ['redirects.pending']);
+  assert.equal((await triggerRedirectDeploy({ ...config, rebuildDirectory: join(rebuildDirectory, 'missing') })).status, 503);
+});
 
 const require = createRequire(import.meta.url);
 const {

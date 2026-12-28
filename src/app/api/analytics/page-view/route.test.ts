@@ -19,6 +19,47 @@ const config = {
   observeTraffic: false,
 };
 
+test('private Cloudflare origin preserves excluded countries and crawler reports without requesting BotID', async t => {
+  const old = { ...process.env };
+  t.after(() => { process.env = old; });
+  delete process.env.VERCEL;
+  process.env.HU_EDGE_PROVIDER = 'cloudflare-tunnel';
+  const records: Headers[] = [];
+  const deps = {
+    siteUrl, wpApi: config.wpApi, secret: config.secret,
+    fetchImpl: async (_input: RequestInfo | URL, init?: RequestInit) => {
+      records.push(new Headers(init?.headers));
+      return new Response(null, { status: 204 });
+    },
+  };
+  const post = createPageViewPost(deps);
+  const headers = {
+    Origin: siteUrl, [tabHeader]: tabId, [pathHeader]: '/otobus-hatlari/89m',
+    'x-vercel-ip-country': 'US', 'x-vercel-forwarded-for': '66.249.66.1',
+    'cf-connecting-ip': '192.0.2.50', 'cf-ipcountry': 'TR',
+  };
+  const normal = await post(request({ headers }));
+  assert.equal(normal.status, 204);
+  assert.equal(normal.headers.get('X-Hizliulasim-Analytics-Check'), null);
+  assert.equal(records[0].get('X-Hizliulasim-Analytics-Country'), 'TR');
+  assert.equal(records[0].get(pathHeader), headers[pathHeader]);
+  assert.equal(records[0].has('cf-connecting-ip'), false);
+  for (const country of ['HK', 'SG', 'US']) {
+    const response = await post(request({ headers: { ...headers, 'cf-ipcountry': country } }));
+    assert.equal(response.headers.get('X-Hizliulasim-Analytics-Events'), 'omit');
+    assert.equal(records.at(-1)?.get('X-Hizliulasim-Analytics-Country'), country);
+    assert.equal(records.at(-1)?.has(pathHeader), false);
+  }
+  const google = { ...headers, 'cf-connecting-ip': '66.249.66.1' };
+  await post(request({ headers: google }));
+  assert.equal(records.length, 4);
+  await createBotReporter(deps)(new Request(siteUrl, { headers: google }), '/otobus-hatlari/89m');
+  assert.equal(records[4].get('X-Hizliulasim-Analytics-Bot'), 'google');
+  process.env.VERCEL = '1';
+  await post(request({ headers }));
+  assert.equal(records.length, 5);
+});
+
 function request({ url = route, body, headers }: { url?: string; body?: string; headers?: HeadersInit } = {}) {
   return new Request(url, {
     method: 'POST',

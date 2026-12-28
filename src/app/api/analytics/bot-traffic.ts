@@ -1,5 +1,6 @@
 import { cmsPost } from '../../../services/cms-post.ts';
 import { createHmac } from 'node:crypto';
+import { trustedEdge } from '../../../lib/requestEdge.ts';
 import { publicOrigin, isAgentPage } from '../../../lib/agentPaths.ts';
 import { getAnonymousAnalyticsSecret } from '../../../lib/anonymousAnalyticsSecret.ts';
 import { getAnalyticsPublicPath } from './page-view/path.ts';
@@ -30,7 +31,7 @@ export function botProof(secret: string, bot: string, path: string, time: string
 export function createBotReporter({
   secret = getAnonymousAnalyticsSecret(),
   wpApi = defaultAnalyticsApi,
-  vercelRuntime = process.env.VERCEL === '1',
+  vercelRuntime = trustedEdge(),
   relay = process.env.VERCEL_ENV === 'production' && process.env.VERCEL_REGION !== 'fra1',
   fetchImpl = fetch,
 } = {}) {

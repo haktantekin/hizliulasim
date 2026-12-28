@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import nodemailer from 'nodemailer';
+import { cloudflareOrigin, edgeAddress } from '../../../lib/requestEdge.ts';
 
 const MAX_BODY_LENGTH = 12_000;
 const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
@@ -126,7 +127,7 @@ function getCookie(request: Request, name: string): string {
 }
 
 function getDefaultClientKey(request: Request): string {
-  const forwarded = request.headers.get('x-vercel-forwarded-for')
+  const forwarded = cloudflareOrigin() ? edgeAddress(request.headers) : request.headers.get('x-vercel-forwarded-for')
     || request.headers.get('x-forwarded-for')
     || request.headers.get('x-real-ip')
     || 'unknown';

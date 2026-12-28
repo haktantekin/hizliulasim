@@ -1,3 +1,6 @@
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
 export type RedirectDeployResult = {
   status: number;
   body: {
@@ -11,6 +14,7 @@ type RedirectDeployOptions = {
   configuredSecret: string;
   providedSecret: string;
   deployHookUrl: string;
+  rebuildDirectory?: string;
   fetchImpl?: typeof fetch;
 };
 
@@ -37,6 +41,19 @@ export async function triggerRedirectDeploy(
       status: 401,
       body: { accepted: false, message: 'Invalid authorization.' },
     };
+  }
+
+  // The server checks for this marker at its next Git poll. Never accept a
+  // filename, command or branch from the inbound CMS request.
+  if (options.rebuildDirectory) {
+    try {
+      await writeFile(join(options.rebuildDirectory, 'redirects.pending'), '', { flag: 'wx', mode: 0o600 });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {
+        return { status: 503, body: { accepted: false, message: 'Deployment queue unavailable.' } };
+      }
+    }
+    return { status: 202, body: { accepted: true, message: 'Redirect deployment queued.' } };
   }
 
   if (!isValidVercelDeployHook(options.deployHookUrl)) {

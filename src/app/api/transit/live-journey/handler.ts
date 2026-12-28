@@ -1,4 +1,5 @@
 import { createHash, createHmac, randomBytes } from 'node:crypto';
+import { edgeAddress, trustedEdge } from '../../../../lib/requestEdge.ts';
 import { isLiveJourneyToken, parseLiveJourneySnapshot } from '../../../../lib/transit/live-journey.ts';
 import type { LiveJourneyStorage } from './storage.ts';
 
@@ -86,9 +87,7 @@ function createRateLimit() {
   const buckets = new Map<string, { count: number; resetAt: number }>();
   const salt = randomBytes(32);
   return (request: Request, now: number) => {
-    const address = process.env.VERCEL === '1'
-      ? request.headers.get('x-vercel-forwarded-for')?.split(',', 1)[0].trim().slice(0, 128)
-      : undefined;
+    const address = trustedEdge() ? edgeAddress(request.headers) : undefined;
     const key = createHmac('sha256', salt).update(address || 'unknown').digest('hex');
     const bucket = buckets.get(key);
     if (bucket && now < bucket.resetAt) {
