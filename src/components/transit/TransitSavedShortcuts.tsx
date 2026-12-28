@@ -1,5 +1,6 @@
 'use client';
 
+import StopAlertButton from '@/components/transit/StopAlertButton';
 import { Briefcase, BusFront, House, Navigation, Pencil, Plus, Star, Trash2, X } from 'lucide-react';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import type { SavedTransit, SavedTransitStop, TransitShortcut } from '@/lib/transit/saved-transit';
@@ -132,6 +133,7 @@ export function TransitSavedPanel({
                         </span>
                         <Navigation aria-hidden="true" className="size-3.5 shrink-0" />
                       </button>
+                      <StopAlertButton stop={stop} />
                       <button type="button" aria-label={`${stopLabel} durağını favorilerden kaldır`} title="Favorilerden kaldır" disabled={isSaving}
                         onClick={() => {
                           onRemoveStop(stop);

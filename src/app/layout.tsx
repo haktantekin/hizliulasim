@@ -2,6 +2,7 @@ import { Suspense } from 'react';
 import type { Metadata, Viewport } from "next";
 import { Outfit } from "next/font/google";
 import '../styles/globals.css';
+import StopAlerts from '@/components/transit/StopAlerts';
 import QueryProvider from '../components/prodivers/QueryProvider';
 import ReduxProvider from '../components/providers/ReduxProvider';
 import { DrawerProvider } from '../components/providers/DrawerProvider';
@@ -123,6 +124,7 @@ export default function RootLayout({
               <div aria-hidden className="h-16" />
             </div>
             <BottomBar />
+            <StopAlerts />
             <Assistant analytics={analyticsEnabled} />
             {analyticsEnabled && <AnonymousPageView />}
             </DrawerProvider>

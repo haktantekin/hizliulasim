@@ -8,6 +8,7 @@ import {
   type AccountSavedTransitChange, type SavedTransit, type SavedTransitStop, type TransitShortcut,
 } from '@/lib/transit/saved-transit';
 import type { PlannerLocation } from '@/lib/transit/share-url';
+import { loadLocal, writeLocal } from '@/lib/transit/stop-alert-device';
 import { store } from '@/store';
 import { useAppSelector } from '@/store/hooks';
 
@@ -99,6 +100,12 @@ export function useSavedTransit(enabled = true) {
     const key = [...accountSavedTransitQueryKey, accountId];
     await queryClient.cancelQueries({ queryKey: key, exact: true });
     if (getAccountId() !== accountId) return false;
+    if (change.action === 'remove-stop') {
+      try {
+        const rows = loadLocal(accountId);
+        if (rows.length) writeLocal(accountId, rows.filter(row => 'code:' + row.rule.stopCode !== change.id));
+      } catch { /* Private storage may be disabled. */ }
+    }
     if (queryClient.getQueryState(key)) queryClient.setQueryData(key, records);
     return change.action !== 'save-stop' || records.stops.some(({ id }) => id === change.stop.id);
   }

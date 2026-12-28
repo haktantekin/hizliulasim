@@ -1,7 +1,8 @@
+import { disconnectPush } from '@/lib/transit/stop-alert-device';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { emitTransitActivity } from '@/lib/activityEvent';
 import { accountSavedTransitQueryKey } from '@/lib/transit/saved-transit';
-import { useAppDispatch } from '../store/hooks';
+import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { setUser, setFavorites, setPreferences, logout as logoutAction, setUserLoading } from '../store/slices/userSlice';
 import {
   loginUser,
@@ -107,11 +108,15 @@ export const useProfile = () => {
 };
 
 export const useLogout = () => {
+  const uid = useAppSelector(state => state.user.user?.id);
   const dispatch = useAppDispatch();
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: logoutUser,
+    mutationFn: async () => {
+      await disconnectPush(uid).catch(() => undefined);
+      return logoutUser();
+    },
     onSuccess: () => {
       dispatch(logoutAction());
       queryClient.removeQueries({ queryKey: ['profile'] });

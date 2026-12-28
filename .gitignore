@@ -147,3 +147,4 @@ skills-lock.json
 !src/app/api/transit/nearby-departures/scheduled-stop.test.ts
 !src/app/otobus-hatlari/ankara/\[hatKodu\]/egoDepartureGroups.test.ts
 !src/lib/transit/read-departure-board.test.ts
+!src/lib/transit/stop-alerts.test.ts

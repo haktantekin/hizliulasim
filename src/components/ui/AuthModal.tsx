@@ -12,7 +12,7 @@ interface AuthModalProps {
   stopFavorite?: {
     label: string;
     onSignedIn: (userId: number) => void;
-    onSaveOnDevice: () => void;
+    onSaveOnDevice?: () => void;
   };
 }
 
@@ -151,7 +151,7 @@ function AuthForm({ onClose, defaultTab = 'login', stopFavorite }: Omit<AuthModa
         {stopFavorite && (
           <div className="mx-5 mt-4 rounded-xl bg-blue-50 px-3 py-2.5 text-sm text-brand-dark-blue">
             <p className="font-semibold wrap-break-word">{stopFavorite.label}</p>
-            <p className="mt-0.5 text-xs leading-5">Giriş yaptığında bu durak hesabındaki favorilere eklenecek.</p>
+            <p className="mt-0.5 text-xs leading-5">{stopFavorite.onSaveOnDevice ? 'Giriş yaptığında bu durak hesabındaki favorilere eklenecek.' : 'Canlı bildirim için giriş yap. Durağı hesabına kaydedip hat seçimine geçeceğiz.'}</p>
           </div>
         )}
 
@@ -318,7 +318,7 @@ function AuthForm({ onClose, defaultTab = 'login', stopFavorite }: Omit<AuthModa
               <span>{tab === 'login' ? 'Giriş Yap' : 'Kayıt Ol'}</span>
             )}
           </button>
-          {stopFavorite && (
+          {stopFavorite?.onSaveOnDevice && (
             <button type="button" onClick={stopFavorite.onSaveOnDevice} disabled={isLoading}
               className="min-h-11 w-full rounded-xl border border-gray-200 text-sm font-semibold text-brand-dark-blue hover:bg-blue-50 disabled:opacity-50">
               Sadece bu cihazda kaydet

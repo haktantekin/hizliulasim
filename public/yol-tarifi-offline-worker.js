@@ -46,3 +46,24 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(navigateWithOfflineRoute(request));
   }
 });
+
+function isStopPath(url) {
+  return typeof url === 'string' && /^\/otobus-duraklari\/[a-z0-9-]+-\d{1,12}$/.test(url);
+}
+
+self.addEventListener('push', (event) => {
+  if (!event.data) return;
+  const message = event.data.json();
+  if (!isStopPath(message.url) || !(message.eta > Date.now())) return;
+  event.waitUntil(self.registration.showNotification(message.title, {
+    body: message.body, tag: message.tag, icon: '/apple-touch-icon.png',
+    data: { url: message.url },
+  }));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  const url = event.notification.data?.url;
+  if (!isStopPath(url)) return;
+  event.notification.close();
+  event.waitUntil(self.clients.openWindow(url));
+});

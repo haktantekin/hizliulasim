@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Star } from 'lucide-react';
+import StopAlertButton from './StopAlertButton';
 import AuthModal from '@/components/ui/AuthModal';
 import type { SavedTransitStop } from '@/lib/transit/saved-transit';
 import { useSavedTransit } from './useSavedTransit';
@@ -63,21 +64,24 @@ export function useStopFavorites(enabled: boolean, onRemoved?: () => void) {
     const prompt = !isAccount && !selected;
     const label = stop.stopCode ? `${stop.name} (${stop.stopCode})` : stop.name;
     return (
-      <button type="button" aria-label={`Favori durak ${label}`} aria-pressed={selected}
-        aria-haspopup={prompt ? 'dialog' : undefined}
-        aria-describedby={!error && failed === stop.id ? errorId : undefined}
-        title={selected ? 'Favorilerden çıkar' : 'Favorilere ekle'}
-        disabled={!ready || isSaving || busy}
-        onClick={event => {
-          if (prompt) {
-            trigger.current = event.currentTarget;
-            setFailed(null);
-            setPending(stop);
-          } else void change(stop, selected);
-        }}
-        className={`grid size-11 shrink-0 place-items-center text-brand-dark-blue hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-brand-soft-blue disabled:opacity-50 ${bordered ? 'rounded-xl border border-gray-200' : 'rounded-lg'}`}>
-        <Star aria-hidden="true" className={`size-5 ${selected ? 'fill-amber-400 text-amber-700' : ''}`} />
-      </button>
+      <>
+        <button type="button" aria-label={`Favori durak ${label}`} aria-pressed={selected}
+          aria-haspopup={prompt ? 'dialog' : undefined}
+          aria-describedby={!error && failed === stop.id ? errorId : undefined}
+          title={selected ? 'Favorilerden çıkar' : 'Favorilere ekle'}
+          disabled={!ready || isSaving || busy}
+          onClick={event => {
+            if (prompt) {
+              trigger.current = event.currentTarget;
+              setFailed(null);
+              setPending(stop);
+            } else void change(stop, selected);
+          }}
+          className={`grid size-11 shrink-0 place-items-center text-brand-dark-blue hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-brand-soft-blue disabled:opacity-50 ${bordered ? 'rounded-xl border border-gray-200' : 'rounded-lg'}`}>
+          <Star aria-hidden="true" className={`size-5 ${selected ? 'fill-amber-400 text-amber-700' : ''}`} />
+        </button>
+        {selected && <StopAlertButton stop={stop} />}
+      </>
     );
   }
 

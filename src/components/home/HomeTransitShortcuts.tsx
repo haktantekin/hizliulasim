@@ -1,5 +1,6 @@
 'use client';
 
+import StopAlertButton from '@/components/transit/StopAlertButton';
 import { Briefcase, BusFront, House, Navigation, Plus, Star, WifiOff } from 'lucide-react';
 import Link from 'next/link';
 import { useId, useRef, useState } from 'react';
@@ -123,6 +124,7 @@ export default function HomeTransitShortcuts({
                         {stop.stopCode && <span className="block text-xs text-gray-600">Durak {stop.stopCode}</span>}
                       </span>
                     </button>
+                    <StopAlertButton stop={stop} />
                     <a
                       href={buildTransitPlannerDestinationUrl(stop)}
                       aria-label={`${stopLabel(stop)} durağına yol tarifi`}

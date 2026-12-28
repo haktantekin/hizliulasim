@@ -23,7 +23,7 @@ export function createLiveArrivalsHandler({ verifySession, loadArrivals, now = D
     if (ongoing) return ongoing;
     if (pending.size >= 12) return { stopCode, status: 'unavailable' };
 
-    const reading = loadArrivals(stopCode).then<NearbyLiveStop, NearbyLiveStop>(
+    const reading = loadArrivals(stopCode, Infinity).then<NearbyLiveStop, NearbyLiveStop>(
       (result) => ({ stopCode, status: 'available', ...result }),
       () => ({ stopCode, status: 'unavailable' }),
     ).then((stop) => {
@@ -50,6 +50,10 @@ export function createLiveArrivalsHandler({ verifySession, loadArrivals, now = D
     if (session === 'unavailable') return json({ code: 'AUTH_UNAVAILABLE' }, 503);
 
     const body: NearbyLiveDeparturesResponse = { stops: await Promise.all(stopCodes.map(loadStop)) };
+    if (new URL(request.url).searchParams.get('scope') !== 'alerts') {
+      body.stops = body.stops.map(stop => stop.status === 'available'
+        ? { ...stop, arrivals: stop.arrivals.slice(0, 4) } : stop);
+    }
     return json(body);
   };
 }

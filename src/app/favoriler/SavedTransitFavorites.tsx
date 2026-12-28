@@ -1,3 +1,4 @@
+import StopAlertButton from '@/components/transit/StopAlertButton';
 import { useState } from 'react';
 import { Briefcase, BusFront, House, Navigation, Trash2 } from 'lucide-react';
 import Link from 'next/link';
@@ -74,6 +75,7 @@ export default function SavedTransitFavorites() {
                   <p className="text-sm font-semibold break-words text-gray-800">{stop.name}</p>
                   {stop.stopCode && <p className="text-xs text-gray-600">Durak {stop.stopCode}</p>}
                 </div>
+                <StopAlertButton stop={stop} />
                 <button type="button" aria-label={`${stop.name}${stop.stopCode ? ` (${stop.stopCode})` : ''} durağını kaldır`} disabled={isSaving}
                   onClick={() => void remove(() => removeStop(stop.id))} className={removeClass}>
                   <Trash2 aria-hidden="true" className="size-4" />

@@ -16,7 +16,7 @@ function stationText(text: string): string {
   return repairTurkishMojibake(decodeHtmlEntities(text)).replace(/\s+/gu, ' ').trim();
 }
 
-export function parseIettStopArrivals(html: string, receivedAt: number): NearbyLiveArrival[] {
+export function parseIettStopArrivals(html: string, receivedAt: number, limit = 4): NearbyLiveArrival[] {
   if (!html.includes('class="departure-times-header"') || !html.includes('class="line-list"')) {
     throw new Error('İETT durak yanıtı tanınmadı');
   }
@@ -46,10 +46,10 @@ export function parseIettStopArrivals(html: string, receivedAt: number): NearbyL
     arrivals.set(JSON.stringify([lineCode, direction, estimatedAt]), { lineCode, direction, estimatedAt });
   }
 
-  return [...arrivals.values()].sort((a, b) => a.estimatedAt.localeCompare(b.estimatedAt)).slice(0, 4);
+  return [...arrivals.values()].sort((a, b) => a.estimatedAt.localeCompare(b.estimatedAt)).slice(0, limit);
 }
 
-export async function fetchIettStopArrivals(stopCode: string): Promise<{ updatedAt: string; arrivals: NearbyLiveArrival[] }> {
+export async function fetchIettStopArrivals(stopCode: string, limit = 4): Promise<{ updatedAt: string; arrivals: NearbyLiveArrival[] }> {
   const url = new URL(endpoint);
   url.searchParams.set('dcode', stopCode);
   url.searchParams.set('langid', '1');
@@ -90,5 +90,5 @@ export async function fetchIettStopArrivals(stopCode: string): Promise<{ updated
   if (Number.isFinite(serverTime) && Math.abs(receivedAt - serverTime) > oneMinuteMs) {
     throw new Error('İETT durak yanıtı güncel değil');
   }
-  return { updatedAt: new Date(receivedAt).toISOString(), arrivals: parseIettStopArrivals(html, receivedAt) };
+  return { updatedAt: new Date(receivedAt).toISOString(), arrivals: parseIettStopArrivals(html, receivedAt, limit) };
 }
