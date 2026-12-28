@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import type { PushSubscription } from 'web-push';
 
 export function validEndpoint(endpoint: unknown): endpoint is string {
@@ -24,10 +24,19 @@ export function deviceId(endpoint: string) {
   return createHash('sha256').update(endpoint).digest('hex');
 }
 
+// Use an isolated key for stop alerts, as in the live journey service. The
+// shared deployment key and the derived secret never travel in an HTTP header.
+function serviceSecret() {
+  const dedicated = process.env.HU_STOP_ALERT_SECRET?.trim();
+  if (dedicated) return dedicated.length >= 32 ? dedicated : null;
+  const key = process.env.REVALIDATION_SECRET?.trim();
+  return key ? createHmac('sha256', key).update('hizliulasim/transit/stop-alerts/v1').digest('hex') : null;
+}
+
 export function pushSettings() {
   const publicKey = process.env.STOP_ALERT_VAPID_PUBLIC_KEY;
   const privateKey = process.env.STOP_ALERT_VAPID_PRIVATE_KEY;
-  return publicKey && privateKey && (process.env.HU_STOP_ALERT_SECRET?.length ?? 0) >= 32 && process.env.CRON_SECRET
+  return publicKey && privateKey && serviceSecret() && process.env.CRON_SECRET
     ? { subject: 'https://hizliulasim.com', publicKey, privateKey } : null;
 }
 
@@ -42,16 +51,18 @@ export class AlertServiceError extends Error {
 export async function alertStore<T>(data: object, token?: string): Promise<T> {
   const root = process.env.NEXT_PUBLIC_WP_API_URL || 'https://cms.hizliulasim.com/wp-json';
   const url = new URL(root.replace(/\/wp\/v2\/?$/u, '').replace(/\/$/u, '') + '/hizliulasim/v1/stop-alerts');
-  const secret = process.env.HU_STOP_ALERT_SECRET;
-  if (!secret || secret.length < 32 || (url.protocol !== 'https:' &&
+  const secret = serviceSecret();
+  if (!secret || url.username || url.password || url.search || url.hash || !url.pathname.endsWith('/wp-json/hizliulasim/v1/stop-alerts') || (url.protocol !== 'https:' &&
     !(process.env.NODE_ENV !== 'production' && url.hostname === '127.0.0.1' && url.protocol === 'http:'))) {
     throw new AlertServiceError(503);
   }
+  const body = JSON.stringify({ ...data, issuedAt: Date.now() });
+  const signature = createHmac('sha256', secret).update(body).digest('hex');
   const response = await fetch(url, {
     method: 'POST', redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(7000),
-    headers: { 'Content-Type': 'application/json', 'X-HU-Stop-Secret': secret,
+    headers: { 'Content-Type': 'application/json', 'X-HU-Stop-Signature': signature,
       ...(token && { Authorization: 'Bearer ' + token }) },
-    body: JSON.stringify(data),
+    body,
   });
   if (!response.ok) throw new AlertServiceError(response.status);
   return response.json();

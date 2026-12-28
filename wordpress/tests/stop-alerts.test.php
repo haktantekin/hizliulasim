@@ -16,7 +16,10 @@ class WP_REST_Response {
 class AlertRequest {
     function __construct(public array $data, public string $secret = HU_STOP_ALERT_SECRET) {}
     function get_json_params() { return $this->data; }
-    function get_header($name) { return $name === 'X-HU-Stop-Secret' ? $this->secret : ''; }
+    function get_body() { return json_encode($this->data); }
+    function get_header($name) {
+        return $name === 'X-HU-Stop-Signature' ? hash_hmac('sha256', $this->get_body(), $this->secret) : '';
+    }
 }
 function add_action($name, $callback) { $GLOBALS['hooks'][$name] = $callback; }
 function wp_generate_uuid4() { return '00000000-0000-4000-8000-' . bin2hex(random_bytes(6)); }
@@ -77,7 +80,9 @@ $rule = ['stopCode' => '222491', 'lineCode' => '11SA', 'minutes' => 5, 'weekdays
 $save = ['action' => 'save', 'name' => 'Bakkal', 'subscription' => ['endpoint' => $endpoint], 'rule' => $rule] + $base;
 $table = hu_sa_table();
 $run = fn($data) => hu_sa_request(new AlertRequest($data));
-expect(!hu_sa_allowed(new AlertRequest([], 'bad')) && hu_sa_allowed(new AlertRequest([])), 'server secret');
+$fresh = ['issuedAt' => (int)(microtime(true)*1000)];
+expect(!hu_sa_allowed(new AlertRequest($fresh, 'bad')) && hu_sa_allowed(new AlertRequest($fresh)), 'signed request');
+expect(!hu_sa_allowed(new AlertRequest(['issuedAt' => $fresh['issuedAt'] - 120000])), 'expired signature');
 expect($run(['userId' => 1] + $save)->data['status'] === 403, 'other user');
 expect($run(['stopCode' => '123'] + $save)->data['status'] === 409, 'not a favorite');
 expect($run(['rule' => ['minutes' => 8] + $rule] + $save)->data['status'] === 400, 'invalid threshold');

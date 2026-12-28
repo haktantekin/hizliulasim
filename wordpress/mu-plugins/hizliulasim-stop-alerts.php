@@ -1,13 +1,24 @@
 <?php
 /**
  * Plugin Name: Hızlı Ulaşım – Favori durak bildirimleri
+ * Version: 1.0.0
  * Description: Cihaza özel yaklaşma kuralları ve dakika bazlı iş kuyruğu.
  */
 defined('ABSPATH') || exit;
 
 function hu_sa_allowed($request) {
-    $secret = defined('HU_STOP_ALERT_SECRET') ? HU_STOP_ALERT_SECRET : getenv('HU_STOP_ALERT_SECRET');
-    return is_string($secret) && strlen($secret) >= 32 && hash_equals($secret, (string) $request->get_header('X-HU-Stop-Secret'));
+    $signature = (string) $request->get_header('X-HU-Stop-Signature');
+    if (!preg_match('/\A[a-f0-9]{64}\z/', $signature)) return false;
+    $secret = trim((string) (defined('HU_STOP_ALERT_SECRET') ? HU_STOP_ALERT_SECRET : getenv('HU_STOP_ALERT_SECRET')));
+    if ($secret === '') {
+        $key = trim((string) (defined('HIZLIULASIM_REVALIDATE_SECRET')
+            ? HIZLIULASIM_REVALIDATE_SECRET : get_option('hizliulasim_revalidate_secret', '')));
+        if ($key === '') return false;
+        $secret = hash_hmac('sha256', 'hizliulasim/transit/stop-alerts/v1', $key);
+    }
+    if (strlen($secret) < 32 || !hash_equals(hash_hmac('sha256', $request->get_body(), $secret), $signature)) return false;
+    $body = $request->get_json_params();
+    return is_int($body['issuedAt'] ?? null) && abs(microtime(true) * 1000 - $body['issuedAt']) < 60000;
 }
 
 function hu_sa_table() {
