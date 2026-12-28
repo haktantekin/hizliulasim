@@ -150,4 +150,5 @@ skills-lock.json
 !src/lib/transit/stop-alerts.test.ts
 !src/lib/transit/metro-favorites.test.ts
 !src/services/cms-post.test.ts
+!src/services/cms-session.test.ts
 !src/app/api/traffic/traffic.test.ts

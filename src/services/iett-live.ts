@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { readCmsProfile } from './cms-session.ts';
 import { normalizeIettStaticCode } from '../lib/iett-static/contracts.ts';
 import type { IETTHatOtoKonum } from '../types/iett.ts';
 
@@ -22,7 +23,6 @@ const sessionCache = new Map<string, CachedSession>();
 const maxSessionCacheEntries = 256;
 const validSessionTtlMs = 60_000;
 const invalidSessionTtlMs = 15_000;
-const authTimeoutMs = 5_000;
 const defaultLiveCacheTtlMs = 60_000;
 const defaultLiveStaleTtlMs = 5 * 60_000;
 const defaultHourlyProviderRequestLimit = 90;
@@ -85,28 +85,11 @@ export async function verifyLiveIettSession(token: string): Promise<LiveSessionS
   if (cached) sessionCache.delete(key);
 
   const wpApi = process.env.NEXT_PUBLIC_WP_API_URL?.replace('/wp/v2', '') || 'https://cms.hizliulasim.com/wp-json';
-  const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), authTimeoutMs);
-  try {
-    const authResponse = await fetch(`${wpApi}/hizliulasim/v1/auth/me`, {
-      cache: 'no-store',
-      headers: { Authorization: `Bearer ${token}` },
-      signal: abort.signal,
-    });
-    if (authResponse.ok) {
-      rememberSession(key, { status: 'valid', expiresAt: now + validSessionTtlMs });
-      return 'valid';
-    }
-    if (authResponse.status === 401 || authResponse.status === 403) {
-      rememberSession(key, { status: 'invalid', expiresAt: now + invalidSessionTtlMs });
-      return 'invalid';
-    }
-    return 'unavailable';
-  } catch {
-    return 'unavailable';
-  } finally {
-    clearTimeout(timer);
-  }
+  const profile = await readCmsProfile(wpApi, token);
+  if (profile.status === 503) return 'unavailable';
+  const status = profile.status === 200 ? 'valid' : 'invalid';
+  rememberSession(key, { status, expiresAt: now + (status === 'valid' ? validSessionTtlMs : invalidSessionTtlMs) });
+  return status;
 }
 
 export function createLiveVehicleHandler(dependencies: LiveVehicleDependencies) {

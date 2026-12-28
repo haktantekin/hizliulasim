@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { readCmsProfile, readRefreshResponse } from '@/services/cms-session';
 
 const WP_API = process.env.NEXT_PUBLIC_WP_API_URL?.replace('/wp/v2', '') || 'https://cms.hizliulasim.com/wp-json';
 
@@ -16,9 +17,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ message: 'Oturum bulunamadı' }, { status: 401 });
   }
 
-  const wpRes = await fetch(`${WP_API}/hizliulasim/v1/auth/me`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  const wpRes = await readCmsProfile(WP_API, token);
 
   if (wpRes.status === 401) {
     // Token expired — try refresh
@@ -31,31 +30,30 @@ export async function GET(request: NextRequest) {
 
     const refreshRes = await fetch(`${WP_API}/hizliulasim/v1/auth/refresh`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(5000),
       body: JSON.stringify({ refresh_token: refreshToken }),
-    });
+    }).catch(() => null);
 
-    if (!refreshRes.ok) {
+    const refreshData = refreshRes && await readRefreshResponse(refreshRes);
+    if (!refreshData) return NextResponse.json({ message: 'Profil alınamadı' }, { status: 503 });
+    if (refreshData.expired) {
       const errRes = NextResponse.json({ message: 'Oturum süresi dolmuş' }, { status: 401 });
       errRes.cookies.set('auth_token', '', { ...COOKIE_OPTIONS, maxAge: 0 });
       errRes.cookies.set('refresh_token', '', { ...COOKIE_OPTIONS, maxAge: 0 });
       return errRes;
     }
 
-    const refreshData = await refreshRes.json();
     const newToken = refreshData.tokens.access_token;
 
     // Retry with new token
-    const retryRes = await fetch(`${WP_API}/hizliulasim/v1/auth/me`, {
-      headers: { Authorization: `Bearer ${newToken}` },
-    });
+    const retryRes = await readCmsProfile(WP_API, newToken);
 
-    if (!retryRes.ok) {
-      return NextResponse.json({ message: 'Profil alınamadı' }, { status: 401 });
+    if (retryRes.status !== 200) {
+      return NextResponse.json({ message: 'Profil alınamadı' }, { status: retryRes.status });
     }
 
-    const retryData = await retryRes.json();
-    const response = NextResponse.json(retryData);
+    const response = NextResponse.json(retryRes.data);
 
     response.cookies.set('auth_token', newToken, {
       ...COOKIE_OPTIONS,
@@ -69,10 +67,9 @@ export async function GET(request: NextRequest) {
     return response;
   }
 
-  if (!wpRes.ok) {
+  if (wpRes.status !== 200) {
     return NextResponse.json({ message: 'Profil alınamadı' }, { status: wpRes.status });
   }
 
-  const data = await wpRes.json();
-  return NextResponse.json(data);
+  return NextResponse.json(wpRes.data);
 }
