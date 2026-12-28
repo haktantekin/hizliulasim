@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import { generateRequestDetails, generateVAPIDKeys } from 'web-push';
-import { enablePush } from './stop-alert-device.ts';
+import { enablePush, subscribeForAlerts } from './stop-alert-device.ts';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { busChoices, readFavoriteBus, splitBusFavorites } from './favorite-bus.ts';
@@ -142,6 +142,52 @@ test('Çevrimdışı görüntüleyici korunur, bildirime basınca yalnızca geç
   }
   assert.deepEqual(shown, ['Bakkal']);
   assert.deepEqual(opened, [path]);
+});
+
+test('VAPID değişiminde yalnız farklı ve doğrulanmış anahtarla abonelik yenilenir', async () => {
+  const key = generateVAPIDKeys().publicKey;
+  const newKey = generateVAPIDKeys().publicKey;
+  const actions: string[] = [];
+  const existing = {
+    options: { applicationServerKey: Uint8Array.from(Buffer.from(key, 'base64url')).buffer },
+    unsubscribe: async () => { actions.push('unsubscribe'); return true; },
+  };
+  const replacement = { endpoint: 'https://example.org/push' };
+  const manager = {
+    getSubscription: async () => existing,
+    subscribe: async (options: { userVisibleOnly: boolean; applicationServerKey: Uint8Array }) => {
+      assert.equal(options.userVisibleOnly, true);
+      assert.equal(Buffer.from(options.applicationServerKey).toString('base64url'), newKey);
+      actions.push('subscribe');
+      return replacement;
+    },
+  } as unknown as PushManager;
+  assert.equal(await subscribeForAlerts(manager, key), existing);
+  await assert.rejects(subscribeForAlerts(manager, 'invalid'));
+  await assert.rejects(subscribeForAlerts(manager, 'A'.repeat(87)));
+  assert.deepEqual(actions, []);
+  assert.equal(await subscribeForAlerts(manager, newKey), replacement);
+  assert.deepEqual(actions, ['unsubscribe', 'subscribe']);
+});
+
+test('Anahtar okunamadığında veya eski abonelik kaldırılamadığında zorla silinmez', async () => {
+  const key = generateVAPIDKeys().publicKey;
+  let subscribeCount = 0;
+  let unsubscribeCount = 0;
+  const existing = {
+    options: { applicationServerKey: null as ArrayBuffer | null },
+    unsubscribe: async () => { unsubscribeCount++; return false; },
+  };
+  const manager = {
+    getSubscription: async () => existing,
+    subscribe: async () => { subscribeCount++; return existing; },
+  } as unknown as PushManager;
+  await subscribeForAlerts(manager, key);
+  assert.equal(unsubscribeCount, 0);
+  existing.options.applicationServerKey = Uint8Array.from(Buffer.from(generateVAPIDKeys().publicKey, 'base64url')).buffer;
+  await assert.rejects(subscribeForAlerts(manager, key), /yenilenemedi/);
+  assert.equal(subscribeCount, 1);
+  assert.equal(unsubscribeCount, 1);
 });
 
 test('Bildirim izni reddedilince servis çalışanı ve abonelik başlatılmaz', async () => {

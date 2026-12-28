@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "git": { "deploymentEnabled": { "codex/hu-cloudflare-2812": false } },
+  "git": { "deploymentEnabled": { "codex/hu-cloudflare-2812": false, "codex/hu-vds-cutover-2812": false } },
   "crons": [
     { "path": "/api/cron/stop-alerts", "schedule": "* * * * *" },
     { "path": "/api/cron/stop-hours", "schedule": "10 * * * *" },
