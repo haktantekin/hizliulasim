@@ -6,7 +6,9 @@ import Supercluster from 'supercluster';
 import MapFullscreenFrame from '@/components/maps/MapFullscreenFrame';
 import { compactLeafletAttribution, OPENSTREETMAP_ATTRIBUTION, OPENSTREETMAP_TILE_URL } from '@/lib/maps/leafletAttribution';
 import { placeRoute, roadUrl } from '@/lib/maps/road-url';
+import { pharmacySources, type DutyPharmacy } from '@/lib/transit/duty-pharmacies';
 type DirectoryPoint = {
+  pinSource?: DutyPharmacy['pinSource'];
   category?: string;
   id: string; name: string; latitude: number; longitude: number; province: string; district: string;
   address: string; hours: string; canRoute?: boolean; kind?: string; fee?: string; access?: string; phone?: string | null; alternatePhone?: string;
@@ -49,10 +51,10 @@ function popup(s: DirectoryPoint, category: Props['category']) {
     phone.href = 'tel:' + number.replace(/[^0-9+]/g, '');
     box.append(phone);
   }
-  if (pharmacy) {
+  for (const source of pharmacy ? pharmacySources(s) : []) {
     const credit = document.createElement('a');
-    credit.href = 'https://eczaneadresi.com/';
-    credit.textContent = 'Veri: Eczane Adresi';
+    credit.href = source.url;
+    credit.textContent = source.label;
     box.append(credit);
   }
   if (s.canRoute === false) return box;

@@ -30,7 +30,7 @@ export default function DutyPharmacyFinderPage() {
       <Breadcrumb className="mb-5" items={[{ label: title }]} />
       <DutyPharmacyFinder />
       <DataSourceNotice sources={['pharmacySchedule', 'ibbCityMap', 'openStreetMap']}
-        note="Türkiye nöbet listesi Eczane Adresi üzerinden güncellenir. İstanbul için İBB Şehir Haritası yedek kaynaktır. Konum bilgileri yaklaşık olabilir." />
+        note="Ana liste geciktiğinde TİTCK, yerel kaynaklar ve Nöbetçi Eczaneler kontrol edilir. Nöbet saati belirtilmeyen eczaneler yalnızca tarihleriyle listelenir. Konum bilgileri yaklaşık olabilir." />
     </div>
   );
 }

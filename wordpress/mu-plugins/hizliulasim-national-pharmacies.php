@@ -2,13 +2,15 @@
 /**
  * Plugin Name: Hızlı Ulaşım – Türkiye Nöbetçi Eczaneleri
  * Description: İl bazında doğrulanmış nöbet çizelgelerini WordPress'te saklar. Veri: Eczane Adresi (CC BY 4.0).
- * Version: 1.1.0
+ * Version: 1.2.0
  */
 namespace HU\NationalPharmacies;
 
 defined('ABSPATH') || exit;
 
 require_once __DIR__ . '/hizliulasim-national-pharmacies/local-sources.php';
+require_once __DIR__ . '/hizliulasim-national-pharmacies/titck.php';
+require_once __DIR__ . '/hizliulasim-national-pharmacies/reference.php';
 
 const EVENT = 'hu_national_pharmacy_batch';
 const PREFIX = 'hu_national_pharmacy_';
@@ -91,11 +93,15 @@ function normalize($slug, $data, $now) {
 function merge_day($old, $new, $now) {
     $days = $old['days'] ?? [];
     $date = $new['date'];
-    if (($days[$date]['sourceTime'] ?? 0) > $new['sourceTime']) return $old;
+    // A complete geocoded primary list can supersede the guest lookup even if
+    // the primary service collected it before our fallback request.
+    if (($days[$date]['source'] ?? 'ea') === ($new['source'] ?? 'ea')
+        && ($days[$date]['sourceTime'] ?? 0) > $new['sourceTime']) return $old;
     $days[$date] = $new;
     $days = array_intersect_key($days, array_flip([local_time($now), local_time($now - 86400)]));
     krsort($days);
-    return ['checked' => $now, 'days' => $days, 'failed' => false];
+    return ['checked' => $now, 'days' => $days, 'failed' => false]
+        + array_intersect_key($old, ['reference'=>true, 'referenceAttempt'=>true]);
 }
 
 function active_schedule($state, $now) {
@@ -125,12 +131,18 @@ function refresh($slug) {
         $state = merge_day($old, $new, $now);
     } else {
         $state = $old;
-        // If today's source is pending, keep only valid shifts. A dated local
-        // list must never overwrite an exact interval or an official empty day.
-        if (!isset($old['days'][local_time($now)])) $state = update_local($slug, $now, $state);
-        $state['failed'] = true;
-        $state['reason'] = ($data['status'] ?? '') === 'pending' ? 'pending' :
-            (is_array($data) ? 'invalid' : 'network');
+        $today = $old['days'][local_time($now)] ?? null;
+        // A dated local list must never overwrite an exact interval or an official empty day.
+        if (!$today) $state = update_local($slug, $now, $state);
+        $needs_schedule = !$today || ($today['source'] ?? '') === 'titck';
+        $official = $needs_schedule && !usable_local($state, $now) ? fetch_titck($slug, $now) : null;
+        if ($official) {
+            $state = merge_day($old, $official, $now);
+        } else {
+            $state['failed'] = true;
+            $state['reason'] = ($data['status'] ?? '') === 'pending' ? 'pending' :
+                (is_array($data) ? 'invalid' : 'network');
+        }
     }
     $state['attempt'] = $now;
     update_option($key, $state, false);
@@ -153,17 +165,22 @@ function batch() {
     if (!add_option($lock, $now, '', false)) return;
     try {
         $due = [];
-        foreach (states() as $slug => $state) {
+        $states = states();
+        foreach ($states as $slug => $state) {
             $last = $state['attempt'] ?? 0;
             $today = isset($state['days'][local_time($now)]);
             $delay = !empty($state['failed']) ? 900 : ($today ? 7200 : 0);
-            if ($now - $last >= $delay) $due[$slug] = $last;
+            if (local_time($last) !== local_time($now) || $now - $last >= $delay) $due[$slug] = $last;
         }
         asort($due);
+        if (isset($due['istanbul']) && !isset($states['istanbul']['days'][local_time($now)])) {
+            $due = ['istanbul'=>$due['istanbul']] + $due;
+        }
         foreach (array_slice(array_keys($due), 0, 6) as $slug) {
             refresh($slug);
             if (time() - $now >= 15) break;
         }
+        if (time() - $now < 20) refresh_reference(states(), time());
     } finally {
         delete_option($lock);
     }
@@ -198,9 +215,8 @@ function pharmacy_key($item) {
 
 function city_schedule($state, $now) {
     $city = active_schedule($state, $now);
-    if (isset($state['days'][local_time($now)])) return $city;
-    $local = usable_local($state, $now);
-    if (!$local) return $city;
+    $local = !isset($state['days'][local_time($now)]) ? usable_local($state, $now) : [];
+    if (!$local) return add_reference($city, $state, $now);
     $exact = [];
     foreach ($city as $row) $exact[pharmacy_key($row)] = true;
     foreach ($local as $id => $row) {
@@ -213,29 +229,55 @@ function collection() {
     $now = time();
     $rows = [];
     $covered = [];
+    $hasIstanbulSchedule = false;
     foreach (states() as $slug => $state) {
         $city = city_schedule($state, $now);
         if (!$city) continue;
         $covered[$slug] = true;
+        // A single overnight shift does not replace today's entire İBB list.
+        if ($slug === 'istanbul') {
+            foreach ($city as $item) {
+                if (($item['dutyDate'] ?? local_time($item['startsAt'])) === local_time($now)) {
+                    $hasIstanbulSchedule = true;
+                    break;
+                }
+            }
+        }
         $rows += $city;
     }
     // Keep the original endpoint and its manual editor intact. İBB remains Istanbul's fallback.
     $legacy = function_exists('hu_get_duty_pharmacies') ? hu_get_duty_pharmacies()->get_data() : [];
     $manual = [];
     $identities = [];
-    $hasIstanbulSchedule = isset($covered['istanbul']);
+    $pins = [];
     foreach ($legacy['pharmacies'] ?? [] as $item) {
-        if (str_starts_with($item['id'], 'ibb-') && $hasIstanbulSchedule) continue;
+        if (str_starts_with($item['id'], 'ibb-') && $hasIstanbulSchedule) {
+            $pins[pharmacy_key($item)] = $item;
+            continue;
+        }
         if (str_starts_with($item['id'], 'ibb-')) $covered['istanbul'] = true;
         $identities[pharmacy_key($item)] = true;
         $manual[] = $item;
     }
-    $sources = ['Veri: Eczane Adresi (https://eczaneadresi.com) · CC BY 4.0 · Düzenlenmiş nöbet listesi'];
+    $sources = [];
     foreach ($rows as $id => $row) {
         if ($identities && isset($identities[pharmacy_key($row)])) {
             unset($rows[$id]);
-        } elseif (isset($row['dutyDate'])) {
+        } elseif (str_starts_with($id, 'ea-')) {
+            $sources['ea'] = 'Veri: Eczane Adresi (https://eczaneadresi.com) · CC BY 4.0 · Düzenlenmiş nöbet listesi';
+        } elseif (str_starts_with($id, 'titck-')) {
+            $sources['titck'] = 'TİTCK (e-Devlet)';
+            $pin = $pins[pharmacy_key($row)] ?? null;
+            if (isset($pin['latitude'], $pin['longitude'])) {
+                $rows[$id]['latitude'] = $pin['latitude'];
+                $rows[$id]['longitude'] = $pin['longitude'];
+                $rows[$id]['pinSource'] = 'ibb';
+            }
+        } elseif (str_starts_with($id, 'local-')) {
             $sources[$row['province']] = $row['province'] === 'Ankara' ? 'Ankara Eczacı Odası' : 'İzmir Büyükşehir Belediyesi';
+        }
+        if (str_starts_with($id, 'ref-') || ($row['pinSource'] ?? '') === 'reference') {
+            $sources['ref'] = 'Nöbetçi Eczaneler (https://www.nobetcieczaneler.org/)';
         }
     }
     $response = rest_ensure_response([
@@ -274,7 +316,9 @@ function dashboard() {
     ?>
     <div class="wrap"><h1>Türkiye Nöbetçi Eczaneleri</h1>
     <p><strong><?= count(array_filter($counts)) ?> / 81 il · <?= array_sum($counts) ?> nöbet kaydı</strong></p>
-    <p>Yalnızca tarih veren yerel listelerde nöbetin başladığı varsayılmaz. İstanbul’un İBB yedeği ayrı aktarılır.</p>
+    <p>Ana liste gecikirse tarihli yerel listeler ve <a href="<?= esc_url(TITCK_URL) ?>">TİTCK</a> kontrol edilir.
+    Eksik iller, İstanbul ve harita konumları için <a href="https://www.nobetcieczaneler.org/">Nöbetçi Eczaneler</a> kullanılır.
+    Yalnızca tarih veren yerel listelerde nöbetin başladığı varsayılmaz. İstanbul’un İBB yedeği ayrı aktarılır.</p>
     <p>Veri: <a href="https://eczaneadresi.com/">Eczane Adresi</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>
     · Saatler Türkiye saatine çevrilir. Ulusal listede yalnızca adresi ve kesin nöbet aralığı olan kayıtlar alınır.</p>
     <p>İller sırayla güncellenir. Sonraki görev <?= $next ? esc_html(local_time($next, 'd.m.Y H:i')) : 'henüz planlanmadı' ?>.
@@ -286,15 +330,17 @@ function dashboard() {
         $state = $states[$slug];
         $day = $state['days'][local_time($now)] ?? null;
         $local = usable_local($state, $now);
-        $checked = $local ? $state['local']['checked'] : ($state['checked'] ?? null);
+        $reference = $state['reference'][local_time($now)] ?? null;
+        $backup = !$day && !$local && $reference && $counts[$slug];
+        $checked = $backup ? $reference['checked'] : ($local ? $state['local']['checked'] : ($state['checked'] ?? null));
         $reason = ['pending'=>'Kaynak henüz yayımlamadı', 'invalid'=>'Veri doğrulanamadı', 'network'=>'Kaynağa ulaşılamadı'];
         ?>
-        <tr><td><?= esc_html($city) ?></td><td><?= $counts[$slug] ?></td><td><?= esc_html($day['date'] ?? ($local ? $state['local']['date'] : '—')) ?></td>
+        <tr><td><?= esc_html($city) ?></td><td><?= $counts[$slug] ?></td><td><?= esc_html($day['date'] ?? ($local ? $state['local']['date'] : ($backup ? $reference['date'] : '—'))) ?></td>
         <td><?= $day ? esc_html(local_time($day['sourceTime'], 'd.m H:i')) : '—' ?></td>
         <td><?= $checked ? esc_html(local_time($checked, 'd.m H:i')) : '—' ?></td>
         <td><?= !empty($state['attempt']) ? esc_html(local_time($state['attempt'], 'd.m H:i')) : '—' ?></td>
         <td><?= (int) ($day['skipped'] ?? 0) ?></td>
-        <td><?= esc_html(($local ? 'Yerel liste · ' : '') . (!empty($state['failed']) ? ($reason[$state['reason'] ?? ''] ?? 'Tekrar denenecek') : ($day ? 'Aktarıldı' : 'Bekliyor'))) ?></td>
+        <td><?= esc_html((($day['source'] ?? '') === 'titck' ? 'TİTCK · ' : ($local ? 'Yerel liste · ' : ($backup ? 'Yedek liste · ' : ''))) . (!empty($state['failed']) ? ($reason[$state['reason'] ?? ''] ?? 'Tekrar denenecek') : ($day ? 'Aktarıldı' : 'Bekliyor'))) ?></td>
         <td><button class="button" name="hu_city" value="<?= esc_attr($slug) ?>">Güncelle</button></td></tr>
     <?php endforeach; ?></tbody></table></form></div>
     <?php

@@ -11,9 +11,28 @@ function hu_get_duty_pharmacies() {
     return new class { public function get_data() { return ['pharmacies' => $GLOBALS['legacy'] ?? []]; } };
 }
 function hu_duty_pharmacy_identity($row) {return $row['name'] . '|' . $row['address'];}
-function wp_safe_remote_get($url, $args) { return str_contains($url,'eczaneadresi.com') ? $GLOBALS['primary'] : $GLOBALS['backup']; }
-function wp_remote_retrieve_response_code($response) {return 200;}
-function wp_remote_retrieve_body($response) {return json_encode($response);}
+function wp_safe_remote_get($url, $args) {
+    if ($url === HU\NationalPharmacies\TITCK_URL) return $GLOBALS['form'] ?? '';
+    if ($url === HU\NationalPharmacies\TITCK_URL . '?nobetci=Result') {
+        check(!isset($args['body']) && $args['cookies'] === ['guest-session'], 'Only the guest cookies accompany GET');
+        return $GLOBALS['official'];
+    }
+    if (str_starts_with($url, HU\NationalPharmacies\REFERENCE_URL)) {
+        $GLOBALS['requests'][] = $url;
+        return $GLOBALS['referenceHtml'];
+    }
+    return str_contains($url,'eczaneadresi.com') ? $GLOBALS['primary'] : $GLOBALS['backup'];
+}
+function wp_remote_retrieve_cookies($response) { return ['guest-session']; }
+function wp_safe_remote_post($url, $args) {
+    check($url === HU\NationalPharmacies\TITCK_URL . '?submit', 'Fixed public destination');
+    check($args['cookies'] === ['guest-session'] && $args['body']['token'] === 'test-value', 'Uses the fresh public form');
+    check($args['body']['ilkod-address-il'] === '34', 'İstanbul province code');
+    return $GLOBALS['redirect'] ?? $GLOBALS['official'];
+}
+function wp_remote_retrieve_response_code($response) {return is_array($response) && isset($response['location']) ? 302 : 200;}
+function wp_remote_retrieve_header($response, $name) {return $response[$name] ?? '';}
+function wp_remote_retrieve_body($response) {return is_string($response) ? $response : json_encode($response);}
 function rest_ensure_response($data) {
     return new class($data) {
         function __construct(public $data) {}
@@ -89,6 +108,89 @@ $legacy=[['id'=>'ibb-1','name'=>'Test 1','address'=>'Adres 1'],['id'=>'ibb-2','n
 check(count(collection()->data['pharmacies'])===2, 'Preserve all IBB rows');
 $legacy=[];
 check(collection()->data['automaticStatus']==='unavailable','Empty service');
+use function HU\NationalPharmacies\titck_day;
+use const HU\NationalPharmacies\{CITIES,PROVINCE_CODES};
+check(count(array_unique(PROVINCE_CODES))===81 && !array_diff_key(CITIES,PROVINCE_CODES), 'All province codes');
+$when=time();
+$date=local_time($when,'d/m/Y');
+$next=local_time($when+86400,'d/m/Y');
+$form='<form id="mainForm" action="/saglik-titck-nobetci-eczane-sorgulama?submit"><input name="token" value="test-value"><input name="nobetTarihi" value="'.$date.'"></form>';
+$example='<tr><td>Adalar</td><td>Örnek</td><td>Adres</td><td>0 - (216) 123 - 4567 <td>19:00 '.$date.'<td>09:00 '.$next.'</td><td><span> Onaylanmış</span></td><td>Harita</td></tr>';
+$official='<dl><dt>İl</dt><dd>İSTANBUL</dd><dt>Seçilen Tarih</dt><dd>'.$date.' <br>Gece nöbetleri</dd></dl>'.
+    '<table data-paginate="20" id="searchTable"><caption>Nöbetçi Eczane Bilgileri</caption><tbody>'.$example.
+    str_replace('Örnek','İkinci',$example).'</tbody></table>';
+$day=titck_day('istanbul',$official,$when);
+check(count($day['records'])===2 && reset($day['records'])['phone']==='02161234567','Dated table with implied cell endings');
+check(!titck_day('izmir',$official,$when),'Wrong province');
+check(!titck_day('istanbul',$official,$when+86400),'Wrong date');
+check(!titck_day('istanbul',str_replace('19:00','25:00',$official),$when),'Invalid clock');
+check(!titck_day('istanbul',str_replace('Onaylanmış','Beklemede',$official),$when),'Unapproved');
+check(!titck_day('istanbul',str_replace('</table>','',$official),$when),'Truncated table');
+check(!titck_day('istanbul',$form,$when),'A form or queue response is not a schedule');
+check(!titck_day('istanbul',str_replace('Adalar','Çankaya',$official),$when),'Exclude a different province in the İstanbul table');
+$redirect=['location'=>'https://example.org/saglik-titck-nobetci-eczane-sorgulama?nobetci=Result'];
+check(!HU\NationalPharmacies\fetch_titck('istanbul',$when),'Reject external redirects');
+$redirect=['location'=>'/saglik-titck-nobetci-eczane-sorgulama?nobetci=Result'];
+$primary=['status'=>'pending'];
+refresh('istanbul');
+$legacy=[['id'=>'ibb-1','name'=>'Örnek','address'=>'Adres','latitude'=>40.88,'longitude'=>29.10]];
+$public=collection()->data;
+check(count($public['pharmacies'])===2 && $public['coveredProvinces']===['İstanbul'], 'Full İstanbul schedule');
+check($public['pharmacies'][0]['latitude']===40.88 && $public['pharmacies'][1]['latitude']===null, 'Only matching pin');
+check(str_contains($public['attribution'],'TİTCK'), 'Source attribution');
+$official='';
+refresh('istanbul');
+check(count(collection()->data['pharmacies'])===2,'Network failure keeps valid timed records');
+$refWhen=strtotime('2026-12-29T12:00:00+03:00');
+$refDate=local_time($refWhen);
+$refRow=['@type'=>'Pharmacy','name'=>'Örnek Eczanesi','telephone'=>'02161234567',
+    'address'=>['streetAddress'=>'Adres', 'addressRegion'=>'İstanbul','addressLocality'=>'Adalar','addressCountry'=>'TR'],
+    'geo'=>['latitude'=>40.88,'longitude'=>29.1],
+    'openingHoursSpecification'=>['validFrom'=>$refDate,'validThrough'=>'2026-12-30','opens'=>'19:00','closes'=>'09:00']];
+function reference_html($items) {
+    $data=['@type'=>'ItemList','itemListElement'=>array_map(static fn($row)=>['item'=>$row],$items)];
+    return '<html><link rel="canonical" href="https://www.nobetcieczaneler.org/nobetci-eczane/istanbul">'.
+        '<header class="page-heading">29 Aralık 2026 — '.count($items).' nöbetçi</header>'.
+        '<script type="application/ld+json">'.json_encode($data).'</script></html>';
+}
+use function HU\NationalPharmacies\{reference_day,refresh_reference,city_schedule};
+use function HU\NationalPharmacies\same_address;
+check(same_address('Hadımköy Mah. Göçmen Sok. No:22C','Hadımköy Mahallesi, Göçmen Sokak No: 22 / C Arnavutköy / İstanbul'),'Normalise street abbreviations');
+check(!same_address('Göçmen Sok. No:22','Göçmen Sokak No: 22/A'),'Different door');
+check(!same_address('Göçmen Sok. No:22','Göçmen Caddesi No: 22'),'Different street');
+check(!same_address('Mahalle','Mahalle'),'Insufficient address');
+$extra=$refRow;
+$extra['name']='Farklı Eczanesi';
+$extra['address']['addressLocality']='Esenyurt';
+$extra['telephone']='02120000000';
+$referenceHtml=reference_html([$refRow,$extra]);
+check(!reference_day('istanbul',$referenceHtml,$refWhen+86400),'Reject stale reference day');
+check(!reference_day('istanbul',str_replace('2 nöbetçi','3 nöbetçi',$referenceHtml),$refWhen),'Reject incomplete item list');
+check(!reference_day('adana',$referenceHtml,$refWhen),'Reject wrong city reference');
+check(!reference_day('istanbul',str_replace('09:00','24:95',$referenceHtml),$refWhen),'Reject malformed time');
+$one=reset($day['records']);
+$one['startsAt']=$refWhen+7*3600;
+$one['endsAt']=$refWhen+21*3600;
+$key=PREFIX.'istanbul';
+$GLOBALS['options']=[$key=>['attempt'=>$refWhen, 'days'=>[$refDate=>['source'=>'titck','records'=>['a'=>$one]]]]];
+$requests=[];
+refresh_reference(['istanbul'=>$GLOBALS['options'][$key], 'adana'=>['attempt'=>$refWhen]],$refWhen);
+$state=$GLOBALS['options'][$key];
+refresh_reference(['adana'=>['attempt'=>$refWhen]],$refWhen+5);
+refresh_reference(['istanbul'=>$state],$refWhen+120);
+check(count($requests)===1 && str_ends_with($requests[0],'/istanbul'),'Prioritise İstanbul, respect cache');
+$out=city_schedule($state,$refWhen);
+check(count($out)===2 && $out['a']['pinSource']==='reference' && $out['a']['latitude']===40.88,'Attach pin and add missing district once');
+check(count(city_schedule($state,$refWhen+13*3600))===2 && !city_schedule($state,$refWhen+21*3600),'Expire at exact overnight boundary');
+$state['days'][$refDate]=['records'=>[]];
+check(!city_schedule($state,$refWhen),'No additions on official empty day');
+unset($extra['openingHoursSpecification']);
+$list=reference_day('istanbul',reference_html([$extra]),$refWhen);
+$dated=['reference'=>[$refDate=>$list]];
+$out=city_schedule($dated,$refWhen);
+check(count($out)===1 && !isset(reset($out)['dutyStatus']) && !city_schedule($dated,$refWhen+14401),'Date-only fallback has no implied hours and is rechecked');
+$GLOBALS['options']=[];
+$legacy=[];
 if (isset($argv[1])) {
     ($GLOBALS['activate'])();
     $rows = collection()->data['pharmacies'];

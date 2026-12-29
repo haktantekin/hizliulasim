@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { dutyScheduleLabel, nearestDutyPharmacies, parseDutyPharmacies } from '../../src/lib/transit/duty-pharmacies.ts';
+import { dutyScheduleLabel, nearestDutyPharmacies, parseDutyPharmacies, pharmacySources } from '../../src/lib/transit/duty-pharmacies.ts';
 import { placeRoute } from '../../src/lib/maps/road-url.ts';
 
 const now = Math.trunc(Date.now() / 1000);
@@ -8,6 +8,20 @@ const row = {
   id: 'ea-ankara-9', name: 'Test', address: 'Cadde', province: 'Ankara', district: 'Çankaya',
   latitude: 39.92, longitude: 32.86, startsAt: now - 60, endsAt: now + 600,
 };
+
+test('TİTCK shifts survive the proxy, keep distinct addresses and never create invented map pins', () => {
+  const item = { ...row, province:'İstanbul', id:'titck-istanbul-a', latitude:null, longitude:null };
+  const data = parseDutyPharmacies(parseDutyPharmacies({
+    provinces:['İstanbul'], automaticStatus:'available', pharmacies:[
+      item, { ...item, id:'titck-istanbul-b', address:'Adres 2', startsAt: now + 30 },
+      { ...item, id:'titck-istanbul-c', endsAt:now }, { ...item, id:'titck-istanbul-d', startsAt:undefined },
+    ],
+  }))!;
+  assert.deepEqual(data.coveredProvinces, ['İstanbul']);
+  assert.equal(data.automaticStatus, 'available');
+  assert.deepEqual(data.pharmacies.map(p=>p.dutyStatus), ['active','upcoming']);
+  assert.equal(nearestDutyPharmacies(data.pharmacies, [41,29]).length, 0);
+});
 test('dated backup is labelled, never active, and expires at the Istanbul day boundary', () => {
   const date = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Istanbul' }).format(new Date());
   const backup = { ...row, id: 'local-ankara-1', dutyDate: date, dutyNote: 'Giriş katta' };
@@ -21,6 +35,22 @@ test('dated backup is labelled, never active, and expires at the Istanbul day bo
   assert.match(dutyScheduleLabel(parsed.pharmacies[0]), /Ankara Eczacı Odası.*Giriş katta.*telefonla/);
 });
 
+test('Reference lists distinguish exact times, dated entries and pin attribution after both parses', () => {
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Istanbul' }).format(new Date());
+  const item = { ...row, id:'ref-burdur-1', province:'Burdur', dutyDate:today };
+  const data = parseDutyPharmacies(parseDutyPharmacies({
+    provinces:['İstanbul','Burdur'], automaticStatus:'available', pharmacies:[
+      item, { ...item, id:'ref-burdur-2', dutyDate:'2020-01-01' },
+      { ...row, id:'ref-istanbul-1', province:'İstanbul', startsAt:now+90 },
+      { ...row, id:'ref-istanbul-2', province:'İstanbul', endsAt:now },
+      { ...row, id:'titck-istanbul-1', province:'İstanbul', pinSource:'reference' },
+    ],
+  }))!;
+  assert.equal(data.automaticStatus, 'available');
+  assert.deepEqual(data.pharmacies.map(p=>p.dutyStatus), [undefined,'upcoming','active']);
+  assert.match(dutyScheduleLabel(data.pharmacies[0]), /Nöbetçi Eczaneler.*telefonla/);
+  assert.deepEqual(pharmacySources(data.pharmacies[2]).map(s=>s.label), ['TİTCK (e-Devlet)','Nöbetçi Eczaneler']);
+});
 test('Keeps dated current and planned duties and excludes expired or malformed ones', () => {
   const data = parseDutyPharmacies({ provinces: ['Ankara', 'Van'], pharmacies: [
     row, { ...row, id: 'ea-2', endsAt: now }, { ...row, id: 'ea-3', startsAt: now + 80 },

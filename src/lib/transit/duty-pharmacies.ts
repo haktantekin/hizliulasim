@@ -9,6 +9,7 @@ export type DutyPharmacy = {
   dutyStatus?: 'active' | 'upcoming';
   dutyDate?: string;
   dutyNote?: string;
+  pinSource?: 'reference' | 'ibb';
   name: string;
   province: string;
   district: string;
@@ -35,6 +36,25 @@ const maxNearbyPharmacies = 10;
 
 export const dutyPharmacyMapUrl = '/yol-tarifi?katman=eczaneler';
 export const dutyPharmacyFinderUrl = '/nobetci-eczaneler';
+
+const sources = {
+  ea: { label: 'Eczane Adresi', url: 'https://eczaneadresi.com/' },
+  titck: { label: 'TİTCK (e-Devlet)', url: 'https://www.turkiye.gov.tr/saglik-titck-nobetci-eczane-sorgulama' },
+  reference: { label: 'Nöbetçi Eczaneler', url: 'https://www.nobetcieczaneler.org/' },
+  ibb: { label: 'İBB Şehir Haritası', url: 'https://sehirharitasi.ibb.gov.tr/' },
+  ankara: { label: 'Ankara Eczacı Odası', url: 'https://www.aeo.org.tr/nobetci-eczaneler' },
+  izmir: { label: 'İzmir Büyükşehir Belediyesi', url: 'https://openapi.izmir.bel.tr/api/ibb/nobetcieczaneler' },
+};
+
+export function pharmacySources({ id, pinSource }: Pick<DutyPharmacy, 'id' | 'pinSource'>) {
+  if (id.startsWith('titck-')) return pinSource ? [sources.titck, sources[pinSource]] : [sources.titck];
+  if (id.startsWith('ref-')) return [sources.reference];
+  if (id.startsWith('ea-')) return [sources.ea];
+  if (id.startsWith('ibb-')) return [sources.ibb];
+  if (id.startsWith('local-ankara-')) return [sources.ankara];
+  if (id.startsWith('local-izmir-')) return [sources.izmir];
+  return [];
+}
 
 function record(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
@@ -80,12 +100,12 @@ export function parseDutyPharmacies(payload: unknown): DutyPharmacyCollection | 
       longitude: typeof row.longitude === 'number' ? row.longitude : null,
     };
     if (!pharmacy.id || !pharmacy.name || !pharmacy.province || !pharmacy.district || !pharmacy.address || pharmacies.has(pharmacy.id)) continue;
-    if (pharmacy.id.startsWith('local-')) {
+    if (pharmacy.id.startsWith('local-') || (pharmacy.id.startsWith('ref-') && row.dutyDate !== undefined)) {
       if (row.dutyDate !== today) continue;
       pharmacy.dutyDate = today;
       if (field(row.dutyNote)) pharmacy.dutyNote = field(row.dutyNote);
       pharmacy.opensAt = pharmacy.closesAt = null;
-    } else if (pharmacy.id.startsWith('ea-')) {
+    } else if (/^(ea|titck|ref)-/.test(pharmacy.id)) {
       const { startsAt, endsAt } = row;
       if (typeof startsAt !== 'number' || typeof endsAt !== 'number' ||
         !Number.isSafeInteger(startsAt) || !Number.isSafeInteger(endsAt) ||
@@ -97,10 +117,13 @@ export function parseDutyPharmacies(payload: unknown): DutyPharmacyCollection | 
     if (!hasDutyPharmacyCoordinates(pharmacy)) {
       pharmacy.latitude = null;
       pharmacy.longitude = null;
+    } else if (row.pinSource === 'reference' || row.pinSource === 'ibb') {
+      pharmacy.pinSource = row.pinSource;
     }
-    if (pharmacy.startsAt && hasDutyPharmacyCoordinates(pharmacy)) {
+    if (pharmacy.startsAt) {
       const key = JSON.stringify([pharmacy.province, pharmacy.district, pharmacy.name.toLocaleUpperCase('tr-TR'),
-        pharmacy.latitude, pharmacy.longitude, pharmacy.startsAt, pharmacy.endsAt]);
+        hasDutyPharmacyCoordinates(pharmacy) ? [pharmacy.latitude, pharmacy.longitude] : pharmacy.address,
+        pharmacy.startsAt, pharmacy.endsAt]);
       const existing = shifts.get(key);
       if (existing) {
         if (!existing.phone) existing.phone = pharmacy.phone;
@@ -116,7 +139,7 @@ export function parseDutyPharmacies(payload: unknown): DutyPharmacyCollection | 
   const status = collection?.automaticStatus;
   const provinces = collection?.provinces;
   const covered = new Set([...pharmacies.values()]
-    .filter(({ id }) => /^(ea|ibb|local)-/.test(id)).map(({ province }) => province));
+    .filter(({ id }) => /^(ea|titck|ibb|local|ref)-/.test(id)).map(({ province }) => province));
   const partial = status === 'partial' || (status === 'available' && Array.isArray(provinces)
     && provinces.length > covered.size);
   return {
@@ -134,7 +157,7 @@ const dateTime = new Intl.DateTimeFormat('tr-TR', {
 
 export function dutyScheduleLabel(pharmacy: DutyPharmacy) {
   if (pharmacy.dutyDate) {
-    const source = pharmacy.province === 'Ankara' ? 'Ankara Eczacı Odası' : 'İzmir Büyükşehir Belediyesi';
+    const source = pharmacySources(pharmacy)[0]?.label;
     return [pharmacy.dutyDate.split('-').reverse().join('.'), source, pharmacy.dutyNote, 'Nöbet saatini telefonla doğrulayın'].filter(Boolean).join(' · ');
   }
   const { startsAt, endsAt, dutyStatus } = pharmacy;

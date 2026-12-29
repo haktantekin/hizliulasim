@@ -1,7 +1,7 @@
 import { placeRoute, roadUrl } from '@/lib/maps/road-url';
 import { venuePaths } from '@/lib/workplaces';
 import type { Coordinate } from '@/lib/transit/contracts';
-import { dutyScheduleLabel } from '@/lib/transit/duty-pharmacies';
+import { dutyScheduleLabel, pharmacySources } from '@/lib/transit/duty-pharmacies';
 import type { TransitMapMarker, TransitMapModel } from '@/lib/transit/map-model';
 import type { TransitMapPoint, TransitPointLayer } from '@/lib/transit/points';
 import { getModePresentation } from '@/lib/transit/presentation';
@@ -242,10 +242,10 @@ export function createTransitPointPopup(
         content.append(detail);
       }
     }
-    if (pharmacy?.id.startsWith('ea-')) {
+    for (const { label, url } of pharmacy ? pharmacySources(pharmacy) : []) {
       const source = document.createElement('a');
-      source.textContent = 'Veri: Eczane Adresi';
-      source.href = 'https://eczaneadresi.com/';
+      source.textContent = label;
+      source.href = url;
       content.append(source);
     }
     if (!coordinatesInRouteSearchArea(point.latitude, point.longitude)) {
