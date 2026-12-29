@@ -161,7 +161,7 @@ export default function DutyPharmacyFinder() {
         {location.kind === 'error' && <p role="status" className="w-full text-sm text-red-800">{location.message}</p>}
       </div>
 
-      <PharmacySource />
+      <PharmacySource collection={query.data} province={province} />
       {query.isPending && <p role="status" className="py-12 text-center text-sm text-gray-600">Nöbetçi eczaneler yükleniyor…</p>}
       {query.isError && (
         <div role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-800">
@@ -169,15 +169,13 @@ export default function DutyPharmacyFinder() {
           <button type="button" onClick={() => void query.refetch()} className="min-h-11 font-semibold underline">Tekrar dene</button>
         </div>
       )}
-      {!query.isError && query.data?.automaticStatus === 'unavailable' && (
-        <p role="status" className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">Otomatik eczane listesi geçici olarak alınamıyor.</p>
-      )}
-      {!query.isPending && !query.isError && results.length === 0 && query.data?.automaticStatus !== 'unavailable' && (
+      {!query.isPending && !query.isError && results.length === 0 && query.data?.automaticStatus !== 'unavailable'
+        && !(province && !inProvince.length && query.data?.automaticStatus === 'partial') && (
         <p role="status" className="rounded-xl border border-gray-200 p-4 text-sm text-gray-600">
           {province && !inProvince.length ? 'Bu il için güncel liste henüz alınamadı.'
             : activeOnly ? 'Bu seçimde şu an devam ettiği doğrulanan nöbet yok. Planlanan nöbetler için filtreyi kaldırın.'
             : position ? '10 km içinde bu aramayla eşleşen konum kaydı yok.' : 'Aramaya uygun nöbetçi eczane bulunamadı.'}
-          {' '}<a className="underline" href="https://www.turkiye.gov.tr/saglik-titck-nobetci-eczane-sorgulama">e-Devlet’ten kontrol et</a>
+          {query.data?.automaticStatus !== 'partial' && <> <a className="underline" href="https://www.turkiye.gov.tr/saglik-titck-nobetci-eczane-sorgulama">e-Devlet’ten kontrol et</a></>}
         </p>
       )}
 

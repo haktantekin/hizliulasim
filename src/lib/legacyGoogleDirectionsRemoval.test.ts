@@ -26,12 +26,12 @@ test('keeps /harita iframe navigation without the removed Google Directions deta
   );
 
   assert.match(haritaPageSource, /<DirectionsForm\b/);
-  assert.match(haritaPageSource, /<DirectionsForm\s+onNavigate=\{setMapSrc\}\s*\/>/);
+  assert.match(haritaPageSource, /<DirectionsForm\b[^>]*\bonNavigate=\{setMapSrc\}[^>]*\/>/);
   assert.match(haritaPageSource, /<iframe\b/);
   assert.match(haritaPageSource, /src=\{mapSrc\}/);
   assert.match(haritaPageSource, /https:\/\/www\.google\.com\/maps\?output=embed/);
-  assert.match(directionsFormSource, /https:\/\/www\.google\.com\/maps\?output=embed/);
-  assert.match(directionsFormSource, /onNavigate\(embedUrl\)/);
+  assert.match(directionsFormSource, /const params = new URLSearchParams\(\{\s*output: 'embed', dirflg, saddr: start, daddr: end\s*\}\)/);
+  assert.match(directionsFormSource, /onNavigate\('https:\/\/www\.google\.com\/maps\?'\s*\+\s*params\)/);
 
   assert.equal(
     existsSync(fileURLToPath(new URL('../components/maps/DirectionsSteps.tsx', import.meta.url))),

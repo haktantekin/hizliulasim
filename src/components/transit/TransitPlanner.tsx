@@ -877,6 +877,7 @@ function PlannerControls({
             <TransitPharmacyPanel
               pharmacies={visiblePharmacies}
               automaticUnavailable={pharmacyQuery.data?.automaticStatus === 'unavailable'}
+              collection={pharmacyQuery.data}
               status={pharmacyQuery.isError ? 'error' : pharmacyQuery.isPending ? 'loading' : 'ready'}
               nearbyStatus={pharmacyProximity.status}
               nearbyMessage={pharmacyProximity.status === 'error' ? pharmacyProximity.message : ''}

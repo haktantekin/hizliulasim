@@ -8,6 +8,19 @@ const row = {
   id: 'ea-ankara-9', name: 'Test', address: 'Cadde', province: 'Ankara', district: 'Çankaya',
   latitude: 39.92, longitude: 32.86, startsAt: now - 60, endsAt: now + 600,
 };
+test('dated backup is labelled, never active, and expires at the Istanbul day boundary', () => {
+  const date = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Istanbul' }).format(new Date());
+  const backup = { ...row, id: 'local-ankara-1', dutyDate: date, dutyNote: 'Giriş katta' };
+  const batch = parseDutyPharmacies({ pharmacies: [backup, { ...backup, id: 'local-ankara-2', dutyDate:'2020-01-01' }],
+    automaticStatus: 'available', provinces:['Ankara', 'İstanbul'] });
+  const parsed = parseDutyPharmacies(batch)!;
+  assert.equal(parsed.automaticStatus, 'partial');
+  assert.deepEqual(parsed.coveredProvinces, ['Ankara']);
+  assert.equal(parsed.pharmacies.length, 1);
+  assert.equal(parsed.pharmacies[0].dutyStatus, undefined);
+  assert.match(dutyScheduleLabel(parsed.pharmacies[0]), /Ankara Eczacı Odası.*Giriş katta.*telefonla/);
+});
+
 test('Keeps dated current and planned duties and excludes expired or malformed ones', () => {
   const data = parseDutyPharmacies({ provinces: ['Ankara', 'Van'], pharmacies: [
     row, { ...row, id: 'ea-2', endsAt: now }, { ...row, id: 'ea-3', startsAt: now + 80 },

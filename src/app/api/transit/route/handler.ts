@@ -1,6 +1,7 @@
 import { parseRouteRequest, type Coordinate, type TransitItinerary } from '../../../../lib/transit/contracts.ts';
 import { getTransitRouteFare } from '../../../../lib/transit/fare-route-sources.ts';
 import { buildItinerary } from '../../../../lib/transit/itinerary.ts';
+import { compareItineraries } from '../../../../lib/transit/itinerary-ranking.ts';
 import { getServiceContext } from '../../../../lib/transit/service-calendar.ts';
 import { isNightDeparture, nightHorizonMs } from '../../../../lib/transit/night-time.ts';
 import { DEFAULT_ROUTER_LIMITS, getAllowedTransitModes, getArriveByConnectionPaths, getTopologyConnectionPaths,
@@ -216,9 +217,7 @@ export function createTransitRouteHandler({
       }
       checkTime();
       if (!itineraries.length) return fail('NO_ROUTE');
-      const score = (route: TransitItinerary) => query.preference === 'fewer-transfers' ? route.transferCount
-        : query.preference === 'less-walking' ? route.walkingMinutes : route.durationMinutes;
-      itineraries.sort((a,b) => score(a) - score(b) || a.durationMinutes - b.durationMinutes || a.transferCount - b.transferCount);
+      itineraries.sort((a, b) => compareItineraries(a, b, query.preference));
       const response = json({ itineraries, metadata: { dataVersion: version, usedFallback,
         ...(snapshot.manifest.schemaVersion === 2 && { providerCoverage: snapshot.manifest.providerCoverage }) },
         diagnostics: { ...diagnostics, originCandidates, destinationCandidates } });

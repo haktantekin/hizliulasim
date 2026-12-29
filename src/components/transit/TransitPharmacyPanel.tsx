@@ -5,12 +5,13 @@ import { useEffect, useId, useRef, useState } from 'react';
 import PharmacySource from '@/components/pharmacies/PharmacySource';
 import { placeRoute } from '@/lib/maps/road-url';
 import { slugify } from '@/lib/slugify';
-import { formatDutyPharmacyDistance, dutyScheduleLabel, hasDutyPharmacyCoordinates, type DutyPharmacy } from '@/lib/transit/duty-pharmacies';
+import { formatDutyPharmacyDistance, dutyScheduleLabel, hasDutyPharmacyCoordinates, type DutyPharmacy, type DutyPharmacyCollection } from '@/lib/transit/duty-pharmacies';
 import { coordinatesInRouteSearchArea } from '@/lib/transit/route-search-area';
 
 interface TransitPharmacyPanelProps {
   pharmacies: readonly DutyPharmacy[];
   automaticUnavailable: boolean;
+  collection?: DutyPharmacyCollection;
   status: 'loading' | 'ready' | 'error';
   nearbyStatus: 'idle' | 'locating' | 'ready' | 'error';
   nearbyMessage: string;
@@ -24,7 +25,7 @@ interface TransitPharmacyPanelProps {
 }
 
 export default function TransitPharmacyPanel({
-  pharmacies, automaticUnavailable, status, nearbyStatus, nearbyMessage, distanceById,
+  pharmacies, automaticUnavailable, collection, status, nearbyStatus, nearbyMessage, distanceById,
   onRetry, onClose, onFindNearby, onClearNearby, onShowOnMap, onRouteTo,
 }: TransitPharmacyPanelProps) {
   const headingId = useId();
@@ -98,10 +99,7 @@ export default function TransitPharmacyPanel({
       </header>
 
       <div className="min-h-0 overflow-y-auto overscroll-contain p-2.5">
-        {status === 'ready' && <div className="mb-2"><PharmacySource /></div>}
-        {status === 'ready' && automaticUnavailable && (
-          <p role="status" className="mb-2 rounded-lg bg-amber-50 px-2.5 py-2 text-sm text-amber-900">Otomatik eczane listesi geçici olarak alınamıyor.</p>
-        )}
+        {status === 'ready' && <div className="mb-2"><PharmacySource collection={collection} /></div>}
         {status === 'loading' && (
           <p role="status" className="flex items-center gap-2 p-1 text-sm text-gray-700">
             <LoaderCircle aria-hidden="true" className="size-4 shrink-0 motion-safe:animate-spin" /> Eczaneler yükleniyor…

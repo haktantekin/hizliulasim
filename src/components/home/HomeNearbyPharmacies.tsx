@@ -93,10 +93,7 @@ export default function HomeNearbyPharmacies() {
       {error && <p role="status" className="text-sm text-red-800">{error}</p>}
       {collection && (
         <>
-          <PharmacySource />
-          {collection.automaticStatus === 'unavailable' && (
-            <p role="status" className="text-sm text-red-800">Otomatik eczane listesi geçici olarak alınamıyor.</p>
-          )}
+          <PharmacySource collection={collection} />
           {pharmacies.length > 0 ? (
             <ul aria-label="Yakındaki nöbetçi eczaneler" className="max-h-72 divide-y divide-slate-100 overflow-y-auto overscroll-contain rounded-xl border border-slate-200">
               {pharmacies.map(({ pharmacy, distance }) => {

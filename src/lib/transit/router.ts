@@ -227,7 +227,7 @@ function compareMetrics(first: readonly number[], second: readonly number[], pre
   const walking = first[1] - second[1];
   const boardings = first[2] - second[2];
   switch (preference) {
-    case 'less-walking': return walking || time || boardings;
+    case 'less-walking': return walking || boardings || time;
     case 'fewer-transfers': return boardings || time || walking;
     case 'fastest': return time || walking || boardings;
   }
@@ -1289,7 +1289,7 @@ function compareTopologyCost(first: Pick<TopologyState, 'elapsedSeconds' | 'walk
   const time = first.elapsedSeconds - second.elapsedSeconds;
   const walking = first.walkingSeconds - second.walkingSeconds;
   const boardings = first.boardings - second.boardings;
-  return preference === 'less-walking' ? walking || time || boardings
+  return preference === 'less-walking' ? walking || boardings || time
     : preference === 'fewer-transfers' ? boardings || time || walking
       : time || walking || boardings;
 }

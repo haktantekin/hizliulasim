@@ -1,3 +1,4 @@
+import { compareItineraries } from './itinerary-ranking.ts';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
@@ -311,6 +312,29 @@ test('allows a through passenger to alight after a zero-time edge at the horizon
   const segment = journey(connections, { limits: { horizonSeconds: 100 } })[1];
   assert.ok(segment.kind === 'ride');
   assert.deepEqual(segment.stopIds, ['A', 'B', 'Z']);
+});
+
+test('final itinerary order keeps 89M direct for equal walking and respects a real difference', () => {
+  const direct = { walkingMinutes: 1, transferCount: 0, durationMinutes: 50 };
+  const faster = { walkingMinutes: 1, transferCount: 3, durationMinutes: 48 };
+  assert.ok(compareItineraries(direct, faster, 'less-walking') < 0);
+  assert.ok(compareItineraries(direct, faster, 'fastest') > 0);
+  assert.ok(compareItineraries(direct, faster, 'fewer-transfers') < 0);
+  assert.ok(compareItineraries({ ...direct, walkingMinutes: 2 }, faster, 'less-walking') > 0);
+});
+
+test('less walking favours staying on 89M when walking is identical, without changing fastest', () => {
+  const connections = [
+    ride('89M', 'A', 'Z', 60, 3000),
+    ride('89M-short', 'A', 'B', 60, 120),
+    ride('141K', 'B', 'C', 180, 780),
+    ride('97E', 'C', 'D', 840, 2640),
+    ride('89M-again', 'D', 'Z', 2700, 2880),
+  ];
+  const result = scanTransitConnections({ ...query({ access: [walk('A')], preference: 'less-walking' }), connections });
+  assert.equal(result.status, 'ok');
+  assert.deepEqual(trips(result.journeys[0]), ['89M']);
+  assert.deepEqual(trips(rankJourneys(result.journeys, 'fastest')[0]), ['89M-short', '141K', '97E', '89M-again']);
 });
 
 test('ranks the same capped set by each preference and deduplicates repeated connections', () => {

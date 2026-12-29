@@ -2,11 +2,13 @@
 /**
  * Plugin Name: Hızlı Ulaşım – Türkiye Nöbetçi Eczaneleri
  * Description: İl bazında doğrulanmış nöbet çizelgelerini WordPress'te saklar. Veri: Eczane Adresi (CC BY 4.0).
- * Version: 1.0.0
+ * Version: 1.1.0
  */
 namespace HU\NationalPharmacies;
 
 defined('ABSPATH') || exit;
+
+require_once __DIR__ . '/hizliulasim-national-pharmacies/local-sources.php';
 
 const EVENT = 'hu_national_pharmacy_batch';
 const PREFIX = 'hu_national_pharmacy_';
@@ -123,7 +125,12 @@ function refresh($slug) {
         $state = merge_day($old, $new, $now);
     } else {
         $state = $old;
+        // If today's source is pending, keep only valid shifts. A dated local
+        // list must never overwrite an exact interval or an official empty day.
+        if (!isset($old['days'][local_time($now)])) $state = update_local($slug, $now, $state);
         $state['failed'] = true;
+        $state['reason'] = ($data['status'] ?? '') === 'pending' ? 'pending' :
+            (is_array($data) ? 'invalid' : 'network');
     }
     $state['attempt'] = $now;
     update_option($key, $state, false);
@@ -184,12 +191,30 @@ register_activation_hook(__FILE__, static function () {
     }
 });
 
+function pharmacy_key($item) {
+    if (function_exists('hu_duty_pharmacy_identity')) return hu_duty_pharmacy_identity($item);
+    return implode('|', [$item['name'], $item['province'], $item['district'], $item['address']]);
+}
+
+function city_schedule($state, $now) {
+    $city = active_schedule($state, $now);
+    if (isset($state['days'][local_time($now)])) return $city;
+    $local = usable_local($state, $now);
+    if (!$local) return $city;
+    $exact = [];
+    foreach ($city as $row) $exact[pharmacy_key($row)] = true;
+    foreach ($local as $id => $row) {
+        if (!isset($exact[pharmacy_key($row)])) $city[$id] = $row;
+    }
+    return $city;
+}
+
 function collection() {
     $now = time();
     $rows = [];
     $covered = [];
     foreach (states() as $slug => $state) {
-        $city = active_schedule($state, $now);
+        $city = city_schedule($state, $now);
         if (!$city) continue;
         $covered[$slug] = true;
         $rows += $city;
@@ -198,19 +223,27 @@ function collection() {
     $legacy = function_exists('hu_get_duty_pharmacies') ? hu_get_duty_pharmacies()->get_data() : [];
     $manual = [];
     $identities = [];
+    $hasIstanbulSchedule = isset($covered['istanbul']);
     foreach ($legacy['pharmacies'] ?? [] as $item) {
-        if (str_starts_with($item['id'], 'ibb-') && isset($covered['istanbul'])) continue;
-        $identities[hu_duty_pharmacy_identity($item)] = true;
+        if (str_starts_with($item['id'], 'ibb-') && $hasIstanbulSchedule) continue;
+        if (str_starts_with($item['id'], 'ibb-')) $covered['istanbul'] = true;
+        $identities[pharmacy_key($item)] = true;
         $manual[] = $item;
     }
+    $sources = ['Veri: Eczane Adresi (https://eczaneadresi.com) · CC BY 4.0 · Düzenlenmiş nöbet listesi'];
     foreach ($rows as $id => $row) {
-        if ($identities && isset($identities[hu_duty_pharmacy_identity($row)])) unset($rows[$id]);
+        if ($identities && isset($identities[pharmacy_key($row)])) {
+            unset($rows[$id]);
+        } elseif (isset($row['dutyDate'])) {
+            $sources[$row['province']] = $row['province'] === 'Ankara' ? 'Ankara Eczacı Odası' : 'İzmir Büyükşehir Belediyesi';
+        }
     }
     $response = rest_ensure_response([
         'pharmacies' => array_merge($manual, array_values($rows)),
-        'automaticStatus' => $rows || ($legacy['automaticStatus'] ?? '') === 'available' ? 'available' : 'unavailable',
+        'automaticStatus' => !$covered ? 'unavailable' : (count($covered) < count(CITIES) ? 'partial' : 'available'),
+        'coveredProvinces' => array_values(array_intersect_key(CITIES, $covered)),
         'provinces' => array_values(CITIES),
-        'attribution' => 'Veri: Eczane Adresi (https://eczaneadresi.com) · CC BY 4.0 · Düzenlenmiş nöbet listesi',
+        'attribution' => implode(' · ', $sources),
     ]);
     $response->header('Cache-Control', 'no-store');
     return $response;
@@ -236,27 +269,32 @@ function dashboard() {
     $now = time();
     $states = states();
     $counts = [];
-    foreach ($states as $slug => $state) $counts[$slug] = count(active_schedule($state, $now));
+    foreach ($states as $slug => $state) $counts[$slug] = count(city_schedule($state, $now));
     $next = wp_next_scheduled(EVENT);
     ?>
     <div class="wrap"><h1>Türkiye Nöbetçi Eczaneleri</h1>
-    <p><strong><?= count(array_filter($counts)) ?> / 81 il · <?= array_sum($counts) ?> devam eden veya planlanan nöbet</strong></p>
+    <p><strong><?= count(array_filter($counts)) ?> / 81 il · <?= array_sum($counts) ?> nöbet kaydı</strong></p>
+    <p>Yalnızca tarih veren yerel listelerde nöbetin başladığı varsayılmaz. İstanbul’un İBB yedeği ayrı aktarılır.</p>
     <p>Veri: <a href="https://eczaneadresi.com/">Eczane Adresi</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>
-    · Saatler Türkiye saatine çevrilir. Adresi veya kesin nöbet aralığı olmayan kayıtlar atlanır.</p>
+    · Saatler Türkiye saatine çevrilir. Ulusal listede yalnızca adresi ve kesin nöbet aralığı olan kayıtlar alınır.</p>
     <p>İller sırayla güncellenir. Sonraki görev <?= $next ? esc_html(local_time($next, 'd.m.Y H:i')) : 'henüz planlanmadı' ?>.
     Aktarım başarısız olursa yalnızca süresi dolmamış nöbetler korunur.</p>
     <form method="post"><?php wp_nonce_field(EVENT); ?>
     <table class="widefat striped"><thead><tr><th>İl</th><th>Nöbet</th><th>Liste tarihi</th><th>Kaynak zamanı</th>
-    <th>CMS aktarımı</th><th>Atlanan</th><th>Durum</th><th>İşlem</th></tr></thead><tbody>
+    <th>Son başarılı aktarım</th><th>Son deneme</th><th>Atlanan</th><th>Durum</th><th>İşlem</th></tr></thead><tbody>
     <?php foreach (CITIES as $slug => $city) :
         $state = $states[$slug];
         $day = $state['days'][local_time($now)] ?? null;
+        $local = usable_local($state, $now);
+        $checked = $local ? $state['local']['checked'] : ($state['checked'] ?? null);
+        $reason = ['pending'=>'Kaynak henüz yayımlamadı', 'invalid'=>'Veri doğrulanamadı', 'network'=>'Kaynağa ulaşılamadı'];
         ?>
-        <tr><td><?= esc_html($city) ?></td><td><?= $counts[$slug] ?></td><td><?= esc_html($day['date'] ?? '—') ?></td>
+        <tr><td><?= esc_html($city) ?></td><td><?= $counts[$slug] ?></td><td><?= esc_html($day['date'] ?? ($local ? $state['local']['date'] : '—')) ?></td>
         <td><?= $day ? esc_html(local_time($day['sourceTime'], 'd.m H:i')) : '—' ?></td>
-        <td><?= !empty($state['checked']) ? esc_html(local_time($state['checked'], 'd.m H:i')) : '—' ?></td>
+        <td><?= $checked ? esc_html(local_time($checked, 'd.m H:i')) : '—' ?></td>
+        <td><?= !empty($state['attempt']) ? esc_html(local_time($state['attempt'], 'd.m H:i')) : '—' ?></td>
         <td><?= (int) ($day['skipped'] ?? 0) ?></td>
-        <td><?= !empty($state['failed']) ? 'Tekrar denenecek' : ($day ? 'Aktarıldı' : 'Bekliyor') ?></td>
+        <td><?= esc_html(($local ? 'Yerel liste · ' : '') . (!empty($state['failed']) ? ($reason[$state['reason'] ?? ''] ?? 'Tekrar denenecek') : ($day ? 'Aktarıldı' : 'Bekliyor'))) ?></td>
         <td><button class="button" name="hu_city" value="<?= esc_attr($slug) ?>">Güncelle</button></td></tr>
     <?php endforeach; ?></tbody></table></form></div>
     <?php

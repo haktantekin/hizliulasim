@@ -1,5 +1,6 @@
 import type { Coordinate, TransitItinerary, TransitLeg, TransitMode, TransitRouteRequest } from '../transit/contracts.ts';
 import { decodeGooglePolyline } from '../transit/walking-route.ts';
+import { compareItineraries } from '../transit/itinerary-ranking.ts';
 import { googleDirections } from './road.ts';
 
 type Stop = { name: string; location: {lat: number; lng: number} };
@@ -83,8 +84,7 @@ export async function googleTransit(query: TransitRouteRequest, signal: AbortSig
   for (const route of routes ?? []) {
     try { result.push(googleTransitItinerary(route, query)); } catch { /* Discard an incomplete alternative. */ }
   }
-  result.sort((a,b) => (query.preference === 'fewer-transfers' ? a.transferCount - b.transferCount :
-    query.preference === 'less-walking' ? a.walkingMinutes - b.walkingMinutes : 0) || a.durationMinutes - b.durationMinutes);
+  result.sort((a, b) => compareItineraries(a, b, query.preference));
   const seen = new Set<string>();
   return result.filter(route => {
     const lines = route.steps.flatMap(step => step.kind === 'ride' ? [step.lineCode] : []).join('|');
