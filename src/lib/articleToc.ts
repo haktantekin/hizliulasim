@@ -1,4 +1,5 @@
 import { slugify } from './slugify.ts';
+import { normalizeArticleTables } from './articleTables.ts';
 
 export interface TocHeading {
   id: string;
@@ -52,5 +53,5 @@ export function buildArticleContent(html: string, title?: string): { html: strin
     return `<h${level}${nextAttrs} id="${id}">${innerHtml}</h${level}>`;
   });
 
-  return { html: transformedHtml, headings };
+  return { html: normalizeArticleTables(transformedHtml), headings };
 }

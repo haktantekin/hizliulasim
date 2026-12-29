@@ -254,15 +254,18 @@ table.has-fixed-layout,
   }
 }
 
-.post-detail figure.wp-block-table > table:not([class], [style]) {
+.post-detail figure.wp-block-table > table:is(.has-fixed-layout, :not([class], [style])) {
   overflow-wrap: anywhere;
 
-  /* Keep wide routes readable inside the figure's own horizontal scroller. */
-  &:has(> thead > tr > :nth-child(3)) {
-    min-width: 28rem;
-  }
-  &:has(> thead > tr > :nth-child(4)) {
-    min-width: 38rem;
+  /* Size narrow screens by content. Short times and line codes can share
+     the screen, while long stop names scroll within the figure. */
+  @media (max-width: 60rem) {
+    table-layout: auto;
+    overflow-wrap: break-word;
+
+    & :is(th, td) {
+      padding-inline: 0.75rem !important;
+    }
   }
 }
 .noblock-widget-container{
