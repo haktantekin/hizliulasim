@@ -9,7 +9,7 @@ export type DutyPharmacy = {
   dutyStatus?: 'active' | 'upcoming';
   dutyDate?: string;
   dutyNote?: string;
-  pinSource?: 'reference' | 'ibb';
+  pinSource?: 'reference' | 'ibb' | 'titck';
   name: string;
   province: string;
   district: string;
@@ -47,12 +47,13 @@ const sources = {
 };
 
 export function pharmacySources({ id, pinSource }: Pick<DutyPharmacy, 'id' | 'pinSource'>) {
-  if (id.startsWith('titck-')) return pinSource ? [sources.titck, sources[pinSource]] : [sources.titck];
-  if (id.startsWith('ref-')) return [sources.reference];
-  if (id.startsWith('ea-')) return [sources.ea];
+  if (id.startsWith('titck-')) return pinSource && pinSource !== 'titck' ? [sources.titck, sources[pinSource]] : [sources.titck];
+  const pin = pinSource === 'titck' ? [sources.titck] : [];
+  if (id.startsWith('ref-')) return [sources.reference, ...pin];
+  if (id.startsWith('ea-')) return [sources.ea, ...pin];
   if (id.startsWith('ibb-')) return [sources.ibb];
-  if (id.startsWith('local-ankara-')) return [sources.ankara];
-  if (id.startsWith('local-izmir-')) return [sources.izmir];
+  if (id.startsWith('local-ankara-')) return [sources.ankara, ...pin];
+  if (id.startsWith('local-izmir-')) return [sources.izmir, ...pin];
   return [];
 }
 
@@ -117,7 +118,7 @@ export function parseDutyPharmacies(payload: unknown): DutyPharmacyCollection | 
     if (!hasDutyPharmacyCoordinates(pharmacy)) {
       pharmacy.latitude = null;
       pharmacy.longitude = null;
-    } else if (row.pinSource === 'reference' || row.pinSource === 'ibb') {
+    } else if (row.pinSource === 'reference' || row.pinSource === 'ibb' || row.pinSource === 'titck') {
       pharmacy.pinSource = row.pinSource;
     }
     if (pharmacy.startsAt) {

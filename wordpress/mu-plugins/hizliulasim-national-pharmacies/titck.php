@@ -39,7 +39,8 @@ function titck_time($text) {
     return $dt && $dt->format('H:i d/m/Y') === $text ? $dt->getTimestamp() : null;
 }
 
-function titck_day($slug, $html, $now) {
+function titck_day($slug, $html, $now, &$links = null) {
+    $links = [];
     if (!isset(PROVINCE_CODES[$slug]) || !str_contains($html, '</table>')) return null;
     $xpath = titck_xpath($html);
     if (!$xpath) return null;
@@ -72,6 +73,11 @@ function titck_day($slug, $html, $now) {
             'startsAt'=>$from, 'endsAt'=>$until, 'opensAt'=>local_time($from, 'H:i'), 'closesAt'=>local_time($until, 'H:i'),
             'latitude'=>null, 'longitude'=>null,
         ];
+        // The map index belongs to this response, not to the pharmacy or its position after filtering.
+        $href = $xpath->evaluate('string(./td[8]/a/@href)', $tr);
+        if (preg_match('~^/saglik-titck-nobetci-eczane-sorgulama\?harita=Goster&index=(\d{1,5})$~D', $href, $m)) {
+            $links[$id] = $m[1];
+        }
     }
     if (!$records) return null;
     return ['date'=>local_time($now), 'sourceTime'=>$now, 'source'=>'titck', 'records'=>$records, 'skipped'=>$rows->length-count($records)];
@@ -85,12 +91,16 @@ function titck_text_key($text) {
 }
 
 // Public guest form. Use its own short-lived session only for this query.
-function fetch_titck($slug, $now) {
+function fetch_titck($slug, $now, &$lookup = null) {
+    $lookup = [];
     if (!isset(PROVINCE_CODES[$slug])) return null;
     $args = ['timeout'=>5, 'redirection'=>0, 'limit_response_size'=>1024*1024,
         'headers'=>['Accept'=>'text/html'], 'user-agent'=>'HizliUlasim/1.0 (https://hizliulasim.com/iletisim)'];
     $form = wp_safe_remote_get(TITCK_URL, $args);
-    if (wp_remote_retrieve_response_code($form) !== 200) return null;
+    if (wp_remote_retrieve_response_code($form) !== 200) {
+        $lookup['failure'] = $form;
+        return null;
+    }
     $xpath = titck_xpath(wp_remote_retrieve_body($form));
     if (!$xpath) return null;
     $path = '//form[@id="mainForm" and @action="/saglik-titck-nobetci-eczane-sorgulama?submit"]';
@@ -108,6 +118,12 @@ function fetch_titck($slug, $now) {
         unset($args['body']);
         $result = wp_safe_remote_get(TITCK_URL . '?nobetci=' . $match[1], $args);
     }
-    return wp_remote_retrieve_response_code($result) === 200
-        ? titck_day($slug, wp_remote_retrieve_body($result), $now) : null;
+    if (wp_remote_retrieve_response_code($result) !== 200) {
+        $lookup['failure'] = $result;
+        return null;
+    }
+    unset($args['body']);
+    $day = titck_day($slug, wp_remote_retrieve_body($result), $now, $links);
+    if ($day) $lookup = ['links'=>$links, 'args'=>$args];
+    return $day;
 }

@@ -22,6 +22,17 @@ test('TİTCK shifts survive the proxy, keep distinct addresses and never create 
   assert.deepEqual(data.pharmacies.map(p=>p.dutyStatus), ['active','upcoming']);
   assert.equal(nearestDutyPharmacies(data.pharmacies, [41,29]).length, 0);
 });
+test('TİTCK map details survive the proxy without changing schedule attribution or duplicating the source', () => {
+  const data = parseDutyPharmacies(parseDutyPharmacies({ pharmacies: [
+    { ...row, pinSource: 'titck' },
+    { ...row, id: 'titck-ankara-2', name: 'İkinci', pinSource: 'titck' },
+    { ...row, id: 'ea-ankara-3', name: 'Üçüncü', latitude: null, pinSource: 'titck' },
+  ] }))!;
+  assert.deepEqual(data.pharmacies.map(p => pharmacySources(p).map(s => s.label)), [
+    ['Eczane Adresi', 'TİTCK (e-Devlet)'], ['TİTCK (e-Devlet)'], ['Eczane Adresi'],
+  ]);
+  assert.equal(nearestDutyPharmacies(data.pharmacies, [39.92, 32.86]).length, 2);
+});
 test('dated backup is labelled, never active, and expires at the Istanbul day boundary', () => {
   const date = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Istanbul' }).format(new Date());
   const backup = { ...row, id: 'local-ankara-1', dutyDate: date, dutyNote: 'Giriş katta' };

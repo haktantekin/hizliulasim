@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Hızlı Ulaşım – Türkiye Nöbetçi Eczaneleri
  * Description: İl bazında doğrulanmış nöbet çizelgelerini WordPress'te saklar. Veri: Eczane Adresi (CC BY 4.0).
- * Version: 1.2.1
+ * Version: 1.3.0
  */
 namespace HU\NationalPharmacies;
 
@@ -11,6 +11,7 @@ defined('ABSPATH') || exit;
 require_once __DIR__ . '/hizliulasim-national-pharmacies/local-sources.php';
 require_once __DIR__ . '/hizliulasim-national-pharmacies/titck.php';
 require_once __DIR__ . '/hizliulasim-national-pharmacies/reference.php';
+require_once __DIR__ . '/hizliulasim-national-pharmacies/pins.php';
 
 const EVENT = 'hu_national_pharmacy_batch';
 const PREFIX = 'hu_national_pharmacy_';
@@ -188,13 +189,19 @@ function batch() {
 
 add_filter('cron_schedules', static function ($schedules) {
     $schedules[EVENT] = ['interval' => 120, 'display' => 'Nöbet listelerini sırayla kontrol et'];
+    $schedules[PIN_EVENT] = ['interval' => 60, 'display' => 'Eksik eczane konumlarını TİTCK ile doğrula'];
     return $schedules;
 });
 add_action(EVENT, __NAMESPACE__ . '\batch');
+add_action(PIN_EVENT, __NAMESPACE__ . '\pin_batch');
 add_action('init', static function () {
     if (!wp_next_scheduled(EVENT)) wp_schedule_event(time() + 15, EVENT, EVENT);
+    if (!wp_next_scheduled(PIN_EVENT)) wp_schedule_event(time() + 45, PIN_EVENT, PIN_EVENT);
 });
-register_deactivation_hook(__FILE__, static function () { wp_clear_scheduled_hook(EVENT); });
+register_deactivation_hook(__FILE__, static function () {
+    wp_clear_scheduled_hook(EVENT);
+    wp_clear_scheduled_hook(PIN_EVENT);
+});
 
 // Optional, dated initial export for installation. Never read during public requests.
 register_activation_hook(__FILE__, static function () {
@@ -280,9 +287,11 @@ function collection() {
         $manual[] = $item;
     }
     $sources = [];
+    $verifiedPins = get_option(PREFIX . 'pins', [])['entries'] ?? [];
     foreach ($rows as $id => $row) {
         if ($identities && isset($identities[pharmacy_key($row)])) {
             unset($rows[$id]);
+            continue;
         } elseif (str_starts_with($id, 'ea-')) {
             $sources['ea'] = 'Veri: Eczane Adresi (https://eczaneadresi.com) · CC BY 4.0 · Düzenlenmiş nöbet listesi';
         } elseif (str_starts_with($id, 'titck-')) {
@@ -301,6 +310,14 @@ function collection() {
         }
         if (str_starts_with($id, 'ref-') || ($row['pinSource'] ?? '') === 'reference') {
             $sources['ref'] = 'Nöbetçi Eczaneler (https://www.nobetcieczaneler.org/)';
+        }
+        if ($verifiedPins && !isset($rows[$id]['latitude'], $rows[$id]['longitude'])) {
+            $entry = $verifiedPins[pin_key($row)] ?? null;
+            if (isset($entry['pin']) && $entry['until'] > $now) {
+                [$rows[$id]['latitude'], $rows[$id]['longitude']] = $entry['pin'];
+                $rows[$id]['pinSource'] = 'titck';
+                $sources['titck'] = 'TİTCK (e-Devlet)';
+            }
         }
     }
     $response = rest_ensure_response([
@@ -341,6 +358,7 @@ function dashboard() {
     <p><strong><?= count(array_filter($counts)) ?> / 81 il · <?= array_sum($counts) ?> nöbet kaydı</strong></p>
     <p>Ana liste gecikirse tarihli yerel listeler ve <a href="<?= esc_url(TITCK_URL) ?>">TİTCK</a> kontrol edilir.
     Eksik iller, İstanbul ve harita konumları için <a href="https://www.nobetcieczaneler.org/">Nöbetçi Eczaneler</a> kullanılır.
+    Eksik konumlar arka planda TİTCK haritasından kontrol edilir. Doğrulanamayan eczaneler yalnızca listede gösterilir.
     Yalnızca tarih veren yerel listelerde nöbetin başladığı varsayılmaz. İstanbul’un İBB yedeği ayrı aktarılır.</p>
     <p>Veri: <a href="https://eczaneadresi.com/">Eczane Adresi</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>
     · Saatler Türkiye saatine çevrilir. Ulusal listede yalnızca adresi ve kesin nöbet aralığı olan kayıtlar alınır.</p>

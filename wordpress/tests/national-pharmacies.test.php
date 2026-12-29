@@ -1,17 +1,31 @@
 <?php
 define('ABSPATH', __DIR__);
-function add_action(...$args) {}
-function add_filter(...$args) {}
+function add_action($event, $callback) { $GLOBALS['actions'][$event] = $callback; }
+function add_filter($event, $callback) { $GLOBALS['filters'][$event] = $callback; }
+function wp_next_scheduled($event) { return $GLOBALS['scheduled'][$event] ?? false; }
+function wp_schedule_event($time, $period, $event) { $GLOBALS['scheduled'][$event][] = $period; }
+function wp_clear_scheduled_hook($event) { unset($GLOBALS['scheduled'][$event]); }
 function register_activation_hook($file, $handler) { $GLOBALS['activate'] = $handler; }
-function register_deactivation_hook(...$args) {}
+function register_deactivation_hook($file, $handler) { $GLOBALS['deactivate'] = $handler; }
 function sanitize_text_field($field) { return trim(strip_tags($field)); }
 function get_option($key, $default) { return $GLOBALS['options'][$key] ?? $default; }
 function update_option($key, $value, $autoload) { $GLOBALS['options'][$key] = $value; }
+function add_option($key, $value, $unused, $autoload) {
+    if (isset($GLOBALS['options'][$key])) return false;
+    $GLOBALS['options'][$key] = $value;
+    return true;
+}
+function delete_option($key) { unset($GLOBALS['options'][$key]); }
 function hu_get_duty_pharmacies() {
     return new class { public function get_data() { return ['pharmacies' => $GLOBALS['legacy'] ?? []]; } };
 }
 function hu_duty_pharmacy_identity($row) {return $row['name'] . '|' . $row['address'];}
 function wp_safe_remote_get($url, $args) {
+    if (str_starts_with($url, HU\NationalPharmacies\TITCK_URL . '?harita=')) {
+        check($args['redirection'] === 0 && !isset($args['body']) && $args['cookies'] === ['guest-session'], 'Map within same guest lookup');
+        $GLOBALS['mapRequests'][] = $url;
+        return $GLOBALS['mapHtml'];
+    }
     if ($url === HU\NationalPharmacies\TITCK_URL) return $GLOBALS['form'] ?? '';
     if ($url === HU\NationalPharmacies\TITCK_URL . '?nobetci=Result') {
         check(!isset($args['body']) && $args['cookies'] === ['guest-session'], 'Only the guest cookies accompany GET');
@@ -30,13 +44,14 @@ function wp_safe_remote_post($url, $args) {
     check($args['body']['ilkod-address-il'] === '34', 'İstanbul province code');
     return $GLOBALS['redirect'] ?? $GLOBALS['official'];
 }
-function wp_remote_retrieve_response_code($response) {return is_array($response) && isset($response['location']) ? 302 : 200;}
+function wp_remote_retrieve_response_code($response) {return is_array($response) && isset($response['location']) ? 302 : ($response['http'] ?? 200);}
 function wp_remote_retrieve_header($response, $name) {return $response[$name] ?? '';}
 function wp_remote_retrieve_body($response) {return is_string($response) ? $response : json_encode($response);}
 function rest_ensure_response($data) {
     return new class($data) {
         function __construct(public $data) {}
         function header(...$args) {}
+        function get_data() { return $this->data; }
     };
 }
 require dirname(__DIR__) . '/mu-plugins/hizliulasim-national-pharmacies.php';
@@ -211,6 +226,7 @@ check(collection()->data['pharmacies'][0]['latitude']===41.1, 'Keep a newer pin'
 $GLOBALS['options'][$key]['days'][$today]['records'][$funda['id']]=['endsAt'=>time()-1]+$funda;
 check(!collection()->data['pharmacies'], 'A verified pin never creates a duty');
 $GLOBALS['options']=[];
+require __DIR__ . '/national-pharmacy-pins.php';
 if (isset($argv[1])) {
     ($GLOBALS['activate'])();
     $rows = collection()->data['pharmacies'];

@@ -1,5 +1,26 @@
 # Nöbetçi Eczaneler CMS modülü
 
+## 81 il için nöbet ve konum aktarımı
+
+Canlı kurulumda ulusal eklentinin ana dosyası ve aynı adlı alt dizin birlikte
+<code>wp-content/plugins/hizliulasim-national-pharmacies/</code> altında yer alır.
+Kaynak dosyalar bu depodaki <code>wordpress/mu-plugins/</code> dizinindedir.
+
+* <code>hu_national_pharmacy_batch</code> iki dakikada bir sıradaki illerin nöbet listesini kontrol eder.
+* <code>hu_national_pharmacy_coordinates</code> dakikada bir tek ilde en fazla sekiz eksik konumu
+  [TİTCK harita ayrıntılarıyla](https://www.turkiye.gov.tr/saglik-titck-nobetci-eczane-sorgulama) karşılaştırır.
+  İki görev de WP-Cron üzerinden çalışır. Ziyaretçi isteklerinde dışarıya sorgu yapılmaz.
+* Konum doğrulanamazsa kayıt listede kalır. Eksik ayrıntılar üç saat sonra tekrar kontrol edilir.
+  Bağlantı hatasında ilgili il için en az 15 dakika beklenir. İstek sınırı durumunda konum görevi
+  tüm illerde duraklar ve kaynağın bildirdiği daha uzun bekleme süresine uyar.
+* Sonuçlar <code>hu_national_pharmacy_pins</code> seçeneğinde nöbet bazında tutulur.
+  [Ulusal API](https://cms.hizliulasim.com/wp-json/hizliulasim/v1/national-duty-pharmacies) doğrulanan
+  konumların kaynağını <code>pinSource</code> alanında <code>titck</code> olarak döndürür.
+
+Ulusal aktarım ve konum testlerini <code>php wordpress/tests/national-pharmacies.test.php</code> ile çalıştırabilirsiniz.
+
+## Manuel kayıtlar ve İstanbul yedeği
+
 Canlı CMS, `cmshizliulasim` temasının `functions.php` dosyası üzerinden yüklenir.
 
 1. `nobetci-eczaneler.php` ve `nobetci-eczane-aktarimi.php` dosyalarını `wp-content/themes/cmshizliulasim/` dizinine yükleyin.
