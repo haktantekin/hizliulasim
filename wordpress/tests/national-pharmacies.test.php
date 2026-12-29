@@ -191,6 +191,26 @@ $out=city_schedule($dated,$refWhen);
 check(count($out)===1 && !isset(reset($out)['dutyStatus']) && !city_schedule($dated,$refWhen+14401),'Date-only fallback has no implied hours and is rechecked');
 $GLOBALS['options']=[];
 $legacy=[];
+use function HU\NationalPharmacies\verified_istanbul_pin;
+$funda = [
+    'id'=>'titck-istanbul-new-shift', 'province'=>'İstanbul', 'district'=>'Başakşehir', 'name'=>'FUNDA',
+    'address'=>'Başakşehir Mah. Prof. Dr. Necmettin Erbakan Cad.Newista Life No: 5B', 'phone'=>'02124863836',
+    'latitude'=>null, 'longitude'=>null, 'startsAt'=>time()-60, 'endsAt'=>time()+3600,
+];
+foreach ([
+    ['name'=>'ÇİÇEK'], ['district'=>'Esenyurt'], ['province'=>'Ankara'], ['id'=>'ibb-123'],
+    ['address'=>str_replace('5B','5A',$funda['address'])],
+] as $change) check(!verified_istanbul_pin($change + $funda),'Exact TİTCK identity required');
+$key=PREFIX.'istanbul';
+$today=local_time(time());
+$GLOBALS['options'][$key]['days'][$today]['records']=[$funda['id']=>$funda];
+$mapped=collection()->data['pharmacies'][0];
+check($mapped['latitude']===41.0994415 && $mapped['longitude']===28.7892189,'Use verified coordinates for an existing shift');
+$GLOBALS['options'][$key]['days'][$today]['records'][$funda['id']]=['latitude'=>41.1,'longitude'=>28.8]+$funda;
+check(collection()->data['pharmacies'][0]['latitude']===41.1, 'Keep a newer pin');
+$GLOBALS['options'][$key]['days'][$today]['records'][$funda['id']]=['endsAt'=>time()-1]+$funda;
+check(!collection()->data['pharmacies'], 'A verified pin never creates a duty');
+$GLOBALS['options']=[];
 if (isset($argv[1])) {
     ($GLOBALS['activate'])();
     $rows = collection()->data['pharmacies'];

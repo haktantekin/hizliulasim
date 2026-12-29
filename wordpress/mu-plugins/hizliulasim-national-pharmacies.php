@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Hızlı Ulaşım – Türkiye Nöbetçi Eczaneleri
  * Description: İl bazında doğrulanmış nöbet çizelgelerini WordPress'te saklar. Veri: Eczane Adresi (CC BY 4.0).
- * Version: 1.2.0
+ * Version: 1.2.1
  */
 namespace HU\NationalPharmacies;
 
@@ -225,6 +225,26 @@ function city_schedule($state, $now) {
     return $city;
 }
 
+// TİTCK / e-Devlet "Haritada Göster", verified 2026-12-29 against the
+// corresponding name, address, phone and duty interval. Never infer a pin
+// from a shared phone number or strip building/unit separators from addresses.
+function verified_istanbul_pin($row) {
+    if ($row['province'] !== 'İstanbul' || !str_starts_with($row['id'], 'titck-istanbul-')) return null;
+    return match ([$row['district'], $row['name'], $row['address']]) {
+        ['Başakşehir', 'FUNDA', 'Başakşehir Mah. Prof. Dr. Necmettin Erbakan Cad.Newista Life No: 5B']
+            => [41.0994415, 28.7892189],
+        ['Beylikdüzü', 'NALAN', 'Adnan Kahveci Mah. Yavuz Sultan Selim Bulvarı No:16/2']
+            => [41.0042000, 28.6252766],
+        ['Beylikdüzü', 'YALÇIN', 'Adnan Kahveci Mah. Alemdağ Cad.No:2/2/37']
+            => [41.0146942, 28.6266556],
+        ['Beyoğlu', 'GALATA PALAS', 'KEMANKEŞ KARAMUSTAFA PAŞA MAHALLESİ KEMANKEŞ CADDESİ NO:41']
+            => [41.0236626, 28.9786377],
+        ['Sancaktepe', 'EVRE', 'Abdurrahmangazi Mah. Ebubekir Cad. No: 46 G']
+            => [40.9957962, 29.2334957],
+        default => null,
+    };
+}
+
 function collection() {
     $now = time();
     $rows = [];
@@ -272,6 +292,9 @@ function collection() {
                 $rows[$id]['latitude'] = $pin['latitude'];
                 $rows[$id]['longitude'] = $pin['longitude'];
                 $rows[$id]['pinSource'] = 'ibb';
+            } elseif (!isset($row['latitude'], $row['longitude'])) {
+                $verified = verified_istanbul_pin($row);
+                if ($verified) [$rows[$id]['latitude'], $rows[$id]['longitude']] = $verified;
             }
         } elseif (str_starts_with($id, 'local-')) {
             $sources[$row['province']] = $row['province'] === 'Ankara' ? 'Ankara Eczacı Odası' : 'İzmir Büyükşehir Belediyesi';
