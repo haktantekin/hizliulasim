@@ -1,15 +1,7 @@
 name: Regional transit refresh
 on:
-  schedule:
-    - cron: '37 1 * * *'
+  # Manual recovery only. Production is updated by hu-transit@regional.timer.
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'scripts/open-data/regional*'
-      - '.github/workflows/regional.yml'
-      - 'src/data/regional/**'
-      - 'wordpress/plugins/hizliulasim-regional/**'
 permissions:
   contents: write
 concurrency:

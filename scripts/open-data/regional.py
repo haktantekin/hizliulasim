@@ -15,7 +15,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 from xml.etree import ElementTree as ET
 
-OUT = Path(__file__).resolve().parents[2] / 'src/data/regional'
+OUT = Path(os.environ.get('HU_REGIONAL_DIR') or Path(__file__).resolve().parents[2] / 'src/data/regional')
 CACHE = Path(os.environ['REGIONAL_INPUT']) if os.getenv('REGIONAL_INPUT') else None
 COMMUNITY = 'antalya mugla mardin erzurum duzce ordu kastamonu burdur osmaniye safranbolu canakkale kirklareli tokat nigde civril eregli'.split()
 ROOT = 'https://ulasav.csb.gov.tr/dataset/'
@@ -277,12 +277,12 @@ def parking():
     publish('balpark',data,{k:len(data[k]) for k in ['taxi','parking']},dict(taxi=150,parking=320))
 
 
-def calendars():
+def calendars(cities=COMMUNITY):
     # Only dates are stored for community feeds. The browser reads the publisher's
     # route viewer files directly, without republishing third-party databases.
     dest=OUT/'calendars.json'
     calendar=json.loads(dest.read_text()) if dest.exists() else {}
-    for city in COMMUNITY:
+    for city in cities:
         try:
             url='https://egezenn.github.io/kk-gtfs/data/'+city+'.zip'
             with zipfile.ZipFile(io.BytesIO(download(url,'v-'+city+'.zip','egezenn.github.io'))) as z:
@@ -307,9 +307,13 @@ def calendars():
     print('calendars',len(calendar))
 
 
+DATASETS = {'kocaeli': kocaeli, 'iskele': amenities, 'canakkale': canakkale,
+            'balikesir': balikesir, 'balkart': balkart, 'balpark': parking,
+            'denizli': denizli, 'kutahya': kutahya}
+
 if __name__=='__main__':
     OUT.mkdir(exist_ok=True)
-    for task in [kocaeli, amenities, canakkale, balikesir, balkart, parking, denizli, kutahya, calendars]:
+    for task in [*DATASETS.values(), calendars]:
         if sys.argv[1:] and task.__name__ not in sys.argv[1:]:
             continue
         try:

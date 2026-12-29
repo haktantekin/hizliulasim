@@ -232,9 +232,12 @@ def adiyaman():
     group('adiyaman','Adıyaman Belediyesi',base,[('lines','Hatlar',rows,-9)])
 
 
+TABLE_CITIES = ('usak', 'bolu', 'isparta', 'aydin')
+
+
 def run(name):
     try:
-        if name in ('usak','bolu','isparta','aydin'):
+        if name in TABLE_CITIES:
             table_city(name)
         else:
             TASKS[name]()
@@ -556,6 +559,6 @@ TASKS={'mersin':mersin,'karaman':karaman,'bilecik':bilecik,'kahramanmaras':maras
        'gumushane':gumushane,'aksaray':aksaray,'kilis':kilis,'malatya':malatya,'samsun':samsun,'sakarya':sakarya,'karabuk':karabuk,'rize':rize,'nevsehir':nevsehir,'siirt':siirt,'adiyaman':adiyaman}
 if __name__=='__main__':
     with ThreadPoolExecutor(5) as pool:
-        failed=list(filter(None,pool.map(run,sys.argv[1:] or list(TASKS)+['usak','bolu','isparta','aydin'])))
+        failed=list(filter(None,pool.map(run,sys.argv[1:] or list(TASKS)+list(TABLE_CITIES))))
     if failed:
         sys.exit('Retained last snapshots for '+', '.join(failed))

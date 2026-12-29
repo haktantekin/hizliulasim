@@ -1,0 +1,30 @@
+[Unit]
+Description=Hizli Ulasim %i source refresh
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=hutransit
+Group=hutransit
+Environment=PYTHONPATH=/opt/hu-transit/deps
+Environment=CURL_CA_BUNDLE=/opt/hu-transit/tls/issuers.pem
+WorkingDirectory=/opt/hu-transit/app/scripts/open-data
+ExecStart=/usr/bin/flock -n /var/lib/hu-transit/state/%i.lock /usr/bin/python3 -B -u refresh.py %i
+UMask=0077
+TimeoutStartSec=55min
+Nice=10
+CPUQuota=120%
+MemoryMax=1400M
+TasksMax=64
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ReadWritePaths=/var/lib/hu-transit/state /var/lib/hu-transit/data/%i-data
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=

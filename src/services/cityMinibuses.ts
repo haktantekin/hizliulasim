@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { cache } from 'react';
 import type { TransitPoint } from '@/components/maps/TransitMap';
+import { readTransitSnapshot } from './transitSnapshot.ts';
 
 export const minibusProvinces = [
   { slug: 'sakarya', name: 'Sakarya', scope: 'Minibüs ve taksi dolmuş güzergâhları, haritalar ve duraklar.' },
@@ -91,6 +92,8 @@ export const cityMinibuses = cache(async (city: Province): Promise<Directory> =>
   const file = city.slug + '.json.gz';
   const base = 'https://raw.githubusercontent.com/haktantekin/hizliulasim/minibus-data/';
   try {
+    const snapshot = readTransitSnapshot('minibus-data', file);
+    if (snapshot) return decode(await snapshot, city.slug);
     const res = await fetch(base + file, { next: { revalidate: 3600 }, signal: AbortSignal.timeout(4500) });
     if (!res.ok) throw new Error('HTTP ' + res.status);
     return decode(Buffer.from(await res.arrayBuffer()), city.slug);

@@ -1,14 +1,7 @@
 name: Minibus directory refresh
 on:
-  schedule:
-    - cron: '12 2 * * *'
+  # Manual recovery only. Production is updated by hu-transit@minibus.timer.
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'scripts/open-data/minibus.py'
-      - '.github/workflows/minibus.yml'
-      - 'src/data/minibus-cities/**'
 permissions:
   contents: write
 concurrency:

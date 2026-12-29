@@ -5,6 +5,7 @@ import { cache } from 'react';
 import type { Directory, Operator, Place, Section, Line, PathRow, Period } from '@/lib/regional';
 import { isOperator } from '@/lib/regional';
 import periods from '@/data/regional/calendars.json';
+import { readTransitSnapshot } from './transitSnapshot.ts';
 
 const base = 'https://raw.githubusercontent.com/haktantekin/hizliulasim/regional-data/';
 type Kocaeli = {
@@ -24,6 +25,8 @@ type Catalogs = Record<Operator, Directory> & {
   balpark: { parkingDate: string; taxiDate: string; parking: Place[]; taxi: Place[] };
 };
 async function remote(name: string) {
+  const snapshot = readTransitSnapshot('regional-data', name.split('?')[0]);
+  if (snapshot) return snapshot;
   // Kocaeli exceeds the Next data cache limit after base64 encoding.
   const policy = name === 'kocaeli.json.gz' ? { cache: 'no-store' as const } : { next: { revalidate: 3600 } };
   const res = await fetch(base + name, { ...policy, signal: AbortSignal.timeout(4200) });

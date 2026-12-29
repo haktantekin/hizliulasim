@@ -173,9 +173,11 @@ def kayseri():
         ('parks', 'Otoparklar', parks, 5), ('hours', 'Otopark saatleri', hours, 6)])
 
 
+DATASETS = {fn.__name__: fn for fn in (tekirdag, trabzon, sivas, manisa, bursa, kayseri)}
+
 if __name__ == '__main__':
     failures = []
-    for task in [tekirdag, trabzon, sivas, manisa, bursa, kayseri]:
+    for task in DATASETS.values():
         if sys.argv[1:] and task.__name__ not in sys.argv[1:]:
             continue
         try:

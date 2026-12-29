@@ -67,6 +67,19 @@ test('sends one validated message and starts the browser cooldown', async (t) =>
   });
 });
 
+test('VDS sends contact messages only from the site mailbox', async (t) => {
+  const original = process.env;
+  process.env = { ...original, HU_BUILD_ON_VDS: '1', SMTP_USER: 'old@example.com', SMTP_PASS: 'test' };
+  t.after(() => { process.env = original; });
+  const sendMail = t.mock.fn(async (mail: { from: string }) => { void mail; });
+  const options = { sendMail, takeRateLimit: () => ({ allowed: true, retryAfterSeconds: 0 }) };
+  assert.equal((await createContactPost(options)(makeRequest())).status, 503);
+  assert.equal(sendMail.mock.callCount(), 0);
+  process.env.SMTP_USER = 'iletisim@hizliulasim.com';
+  assert.equal((await createContactPost(options)(makeRequest())).status, 200);
+  assert.equal(sendMail.mock.calls[0].arguments[0].from, '"Hızlı Ulaşım İletişim" <iletisim@hizliulasim.com>');
+});
+
 test('silently discards messages that fill the honeypot', async (t) => {
   const sendMail = t.mock.fn(async (mail: unknown) => { void mail; });
   const takeRateLimit = t.mock.fn(() => ({ allowed: true, retryAfterSeconds: 0 }));

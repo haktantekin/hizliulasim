@@ -1,0 +1,9 @@
+[Unit]
+Description=Hizli Ulasim daily regional refresh and hourly retries
+[Timer]
+OnCalendar=*-*-* *:37:00 UTC
+AccuracySec=10s
+Persistent=true
+Unit=hu-transit@regional.service
+[Install]
+WantedBy=timers.target

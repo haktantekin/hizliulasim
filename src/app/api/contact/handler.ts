@@ -67,10 +67,13 @@ const rateLimitBuckets = globalRateLimits.__huContactRateLimits
 globalRateLimits.__huContactRateLimits = rateLimitBuckets;
 
 function getConfig(): ContactConfig {
+  // Never quote an unrelated account in replies if old settings are restored.
+  const mailbox = 'iletisim@hizliulasim.com';
+  const smtpUser = process.env.SMTP_USER?.trim() || mailbox;
   return {
-    smtpHost: process.env.SMTP_HOST?.trim() || 'mail.haktantekin.com',
+    smtpHost: process.env.SMTP_HOST?.trim() || 'mt-north.guzelhosting.com',
     smtpPort: Number(process.env.SMTP_PORT || '465'),
-    smtpUser: process.env.SMTP_USER?.trim() || 'info@haktantekin.com',
+    smtpUser: process.env.HU_BUILD_ON_VDS === '1' && smtpUser !== mailbox ? '' : smtpUser,
     smtpPass: process.env.SMTP_PASS || '',
     contactTo: process.env.CONTACT_TO?.trim() || 'webhaktan@gmail.com',
     siteUrl: process.env.NEXT_PUBLIC_SITE_URL?.trim() || 'https://hizliulasim.com',

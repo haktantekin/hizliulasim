@@ -1,0 +1,27 @@
+[Unit]
+Description=Hizli Ulasim 24-hour transit freshness alerts
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=hutransit
+Group=hutransit
+Environment=PYTHONPATH=/opt/hu-transit/deps
+WorkingDirectory=/opt/hu-transit/app/scripts/open-data
+LoadCredential=smtp:/etc/hu-transit/smtp.json
+ExecStart=/usr/bin/python3 -B -u notify.py
+UMask=0077
+TimeoutStartSec=2min
+MemoryMax=256M
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ReadWritePaths=/var/lib/hu-transit/state
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=

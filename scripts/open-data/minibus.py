@@ -14,7 +14,7 @@ from urllib.parse import urljoin, urlparse, parse_qs
 from bs4 import BeautifulSoup
 from regional import download
 
-OUT = Path('src/data/minibus-cities')
+OUT = Path(os.environ.get('HU_MINIBUS_DIR') or 'src/data/minibus-cities')
 TODAY = dt.datetime.now(dt.timezone(dt.timedelta(hours=3))).date().isoformat()
 FIXTURES = {}
 if os.getenv('MINIBUS_INPUT'):
@@ -44,8 +44,10 @@ def page(url):
         body = download(url, 'eskisehir-minibus', 'eskisehir.bel.tr')
     else:
         time.sleep(.45)
+        # The municipality's AAAA record serves a parking page (HTTP 404).
+        family = ['-4'] if urlparse(url).hostname == 'mustafapasa.bel.tr' else []
         body = subprocess.check_output([
-            'curl', '--compressed', '--proto', '=https', '-fsSL', '--max-redirs', '3',
+            'curl', *family, '--compressed', '--proto', '=https', '-fsSL', '--max-redirs', '3',
             '--retry', '2', '--retry-all-errors', '--connect-timeout', '10',
             '--max-time', '30', '--max-filesize', '20000000', url], timeout=102)
     try:
@@ -143,7 +145,9 @@ def eskisehir():
 
 def regional(city):
     # Use the same validated source as the bus directory, including its original date.
-    body = subprocess.check_output(['git', 'show', f'origin/regional-data:{city}.json.gz'])
+    folder = os.environ.get('HU_REGIONAL_DIR')
+    body = ((Path(folder) / f'{city}.json.gz').read_bytes() if folder else
+            subprocess.check_output(['git', 'show', f'origin/regional-data:{city}.json.gz']))
     data = json.loads(gzip.decompress(body))
     for item in data['groups'][0]['items']:
         name = ' '.join(item['name'].split())

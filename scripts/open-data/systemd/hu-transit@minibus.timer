@@ -1,0 +1,9 @@
+[Unit]
+Description=Hizli Ulasim daily minibus refresh and hourly retries
+[Timer]
+OnCalendar=*-*-* *:12:00 UTC
+AccuracySec=10s
+Persistent=true
+Unit=hu-transit@minibus.service
+[Install]
+WantedBy=timers.target
