@@ -1,10 +1,21 @@
 'use client';
 
-import { useMemo, useState } from 'react';
-import { Clock3, ExternalLink, MapPin, Phone, Search } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
+import { Clock3, ExternalLink, LoaderCircle, LocateFixed, MapPin, Phone, Route, Search, X } from 'lucide-react';
 
+import { requestCurrentPosition } from '@/lib/browserGeolocation';
+import { rankCityRestaurants } from '@/lib/city-restaurant-location';
 import type { CityRestaurant } from '@/lib/city-restaurants';
+import { placeRoute } from '@/lib/maps/road-url';
 import { slugify } from '@/lib/slugify';
+import type { Coordinate } from '@/lib/transit/contracts';
+import { formatTransitDistance } from '@/lib/transit/distance';
+
+type LocationState =
+  | { kind: 'idle' | 'locating' }
+  | { kind: 'ready'; point: Coordinate }
+  | { kind: 'error'; message: string };
 
 const filterClass = 'min-h-11 w-full rounded-xl border border-gray-200 bg-white text-sm text-gray-900 focus-visible:outline-2 focus-visible:outline-brand-soft-blue';
 const linkClass = 'inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-slate-200 px-3 text-sm font-semibold text-brand-dark-blue hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-brand-soft-blue';
@@ -12,15 +23,42 @@ const linkClass = 'inline-flex min-h-11 items-center gap-1.5 rounded-lg border b
 export default function CityRestaurantList({ restaurants, sourceUrl }: { restaurants: readonly CityRestaurant[]; sourceUrl: string }) {
   const [query, setQuery] = useState('');
   const [district, setDistrict] = useState('');
+  const [location, setLocation] = useState<LocationState>({ kind: 'idle' });
+  const activeRequest = useRef<AbortController | null>(null);
+  const locating = location.kind === 'locating';
+  const origin = location.kind === 'ready' ? location.point : null;
+  useEffect(() => () => activeRequest.current?.abort(), []);
+
+  function toggleLocation() {
+    activeRequest.current?.abort();
+    if (origin || locating) {
+      setLocation({ kind: 'idle' });
+      return;
+    }
+    if (!navigator.geolocation) {
+      setLocation({ kind: 'error', message: 'Konum bu tarayıcıda kullanılamıyor. İlçe seçerek arayabilirsin.' });
+      return;
+    }
+    const controller = new AbortController();
+    activeRequest.current = controller;
+    setLocation({ kind: 'locating' });
+    requestCurrentPosition(navigator.geolocation, ({ coords }) => {
+      setLocation({ kind: 'ready', point: [coords.latitude, coords.longitude] });
+    }, error => {
+      setLocation({ kind: 'error', message: error.code === 1
+        ? 'Konum izni verilmedi. Lokanta adı veya ilçe ile arayabilirsin.'
+        : 'Konum alınamadı. Tekrar deneyebilir veya ilçe seçebilirsin.' });
+    }, { enableHighAccuracy: true, timeout: 10_000, maximumAge: 30_000 }, () => !controller.signal.aborted);
+  }
   const ordered = useMemo(() => [...restaurants].sort((a, b) =>
     a.district.localeCompare(b.district, 'tr') || a.name.localeCompare(b.name, 'tr')), [restaurants]);
   const districts = [...new Set(ordered.map(({ district }) => district))];
   const searchTerms = slugify(query).split('-').filter(Boolean);
-  const visible = ordered.filter((restaurant) => {
+  const visible = rankCityRestaurants(ordered.filter((restaurant) => {
     if (district && restaurant.district !== district) return false;
     const text = slugify([restaurant.name, restaurant.district, restaurant.address].join(' '));
     return searchTerms.every((term) => text.includes(term));
-  });
+  }), origin);
 
   return (
     <section aria-label="Kent lokantaları">
@@ -47,16 +85,32 @@ export default function CityRestaurantList({ restaurants, sourceUrl }: { restaur
         </label>
       </div>
 
-      <p role="status" className="mb-3 text-sm text-gray-600">{visible.length} lokanta</p>
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <button type="button" onClick={toggleLocation}
+          className={`${linkClass} ${origin ? 'border-blue-200 bg-blue-50' : 'bg-white'}`}>
+          {locating ? <LoaderCircle size={17} className="motion-safe:animate-spin" aria-hidden="true" />
+            : origin ? <X size={17} aria-hidden="true" /> : <LocateFixed size={17} aria-hidden="true" />}
+          {locating ? 'İptal' : origin ? 'Konumu kapat' : 'Konumumu kullan'}
+        </button>
+        <p role="status" className="text-sm text-gray-600">
+          {locating ? 'Konum alınıyor…' : `${visible.length} lokanta${origin && visible.length ? ' · Yakından uzağa' : ''}`}
+        </p>
+        {location.kind === 'error' && <p role="alert" className="w-full text-sm text-red-800">{location.message}</p>}
+      </div>
       {visible.length ? (
         <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {visible.map(({ id, name, address, district: location, hours, phone, mapUrl, sourceUrl: restaurantSource }) => {
+          {visible.map(({ restaurant, point, distance }) => {
+            const { id, name, address, district: area, hours, phone, mapUrl, sourceUrl: restaurantSource } = restaurant;
             const individualSource = restaurantSource !== sourceUrl ? restaurantSource : null;
             return (
               <li key={id} className="flex min-w-0 flex-col gap-2 rounded-xl border border-gray-200 bg-white p-4">
                 <div>
                   <h2 className="wrap-break-word font-semibold text-brand-dark-blue">{name}</h2>
-                  <p className="mt-0.5 text-sm text-gray-600">{location}</p>
+                  <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-gray-600">
+                    {area}
+                    {distance !== null && <span className="font-semibold text-brand-soft-blue">{formatTransitDistance(distance)} kuş uçuşu</span>}
+                    {origin && !point && <span>Konum bilgisi yok</span>}
+                  </p>
                 </div>
                 <p className="flex items-start gap-2 text-sm text-gray-700">
                   <MapPin size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-brand-soft-blue" />
@@ -76,6 +130,12 @@ export default function CityRestaurantList({ restaurants, sourceUrl }: { restaur
                 )}
                 {(mapUrl || individualSource) && (
                   <div className="mt-auto flex flex-wrap gap-2 pt-1">
+                    {point && (
+                      <Link href={placeRoute({ name, ...point })} prefetch={false} aria-label={`${name} için yol tarifi al`}
+                        className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-brand-dark-blue px-3 text-sm font-semibold text-white hover:bg-brand-soft-blue focus-visible:outline-2 focus-visible:outline-brand-soft-blue">
+                        <Route size={15} aria-hidden="true" /> Yol Tarifi
+                      </Link>
+                    )}
                     {mapUrl && (
                       <a href={mapUrl} target="_blank" rel="noopener noreferrer" aria-label={`${name} konumunu haritada aç`} className={linkClass}>
                         <MapPin size={15} aria-hidden="true" /> Haritada aç

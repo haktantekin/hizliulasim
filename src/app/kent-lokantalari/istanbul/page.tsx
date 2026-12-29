@@ -9,7 +9,7 @@ import { getCityRestaurants } from '@/services/city-restaurants';
 export const revalidate = 300;
 
 const title = 'İstanbul Kent Lokantaları';
-const description = 'İstanbul kent lokantalarını ilçeye göre bulun, adres ve konum bilgilerini inceleyin.';
+const description = 'Konumunuza en yakın kent lokantalarını bulun, ilçeye göre arayın ve yol tarifi alın.';
 const dateFormat = new Intl.DateTimeFormat('tr-TR', { dateStyle: 'long', timeZone: 'Europe/Istanbul' });
 
 export const metadata: Metadata = {
