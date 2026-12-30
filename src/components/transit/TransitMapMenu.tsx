@@ -1,9 +1,10 @@
 import { districts } from '@/app/harita/ortakoy/istanbul';
 import MapFilters from '@/app/harita/ortakoy/MapFilters';
 import MapFeedback from './MapFeedback';
+import { mapDownload } from './map-device';
 import type { Filters, Layer } from '@/app/harita/ortakoy/layers';
 import '@/app/harita/ortakoy/pilot.css';
-import { Coffee, Laptop, Plug, LibraryBig, ShoppingBasket, CarTaxiFront, Wheat, Wifi, Package, Banknote, Stethoscope, BusFront, Check, Cross, Fuel, ListChecks, MapPinned, ParkingCircle, Route, SlidersHorizontal, Toilet, Utensils, WifiOff, type LucideIcon } from 'lucide-react';
+import { ArrowUpRight, Coffee, Laptop, Plug, LibraryBig, ShoppingBasket, CarTaxiFront, Wheat, Wifi, Package, Banknote, Stethoscope, BusFront, Check, Cross, Fuel, ListChecks, MapPinned, ParkingCircle, Route, SlidersHorizontal, Smartphone, Toilet, Utensils, WifiOff, type LucideIcon } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { offlineTransitRouteUrl } from '@/lib/transit/offline-route';
 import { TRANSIT_POINT_LAYERS } from './transit-explore-map';
@@ -172,6 +173,7 @@ export default function TransitMapMenu({
   const filters: MapMenuOption[] = Object.values(services);
 
   if (cityOptions && !previewFilters) {
+    const download = typeof navigator !== 'undefined' && mapDownload(navigator);
     const serviceKeys = Object.keys(services) as (keyof typeof services)[];
     const cityKeys = cityOptions.google ? [] : cityOptions.visible.filter((layer) => !Object.hasOwn(services, layer));
     const features = { i: 'wifi', p: 'power', l: 'laptop' } as const;
@@ -219,6 +221,14 @@ export default function TransitMapMenu({
                 })}
               </div>
             </fieldset>
+            {download && (
+              <a href={download.href} target="_blank" rel="noopener noreferrer"
+                className="mb-2 flex min-h-11 items-center justify-center gap-2 rounded-xl bg-blue-700 px-3 py-2 text-center text-[13px]! font-semibold! leading-4! text-white! hover:bg-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700">
+                <Smartphone aria-hidden size={17} className="shrink-0" />
+                <span>{download.label}</span>
+                <ArrowUpRight aria-hidden size={16} className="shrink-0" />
+              </a>
+            )}
             <MapFeedback />
             <fieldset>
               <legend>Yolculuk</legend>

@@ -4,6 +4,7 @@ import type { InitialService } from '@/lib/maps/iett-link';
 import type { VenueCity } from '@/lib/workplaces';
 import { insideIstanbulMap } from '@/app/harita/ortakoy/istanbul';
 import MapFeedback from './MapFeedback';
+import { isPlannerApp } from './map-device';
 import type { DirectoryLayer } from './useDirectoryLayers';
 
 import dynamic from 'next/dynamic';
@@ -299,8 +300,10 @@ function PlannerControls({
   useTransitLocationLookup('destination', savedPanel?.kind === 'place' ? shortcutLocation.lookup : idleLookup, editShortcut, false, istanbulMap);
   const [fallback, setFallback] = useState(false);
   const [hasGoogle, setHasGoogle] = useState(false);
-  // Istanbul always starts in 3D. Google remains a manual choice in Filters.
-  const [selectedGoogle, setSelectedGoogle] = useState(false);
+  // Decide before the first map mount. Switching in Filters stays local to this trip.
+  const [selectedGoogle, setSelectedGoogle] = useState(
+    () => typeof navigator === 'undefined' || !isPlannerApp(navigator.userAgent),
+  );
   const [googleFailed, setGoogleFailed] = useState(false);
   const chooseGoogle = useCallback((enabled: boolean) => {
     setSelectedGoogle(enabled);

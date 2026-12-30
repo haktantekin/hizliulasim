@@ -1,3 +1,20 @@
+import { appStores, mobileDownloadPath, mobilePlatform } from '../../lib/mobileDownload.ts';
+
+// A generic Android "wv" token can also mean a link opened inside a social app.
+export function isPlannerApp(userAgent: string) {
+  return /\bHizliUlasim(?:Android|iOS)?\/\d/i.test(userAgent);
+}
+
+export function mapDownload(browser: Pick<Navigator, 'userAgent' | 'maxTouchPoints'>) {
+  if (isPlannerApp(browser.userAgent)) return null;
+  const platform = mobilePlatform(browser);
+  // The native iOS planner doesn't embed this map yet.
+  if (platform === 'ios') return null;
+  return platform === 'android'
+    ? { href: mobileDownloadPath, label: '3B harita için uygulamayı indir' }
+    : { href: appStores.android.url, label: '3B harita için Android uygulamasını indir' };
+}
+
 // This is a coarse browser hint, not a hardware inventory. Never persist it.
 type MapDevice = {
   readonly deviceMemory?: number;

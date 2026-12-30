@@ -1,6 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isLowMemoryPhone, stageLineDetails, retainLineFrame } from './map-device.ts';
+import { isLowMemoryPhone, stageLineDetails, retainLineFrame, isPlannerApp, mapDownload } from './map-device.ts';
+
+test('only our marked app WebViews default to the Istanbul 3D map and never promote installation', () => {
+  for (const userAgent of ['Android 15; wv) Mobile HizliUlasimAndroid/1', 'iPhone HizliUlasimiOS/2', 'HizliUlasim/1']) {
+    assert.equal(isPlannerApp(userAgent), true);
+    assert.equal(mapDownload({ userAgent, maxTouchPoints: 5 }), null);
+  }
+});
+
+test('web starts on Google Maps and only promotes an app supporting the 3D map', () => {
+  for (const userAgent of ['Android 15; wv)', 'Android Chrome/145', 'Windows NT', 'iPhone', 'Macintosh', '']) {
+    assert.equal(isPlannerApp(userAgent), false);
+    const link = mapDownload({ userAgent, maxTouchPoints: 5 })?.href;
+    if (userAgent.startsWith('Android')) assert.equal(link, '/mobil-indir');
+    else if (['iPhone', 'Macintosh'].includes(userAgent)) assert.equal(link, undefined);
+    else assert.ok(link?.startsWith('https://play.google.com/store/apps/details?id=com.hizliulasim.app'));
+  }
+});
 
 test('low-memory phones and Android WebView must release the inactive engine', () => {
   for (const deviceMemory of [0.5, 1, 2]) {
