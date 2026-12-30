@@ -1,6 +1,6 @@
 import { sendCmsRequest } from '../../../../services/cms-connection.ts';
 import { cmsPost } from '../../../../services/cms-post.ts';
-import { edgeCountry, trustedEdge } from '../../../../lib/requestEdge.ts';
+import { edgeCountry, edgeTurkishProvince, trustedEdge } from '../../../../lib/requestEdge.ts';
 import { getAnonymousAnalyticsSecret } from '../../../../lib/anonymousAnalyticsSecret.ts';
 import { defaultAnalyticsApi, getAnalyticsUpstream } from '../upstream.ts';
 import { countryLogOnly, trafficCheckEnabled } from '../traffic-check/config.ts';
@@ -123,6 +123,8 @@ export function createAnalyticsPost(event: AnalyticsEvent, {
     if (event === 'page-view' && tabId !== null && vercelRuntime) {
       const country = edgeCountry(request.headers);
       if (country !== null && /^[A-Z]{2}$/u.test(country)) headers[COUNTRY_HEADER] = country;
+      const province = edgeTurkishProvince(request.headers, requestUrl.pathname);
+      if (province) headers['X-Hizliulasim-Analytics-Province'] = province;
       if (path) headers['X-Hizliulasim-Analytics-Network'] = analyticsNetwork(request.headers, secret);
     }
     try {

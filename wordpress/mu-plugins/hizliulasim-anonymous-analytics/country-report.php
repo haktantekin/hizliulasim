@@ -46,28 +46,35 @@ function hizliulasim_analytics_live_flags(array $counts): array {
 }
 
 function hizliulasim_analytics_install_country(): bool {
+    return hizliulasim_analytics_install_geo_column('country_code', HIZLIULASIM_ANALYTICS_COUNTRY_COLUMN_OPTION);
+}
+
+function hizliulasim_analytics_install_geo_column(string $name, string $option): bool {
     global $wpdb;
 
-    if (hizliulasim_analytics_has_country()) {
+    if (!in_array($name, ['country_code', 'province_code'], true)) {
+        return false;
+    }
+    if (get_option($option) === '1') {
         return true;
     }
-    $retry_key = HIZLIULASIM_ANALYTICS_COUNTRY_COLUMN_OPTION . '_retry';
+    $retry_key = $option . '_retry';
     if (get_transient($retry_key) !== false) {
         return false;
     }
 
     $table = hizliulasim_analytics_pages_table();
-    $column = $wpdb->prepare("SHOW COLUMNS FROM {$table} LIKE %s", $wpdb->esc_like('country_code'));
+    $column = $wpdb->prepare("SHOW COLUMNS FROM {$table} LIKE %s", $wpdb->esc_like($name));
     $was_suppressed = $wpdb->suppress_errors();
     try {
-        if ($wpdb->get_var($column) !== 'country_code') {
-            $wpdb->query("ALTER TABLE {$table} ADD country_code char(2) CHARACTER SET ascii NOT NULL DEFAULT ''");
+        if ($wpdb->get_var($column) !== $name) {
+            $wpdb->query("ALTER TABLE {$table} ADD {$name} char(2) CHARACTER SET ascii NOT NULL DEFAULT ''");
         }
-        if ($wpdb->get_var($column) !== 'country_code') {
+        if ($wpdb->get_var($column) !== $name) {
             set_transient($retry_key, '1', 300);
             return false;
         }
-        update_option(HIZLIULASIM_ANALYTICS_COUNTRY_COLUMN_OPTION, '1', false);
+        update_option($option, '1', false);
         return true;
     } finally {
         $wpdb->suppress_errors($was_suppressed);

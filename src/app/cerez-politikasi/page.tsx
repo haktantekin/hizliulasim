@@ -65,11 +65,13 @@ export default function Page() {
           Sayıma katılmayan oturumların işaretini ilgili ayın arşivlemesi tamamlanana kadar koruruz.
         </p>
         <p>
-          Günlük ziyaret istatistikleri için bağlantıya göre tahmin edilen ülkenin iki harfli kodu kullanılır.
+          Ziyaret istatistiklerinde bağlantıya göre tahmin edilen ülkenin iki harfli kodu ve Türkiye
+          bağlantılarında varsa iki haneli il kodu kullanılır. İl tahmini cihazın konumunu kullanmaz
+          ve özellikle mobil ağlarda veya VPN kullanımında farklı bir ili gösterebilir.
           Hong Kong, Singapur ve ABD bağlantıları yalnızca ayrı ülke kaydında sayılır. Tekrarları ayırmak için tarih, ülke kodu ve
           geçici oturum kodunun özeti tutulur. Bu ziyaretler canlı, günlük ve aylık ziyaretçi toplamlarına katılmaz.
-          Bu ölçümde IP adresi saklanmaz. Ülke ve trafik kaynağı, günlük ve aylık oturum toplamları olarak gösterilir.
-          Arşivlenen ülke ve kaynak raporları toplu sayılardan oluşur.
+          Bu ölçümde IP adresi saklanmaz. Ülke, il ve trafik kaynağı günlük ve aylık oturum toplamları
+          olarak gösterilir. Arşivde yalnızca toplu sayılar tutulur.
         </p>
 
         <h2>Anonim toplu etkileşimler</h2>

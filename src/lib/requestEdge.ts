@@ -18,3 +18,13 @@ export function edgeAddress(headers: Headers): string {
 export function edgeCountry(headers: Headers): string | null {
   return headers.get(cloudflareOrigin() ? 'cf-ipcountry' : 'x-vercel-ip-country');
 }
+
+// The tunnel's request transform overwrites X-HU-TR-Province on these two paths.
+// Never accept a city name, coordinates or a caller's CMS analytics header.
+export function edgeTurkishProvince(headers: Headers, pathname: string): string | null {
+  if (!trustedEdge() || edgeCountry(headers) !== 'TR'
+    || !/^\/api\/analytics\/page-view\/?$/u.test(pathname)) return null;
+  const region = headers.get(cloudflareOrigin() ? 'x-hu-tr-province' : 'x-vercel-ip-country-region');
+  const code = region?.match(/^(?:TR-)?(0?[1-9]|[1-7][0-9]|8[01])$/u)?.[1];
+  return code?.padStart(2, '0') ?? null;
+}

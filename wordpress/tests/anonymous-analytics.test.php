@@ -548,6 +548,11 @@ class TestAnalyticsWpdb
             return [];
         }
         if (str_starts_with($normalized, 'SELECT period_start, bucket_key, MAX(session_count) AS session_count')) {
+            if (($params[1] ?? '') === 'tr_il') {
+                // No province data predates the migration. The integration suite covers live and archived rows.
+                check(!str_contains($normalized, 'province_code'), 'legacy report runs without a province column');
+                return [];
+            }
             [$period, $first, $last] = $params;
             $kind = str_contains($normalized, "country_code <> ''") || ($params[6] ?? '') === 'country'
                 ? 'country' : 'source';
@@ -796,6 +801,9 @@ class TestAnalyticsWpdb
 $wpdb = new TestAnalyticsWpdb();
 
 function add_action(string $hook, callable $handler): void { $GLOBALS['actions'][$hook] = $handler; }
+function do_action(string $hook, mixed ...$args): void {
+    if (isset($GLOBALS['actions'][$hook])) ($GLOBALS['actions'][$hook])(...$args);
+}
 function register_rest_route(string $namespace, string $path, array $args): void { $GLOBALS['routes'][$path] = [$namespace, $args]; }
 function add_menu_page(mixed ...$args): void { $GLOBALS['menu'] = $args; }
 function get_option(string $option): mixed { return $GLOBALS['options'][$option] ?? false; }
@@ -818,6 +826,17 @@ function wp_send_json_error(mixed $data, int $status): void { $GLOBALS['ajaxResp
 function number_format_i18n(int $number): string { return number_format($number, 0, ',', '.'); }
 
 require_once __DIR__ . '/../mu-plugins/hizliulasim-anonymous-analytics.php';
+
+$cpuStat = "cpu  40 10 20 200 15 2 3 10 12 4\ncpu0 20 5 10 100 8 1 1 5 6 2\n";
+$memInfo = "MemTotal:       8388608 kB\nMemFree:         262144 kB\nMemAvailable:   5242880 kB\n";
+$sample = hizliulasim_analytics_server_metrics($cpuStat, $memInfo);
+check($sample['cpu'] === ['total' => 300, 'idle' => 215], 'CPU includes iowait in idle and does not double count guests or individual cores');
+check($sample['ram'] === ['total' => 8388608, 'used' => 3145728], 'RAM counts reclaimable memory as available');
+check(hizliulasim_analytics_server_metrics('', '') === ['cpu' => null, 'ram' => null], 'unavailable system counters are not zero usage');
+check(hizliulasim_analytics_server_metrics('cpu0 1 2 3 4 5 6 7 8', $memInfo) === ['cpu' => null, 'ram' => $sample['ram']],
+    'RAM still works if the aggregate CPU line is missing');
+check(hizliulasim_analytics_server_metrics($cpuStat, "MemTotal: 400 kB\nMemAvailable: 401 kB") === ['cpu' => $sample['cpu'], 'ram' => null],
+    'inconsistent memory values do not invalidate CPU');
 
 function dispatch(WP_REST_Request $request, string $path = '/analytics/page-view'): WP_Error|WP_REST_Response
 {
@@ -1039,6 +1058,7 @@ foreach ([[$bucketNow - 30, $pageA], [$bucketNow - 180, $pageA], [$bucketNow - 6
 }
 $readRealtime();
 $live = $ajaxResponse[1];
+check(array_keys($live['server']) === ['cpu', 'ram'], 'authenticated visitor refresh includes CPU and RAM samples');
 check($ajaxResponse[0] === 200 && $live['presence'] === ['now' => 1, 'last_5' => 2, 'last_30' => 3]
     && count($live['minutes']) === 30 && array_sum($live['minutes']) === 3, 'live windows exclude pathless, expired and future rows from the totals and graph');
 check($live['pages'] === [['path' => $pageA, 'sessions' => 2], ['path' => $pageB, 'sessions' => 1]]
@@ -1061,7 +1081,23 @@ $wpdb->failUniqueTotals = true;
 check(hizliulasim_analytics_history($today) === null, 'failed period totals do not display a fabricated zero');
 $wpdb->failUniqueTotals = false;
 
+ob_start();
+do_action('admin_head-toplevel_page_hizliulasim-analytics');
+$theme = ob_get_clean();
+check(str_contains($theme, 'hu-analytics-dark') && str_contains($theme, 'localStorage.getItem')
+    && !isset($actions['admin_head']), 'only the Analytics screen initializes the theme before rendering');
+add_action('hizliulasim_analytics_after_daily', static function (DateTimeImmutable $today, string $day): void {
+    echo '<section id="assistant-test">' . esc_html($day) . '</section>';
+});
 $html = render_analytics();
+check(preg_match('~id="hu-analytics-monthly-sources-heading".*id="hu-analytics-server".*CPU kullanımı.*RAM kullanımı.*</section>\s*</div>\s*<script>~s', $html) === 1,
+    'server metrics are the last section of the visitor dashboard');
+check(str_contains($html, 'renderServer(data.server)') && substr_count($html, 'window.setInterval(refresh, refreshInterval)') === 1,
+    'server metrics share the live visitor poll');
+check(str_contains($html, '<section id="assistant-test">' . $todayKey . '</section>')
+    && substr_count($html, 'id="assistant-test"') === 1
+    && preg_match('~id="hu-analytics-realtime".*id="hu-analytics-daily-countries-heading".*id="assistant-test".*id="hu-analytics-monthly-heading"~s', $html),
+    'the assistant uses the selected day after daily reports and before monthly reports');
 foreach (['Canlı site trafiği', 'Şu anda etkin sayfalar', 'Son 5 dakikada etkin sayfalar',
     'Son 30 dakikada etkin sayfalar', 'Günlük sayfa dökümü', $pageA, $pageB] as $label) {
     check(str_contains($html, $label), "admin renders {$label}");
@@ -1157,6 +1193,13 @@ $countryRows = hizliulasim_analytics_countries_between($todayKey, $todayKey);
 check(array_column($countryRows, 'sessions', 'code') === ['DE' => 1, 'TR' => 1, '' => 2],
     'the report counts one country per daily session and reconciles missing countries');
 check(array_column($countryRows, 'label', 'code')['TR'] === 'Türkiye', 'reports use Turkish country names');
+check(array_map('strval', array_keys(HIZLIULASIM_ANALYTICS_PROVINCES)) === array_map(static fn($i) => sprintf('%02d', $i), range(1, 81))
+    && count(array_unique(HIZLIULASIM_ANALYTICS_PROVINCES)) === 81, 'province labels cover exactly 01 through 81');
+check(hizliulasim_analytics_provinces_between('day', $todayKey, $todayKey, $countryRows) === [
+    ['date' => $todayKey, 'code' => '', 'label' => 'İl bilinmiyor', 'sessions' => 1],
+], 'only historical Turkish visits are missing a province');
+check(hizliulasim_analytics_provinces_between('day', $todayKey, $todayKey, null) === null
+    && hizliulasim_analytics_provinces_between('day', $todayKey, $todayKey, []) === [], 'empty and unavailable reports differ');
 $beforeFlags = $wpdb->presenceRows;
 $liveSeenAt = time();
 $wpdb->presenceRows = [
@@ -1200,6 +1243,9 @@ $wpdb->dailyCountries[$todayKey][$tabAHash] = 'TR';
 $wpdb->dailyCountries[$todayKey][$tabBHash] = 'DE';
 unset($wpdb->dailyCountries[$todayKey][$tabCHash]);
 $countryHtml = render_analytics();
+check(str_contains($countryHtml, 'Günlük iller') && str_contains($countryHtml, 'Aylık iller')
+    && str_contains($countryHtml, 'İl bilinmiyor') && str_contains($countryHtml, 'İl kodu')
+    && str_contains($logHtml, 'Bu dönemde Türkiye bağlantılı oturum yok.'), 'province panels distinguish missing provinces from no Turkish visits');
 $wpdb->presenceRows = $beforeFlags;
 unset($wpdb->dailyCountries[$yesterday][$tabAHash], $wpdb->dailyCountries[$yesterday][$tabCHash]);
 $flagInfo = getimagesize(__DIR__ . '/../mu-plugins/hizliulasim-anonymous-analytics/flags.png');
@@ -1284,6 +1330,12 @@ if (class_exists(ZipArchive::class)) {
                 $breakdowns += ['monthly_countries' => $monthCountryBefore, 'monthly_sources' => $monthSourceBefore];
                 array_push($expectedSheets, 'Aylık Ülkeler', 'Aylık Kaynaklar');
             }
+            $breakdowns['daily_provinces'] = [['date' => $todayKey, 'code' => '06', 'label' => 'Ankara', 'sessions' => 1]];
+            $expectedSheets[] = 'Günlük İller';
+            if ($period === 'Ay') {
+                $breakdowns['monthly_provinces'] = [['date' => $date, 'code' => '06', 'label' => 'Ankara', 'sessions' => 1]];
+                $expectedSheets[] = 'Aylık İller';
+            }
             check(hizliulasim_analytics_build_xlsx($fixture, $period, $date, 4,
                 [(object) ['page_path' => '/yol-tarifi', 'session_count' => 2]], $breakdowns), 'country Excel opens as an XLSX file');
             $archive = new ZipArchive();
@@ -1292,6 +1344,12 @@ if (class_exists(ZipArchive::class)) {
             $workbook->registerXPathNamespace('s', 'http://schemas.openxmlformats.org/spreadsheetml/2006/main');
             check(array_map(static fn ($sheet) => (string) $sheet['name'], $workbook->xpath('//s:sheet'))
                 === $expectedSheets, 'daily and monthly XLSX keep existing sheets and include their breakdown tabs');
+            $il = simplexml_load_string($archive->getFromName('xl/worksheets/sheet' . count($expectedSheets) . '.xml'));
+            $il->registerXPathNamespace('s', 'http://schemas.openxmlformats.org/spreadsheetml/2006/main');
+            check((string) $il->xpath('//s:c[@r="A2"]/s:is/s:t')[0] === $date
+                && (string) $il->xpath('//s:c[@r="B2"]/s:is/s:t')[0] === '06'
+                && (string) $il->xpath('//s:c[@r="C2"]/s:is/s:t')[0] === 'Ankara'
+                && (string) $il->xpath('//s:c[@r="D2"]/s:v')[0] === '1', 'province export keeps leading zero and numeric counts');
             $sheet = simplexml_load_string($archive->getFromName('xl/worksheets/sheet3.xml'));
             $sheet->registerXPathNamespace('s', 'http://schemas.openxmlformats.org/spreadsheetml/2006/main');
             check((string) $sheet->xpath('//s:c[@r="A2"]/s:is/s:t')[0] === $todayKey
@@ -1488,6 +1546,8 @@ check($wpdb->botReads === $botReads && str_contains($visitorHtml, 'analytics_vie
     && !str_contains($visitorHtml, 'id="hu-analytics-daily-bots"') && !str_contains($visitorHtml, 'id="hu-analytics-daily-checks"'),
     'the visitor dashboard renders both periods without reading any bot rows');
 $botHtml = render_bot_analytics();
+check(!str_contains($botHtml, 'id="assistant-test"') && str_contains($botHtml, 'id="hu-analytics-theme"')
+    && str_contains($visitorHtml, 'id="hu-analytics-theme"'), 'both views share the theme but only visitors get the assistant');
 check(str_contains($botHtml, 'name="analytics_view" value="bots"')
     && str_contains($botHtml, 'Günlük yapay zekâ botları') && str_contains($botHtml, 'Aylık yapay zekâ botları')
     && !str_contains($botHtml, 'Excel indir') && !str_contains($botHtml, 'Günlük toplamlar')

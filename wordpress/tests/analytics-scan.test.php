@@ -70,11 +70,12 @@ function expect_scan(bool $ok, string $message): void {
     if (!$ok) throw new RuntimeException($message);
 }
 function tab(int $i): string { return sprintf('00000000-0000-4000-8000-%012d', $i); }
-function visit(int $i, int $seq, string $path, string $network, string $source = 'unattributed', string $country = 'DE'): bool {
+function visit(int $i, int $seq, string $path, string $network, string $source = 'unattributed', string $country = 'DE', string $province = ''): bool {
     $response = hizliulasim_analytics_increment(new WP_REST_Request([
         'x-hizliulasim-analytics-tab' => tab($i), 'x-hizliulasim-analytics-path' => $path,
         'x-hizliulasim-analytics-sequence' => (string)$seq, 'x-hizliulasim-analytics-network' => $network,
         'x-hizliulasim-analytics-country' => $country, 'x-hizliulasim-analytics-source' => $source,
+        'x-hizliulasim-analytics-province' => $province,
         'x-hizliulasim-analytics-platform' => 'web',
     ]));
     expect_scan($response->status === 204, 'analytics request completes normally');
@@ -208,4 +209,55 @@ for ($id = 20; $id <= 25; $id++) {
 expect_scan(hizliulasim_analytics_traffic_check_report($day)['suspicious'] === 0, 'expired sample and heartbeat do not contribute');
 expect_scan(visit(26, 1, $stop . '26', $fresh, 'unattributed', 'TR'), 'same policy in Turkey');
 expect_scan(hizliulasim_analytics_traffic_check_report($day)['suspicious'] === 5, 'only five candidates were excluded');
+
+// Add province tracking to an existing database. Check the write and the visitor filter together.
+$provinceReport = static function (string $period, string $first, string $last): array {
+    $countries = $period === 'day' ? hizliulasim_analytics_countries_between($first, $last)
+        : hizliulasim_analytics_attribution_between('month', 'country', $first, $last);
+    return hizliulasim_analytics_provinces_between($period, $first, $last, $countries);
+};
+foreach (['82', '34,06', 'Ankara', '6', '00'] as $invalid) {
+    visit(80, 1, '/', 'ordinary', 'google', 'TR', $invalid);
+}
+visit(81, 1, '/', 'ordinary', 'google', 'DE', '34');
+expect_scan(!get_option(HIZLIULASIM_ANALYTICS_PROVINCE_OPTION), 'invalid and foreign regions never trigger a migration');
+visit(80, 2, '/yol-tarifi', 'ordinary', 'google', 'TR', '06');
+visit(80, 3, '/', 'ordinary', 'google', 'TR', '34');
+visit(81, 2, '/', 'ordinary', 'google', 'TR', '34');
+visit(82, 1, '/', 'ordinary', 'google', 'TR', '81');
+hizliulasim_analytics_save_traffic_check(tab(82), 'suspicious');
+$pagesTable = hizliulasim_analytics_pages_table();
+expect_scan((int)$wpdb->get_var("SELECT COUNT(*) FROM {$pagesTable} WHERE province_code <> ''
+    AND (country_code <> 'TR' OR page_path <> '')") === 0, 'only Turkish site markers store a province');
+expect_scan((int)$wpdb->get_var("SELECT COUNT(*) FROM {$pagesTable} WHERE province_code <> ''") === 2,
+    'changing country cannot overwrite a foreign session');
+$todayProvinces = array_column($provinceReport('day', $day, $day), 'sessions', 'code');
+expect_scan(($todayProvinces['06'] ?? 0) === 1 && !isset($todayProvinces['34'], $todayProvinces['81'])
+    && count($todayProvinces) === 2 && isset($todayProvinces['']), 'first province wins, old TR sessions unknown, suspicious session absent');
+
+$first = '2023-03-01';
+$second = '2023-03-02';
+$end = '2023-03-31';
+foreach ([
+    [100, $first, 'TR', '34'], [100, $second, 'TR', '35'],
+    [101, $first, 'DE', ''], [101, $second, 'TR', '06'],
+    [102, $first, 'TR', ''], [102, $second, 'TR', '01'],
+    [103, $first, 'TR', ''], [103, $second, 'DE', ''],
+    [104, $first, 'TR', '34'], [105, $first, '', ''],
+] as [$id, $date, $country, $province]) {
+    expect_scan(hizliulasim_analytics_track_day(tab($id), $date, '/', 'google', $country, 'web', $province), 'province fixture');
+}
+$dailyProvinces = $provinceReport('day', $first, $end);
+$monthlyProvinces = $provinceReport('month', $first, $end);
+expect_scan(array_column($dailyProvinces, 'sessions', 'code') == ['34'=>2, ''=>2, '35'=>1, '06'=>1, '01'=>1],
+    'daily export groups just the Turkish sessions of each day');
+expect_scan(array_column($monthlyProvinces, 'sessions', 'code') === [34=>2, '01'=>1, ''=>1]
+    && $monthlyProvinces[0]['code'] === '34' && $monthlyProvinces[1]['label'] === 'Adana',
+    'first monthly country and first known province agree across days');
+expect_scan(hizliulasim_analytics_archive_attribution('2023-04-01'), 'archive first pass');
+expect_scan($provinceReport('month', $first, $end) === $monthlyProvinces, 'overlapping aggregates never double count');
+hizliulasim_analytics_cleanup_details(new DateTimeImmutable('2023-06-01'));
+expect_scan((int)$wpdb->get_var("SELECT COUNT(*) FROM {$pagesTable} WHERE view_date BETWEEN '2023-03-01' AND '2023-03-31'") === 0
+    && $provinceReport('day', $first, $end) === $dailyProvinces && $provinceReport('month', $first, $end) === $monthlyProvinces,
+    'daily and monthly province aggregates survive deletion of the session markers');
 echo "PASS ({$assertions} MariaDB scan checks)\n";

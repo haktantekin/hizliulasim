@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Hızlı Ulaşım Analytics
  * Description: Hızlı Ulaşım için platform bazında canlı oturumlar, günlük ve aylık görüntüleme ve oturum istatistikleri.
- * Version: 1.17.5
+ * Version: 1.18.0
  */
 
 if (!defined('ABSPATH')) {
@@ -370,7 +370,7 @@ function hizliulasim_analytics_public_path(?string $path): ?string {
     return null;
 }
 
-function hizliulasim_analytics_track_day(string $token, string $day, ?string $path, string $source = '', string $country = '', ?string $platform = null): bool {
+function hizliulasim_analytics_track_day(string $token, string $day, ?string $path, string $source = '', string $country = '', ?string $platform = null, string $province = ''): bool {
     global $wpdb;
 
     if (!hizliulasim_analytics_install_pages()) {
@@ -404,6 +404,15 @@ function hizliulasim_analytics_track_day(string $token, string $day, ?string $pa
         $page_values = substr($page_values, 0, -1) . ", '')";
         $params[] = $country;
         $update = "country_code = COALESCE(NULLIF({$table}.country_code, ''), VALUES(country_code))";
+        if ($country === 'TR' && isset(HIZLIULASIM_ANALYTICS_PROVINCES[$province])
+            && hizliulasim_analytics_install_geo_column('province_code', HIZLIULASIM_ANALYTICS_PROVINCE_OPTION)) {
+            $columns .= ', province_code';
+            $values = substr($values, 0, -1) . ', %s)';
+            $page_values = substr($page_values, 0, -1) . ", '')";
+            $params[] = $province;
+            $update .= ", province_code = IF({$table}.country_code IN ('', 'TR') AND {$table}.province_code = '',
+                VALUES(province_code), {$table}.province_code)";
+        }
     }
     if (($platform !== null || get_option(HIZLIULASIM_ANALYTICS_PLATFORM_OPTION)) && hizliulasim_analytics_install_platform()) {
         $columns .= ', client_platform, platform_hits';
@@ -454,7 +463,8 @@ function hizliulasim_analytics_increment(WP_REST_Request $request) {
         $live_saved = hizliulasim_analytics_track_presence($token, $now->getTimestamp(), $path ?? '', $sequence, $source);
         $daily_saved = hizliulasim_analytics_track_day(
             $token, $now->format('Y-m-d'), $path, $source, $country,
-            $request->get_header('x-hizliulasim-analytics-platform')
+            $request->get_header('x-hizliulasim-analytics-platform'),
+            $request->get_header('x-hizliulasim-analytics-province') ?? ''
         );
         if (!$daily_saved || !$live_saved) {
             return new WP_Error('analytics_unavailable', 'Oturum sayacı kullanılamıyor.', ['status' => 503]);
@@ -1042,13 +1052,15 @@ add_action('admin_post_hizliulasim_analytics_export_excel', static function () {
         'daily_platforms' => hizliulasim_analytics_platforms_between('day', $first, $last),
         'daily_sources' => hizliulasim_analytics_attribution_between('day', 'source', $first, $last),
     ];
+    $breakdowns['daily_provinces'] = hizliulasim_analytics_provinces_between('day', $first, $last, $breakdowns['daily_countries']);
     if ($period === 'month') {
         $breakdowns['monthly_platforms'] = hizliulasim_analytics_platforms_between('month', $first, $last);
         $breakdowns['monthly_countries'] = hizliulasim_analytics_attribution_between('month', 'country', $first, $last);
+        $breakdowns['monthly_provinces'] = hizliulasim_analytics_provinces_between('month', $first, $last, $breakdowns['monthly_countries']);
         $breakdowns['monthly_sources'] = hizliulasim_analytics_attribution_between('month', 'source', $first, $last);
     }
     if (in_array(null, $breakdowns, true)) {
-        wp_die('Platform, ülke veya kaynak dökümü şu anda alınamıyor.', '', ['response' => 503]);
+        wp_die('Platform, ülke, il veya kaynak dökümü şu anda alınamıyor.', '', ['response' => 503]);
     }
 
     require_once __DIR__ . '/hizliulasim-anonymous-analytics/workbook.php';
@@ -1109,12 +1121,14 @@ function hizliulasim_analytics_ai_referrals(?array $sources, bool $monthly): voi
     <?php
 }
 
-function hizliulasim_analytics_attribution_table(?array $rows, bool $country): void {
+function hizliulasim_analytics_attribution_table(?array $rows, string $kind): void {
+    $label = match ($kind) { 'country' => 'Ülke', 'province' => 'İl', default => 'Trafik kaynağı' };
+    $has_code = $kind !== 'source';
     ?>
     <table class="widefat striped hu-analytics-table">
         <thead><tr>
-            <th scope="col"><?php echo $country ? 'Ülke' : 'Trafik kaynağı'; ?></th>
-            <?php if ($country) : ?><th scope="col">Ülke kodu</th><?php endif; ?>
+            <th scope="col"><?php echo esc_html($label); ?></th>
+            <?php if ($has_code) : ?><th scope="col"><?php echo esc_html($label); ?> kodu</th><?php endif; ?>
             <th scope="col">Tekil oturum</th>
         </tr></thead>
         <tbody>
@@ -1122,13 +1136,13 @@ function hizliulasim_analytics_attribution_table(?array $rows, bool $country): v
             <?php foreach ($rows as $entry) : ?>
                 <tr>
                     <th scope="row"><?php echo esc_html($entry['label']); ?></th>
-                    <?php if ($country) : ?><td><?php echo esc_html($entry['code'] ?: '—'); ?></td><?php endif; ?>
+                    <?php if ($has_code) : ?><td><?php echo esc_html($entry['code'] ?: '—'); ?></td><?php endif; ?>
                     <td><?php echo esc_html(number_format_i18n($entry['sessions'])); ?></td>
                 </tr>
             <?php endforeach; ?>
         <?php else : ?>
-            <tr><td colspan="<?php echo $country ? 3 : 2; ?>"><?php echo esc_html(
-                $rows === null ? 'Döküm şu anda alınamıyor.' : 'Bu dönem için kayıtlı oturum yok.'
+            <tr><td colspan="<?php echo $has_code ? 3 : 2; ?>"><?php echo esc_html(
+                $rows === null ? 'Döküm şu anda alınamıyor.' : ($kind === 'province' ? 'Bu dönemde Türkiye bağlantılı oturum yok.' : 'Bu dönem için kayıtlı oturum yok.')
             ); ?></td></tr>
         <?php endif; ?>
         </tbody>
@@ -1154,6 +1168,41 @@ function hizliulasim_analytics_live_page_label(array $entry, string $history_url
         <a href="<?php echo esc_url($history_url); ?>" title="Günlük trafiği göster" class="hu-analytics-page-url"><?php echo esc_html($entry['path']); ?></a>
     </span>
     <?php
+}
+
+// Render the preference before first paint, only on this WordPress admin screen.
+add_action('admin_head-toplevel_page_hizliulasim-analytics', static function () {
+    require __DIR__ . '/hizliulasim-anonymous-analytics/dashboard-theme.php';
+});
+
+// Linux reports cumulative CPU ticks. Compare samples in the dashboard, without
+// sleeping in a PHP worker or sharing a baseline between administrators.
+function hizliulasim_analytics_server_metrics(string $stat, string $meminfo): array {
+    $cpu = null;
+    $ram = null;
+    // The first eight fields already include guest and guest_nice time.
+    if (preg_match('/^cpu[ \t]+((?:\d+[ \t]+){7}\d+)(?:\s|$)/', $stat, $match)) {
+        $ticks = array_map('intval', preg_split('/\s+/', $match[1]));
+        $cpu = ['total' => array_sum($ticks), 'idle' => $ticks[3] + $ticks[4]];
+    }
+    // MemAvailable accounts for reclaimable cache. Both values are in KiB.
+    if (preg_match('/^MemTotal:\s+(\d+) kB/m', $meminfo, $total)
+        && preg_match('/^MemAvailable:\s+(\d+) kB/m', $meminfo, $available)
+        && (int) $total[1] > 0 && (int) $available[1] <= (int) $total[1]) {
+        $ram = ['total' => (int) $total[1], 'used' => (int) $total[1] - (int) $available[1]];
+    }
+    return ['cpu' => $cpu, 'ram' => $ram];
+}
+
+function hizliulasim_analytics_server_sample(): array {
+    // Some hosts restrict /proc. Keep both measurements optional and independent.
+    if (PHP_OS_FAMILY !== 'Linux' || !function_exists('file_get_contents')) {
+        return ['cpu' => null, 'ram' => null];
+    }
+    return hizliulasim_analytics_server_metrics(
+        (string) @file_get_contents('/proc/stat', false, null, 0, 512),
+        (string) @file_get_contents('/proc/meminfo', false, null, 0, 4096)
+    );
 }
 
 function hizliulasim_analytics_admin_page(): void {
@@ -1214,6 +1263,8 @@ function hizliulasim_analytics_admin_page(): void {
         .hu-analytics-live-status[data-error] { color: #b32d2e; }
         .hu-analytics-metrics { display: grid; gap: 10px; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 16px 0; }
         .hu-analytics-live-metrics { grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); }
+        #hu-analytics-server .hu-analytics-metrics { grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); margin-bottom: 0; gap: 10px; }
+        #hu-analytics-server progress { width: 100%; height: 10px; margin-top: 8px; accent-color: var(--hu-link, #2271b1); }
         .hu-analytics-metric { background: #f3f7fc; border: 1px solid #d9e6f3; border-radius: 8px; padding: 12px 14px; }
         .hu-analytics-metric h3 { font-size: 13px; }
         .hu-analytics-value { color: #143d61; font-size: 26px; font-weight: 600; line-height: 1.2; margin: 6px 0 0; }
@@ -1276,7 +1327,13 @@ function hizliulasim_analytics_admin_page(): void {
         @media (max-width: 480px) { .hu-analytics-card { padding: 12px; } .hu-analytics-metrics { gap: 4px; } .hu-analytics-metric { padding: 8px; } }
     </style>
     <div class="wrap hu-analytics-dashboard">
-        <h1>Analytics</h1>
+        <div class="hu-analytics-title">
+            <h1>Analytics</h1>
+            <button type="button" id="hu-analytics-theme" role="switch" aria-checked="true" hidden>
+                Koyu tema <span aria-hidden="true"></span>
+            </button>
+        </div>
+        <hr class="wp-header-end">
         <?php if (hizliulasim_analytics_secret() === '') : ?>
             <div class="notice notice-warning inline"><p>Web sayacı bağlantısı henüz yapılandırılmadı.</p></div>
         <?php endif; ?>
@@ -1492,12 +1549,15 @@ function hizliulasim_analytics_admin_page(): void {
             <section class="hu-analytics-sources" aria-labelledby="hu-analytics-daily-countries-heading">
                 <details>
                     <summary><h3 id="hu-analytics-daily-countries-heading">Günlük ülkeler</h3></summary>
-                    <?php hizliulasim_analytics_attribution_table($daily_countries, true); ?>
+                    <?php hizliulasim_analytics_attribution_table($daily_countries, 'country'); ?>
                     <?php hizliulasim_analytics_render_country_log('day', $selected_day, $selected_day); ?>
                     <p class="description">Ülke, ziyaretçinin bağlantısına göre tahmin edilir. Ülke bilgisi olmayan oturumlar ayrıca gösterilir.</p>
                 </details>
             </section>
+            <?php hizliulasim_analytics_province_panel('day', hizliulasim_analytics_provinces_between('day', $selected_day, $selected_day, $daily_countries)); ?>
         </section>
+
+        <?php do_action('hizliulasim_analytics_after_daily', $today, $selected_day); ?>
 
         <section class="hu-analytics-card" aria-labelledby="hu-analytics-monthly-heading">
             <h2 id="hu-analytics-monthly-heading">Aylık toplamlar</h2>
@@ -1521,11 +1581,11 @@ function hizliulasim_analytics_admin_page(): void {
                     </table>
                 </div>
             <?php endif; ?>
-            <p class="description">Excel dosyası ülke ve trafik kaynağı dökümlerini de içerir. Aylık Excel’de günlük satırlar ve aylık tekil oturum toplamları ayrı sayfalarda yer alır.</p>
+            <p class="description">Excel dosyası ülke, il ve trafik kaynağı dökümlerini de içerir. Aylık Excel’de günlük satırlar ve aylık tekil oturum toplamları ayrı sayfalarda yer alır.</p>
         </section>
 
         <section class="hu-analytics-card" id="hu-analytics-monthly-breakdown" aria-labelledby="hu-analytics-monthly-breakdown-heading">
-            <h2 id="hu-analytics-monthly-breakdown-heading">Aylık platform, ülke ve trafik kaynağı</h2>
+            <h2 id="hu-analytics-monthly-breakdown-heading">Aylık platform, ülke, il ve trafik kaynağı</h2>
             <form method="get" action="<?php echo esc_url(admin_url('admin.php')); ?>#hu-analytics-monthly-breakdown" class="hu-analytics-filter">
                 <input type="hidden" name="page" value="hizliulasim-analytics">
                 <input type="hidden" name="analytics_day" value="<?php echo esc_attr($selected_day); ?>">
@@ -1539,16 +1599,36 @@ function hizliulasim_analytics_admin_page(): void {
             <section class="hu-analytics-sources" aria-labelledby="hu-analytics-monthly-countries-heading">
                 <details>
                     <summary><h3 id="hu-analytics-monthly-countries-heading">Aylık ülkeler</h3></summary>
-                    <?php hizliulasim_analytics_attribution_table($monthly_countries, true); ?>
+                    <?php hizliulasim_analytics_attribution_table($monthly_countries, 'country'); ?>
                     <?php hizliulasim_analytics_render_country_log('month', $month_first, $month_last); ?>
                 </details>
             </section>
+            <?php hizliulasim_analytics_province_panel('month', hizliulasim_analytics_provinces_between('month', $month_first, $month_last, $monthly_countries)); ?>
             <section class="hu-analytics-sources" aria-labelledby="hu-analytics-monthly-sources-heading">
                 <h3 id="hu-analytics-monthly-sources-heading">Aylık trafik kaynakları</h3>
-                <?php hizliulasim_analytics_attribution_table($monthly_sources, false); ?>
+                <?php hizliulasim_analytics_attribution_table($monthly_sources, 'source'); ?>
             </section>
             <?php hizliulasim_analytics_ai_referrals($monthly_sources, true); ?>
             <p class="description">Her oturum ay içinde bir kez ve ayın ilk bilinen ülke ve trafik kaynağı bilgileriyle sayılır.</p>
+        </section>
+        <section class="hu-analytics-card" id="hu-analytics-server" aria-labelledby="hu-analytics-server-heading"
+            data-snapshot="<?php echo esc_attr(wp_json_encode(hizliulasim_analytics_server_sample())); ?>">
+            <div class="hu-analytics-header">
+                <h2 id="hu-analytics-server-heading">Sunucu durumu</h2>
+                <p class="hu-analytics-live-status" role="status" data-status>Ölçüm bekleniyor</p>
+            </div>
+            <div class="hu-analytics-metrics">
+                <?php foreach (['cpu' => 'CPU kullanımı', 'ram' => 'RAM kullanımı'] as $key => $label) : ?>
+                    <article class="hu-analytics-metric" data-resource="<?php echo esc_attr($key); ?>">
+                        <h3><?php echo esc_html($label); ?></h3>
+                        <div class="hu-analytics-live-counts">
+                            <p class="hu-analytics-value">—</p>
+                            <small></small>
+                        </div>
+                        <progress max="100" aria-label="<?php echo esc_attr($label); ?>" hidden></progress>
+                    </article>
+                <?php endforeach; ?>
+            </div>
         </section>
     </div>
     <script>
@@ -1570,6 +1650,42 @@ function hizliulasim_analytics_admin_page(): void {
                 && entries.every((page) => typeof page?.path === 'string' && nonnegative(page.sessions));
             let lastRequest = Date.now();
             let pending = false;
+            const server = document.getElementById('hu-analytics-server');
+            const serverStatus = server.querySelector('[data-status]');
+            const percent = new Intl.NumberFormat('tr-TR', { style: 'percent', maximumFractionDigits: 1 });
+            const gib = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 2 });
+            let previousCpu = null;
+
+            function showUsage(key, ratio, detail) {
+                const card = server.querySelector('[data-resource="' + key + '"]');
+                const meter = card.querySelector('progress');
+                card.querySelector('.hu-analytics-value').textContent = ratio === null ? '—' : percent.format(ratio);
+                card.querySelector('small').textContent = detail;
+                meter.hidden = ratio === null;
+                if (!meter.hidden) meter.value = ratio * 100;
+            }
+
+            function renderServer(sample) {
+                const cpu = sample?.cpu;
+                const ram = sample?.ram;
+                const validCpu = nonnegative(cpu?.total) && nonnegative(cpu.idle) && cpu.idle <= cpu.total;
+                const validRam = nonnegative(ram?.total) && ram.total > 0 && nonnegative(ram.used) && ram.used <= ram.total;
+                let usage = null;
+                if (validCpu && previousCpu) {
+                    const elapsed = cpu.total - previousCpu.total;
+                    const idle = cpu.idle - previousCpu.idle;
+                    if (elapsed > 0 && idle >= 0 && idle <= elapsed) usage = (elapsed - idle) / elapsed;
+                }
+                previousCpu = validCpu ? cpu : null;
+                showUsage('cpu', usage, !validCpu ? 'Veri alınamadı' : usage === null ? 'Ölçülüyor…' : 'Tüm çekirdekler');
+                showUsage('ram', validRam ? ram.used / ram.total : null, validRam
+                    ? gib.format(ram.used / 1048576) + ' / ' + gib.format(ram.total / 1048576) + ' GiB'
+                    : 'Veri alınamadı');
+                serverStatus.toggleAttribute('data-error', !validCpu || !validRam);
+                serverStatus.textContent = validCpu && validRam ? '5 saniyede bir yenilenir'
+                    : validCpu || validRam ? 'Kısmi veri · 5 saniyede bir yenilenir' : 'Sunucu verileri alınamadı';
+            }
+            renderServer(JSON.parse(server.dataset.snapshot));
 
             function renderPage(label, entry) {
                 const page = document.createElement('span');
@@ -1666,9 +1782,11 @@ function hizliulasim_analytics_admin_page(): void {
                     for (const table of pageTables) {
                         renderRows(table, pages[table.dataset.livePages]);
                     }
+                    renderServer(data.server);
                     status.textContent = '5 saniyede bir yenilenir';
                     status.removeAttribute('data-error');
                 } catch {
+                    renderServer(null);
                     status.textContent = panel.dataset.error;
                     status.setAttribute('data-error', '');
                 } finally {
@@ -1677,7 +1795,10 @@ function hizliulasim_analytics_admin_page(): void {
             }
 
             window.setInterval(refresh, refreshInterval);
-            document.addEventListener('visibilitychange', refresh);
+            document.addEventListener('visibilitychange', () => {
+                if (document.hidden) previousCpu = null;
+                else refresh();
+            });
         })();
     </script>
     <?php
@@ -1720,5 +1841,6 @@ add_action('wp_ajax_hizliulasim_analytics_realtime', static function () {
         return;
     }
 
+    $report['server'] = hizliulasim_analytics_server_sample();
     wp_send_json_success($report);
 });

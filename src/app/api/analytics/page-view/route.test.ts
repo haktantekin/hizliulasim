@@ -68,6 +68,56 @@ function request({ url = route, body, headers }: { url?: string; body?: string; 
   });
 }
 
+test('only trusted Turkish page views relay a validated province code', async t => {
+  const old = { ...process.env };
+  t.after(() => { process.env = old; });
+  delete process.env.VERCEL;
+  delete process.env.HU_EDGE_PROVIDER;
+  const outgoing: Headers[] = [];
+  const deps = {
+    siteUrl, wpApi: config.wpApi, secret: config.secret,
+    fetchImpl: async (_input: RequestInfo | URL, init?: RequestInit) => {
+      outgoing.push(new Headers(init?.headers));
+      return new Response(null, { status: 204 });
+    },
+  };
+  const key = 'X-Hizliulasim-Analytics-Province';
+  const input = {
+    Origin: siteUrl, [tabHeader]: tabId, [key]: '77',
+    'cf-ipcountry': 'TR', 'x-hu-tr-province': '06', 'cf-ipcity': 'Ankara', 'cf-region-code': '22',
+    'x-vercel-ip-country': 'TR', 'x-vercel-ip-country-region': '34', 'cf-iplatitude': '39',
+  };
+  async function sent(headers: HeadersInit, event: 'page-view' | 'presence' = 'page-view', url = route) {
+    const before = outgoing.length;
+    assert.equal((await createAnalyticsPost(event, deps)(request({ headers, url }))).status, 204);
+    assert.equal(outgoing.length, before + 1);
+    const output = outgoing.at(-1)!;
+    for (const header of ['cf-ipcity', 'cf-iplatitude', 'cf-region-code', 'x-hu-tr-province', 'x-vercel-ip-country-region']) {
+      assert.equal(output.has(header), false);
+    }
+    return output.get(key);
+  }
+  assert.equal(await sent(input), null);
+  process.env.HU_EDGE_PROVIDER = 'cloudflare-tunnel';
+  assert.equal(await sent(input), '06');
+  assert.equal(await sent(input, 'presence'), null);
+  assert.equal(await sent(input, 'page-view', siteUrl + '/other'), null);
+  const withoutSession = new Headers(input);
+  withoutSession.delete(tabHeader);
+  assert.equal(await sent(withoutSession), null);
+  for (const region of ['', '00', '82', '999', '34, 06', 'Ankara', 'US-34', '0']) {
+    assert.equal(await sent({ ...input, 'x-hu-tr-province': region }), null);
+  }
+  for (const country of ['DE', 'HK', 'US', 'SG', '']) {
+    assert.equal(await sent({ ...input, 'cf-ipcountry': country }), null);
+  }
+  assert.equal(await sent({ ...input, 'x-hu-tr-province': 'TR-81' }), '81');
+  assert.equal(await sent({ ...input, 'x-hu-tr-province': '1' }), '01');
+  process.env.VERCEL = '1';
+  assert.equal(await sent(input), '34');
+  assert.equal(await sent({ ...input, 'x-vercel-ip-country': 'DE' }), null);
+});
+
 test('reports the platform on views only, without forwarding raw client metadata', async (t) => {
   const fetchImpl = t.mock.fn<typeof fetch>(async () => new Response(null, { status: 204 }));
   const post = createPageViewPost({ ...config, fetchImpl });

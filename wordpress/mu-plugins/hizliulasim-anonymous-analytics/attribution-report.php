@@ -4,6 +4,8 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
+require_once __DIR__ . '/province-report.php';
+
 const HIZLIULASIM_ANALYTICS_ATTRIBUTION_ARCHIVE_OPTION = 'hizliulasim_analytics_attribution_archive_version';
 
 function hizliulasim_analytics_attribution_archive_table(): string {
@@ -20,6 +22,9 @@ function hizliulasim_analytics_attribution_column(string $kind): ?string {
 }
 
 function hizliulasim_analytics_attribution_group_sql(string $period, string $kind, string $condition): ?string {
+    if ($kind === 'tr_il') {
+        return hizliulasim_analytics_province_group_sql($period, $condition);
+    }
     $column = hizliulasim_analytics_attribution_column($kind);
     if ($column === null) {
         return null;
@@ -43,7 +48,7 @@ function hizliulasim_analytics_archive_attribution(string $before): bool {
     global $wpdb;
 
     $groups = [];
-    foreach ([['day', 'source'], ['month', 'source'], ['month', 'country']] as [$period, $kind]) {
+    foreach ([['day', 'source'], ['month', 'source'], ['month', 'country'], ['day', 'tr_il'], ['month', 'tr_il']] as [$period, $kind]) {
         $sql = hizliulasim_analytics_attribution_group_sql($period, $kind, 'view_date < %s');
         if ($sql !== null) {
             $groups[] = [$period, $kind, $sql];
@@ -82,8 +87,6 @@ function hizliulasim_analytics_archive_attribution(string $before): bool {
 
 /** @return list<array{date: string, code: string, label: string, sessions: int}>|null */
 function hizliulasim_analytics_attribution_between(string $period, string $kind, string $first, string $last): ?array {
-    global $wpdb;
-
     if (!hizliulasim_analytics_install_pages() || !hizliulasim_analytics_install_archive()) {
         return null;
     }
@@ -95,6 +98,14 @@ function hizliulasim_analytics_attribution_between(string $period, string $kind,
         "SELECT period_start, '' AS bucket_key, session_count FROM ({$total_sql}) AS live_totals",
     ];
     $params = [$period, $first, $last, $first, $last];
+    $rows = hizliulasim_analytics_attribution_rows($period, $kind, $first, $last, $queries, $params);
+    $labels = $kind === 'country' ? HIZLIULASIM_ANALYTICS_COUNTRY_LABELS + ['' => 'Ülke bilinmiyor'] : HIZLIULASIM_ANALYTICS_SOURCES;
+    return $rows === null ? null : hizliulasim_analytics_format_attribution($rows, $labels, $period === 'month');
+}
+
+function hizliulasim_analytics_attribution_rows(string $period, string $kind, string $first, string $last, array $queries = [], array $params = []): ?array {
+    global $wpdb;
+
     if (get_option(HIZLIULASIM_ANALYTICS_ATTRIBUTION_ARCHIVE_OPTION) === '1') {
         $buckets = hizliulasim_analytics_attribution_archive_table();
         $queries[] = "SELECT period_start, bucket_key, session_count FROM {$buckets}
@@ -105,6 +116,9 @@ function hizliulasim_analytics_attribution_between(string $period, string $kind,
     if ($live !== null) {
         $queries[] = $live;
         array_push($params, $first, $last);
+    }
+    if (!$queries) {
+        return [];
     }
     $union = implode(' UNION ALL ', $queries);
     $was_suppressed = $wpdb->suppress_errors();
@@ -121,8 +135,7 @@ function hizliulasim_analytics_attribution_between(string $period, string $kind,
         $wpdb->suppress_errors($was_suppressed);
     }
 
-    $labels = $kind === 'country' ? HIZLIULASIM_ANALYTICS_COUNTRY_LABELS + ['' => 'Ülke bilinmiyor'] : HIZLIULASIM_ANALYTICS_SOURCES;
-    return hizliulasim_analytics_format_attribution($rows, $labels, $period === 'month');
+    return $rows;
 }
 
 /** Translate rows that include an overall total alongside the known categories. */
@@ -143,7 +156,7 @@ function hizliulasim_analytics_format_attribution(array $rows, array $labels, bo
     $report = [];
     foreach ($periods as $date => $groups) {
         foreach ($groups['known'] as $code => $count) {
-            $report[] = ['date' => $date, 'code' => $code, 'label' => $labels[$code], 'sessions' => $count];
+            $report[] = ['date' => $date, 'code' => (string) $code, 'label' => $labels[$code], 'sessions' => $count];
         }
         $unknown = $groups['total'] - array_sum($groups['known']);
         if ($unknown > 0) {

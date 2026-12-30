@@ -63,23 +63,25 @@ function hizliulasim_analytics_build_xlsx(string $path, string $period_label, st
         'Sayfalar' => hizliulasim_analytics_worksheet_xml($page_rows, [96, 22], true),
     ];
     foreach ([
-        'daily_countries' => ['Günlük Ülkeler', 'Tarih', true],
-        'daily_sources' => ['Günlük Kaynaklar', 'Tarih', false],
-        'monthly_countries' => ['Aylık Ülkeler', 'Ay', true],
-        'monthly_sources' => ['Aylık Kaynaklar', 'Ay', false],
-    ] as $key => [$name, $time_label, $is_country]) {
+        'daily_countries' => ['Günlük Ülkeler', 'Tarih', 'Ülke'],
+        'daily_sources' => ['Günlük Kaynaklar', 'Tarih', null],
+        'monthly_countries' => ['Aylık Ülkeler', 'Ay', 'Ülke'],
+        'monthly_sources' => ['Aylık Kaynaklar', 'Ay', null],
+        'daily_provinces' => ['Günlük İller', 'Tarih', 'İl'],
+        'monthly_provinces' => ['Aylık İller', 'Ay', 'İl'],
+    ] as $key => [$name, $time_label, $geo_label]) {
         if (!array_key_exists($key, $breakdowns)) {
             continue;
         }
-        $rows = [$is_country
-            ? [$time_label, 'Ülke kodu', 'Ülke', 'Tekil oturum']
+        $rows = [$geo_label
+            ? [$time_label, $geo_label . ' kodu', $geo_label, 'Tekil oturum']
             : [$time_label, 'Trafik kaynağı', 'Tekil oturum']];
         foreach ($breakdowns[$key] as $row) {
-            $rows[] = $is_country
+            $rows[] = $geo_label
                 ? [$row['date'], $row['code'], $row['label'], $row['sessions']]
                 : [$row['date'], $row['label'], $row['sessions']];
         }
-        $sheets[$name] = hizliulasim_analytics_worksheet_xml($rows, $is_country ? [16, 15, 45, 18] : [16, 45, 18], true);
+        $sheets[$name] = hizliulasim_analytics_worksheet_xml($rows, $geo_label ? [16, 15, 45, 18] : [16, 45, 18], true);
     }
 
     foreach (['daily_platforms' => ['Günlük Platformlar', 'Tarih'], 'monthly_platforms' => ['Aylık Platformlar', 'Ay']] as $key => [$name, $time_label]) {
