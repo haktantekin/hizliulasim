@@ -12,6 +12,7 @@ const ALLOWED_SUBJECTS = new Set([
   'Genel Bilgi',
   'Öneri',
   'Hata Bildirimi',
+  'Harita Sorunu',
   'İş Birliği',
   'Reklam',
   'Diğer',

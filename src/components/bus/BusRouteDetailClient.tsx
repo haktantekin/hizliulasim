@@ -1,7 +1,7 @@
 'use client';
 
 import { Suspense, useState, useMemo, useEffect, useCallback, type ReactNode } from 'react';
-import dynamic from 'next/dynamic';
+import LineMapLink from './LineMapLink';
 import { useSearchParams } from 'next/navigation';
 import type { IETTPlanlananSefer, IETTHat, IETTDurakDetay } from '@/types/iett';
 import { Clock, Bus, MapPin, Route, Info, ChevronDown, ChevronUp, CircleDot, Heart, Loader2 } from 'lucide-react';
@@ -16,8 +16,6 @@ import { buildDurakSlug } from '@/lib/slugify';
 import IettDataFreshness from './IettDataFreshness';
 import { PlannedDepartures, useServiceClock } from './PlannedDepartures';
 import { parseIettFreshnessHeaders, type IettFreshness } from '@/lib/iett-static/presentation';
-import type { IettStaticPath } from '@/lib/iett-static/contracts';
-import { selectIettRoutePath } from './route-path';
 import type { LinePageData } from './iett-page-data';
 import type { LineJourney } from './line-journeys';
 import LineJourneys from './LineJourneys';
@@ -32,15 +30,6 @@ import LiveVehiclePanel from './LiveVehiclePanel';
 import { BusRouteDaySelector, BusRouteInfoCards, BusRouteStopCard, BusRouteTabBar, BusRouteTimeGrid } from './BusRouteDetailParts';
 import { getIettDirectionLabel, getIettServiceDisplayCode, iettHospitalVariantCode, iettHospitalVariantParentCode, isIettRouteDirection } from '@/lib/iett-route-variant-codes';
 import { getIett19vPatterns, groupIettRouteSchedules, hospitalRouteName, iett19vSource, iett19vSnapshotVersion } from './bus-route-variants';
-
-const RouteMap = dynamic(() => import('./RouteMap'), {
-  ssr: false,
-  loading: () => (
-    <div className="w-full h-[350px] bg-gray-100 rounded-xl animate-pulse flex items-center justify-center">
-      <MapPin className="w-8 h-8 text-gray-300" />
-    </div>
-  ),
-});
 
 interface Props {
   hatKodu: string;
@@ -92,7 +81,6 @@ function BusRouteDetail({ hatKodu, wpContent, initialData, journeys, direction, 
   const [seferler, setSeferler] = useState<IETTPlanlananSefer[]>(() =>
     initialData?.schedules.flatMap(({ first, rest }) => [first, ...rest.map(DT => ({ ...first, DT }))]) ?? []);
   const [duraklar, setDuraklar] = useState<IETTDurakDetay[]>(initialData?.stops ?? []);
-  const [paths, setPaths] = useState<IettStaticPath[]>([]);
   const [dataLoading, setDataLoading] = useState(!initialData);
   const [dataError, setDataError] = useState(false);
   const [freshness, setFreshness] = useState<IettFreshness | null>(initialData?.freshness ?? null);
@@ -138,11 +126,10 @@ function BusRouteDetail({ hatKodu, wpContent, initialData, journeys, direction, 
       setHat(null);
       setSeferler([]);
       setDuraklar([]);
-      setPaths([]);
       try {
-        const { hatRes, seferRes, durakRes, pathRes } = await loadBusRouteDetailResponses(sourceCode);
+        const { hatRes, seferRes, durakRes } = await loadBusRouteDetailResponses(sourceCode);
 
-        const freshnessResponse = [seferRes, hatRes, durakRes, pathRes]
+        const freshnessResponse = [seferRes, hatRes, durakRes]
           .find((result): result is PromiseFulfilledResult<Response> => result.status === 'fulfilled' && result.value.ok);
         if (freshnessResponse) setFreshness(parseIettFreshnessHeaders(freshnessResponse.value.headers));
 
@@ -162,10 +149,6 @@ function BusRouteDetail({ hatKodu, wpContent, initialData, journeys, direction, 
         if (durakRes.status === 'fulfilled' && durakRes.value.ok) {
           setDuraklar(await durakRes.value.json());
         }
-
-        if (pathRes.status === 'fulfilled' && pathRes.value.ok) {
-          setPaths(await pathRes.value.json());
-        }
       } catch {
         setDataError(true);
       } finally {
@@ -174,20 +157,6 @@ function BusRouteDetail({ hatKodu, wpContent, initialData, journeys, direction, 
     }
     fetchData();
   }, [initialData, sourceCode]);
-
-  // Keep map coordinates off the initial page. A failed map request must not erase the timetable.
-  useEffect(() => {
-    if (!initialData || activeTab !== 'route' || paths.length || isHospitalVariant) return;
-    const controller = new AbortController();
-    void fetch('/api/iett/guzergah?hatKodu=' + encodeURIComponent(sourceCode), { signal: controller.signal })
-      .then(async (response) => {
-        if (!response.ok || parseIettFreshnessHeaders(response.headers)?.version !== initialData.freshness.version) return;
-        const coordinates = await response.json();
-        if (!controller.signal.aborted && Array.isArray(coordinates)) setPaths(coordinates);
-      })
-      .catch(() => { /* RouteMap can use stop coordinates instead. */ });
-    return () => controller.abort();
-  }, [activeTab, initialData, isHospitalVariant, paths.length, sourceCode]);
 
   const relevantSchedules = useMemo(() => isHospitalVariant
     ? seferler.filter((sefer) => getIettServiceDisplayCode(sefer.SHATKODU, sefer.SGUZERAH) === iettHospitalVariantCode)
@@ -218,7 +187,6 @@ function BusRouteDetail({ hatKodu, wpContent, initialData, journeys, direction, 
       && (!stopCode || variant.stops.some((stop) => stop.DURAKKODU === stopCode)));
   const needsExactVariant = isHospitalVariant || (supportsVariantMap && (Boolean(selectedPatternId || stopCode) || routeVariants.length > 0));
   const displayedStops = activeVariant?.stops ?? (needsExactVariant ? [] : duraklar);
-  const displayedPaths = activeVariant ? [activeVariant.path] : (needsExactVariant ? [] : paths);
   const initialDirection = activeVariant?.direction ?? direction;
   const initialStop = displayedStops.some((stop) => stop.DURAKKODU === stopCode && (!initialDirection || stop.YON === initialDirection))
     ? stopCode : undefined;
@@ -356,7 +324,7 @@ function BusRouteDetail({ hatKodu, wpContent, initialData, journeys, direction, 
                 </select>
               </label>
             )}
-            <RouteStopsTab key={activeVariant?.id} paths={displayedPaths} duraklar={displayedStops}
+            <RouteStopsTab key={activeVariant?.id} lineCode={activeVariant?.displayCode ?? displayLineCode} patternId={activeVariant?.id} duraklar={displayedStops}
               userLocation={userLocation} initialDirection={initialDirection} initialStopCode={initialStop} />
           </div>
         )}
@@ -419,6 +387,10 @@ function BusRouteDetail({ hatKodu, wpContent, initialData, journeys, direction, 
                   </button>
                 ))}
               </div>
+            )}
+            {displayedStops.length > 0 && (
+              <LineMapLink lineCode={chosenGroup?.displayCode || displayLineCode} direction={chosenGroup?.direction}
+                patternId={supportsVariantMap ? chosenGroup?.patternId : undefined} />
             )}
             {chosenGroup && clock && effectiveDay === clock.day && (
               <PlannedDepartures clock={clock} times={chosenGroup.times}
@@ -609,8 +581,8 @@ function BusRouteDetailSkeleton({ hatKodu, activeTab = 'schedule' }: { hatKodu: 
 // Güzergah / Duraklar Tab Component
 // ==========================================
 
-function RouteStopsTab({ paths, duraklar, userLocation, initialDirection, initialStopCode }: {
-  paths: IettStaticPath[]; duraklar: IETTDurakDetay[]; userLocation: UserLocation;
+function RouteStopsTab({ lineCode, patternId, duraklar, userLocation, initialDirection, initialStopCode }: {
+  lineCode: string; patternId?: string; duraklar: IETTDurakDetay[]; userLocation: UserLocation;
   initialDirection?: string; initialStopCode?: string;
 }) {
   const [requestedDirection, setRequestedDirection] = useState(initialDirection ?? 'D');
@@ -638,11 +610,6 @@ function RouteStopsTab({ paths, duraklar, userLocation, initialDirection, initia
       .filter((d) => d.YON === selectedDirection)
       .sort((a, b) => a.SIRANO - b.SIRANO);
   }, [duraklar, selectedDirection]);
-
-  const routePath = useMemo(
-    () => selectIettRoutePath(paths, duraklar, selectedDirection),
-    [paths, duraklar, selectedDirection],
-  );
 
   // Auto-select nearest stop when location is active
   const userStopCode = useMemo(() => {
@@ -740,10 +707,7 @@ function RouteStopsTab({ paths, duraklar, userLocation, initialDirection, initia
         </select>
       </div>
 
-      {/* Route map */}
-      {allDirectionStops.length > 0 && (
-        <RouteMap duraklar={duraklar} selectedDirection={selectedDirection} path={routePath} />
-      )}
+      <LineMapLink lineCode={lineCode} direction={selectedDirection} stopCode={userStopCode ?? undefined} patternId={patternId} />
 
       {/* Stops count + past stops toggle */}
       <div className="flex items-center justify-between">

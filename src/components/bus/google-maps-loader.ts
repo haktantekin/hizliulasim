@@ -2,7 +2,6 @@
 
 interface GoogleMapsLibraries {
   maps: google.maps.MapsLibrary;
-  marker: google.maps.MarkerLibrary;
 }
 
 declare global {
@@ -39,11 +38,7 @@ function installAuthHandler() {
 }
 
 async function importMapLibraries(): Promise<GoogleMapsLibraries> {
-  const [maps, marker] = await Promise.all([
-    google.maps.importLibrary('maps') as Promise<google.maps.MapsLibrary>,
-    google.maps.importLibrary('marker') as Promise<google.maps.MarkerLibrary>,
-  ]);
-  return { maps, marker };
+  return { maps: await google.maps.importLibrary('maps') as google.maps.MapsLibrary };
 }
 
 function startGoogleMapsLoad(key: string) {
@@ -104,7 +99,7 @@ function startGoogleMapsLoad(key: string) {
   });
 }
 
-export function loadGoogleMaps(key: string): Promise<GoogleMapsLibraries> {
+export function loadGoogleBaseMap(key: string): Promise<GoogleMapsLibraries> {
   if (!key.trim()) return Promise.reject(new Error('Google Maps anahtarı yapılandırılmamış.'));
   if (authFailed) return Promise.reject(new Error(AUTH_ERROR));
 
@@ -114,4 +109,11 @@ export function loadGoogleMaps(key: string): Promise<GoogleMapsLibraries> {
     throw error;
   });
   return googleMapsPromise;
+}
+
+// Only the line details map uses advanced markers.
+export async function loadGoogleMaps(key: string) {
+  const { maps } = await loadGoogleBaseMap(key);
+  const marker = await google.maps.importLibrary('marker') as google.maps.MarkerLibrary;
+  return { maps, marker };
 }

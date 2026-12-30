@@ -1,22 +1,23 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Coordinate, TransitItinerary } from '@/lib/transit/contracts';
 import { createLiveJourneySnapshot } from '@/lib/transit/live-journey-snapshot';
 import type { LiveJourneyPosition } from '@/lib/transit/live-journey';
 import {
   advanceJourney, buildTransitJourney, describeJourneyStage, initialJourneyProgress,
-  isJourneyPositionReliable, trackJourneyPosition,
 } from '@/lib/transit/journey';
 import { getJourneyAlightingChoices, joinRemainingJourney, replaceJourneyAlighting,
   type AlightingDirection, type JourneyAlightingChange } from '@/lib/transit/journey-alighting';
 
-interface ActiveJourney {
+import { followJourney, followTarget, freshPosition, type JourneyTracking } from '@/lib/transit/journey-follow';
+
+interface ActiveJourney extends JourneyTracking {
   source: TransitItinerary;
   shareKey: symbol;
   itinerary: TransitItinerary;
   stages: ReturnType<typeof buildTransitJourney>;
-  progress: typeof initialJourneyProgress;
+  retryable?: boolean;
   position: LiveJourneyPosition | null;
   status?: string;
   alighting?: JourneyAlightingChange;
@@ -53,10 +54,14 @@ function journeyDescription(run: ActiveJourney) {
 }
 
 export function useTransitJourney(itinerary: TransitItinerary | null, requestRemainingRoute: RequestRemainingRoute) {
+  const [refresh, setRefresh] = useState(0);
   const [run, setRun] = useState<ActiveJourney | null>(null);
   const rerouteRequest = useRef<AbortController | null>(null);
   const active = run?.source === itinerary ? run : null;
   const description = active ? journeyDescription(active) : null;
+  const target = useMemo(() => active && !active.rerouteStatus
+    ? followTarget(active.stages[active.progress.stageIndex], active.progress, active.position)
+    : undefined, [active]);
   const trackingSource = active && !description?.complete ? active.source : null;
   function getShareSnapshot() {
     if (!active) return null;
@@ -82,51 +87,83 @@ export function useTransitJourney(itinerary: TransitItinerary | null, requestRem
     if (!trackingSource) return;
     let watch: number | undefined;
     let generation = 0;
-
+    let expiry: ReturnType<typeof setTimeout> | undefined;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let attemptedFallback = false;
+    let lastFix = 0;
     function stopWatching() {
       generation++;
+      clearTimeout(expiry);
+      clearTimeout(retry);
       if (watch !== undefined) {
         navigator.geolocation.clearWatch(watch);
         watch = undefined;
       }
     }
+    function unavailable(status: string, retryable = true) {
+      setRun((current) => current?.source === trackingSource
+        ? { ...current, position: null, sample: undefined, status, retryable } : current);
+    }
 
     function watchWhileVisible() {
       stopWatching();
-      if (!navigator.geolocation || document.visibilityState !== 'visible') return;
-      const currentGeneration = generation;
-      watch = navigator.geolocation.watchPosition(
-        ({ coords: { latitude, longitude, accuracy }, timestamp }) => {
-          if (generation !== currentGeneration) return;
-          const position = { latitude, longitude, accuracy,
-            recordedAt: Number.isSafeInteger(timestamp) && timestamp > 0 ? timestamp : Date.now() };
-          const reliable = isJourneyPositionReliable(position);
-          setRun((current) => {
-            if (current?.source !== trackingSource) return current;
-            const ride = currentRide(current)?.original;
-            const next = ride?.alightingOptions?.next?.point;
-            const trackingStops = ride?.stops && next?.stopId
-              ? [...ride.stops, { stopId: next.stopId, name: next.name, coordinate: next.coordinate }] : ride?.stops;
-            return {
-              ...current,
-              progress: current.rerouteStatus ? current.progress
-                : trackJourneyPosition(current.stages, current.progress, position, trackingStops),
-              position: Number.isFinite(latitude) && Number.isFinite(longitude) ? position : null,
-              status: reliable ? undefined : 'Konum doğruluğu düşük. Adımları düğmelerle ilerletebilirsiniz.',
-            };
-          });
-        },
-        ({ code }) => {
-          if (generation !== currentGeneration) return;
-          if (code === 1) stopWatching();
-          setRun((current) => current?.source === trackingSource ? {
-            ...current,
-            position: null,
-            status: code === 1 ? 'Konum izni kapalı. Adımları düğmelerle ilerletebilirsiniz.' : locationUnavailable,
-          } : current);
-        },
-        { enableHighAccuracy: true, timeout: 15_000, maximumAge: 5_000 },
-      );
+      lastFix = 0;
+      attemptedFallback = false;
+      if (document.visibilityState !== 'visible') {
+        unavailable(waitingForLocation, false);
+        return;
+      }
+      if (!navigator.geolocation) return unavailable(locationUnavailable);
+      const token = generation;
+      const receive = ({ coords: { latitude, longitude, accuracy }, timestamp }: GeolocationPosition) => {
+        if (generation !== token) return;
+        const now = Date.now();
+        const position = { latitude, longitude, accuracy, recordedAt: Math.trunc(timestamp) };
+        if (position.recordedAt <= lastFix && lastFix) return;
+        if (!freshPosition(position, now)) {
+          if (lastFix && now - lastFix < 30000) return;
+          unavailable('Konum net değil. GPS sinyali iyileşince takip devam edecek.');
+          return;
+        }
+        lastFix = position.recordedAt;
+        attemptedFallback = false;
+        clearTimeout(expiry);
+        clearTimeout(retry);
+        expiry = setTimeout(() => {
+          if (token === generation) unavailable('Konum güncellenmedi. Sinyal bekleniyor.');
+        }, Math.max(0, 30000 - (now - lastFix)));
+        setRun((current) => {
+          if (current?.source !== trackingSource) return current;
+          const ride = currentRide(current)?.original;
+          const next = ride?.alightingOptions?.next?.point;
+          const trackingStops = ride?.stops && next?.stopId
+            ? [...ride.stops, { stopId: next.stopId, name: next.name, coordinate: next.coordinate }] : ride?.stops;
+          const tracking = current.rerouteStatus ? {} : followJourney(current.stages, current, position, trackingStops, current.alighting?.needsReroute);
+          return { ...current, ...tracking, position, status: undefined, retryable: false };
+        });
+      };
+      const failed = ({ code }: Pick<GeolocationPositionError, 'code'>) => {
+        if (generation !== token) return;
+        if (code === 1) {
+          stopWatching();
+          unavailable('Konum izni kapalı. İzin verene kadar adımları elle ilerletebilirsin.');
+          return;
+        }
+        if (lastFix && Date.now() - lastFix < 30000) return;
+        if (attemptedFallback) return unavailable(locationUnavailable);
+        attemptedFallback = true;
+        unavailable('Konum yeniden aranıyor…');
+        retry = setTimeout(() => {
+          if (token !== generation) return;
+          try {
+            navigator.geolocation.getCurrentPosition(receive, failed, { enableHighAccuracy: false, maximumAge: 5000, timeout: 12000 });
+          } catch { failed({code: 2}); }
+        }, 1200);
+      };
+      try {
+        watch = navigator.geolocation.watchPosition(receive, failed,
+          { enableHighAccuracy: true, timeout: 15000, maximumAge: 5000 });
+      } catch { failed({code: 2}); }
     }
 
     watchWhileVisible();
@@ -135,7 +172,12 @@ export function useTransitJourney(itinerary: TransitItinerary | null, requestRem
       document.removeEventListener('visibilitychange', watchWhileVisible);
       stopWatching();
     };
-  }, [trackingSource]);
+  }, [trackingSource, refresh]);
+
+  function retryLocation() {
+    setRun((current) => current && { ...current, status: waitingForLocation, retryable: false, sample: undefined, position: null });
+    setRefresh((value) => value + 1);
+  }
 
   function stop() {
     rerouteRequest.current?.abort();
@@ -158,7 +200,7 @@ export function useTransitJourney(itinerary: TransitItinerary | null, requestRem
     setRun((current) => {
       if (!current || current.source !== itinerary || current.rerouteStatus
         || (direction === 'back' && current.progress.stageIndex <= current.firstAvailableStage)) return current;
-      return { ...current, progress: advanceJourney(current.stages, current.progress, direction) };
+      return { ...current, sample: undefined, progress: advanceJourney(current.stages, current.progress, direction) };
     });
   }
 
@@ -198,7 +240,7 @@ export function useTransitJourney(itinerary: TransitItinerary | null, requestRem
         const updated = joinRemainingJourney(selectedItinerary, stepIndex, remaining);
         const stages = buildTransitJourney(updated);
         const progress = advanceJourney(stages, current.progress, 'next');
-        return { ...current, itinerary: updated, stages, progress, firstAvailableStage: progress.stageIndex,
+        return { ...current, itinerary: updated, stages, progress, sample: undefined, firstAvailableStage: progress.stageIndex,
           alighting: undefined, rerouteStatus: undefined };
       });
     } catch {
@@ -215,7 +257,10 @@ export function useTransitJourney(itinerary: TransitItinerary | null, requestRem
     replanning: active?.rerouteStatus === 'loading',
     status: description?.complete || active?.rerouteStatus ? undefined : active?.alighting?.needsReroute
       ? 'İndikten sonra kalan rota bu duraktan yeniden hesaplanacak.' : active?.status,
-    position: active?.position ?? null,
+    position: trackingSource ? active?.position ?? null : null,
+    target,
+    riding: active?.stages[active.progress.stageIndex]?.kind === 'ride',
+    retryLocation: trackingSource && active?.retryable ? retryLocation : undefined,
     shareSource: trackingSource ? active?.shareKey ?? null : null,
     getShareSnapshot,
     start,

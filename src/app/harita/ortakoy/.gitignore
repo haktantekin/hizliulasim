@@ -1,0 +1,9 @@
+!vehicles.test.ts
+!*.test.ts
+!README.md
+
+
+!istanbul.test.ts
+!groves.test.ts
+!district-painter.test.ts
+!tree-shapes.test.ts

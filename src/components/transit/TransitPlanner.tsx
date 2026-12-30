@@ -1,12 +1,15 @@
 'use client';
 
+import type { InitialService } from '@/lib/maps/iett-link';
 import type { VenueCity } from '@/lib/workplaces';
+import { insideIstanbulMap } from '@/app/harita/ortakoy/istanbul';
+import MapFeedback from './MapFeedback';
 import type { DirectoryLayer } from './useDirectoryLayers';
 
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
-import { useCallback, useEffect, useId, useMemo, useReducer, useRef, useState, type CSSProperties, type Dispatch, type ReactNode } from 'react';
+import { Suspense, useCallback, useEffect, useId, useMemo, useReducer, useRef, useState, type CSSProperties, type Dispatch, type ReactNode } from 'react';
 import { ArrowLeft, ArrowLeftRight, ChevronUp, Download, Info, ListChecks, MapPinned, Maximize2, Navigation, Route, WifiOff, X } from 'lucide-react';
 import { emitTransitActivity } from '@/lib/activityEvent';
 import { walkingDirectionsLink } from '@/lib/maps/walkingDirections';
@@ -55,7 +58,7 @@ import { useHasOfflineTransitRoute } from './useHasOfflineTransitRoute';
 import { useTransitJourney } from './useTransitJourney';
 import { useJourneyWalk, usePlannedWalks } from './useJourneyWalk';
 import { useTransitLiveJourneyShare } from './useTransitLiveJourneyShare';
-import { useTransitLocationLookup } from './useTransitLocationLookup';
+import { type MetroStationOption, useTransitLocationLookup } from './useTransitLocationLookup';
 import { useSavedTransit } from './useSavedTransit';
 import { TRANSIT_MAP_DESKTOP_QUERY, type TransitExplorePoint, type TransitMapInsets, type TransitMapPosition } from './transit-explore-map';
 import styles from './TransitPlanner.module.css';
@@ -93,8 +96,11 @@ export interface TransitPlannerProps {
   initialDirectory?: DirectoryLayer;
   initialVenueCity?: VenueCity;
   initialParkingOpen?: boolean;
+  initialService?: InitialService;
+  istanbulMap?: boolean;
+  centerOnOpen?: boolean;
   mapboxAccessToken?: string;
-  pilotModes?: readonly TransitPilotMode[];
+  pilotModes?: readonly TransitPilotMode[] | Promise<readonly TransitPilotMode[]>;
   sourceNotice?: ReactNode;
 }
 
@@ -120,7 +126,7 @@ function useRouteRequest(route: PlannerRoute, dispatch: Dispatch<PlannerAction>,
           travelMode,
         }, signal, googleMap);
         if (signal.aborted) return;
-        if (metadata.dataVersion === 'mapbox-directions') onFallback();
+        if (googleMap && metadata.dataVersion === 'mapbox-directions') onFallback();
         dispatch({
           type: 'route-succeeded', id, departureAt: departureAt.toISOString(), alternatives: itineraries,
           providerCoverage: metadata.providerCoverage,
@@ -129,7 +135,9 @@ function useRouteRequest(route: PlannerRoute, dispatch: Dispatch<PlannerAction>,
         if (!signal.aborted) dispatch({
           type: 'route-failed',
           id,
-          message: error instanceof TransitRouteError ? error.message : new TransitRouteError('DATA_UNAVAILABLE').message,
+          message: travelMode === 'metro' && error instanceof TransitRouteError && error.code === 'NO_ROUTE'
+            ? 'Bu konum ve saat için metro rotası bulunamadı. Diğer hatlar için “Tümü” seçeneğini deneyin.'
+            : error instanceof TransitRouteError ? error.message : new TransitRouteError('DATA_UNAVAILABLE').message,
         });
       }
     });
@@ -195,7 +203,7 @@ function useMapOverlayInsets(enabled: boolean) {
 }
 
 function PlannerControls({
-  variant, fixedDestination, initialState, initialLocateOrigin, initialShortcut, initialPharmaciesOpen,
+  variant, initialService, istanbulMap = false, centerOnOpen = false, fixedDestination, initialState, initialLocateOrigin, initialShortcut, initialPharmaciesOpen,
   initialToiletsOpen, initialFuelOpen, initialParkingOpen, initialDirectory, initialVenueCity, mapboxAccessToken, pilotModes, sourceNotice,
 }: TransitPlannerProps) {
   const compact = variant !== 'full';
@@ -275,22 +283,56 @@ function PlannerControls({
   const savedTrigger = useRef<TransitShortcut | 'stops'>(initialShortcut ?? 'stops');
   const activeSavedPanel = useRef<TransitSavedPanelView | null>(null);
   useEffect(() => { activeSavedPanel.current = savedPanel; }, [savedPanel]);
-  useTransitLocationLookup('origin', origin.lookup, dispatch);
-  useTransitLocationLookup('destination', destination.lookup, dispatch, !compact);
-  useTransitLocationLookup('destination', savedPanel?.kind === 'place' ? shortcutLocation.lookup : idleLookup, editShortcut);
+  const metro = useQuery({
+    queryKey: ['transit-metro-stations'],
+    enabled: travelMode === 'metro',
+    queryFn: async ({ signal }): Promise<MetroStationOption[]> => {
+      const response = await fetch('/api/transit/metro-stations', { signal });
+      if (!response.ok) throw Error('Metro tarifesi alınamadı');
+      return (await response.json()).stations;
+    },
+    staleTime: 60_000, retry: 1, retryDelay: 2_200,
+  });
+  const stations = travelMode === 'metro' ? metro.data : undefined;
+  useTransitLocationLookup('origin', origin.lookup, dispatch, false, istanbulMap, stations);
+  useTransitLocationLookup('destination', destination.lookup, dispatch, !compact, istanbulMap, stations);
+  useTransitLocationLookup('destination', savedPanel?.kind === 'place' ? shortcutLocation.lookup : idleLookup, editShortcut, false, istanbulMap);
   const [fallback, setFallback] = useState(false);
   const [hasGoogle, setHasGoogle] = useState(false);
-  const onGoogleUnavailable = useCallback(() => setFallback(true), []);
+  // Istanbul always starts in 3D. Google remains a manual choice in Filters.
+  const [selectedGoogle, setSelectedGoogle] = useState(false);
+  const [googleFailed, setGoogleFailed] = useState(false);
+  const chooseGoogle = useCallback((enabled: boolean) => {
+    setSelectedGoogle(enabled);
+    setGoogleFailed(false);
+    if (enabled) setFallback(false);
+  }, []);
+  const onGoogleUnavailable = useCallback(() => {
+    setFallback(true);
+    setGoogleFailed(true);
+    setSelectedGoogle(false);
+  }, []);
+  useEffect(() => {
+    if (!googleFailed) return;
+    const timer = setTimeout(() => setGoogleFailed(false), 5500);
+    return () => clearTimeout(timer);
+  }, [googleFailed]);
   const onGoogleReady = useCallback(() => setHasGoogle(true), []);
-  const useGoogle = mapAllowed && !fallback;
-  const waitingForMap = useGoogle && !hasGoogle;
+  const [classicMap, setClassicMap] = useState(false);
+  const leaveCity = useCallback(() => setClassicMap(true), []);
+  const inCity = istanbulMap && !compact && !classicMap && (!initialVenueCity || initialVenueCity === 'istanbul') &&
+    [origin.value, destination.value].every(point => !point || insideIstanbulMap(point));
+  const useGoogle = mapAllowed && (!inCity || selectedGoogle) && !fallback;
+  // Choosing a basemap in Istanbul must not replace an active local itinerary.
+  const requestGoogleRoute = useGoogle && !inCity;
+  const waitingForMap = requestGoogleRoute && !hasGoogle;
   useEffect(() => {
     if (!waitingForMap || route.kind !== 'loading') return;
     // Slow or blocked tiles must not hold up a submitted route indefinitely.
     const timer = window.setTimeout(onGoogleUnavailable, 4500);
     return () => window.clearTimeout(timer);
   }, [waitingForMap, route.kind, onGoogleUnavailable]);
-  useRouteRequest(route, dispatch, consent === undefined || waitingForMap ? undefined : useGoogle, onGoogleUnavailable);
+  useRouteRequest(route, dispatch, consent === undefined || waitingForMap ? undefined : requestGoogleRoute, onGoogleUnavailable);
 
   const currentLocationButtons = getCurrentLocationButtonVisibility(variant, origin, destination);
   const canCalculate = Boolean(origin.value && destination.value);
@@ -327,7 +369,7 @@ function PlannerControls({
   const currentStep = stepIndex === null ? undefined : journey.itinerary?.steps[stepIndex];
   const itinerary = journey.itinerary ?? activeItinerary;
   const canDrawWalks = !compact && mapAllowed && !waitingForMap;
-  const googleWalks = useGoogle && !mapboxRoute;
+  const googleWalks = requestGoogleRoute && !mapboxRoute;
   const plannedWalks = usePlannedWalks(canDrawWalks ? itinerary : null, googleWalks);
   const walk = useJourneyWalk(canDrawWalks ? currentStep : undefined, journey.position, googleWalks, plannedWalks);
   const path = walk?.path;
@@ -626,14 +668,19 @@ function PlannerControls({
           dispatch={dispatch}
         />
       </div>
-      <TransitPlannerOptions
-        preview={tipPreview === 'options'}
-        travelMode={travelMode}
-        pilotModes={pilotModes}
-        onTravelModeChange={(value) => dispatch({ type: 'set-travel-mode', travelMode: value })}
-        preference={preference}
-        onPreferenceChange={(value) => dispatch({ type: 'set-preference', preference: value })}
-      />
+      <Suspense fallback={null}>
+        <TransitPlannerOptions
+          preview={tipPreview === 'options'}
+          travelMode={travelMode}
+          metroNotice={travelMode !== 'metro' ? undefined : stations?.length
+            ? 'Tarifesi bulunan metro hatları · ' + [...new Set(stations.map(({ lineCode }) => lineCode))].join(', ')
+            : metro.isFetching ? 'Metro istasyonları yükleniyor…' : 'Güncel metro tarifesi alınamadı.'}
+          pilotModes={pilotModes}
+          onTravelModeChange={(value) => dispatch({ type: 'set-travel-mode', travelMode: value })}
+          preference={preference}
+          onPreferenceChange={(value) => dispatch({ type: 'set-preference', preference: value })}
+        />
+      </Suspense>
       <TransitPlannerStatus
         route={route}
         canCalculate={canCalculate}
@@ -754,13 +801,13 @@ function PlannerControls({
         />
       )}
       <div ref={setMapMenuSlot} className="pointer-events-none absolute top-[max(0.75rem,env(safe-area-inset-top))] right-[max(0.75rem,env(safe-area-inset-right))] z-30" />
-      <div className={styles.overlay}>
+      <div data-planner-home="" className={`absolute top-[max(0.75rem,env(safe-area-inset-top))] left-1/2 z-20 -translate-x-1/2 ${mobilePlannerOpen ? 'hidden' : 'md:hidden'}`}>
+        <HomeLogoLink className="bg-white shadow-md ring-1 ring-slate-900/10" />
+      </div>
+      <div data-planner-panels="" data-planner-open={mobilePlannerOpen} className={styles.overlay}>
         <div ref={searchRef} className={styles.search}>
           {!mapAllowed && tipPreview === 'filters' && <MapFiltersPreview />}
           <div className="relative z-10 flex min-h-11 justify-end md:hidden">
-            {!mobilePlannerOpen && (
-              <HomeLogoLink className="pointer-events-auto absolute left-1/2 -translate-x-1/2 bg-white shadow-md ring-1 ring-slate-900/10" />
-            )}
             {!mapAllowed && (
               <div className="pointer-events-auto flex w-full items-center justify-between">
                 <button type="button" ref={mapMenuButton} aria-label="Yol Tarifi" aria-expanded={mobilePlannerOpen}
@@ -783,7 +830,7 @@ function PlannerControls({
               </Link>
               <h1 className="text-lg leading-tight font-bold whitespace-nowrap text-brand-dark-blue">Yol Tarifi</h1>
               <div className="ml-auto">
-                <ScreenTips screen="planner" onPreview={setTipPreview} auto={!initialLocateOrigin && !initialShortcut && !startWithPharmacies
+                <ScreenTips screen="planner" onPreview={setTipPreview} auto={!initialService && !initialLocateOrigin && !initialShortcut && !startWithPharmacies
                   && !startWithToilets && !startWithFuel && !startWithParking && !initialDirectory && !initialState?.destinationQuery && !(initialState?.origin && initialState.destination)} />
               </div>
               {sourceNotice && (
@@ -812,6 +859,7 @@ function PlannerControls({
                 openSavedPanel({ kind: 'stops' });
               }} />
             </div>
+            {mapAllowed && !activeItinerary && <MapFeedback />}
           </section>
           {hasOfflineRoute && (
             <a href={offlineTransitRouteUrl} className="pointer-events-auto mt-2 hidden min-h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 text-sm font-semibold text-brand-dark-blue shadow-sm hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue md:inline-flex">
@@ -894,6 +942,8 @@ function PlannerControls({
             <TransitJourneyPanel
               {...journeyStep}
               status={journey.status}
+              target={journey.riding ? journey.target : undefined}
+              retryLocation={journey.retryLocation}
               replanning={journey.replanning}
               onChangeAlighting={journey.changeAlighting}
               onBack={journey.back}
@@ -956,14 +1006,31 @@ function PlannerControls({
         </section>
       </div>
       {mapAllowed && <TransitExploreMap
+        cityMap={inCity && !googleRoute}
+        chooseGoogle={chooseGoogle}
+        googleFailed={googleFailed && inCity}
+        initialService={initialService}
+        centerOnOpen={centerOnOpen}
+        originLocation={origin.value ?? undefined}
+        onLeaveCity={leaveCity}
+        selectedLocation={destination.value ?? origin.value ?? undefined}
+        onChooseOrigin={(point) => {
+          dispatch({ type: 'select-map-point', role: 'origin', value: point });
+          setPharmacyView((current) => current === 'list' ? 'map' : current);
+          setNearbyAnchor(null);
+          setSavedPanel(null);
+          setMobilePlannerOpen(true);
+        }}
         accessToken={mapboxAccessToken}
-        google={useGoogle && !mapboxRoute}
+        google={useGoogle && (!mapboxRoute || inCity)}
         onGoogleReady={onGoogleReady}
         onGoogleUnavailable={onGoogleUnavailable}
         itinerary={mapItinerary}
         selectedStep={journeyStep ? (overview ? null : stepIndex) : route.kind === 'success' ? route.selectedStep : null}
         walkingTurn={overview ? undefined : walk?.turn}
         journeyPosition={journey.position}
+        following={!!journeyStep && !journeyStep.complete}
+        journeyTarget={!overview ? journey.target : undefined}
         pharmacyPoints={pharmacyPoints}
         showPharmacyList={showPharmacyList}
         startWithToilets={startWithToilets}

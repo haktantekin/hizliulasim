@@ -55,6 +55,8 @@ const groupIcons = {
 
 const BottomBar = () => {
   const pathname = usePathname();
+  // Leave the connection pool free for the requested map and live vehicles.
+  const lineOrMap = pathname?.startsWith('/otobus-hatlari/') || pathname === '/yol-tarifi';
   const { isOpen: drawerOpen, open, close } = useDrawer();
   const drawer = useRef<HTMLDialogElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
@@ -97,7 +99,7 @@ const BottomBar = () => {
         key={item.href}
         href={item.href}
         aria-current={active ? (pathname === item.href ? 'page' : 'location') : undefined}
-        prefetch={item.href === '/yol-tarifi' ? false : undefined}
+        prefetch={lineOrMap || item.href === '/yol-tarifi' ? false : undefined}
         onClick={close}
         className={`flex min-h-11 items-center gap-3 rounded-xl text-sm transition-colors ${
           nested ? 'px-3' : 'px-2 py-2 font-semibold'
@@ -261,7 +263,7 @@ const BottomBar = () => {
                 <Link
                   key={item.href}
                   href={item.href}
-                  prefetch={item.href === '/yol-tarifi' ? false : undefined}
+                  prefetch={lineOrMap || item.href === '/yol-tarifi' ? false : undefined}
                   aria-label={item.label}
                   aria-current={isActive ? (pathname === item.href ? 'page' : 'location') : undefined}
                   className={`flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-2xl text-[11px] font-medium transition-colors ${

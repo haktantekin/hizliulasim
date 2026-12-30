@@ -1,14 +1,16 @@
+import { use } from 'react';
 import type { RoutePreference, RouteTravelMode } from '@/lib/transit/contracts';
 import type { TransitPilotMode } from '@/lib/transit/pilot-data';
 import { getSelectableTravelModes, getTravelModeLabel } from '@/lib/transit/presentation';
 
 interface TransitPlannerOptionsProps {
   preview?: boolean;
+  metroNotice?: string;
   travelMode: RouteTravelMode;
   onTravelModeChange: (value: RouteTravelMode) => void;
   preference: RoutePreference;
   onPreferenceChange: (value: RoutePreference) => void;
-  pilotModes?: readonly TransitPilotMode[];
+  pilotModes?: readonly TransitPilotMode[] | Promise<readonly TransitPilotMode[]>;
 }
 
 const routePreferences = [
@@ -20,9 +22,9 @@ const filterLabelClass = 'grid min-w-0 gap-0.5 text-xs font-semibold text-gray-7
 const filterSelectClass = 'min-h-9 w-full min-w-0 cursor-pointer rounded-lg border border-gray-200 bg-white px-2 py-1 text-xs font-semibold text-brand-dark-blue focus-visible:outline-2 focus-visible:outline-brand-soft-blue sm:text-sm';
 
 export default function TransitPlannerOptions({
-  preview, travelMode, onTravelModeChange, preference, onPreferenceChange, pilotModes,
+  preview, metroNotice, travelMode, onTravelModeChange, preference, onPreferenceChange, pilotModes,
 }: TransitPlannerOptionsProps) {
-  const selectableTravelModes = getSelectableTravelModes(pilotModes);
+  const selectableTravelModes = getSelectableTravelModes(pilotModes && 'then' in pilotModes ? use(pilotModes) : pilotModes);
   const travelModes = selectableTravelModes.includes(travelMode) ? selectableTravelModes : [...selectableTravelModes, travelMode];
 
   return (
@@ -59,6 +61,7 @@ export default function TransitPlannerOptions({
           )}
         </>
       )}
+      {metroNotice && <p role="status" className="col-span-2 text-xs text-gray-600">{metroNotice}</p>}
     </div>
   );
 }

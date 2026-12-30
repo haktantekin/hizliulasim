@@ -16,7 +16,9 @@ function stationText(text: string): string {
   return repairTurkishMojibake(decodeHtmlEntities(text)).replace(/\s+/gu, ' ').trim();
 }
 
-export function parseIettStopArrivals(html: string, receivedAt: number, limit = 4): NearbyLiveArrival[] {
+type Timing = 'clock' | 'countdown';
+
+export function parseIettStopArrivals(html: string, receivedAt: number, limit = 4, timing: Timing = 'clock'): NearbyLiveArrival[] {
   if (!html.includes('class="departure-times-header"') || !html.includes('class="line-list"')) {
     throw new Error('İETT durak yanıtı tanınmadı');
   }
@@ -38,18 +40,23 @@ export function parseIettStopArrivals(html: string, receivedAt: number, limit = 
     const clock = midnight + elapsed;
     const expected = receivedAt + minutes * oneMinuteMs;
     const estimatedEpoch = clock + Math.round((expected - clock) / oneDayMs) * oneDayMs;
-    if (estimatedEpoch + oneMinuteMs <= receivedAt || Math.abs(estimatedEpoch - expected) > 2 * oneMinuteMs) continue;
+    // İETT reports HH:mm and a separate whole-minute countdown. For the
+    // map compare like precision: seconds in our receipt time must not turn
+    // a two-minute discrepancy into a rejected bus. Alerts retain the clock.
+    const countdown = timing === 'countdown';
+    const checkAt = countdown ? Math.floor(expected / oneMinuteMs) * oneMinuteMs : expected;
+    if (estimatedEpoch + oneMinuteMs <= receivedAt || Math.abs(estimatedEpoch - checkAt) > 2 * oneMinuteMs) continue;
 
     const route = stationText(routeName);
     const direction = route.split(/\s+[-–]\s*/u).at(-1) || 'Yön bilgisi yok';
-    const estimatedAt = new Date(estimatedEpoch).toISOString();
-    arrivals.set(JSON.stringify([lineCode, direction, estimatedAt]), { lineCode, direction, estimatedAt });
+    const estimatedAt = new Date(countdown ? expected : estimatedEpoch).toISOString();
+    arrivals.set(JSON.stringify([lineCode, direction, estimatedEpoch]), { lineCode, direction, estimatedAt });
   }
 
   return [...arrivals.values()].sort((a, b) => a.estimatedAt.localeCompare(b.estimatedAt)).slice(0, limit);
 }
 
-export async function fetchIettStopArrivals(stopCode: string, limit = 4): Promise<{ updatedAt: string; arrivals: NearbyLiveArrival[] }> {
+export async function fetchIettStopArrivals(stopCode: string, limit = 4, timing: Timing = 'clock'): Promise<{ updatedAt: string; arrivals: NearbyLiveArrival[] }> {
   const url = new URL(endpoint);
   url.searchParams.set('dcode', stopCode);
   url.searchParams.set('langid', '1');
@@ -90,5 +97,5 @@ export async function fetchIettStopArrivals(stopCode: string, limit = 4): Promis
   if (Number.isFinite(serverTime) && Math.abs(receivedAt - serverTime) > oneMinuteMs) {
     throw new Error('İETT durak yanıtı güncel değil');
   }
-  return { updatedAt: new Date(receivedAt).toISOString(), arrivals: parseIettStopArrivals(html, receivedAt, limit) };
+  return { updatedAt: new Date(receivedAt).toISOString(), arrivals: parseIettStopArrivals(html, receivedAt, limit, timing) };
 }

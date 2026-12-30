@@ -1,0 +1,3 @@
+*.pmtiles binary
+*.bin binary
+*.json -text

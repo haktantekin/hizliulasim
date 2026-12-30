@@ -134,7 +134,7 @@ export function BusRouteStopCard({ code, name, detail, order, href, first, last,
         <div className={`w-0.5 flex-1 ${last ? 'bg-transparent' : passed ? 'bg-gray-100' : 'bg-gray-200'}`} />
       </div>
       <div className={`min-w-0 flex-1${last ? '' : ' pb-3'}`}>
-        {href ? <Link href={href} className={cardClass}>{info}</Link> : <div className={cardClass}>{info}</div>}
+        {href ? <Link href={href} prefetch={false} className={cardClass}>{info}</Link> : <div className={cardClass}>{info}</div>}
       </div>
     </div>
   );

@@ -285,3 +285,16 @@
     padding: 6px 12px;
   }
 }
+
+/* Keep the bottom actions reachable when a stop card or a journey is open. */
+@media (max-width: 767px) and (max-height: 700px) {
+  :global(body:has([data-planner-open="true"])) .launch {
+    visibility: hidden;
+    pointer-events: none;
+  }
+}
+:global(body:has(.hu-directions[data-inspecting="true"])) .launch,
+:global(body:has(.hu-directions):has([data-route-visible="true"])) .launch {
+  visibility: hidden;
+  pointer-events: none;
+}

@@ -8,6 +8,23 @@ import { prioritizeExactPlace, sortByProximity, stationSuggestions, type Distanc
 import type { PlannerAction, PlannerEndpointRole, PlannerLookup, PlannerPrediction } from '@/lib/transit/presentation';
 import type { PlannerLocation } from '@/lib/transit/share-url';
 
+export type MetroStationOption = {
+  id: string; lineCode: string; name: string; latitude: number; longitude: number;
+};
+
+function metroSuggestions(stations: MetroStationOption[] | undefined, query: string): PlannerPrediction[] | undefined {
+  if (!stations?.length) return;
+  const normalize = (v: string) => v.toLocaleLowerCase('tr').normalize('NFD')
+    .replace(/\p{M}/gu, '').replaceAll('ı', 'i').replace(/[^a-z0-9]/g, '');
+  const term = normalize(query);
+  if (!term) return;
+  const matches = stations.filter(({ lineCode, name }) => normalize(name + lineCode).includes(term)
+    || normalize(lineCode + name).includes(term));
+  if (matches.length) return matches.map(({ id, name, lineCode, latitude, longitude }) => ({
+    id, description: name + ' · ' + lineCode, coordinate: [latitude, longitude],
+  }));
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object';
 }
@@ -18,7 +35,11 @@ function readPredictions(payload: unknown): PlannerPrediction[] {
   for (const prediction of payload.predictions) {
     if (isRecord(prediction) && typeof prediction.place_id === 'string' && prediction.place_id
       && typeof prediction.description === 'string' && prediction.description.trim()) {
-      results.set(prediction.place_id, { id: prediction.place_id, description: prediction.description });
+      const point = prediction.coordinate;
+      const coordinate: Coordinate | undefined = prediction.place_id.startsWith('hu-istanbul:')
+        && Array.isArray(point) && point.length === 2 && point.every(Number.isFinite)
+        ? [point[0], point[1]] : undefined;
+      results.set(prediction.place_id, { id: prediction.place_id, description: prediction.description, coordinate });
     }
   }
   return [...results.values()];
@@ -66,7 +87,8 @@ export function useNearbyPredictions(lookup: PlannerLookup, origin?: PlannerLoca
 }
 
 export function useTransitLocationLookup(
-  role: PlannerEndpointRole, lookup: PlannerLookup, dispatch: Dispatch<PlannerAction>, includeStations = false,
+  role: PlannerEndpointRole, lookup: PlannerLookup, dispatch: Dispatch<PlannerAction>, includeStations = false, istanbulMap = false,
+  metroStations?: MetroStationOption[],
 ) {
   const client = useQueryClient();
   useEffect(() => {
@@ -102,9 +124,10 @@ export function useTransitLocationLookup(
     const timer = setTimeout(async () => {
       try {
         if (lookup.kind === 'search') {
-          const stations = includeStations ? stationSuggestions(lookup.query) : undefined;
+          const stations = metroSuggestions(metroStations, lookup.query)
+            ?? (includeStations ? stationSuggestions(lookup.query) : undefined);
           const predictions = stations ?? prioritizeExactPlace(lookup.query, readPredictions(
-            await fetchPlaceData('autocomplete', new URLSearchParams({ input: lookup.query }), signal),
+            await fetchPlaceData('autocomplete', new URLSearchParams({ input: lookup.query, ...(istanbulMap ? { istanbul: '1' } : {}) }), signal),
           ));
           if (!signal.aborted) dispatch({ type: 'suggestions', role, id, predictions });
         } else {
@@ -125,5 +148,5 @@ export function useTransitLocationLookup(
       clearTimeout(timer);
       controller.abort();
     };
-  }, [client, dispatch, includeStations, lookup, role]);
+  }, [client, dispatch, includeStations, istanbulMap, lookup, metroStations, role]);
 }

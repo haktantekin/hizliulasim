@@ -1,25 +1,17 @@
 'use client';
 
-import dynamic from 'next/dynamic';
+import LineMapLink from './LineMapLink';
 import { Bus, ExternalLink, Loader2, MapPin, RefreshCw, TriangleAlert } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
 import { useAppSelector } from '@/store/hooks';
 import type { IETTDurakDetay, IETTHatOtoKonum } from '@/types/iett';
+import { directionKey } from '@/lib/transit/stop-directions';
 import { getIettLiveVehicleDirection } from '@/lib/iett-live-direction';
 import AuthModal from '@/components/ui/AuthModal';
 import LiveFeatureLoginPrompt from './LiveFeatureLoginPrompt';
 
 const LIVE_REFRESH_MS = 60_000;
-
-const LiveVehicleMap = dynamic(() => import('./LiveVehicleMap'), {
-  ssr: false,
-  loading: () => (
-    <div className="flex h-[350px] w-full animate-pulse items-center justify-center rounded-xl bg-gray-100 md:h-[450px]">
-      <Bus className="h-8 w-8 text-gray-300" />
-    </div>
-  ),
-});
 
 interface Props {
   lineCode: string;
@@ -188,12 +180,19 @@ export default function LiveVehiclePanel({ lineCode, stops, hasApproachingVehicl
     }
     return Array.from(groups.entries()).map(([direction, directionStops]) => ({
       direction,
-      label: vehicles?.find((vehicle) => getIettLiveVehicleDirection(vehicle) === direction)?.yon
-        || directionStops[0]?.YON_ADI
+      label: directionStops[0]?.YON_ADI
+        || vehicles?.find((vehicle) => getIettLiveVehicleDirection(vehicle) === direction)?.yon
         || (direction === 'D' ? 'Gidiş' : direction === 'G' ? 'Dönüş' : direction),
       stops: directionStops.sort((a, b) => a.SIRANO - b.SIRANO),
     }));
   }, [stops, vehicles]);
+
+  // The road feed and the timetable sometimes use opposite D/G codes (e.g. 11SA).
+  const vehicleWays = useMemo(() => new Map((vehicles ?? []).map(vehicle => {
+    const terminal = directionKey(vehicle.yon || '');
+    const matches = directionGroups.filter(group => terminal && directionKey(group.label) === terminal);
+    return [vehicle, matches.length === 1 ? matches[0].direction : getIettLiveVehicleDirection(vehicle)] as const;
+  })), [vehicles, directionGroups]);
 
   const nearestStopKey = useMemo(() => {
     if (userLocation.status !== 'active') return null;
@@ -201,7 +200,7 @@ export default function LiveVehiclePanel({ lineCode, stops, hasApproachingVehicl
       if (!Number.isFinite(stop.YKOORDINATI) || !Number.isFinite(stop.XKOORDINATI)) return [];
       const distance = distanceMeters(userLocation.lat, userLocation.lng, stop.YKOORDINATI, stop.XKOORDINATI);
       const vehiclesAtStop = vehicles?.filter((vehicle) => (
-        getIettLiveVehicleDirection(vehicle) === stop.YON
+        vehicleWays.get(vehicle) === stop.YON
         && Number.isFinite(Number.parseFloat(vehicle.enlem))
         && Number.isFinite(Number.parseFloat(vehicle.boylam))
         && distanceMeters(
@@ -219,7 +218,7 @@ export default function LiveVehiclePanel({ lineCode, stops, hasApproachingVehicl
     return candidates
       .filter((candidate) => candidate.distance <= minimumDistance + 30)
       .sort((a, b) => b.vehiclesAtStop - a.vehiclesAtStop || a.distance - b.distance)[0]?.key ?? null;
-  }, [stops, userLocation, vehicles]);
+  }, [stops, userLocation, vehicles, vehicleWays]);
 
   const selectedStopKey = manualStopKey ?? nearestStopKey ?? '';
   const selectedStop = useMemo(
@@ -237,7 +236,7 @@ export default function LiveVehiclePanel({ lineCode, stops, hasApproachingVehicl
 
     return vehicles
       .flatMap((vehicle) => {
-        const direction = getIettLiveVehicleDirection(vehicle);
+        const direction = vehicleWays.get(vehicle) ?? '';
         if (direction && direction !== selectedStop.YON) return [];
         const lat = Number.parseFloat(vehicle.enlem);
         const lng = Number.parseFloat(vehicle.boylam);
@@ -263,13 +262,13 @@ export default function LiveVehiclePanel({ lineCode, stops, hasApproachingVehicl
         }];
       })
       .sort((a, b) => a.stopsAway - b.stopsAway || a.distance - b.distance);
-  }, [selectedStop, stops, vehicles]);
+  }, [selectedStop, stops, vehicles, vehicleWays]);
 
   const activeVehicleRows = useMemo(() => {
     if (!vehicles?.length) return [];
     return vehicles
       .map((vehicle) => {
-        const direction = getIettLiveVehicleDirection(vehicle);
+        const direction = vehicleWays.get(vehicle) ?? '';
         const directionStops = stops
           .filter((stop) => stop.YON === direction)
           .sort((a, b) => a.SIRANO - b.SIRANO);
@@ -304,7 +303,7 @@ export default function LiveVehiclePanel({ lineCode, stops, hasApproachingVehicl
         if (directionOrder !== 0) return directionOrder;
         return (a.nearbyStop?.SIRANO ?? Number.MAX_SAFE_INTEGER) - (b.nearbyStop?.SIRANO ?? Number.MAX_SAFE_INTEGER);
       });
-  }, [directionGroups, stops, vehicles]);
+  }, [directionGroups, stops, vehicles, vehicleWays]);
 
   if (authLoading) {
     return (
@@ -317,6 +316,7 @@ export default function LiveVehiclePanel({ lineCode, stops, hasApproachingVehicl
   if (!isAuthenticated || accessExpired) {
     return (
       <>
+        <LineMapLink lineCode={lineCode} />
         <LiveFeatureLoginPrompt onLogin={() => setAuthModalOpen(true)} />
         <AuthModal
           isOpen={authModalOpen}
@@ -396,6 +396,7 @@ export default function LiveVehiclePanel({ lineCode, stops, hasApproachingVehicl
         </p>
       )}
 
+      {!hasApproachingVehicles && <LineMapLink lineCode={lineCode} />}
       {hasApproachingVehicles ? <section aria-labelledby="approaching-vehicles-title" className="overflow-hidden rounded-xl border border-gray-200 bg-white">
         <div className="border-b border-gray-100 bg-gray-50/70 p-4">
           <div className="flex flex-wrap items-end justify-between gap-3">
@@ -431,6 +432,9 @@ export default function LiveVehiclePanel({ lineCode, stops, hasApproachingVehicl
               </optgroup>
             ))}
           </select>
+          <div className="mt-3">
+            <LineMapLink lineCode={lineCode} direction={selectedStop?.YON ?? vehicleWays.values().next().value} stopCode={selectedStop?.DURAKKODU} />
+          </div>
           {selectedStop && nearestStopKey === selectedStopKey && manualStopKey === null && (
             <p className="mt-1.5 text-[11px] text-green-700">
               Konumunuza en yakın durak otomatik seçildi · Yön: {directionGroups.find((group) => group.direction === selectedStop.YON)?.label ?? selectedStop.YON}
@@ -521,14 +525,6 @@ export default function LiveVehiclePanel({ lineCode, stops, hasApproachingVehicl
             ))}
           </div>
         </section>
-      )}
-
-      {vehicles === null && !error ? (
-        <div className="flex h-[350px] items-center justify-center rounded-xl bg-gray-100 md:h-[450px]">
-          <Loader2 className="h-7 w-7 animate-spin text-brand-soft-blue" />
-        </div>
-      ) : (hasApproachingVehicles || Boolean(vehicles?.length)) && (
-        <LiveVehicleMap duraklar={stops} konumlar={vehicles ?? []} showRoute={hasApproachingVehicles} />
       )}
 
       {vehicles !== null && vehicles.length === 0 && !error && (

@@ -22,6 +22,24 @@ const PERMANENT_CATEGORY_ALIASES = [
 
 const stopAssets = ['./build/stop-assets/*.bin'];
 const nextConfig: NextConfig = {
+  // Use the same mobile renderer in development and VDS builds.
+  turbopack: {
+    rules: {
+      'maplibre-gl.js': {
+        condition: 'browser' as const,
+        loaders: ['./scripts/harita/compact-maplibre.cjs'],
+      },
+    },
+  },
+  webpack(config, { isServer }) {
+    if (!isServer) {
+      config.module.rules.push({
+        test: /[\\/]maplibre-gl[\\/]dist[\\/]maplibre-gl\.js$/,
+        use: ['./scripts/harita/compact-maplibre.cjs'],
+      });
+    }
+    return config;
+  },
   trailingSlash: false,
   skipTrailingSlashRedirect: true,
   outputFileTracingIncludes: {

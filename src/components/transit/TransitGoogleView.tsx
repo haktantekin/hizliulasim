@@ -1,11 +1,15 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import type { GoogleLine } from './google-service-engine';
 import Supercluster from 'supercluster';
-import { loadGoogleMaps, subscribeToGoogleMapsAuthFailure } from '../bus/google-maps-loader';
-import { getTransitPathStyle } from '@/lib/transit/map-style';
+import './istanbul-directions.css';
+import { trackingCamera } from './google-tracking-camera';
+import { placeJourneyLabel } from './google-journey-labels';
+import { loadGoogleBaseMap, subscribeToGoogleMapsAuthFailure } from '../bus/google-maps-loader';
+import { drawGoogleJourney, googleLocation } from './google-journey-overlay';
 import type { Coordinate } from '@/lib/transit/contracts';
-import { createTransitPointPin, createTransitPointPopup, createTransitRoutePopup, TRANSIT_EXPLORE_CENTER,
+import { createTransitPointPin, createTransitPointPopup, TRANSIT_EXPLORE_CENTER,
   TRANSIT_POINT_LAYERS, type TransitExploreMapViewProps, type TransitExplorePoint } from './transit-explore-map';
 
 const soft: google.maps.MapTypeStyle[] = [
@@ -33,12 +37,24 @@ function clusterIcon(color: string, count: number) {
 
 const position = ([lat, lng]: Coordinate) => ({lat, lng});
 type View = { map: google.maps.Map; popup: google.maps.InfoWindow };
+const GoogleServiceMap = lazy(() => import('./GoogleServiceMap'));
 
 export default function TransitGoogleView({
-  model, points, currentPosition, focusPosition, mapInsets, onControlsReady, onUnavailable,
-  onSelectDestination, onOpenNearby, onPickOrigin, onGoogleReady,
-}: TransitExploreMapViewProps) {
+  model: itinerary, points, paused, currentPosition, focusPosition, mapInsets, camera, selectedLocation: selected, journeyTarget, following, onControlsReady, onUnavailable,
+  onSelectDestination, onOpenNearby, onPickOrigin, onGoogleReady, service,
+}: TransitExploreMapViewProps & { service?: GoogleLine }) {
   const host = useRef<HTMLDivElement>(null);
+  const model = service ? null : itinerary;
+  const selectedLocation = service ? undefined : selected;
+  const followBounds = !!(!service && following && currentPosition && journeyTarget && journeyTarget.meters != null &&
+    journeyTarget.meters < 2500 && journeyTarget.label !== 'Hedef');
+  const initialFollow = useRef(followBounds && currentPosition && journeyTarget ? {
+    from: {lat: currentPosition.latitude, lng: currentPosition.longitude},
+    to: position(journeyTarget.coordinate), near: (journeyTarget.meters ?? 0) < 55,
+  } : null);
+  const initialSelection = useRef(selectedLocation);
+  const initialFocus = useRef(focusPosition);
+  const restored = useRef(false);
   const [view, setView] = useState<View>();
   useEffect(() => {
     const container = host.current!;
@@ -55,14 +71,29 @@ export default function TransitGoogleView({
         body: '{}', signal, cache: 'no-store'});
       const permit = response.ok && await response.json();
       if (!permit?.allowed || !permit.key || signal.aborted) return fail();
-      const { maps } = await loadGoogleMaps(permit.key);
+      const { maps } = await loadGoogleBaseMap(permit.key);
       if (signal.aborted) return;
+      // Maps evaluation and construction both touch styles. Let the
+      // browser present the menu close and SDK work before creating tiles.
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+      if (signal.aborted) return;
+      const saved = camera?.current;
+      restored.current = !!saved;
+      const aim = saved ?? initialSelection.current;
+      const first = initialFollow.current && trackingCamera(initialFollow.current, container.clientWidth, container.clientHeight);
       const map = new maps.Map(container, {
-        center: position(TRANSIT_EXPLORE_CENTER), zoom: 11, maxZoom: 19, minZoom: 5, styles: soft,
+        center: first?.center ?? (aim ? { lat: aim.latitude, lng: aim.longitude } : position(TRANSIT_EXPLORE_CENTER)),
+        zoom: first?.zoom ?? (aim ? Math.round((saved?.zoom ?? 16) + 1) : 11), maxZoom: 19, minZoom: 5, styles: soft,
         renderingType: google.maps.RenderingType.RASTER, disableDefaultUI: true,
         clickableIcons: false, gestureHandling: 'greedy', backgroundColor: '#f4f5f6',
       });
       instance = map;
+      if (camera) map.addListener('idle', () => {
+        const center = map.getCenter();
+        if (center && !signal.aborted && !container.closest('[inert]')) camera.current = {
+          latitude: center.lat(), longitude: center.lng(), accuracy: 0, zoom: (map.getZoom() ?? 12) - 1,
+        };
+      });
       google.maps.event.addListenerOnce(map, 'tilesloaded', () => {
         if (signal.aborted) return;
         window.clearTimeout(timeout);
@@ -83,16 +114,23 @@ export default function TransitGoogleView({
       onControlsReady(null);
       container.replaceChildren();
     };
-  }, [onControlsReady, onUnavailable, onGoogleReady]);
+  }, [onControlsReady, onUnavailable, onGoogleReady, camera]);
 
   useEffect(() => {
     if (!view) return;
     const { map, popup } = view;
+    const enabled = (Object.keys(TRANSIT_POINT_LAYERS) as (keyof typeof points)[]).filter(key => points[key].length);
+    if (!enabled.length) {
+      const click = map.addListener('click', (event: google.maps.MapMouseEvent) => {
+        popup.close();
+        if (event.latLng) onPickOrigin?.([event.latLng.lat(), event.latLng.lng()]);
+      });
+      return () => click.remove();
+    }
     const layer = new google.maps.Data({map});
     const clicks = new Map<google.maps.Data.Feature, () => void>();
     const draws: (() => void)[] = [];
-    for (const key of Object.keys(TRANSIT_POINT_LAYERS) as (keyof typeof points)[]) {
-      if (!points[key].length) continue;
+    for (const key of enabled) {
       const pin = createTransitPointPin(key);
       if (!pin) continue;
       const icon = {url: pin.pin.toDataURL(), scaledSize: new google.maps.Size(24,29), anchor: new google.maps.Point(12,27)};
@@ -150,78 +188,145 @@ export default function TransitGoogleView({
   useEffect(() => {
     if (!view || !model?.bounds) return;
     const {map, popup} = view;
-    const layers: google.maps.Data[] = [];
-    const overlays: google.maps.Polyline[] = [];
-    const listeners: google.maps.MapsEventListener[] = [];
-    const active = model.segments.some(s => s.highlighted);
-    for (const segment of model.segments) {
-      const { highlighted, dashed, dotted, color, coordinates } = segment;
-      if (coordinates.length < 2) continue;
-      const path = coordinates.map(position);
-      const style = getTransitPathStyle({ size: 'full', highlighted, dashed, dotted, dimmed: active && !highlighted });
-      for (const [line, strokeColor, offset] of [[style.casing, '#ffffff', 0], [style.route, color, 1]] as const) {
-        overlays.push(new google.maps.Polyline({
-          map, path, strokeColor, clickable: false, strokeWeight: line.weight, strokeOpacity: dashed || dotted ? 0 : line.opacity,
-          zIndex: (highlighted ? 10 : 4) + offset,
-          icons: dotted ? [{ icon: { path: google.maps.SymbolPath.CIRCLE, scale: line.weight / 2,
-            fillColor: strokeColor, fillOpacity: line.opacity, strokeWeight: 0 }, offset: '0px', repeat: `${style.route.weight * 2}px` }]
-            : dashed ? [{ icon: { path: 'M 0,-1 0,1', scale: 6, strokeColor, strokeOpacity: line.opacity,
-            strokeWeight: line.weight }, offset: '6px', repeat: '22px' }] : undefined,
-        }));
-      }
-    }
-    for (const marker of model.markers) {
-      const center = position(marker.coordinate);
-      const role = marker.points[0].role;
-      const color = role === 'origin' ? '#16805b' : role === 'destination' ? '#d94924' : '#25467d';
-      const layer = new google.maps.Data({map});
-      layer.add({geometry:new google.maps.Data.Point(center)});
-      layer.setStyle({icon:{ path: google.maps.SymbolPath.CIRCLE, scale: marker.highlighted ? 10 : 7,
-        fillColor: color, fillOpacity: 1, strokeColor: '#fff', strokeWeight: 3 }, zIndex: 20, title: marker.points[0].name });
-      listeners.push(layer.addListener('click', () => {
-        popup.setContent(createTransitRoutePopup(marker));
-        popup.setPosition(center);
-        popup.open({map, shouldFocus:false});
-      }));
-      layers.push(layer);
-    }
+    const route = drawGoogleJourney(map, popup, model);
     const [sw,ne] = model.bounds;
     const fit = () => {
       if (sw[0] === ne[0] && sw[1] === ne[1]) {
         map.setCenter(position(sw)); map.setZoom(15);
       } else map.fitBounds({south:sw[0], west:sw[1], north:ne[0], east:ne[1]}, 36);
     };
-    fit();
     const observer = new ResizeObserver(fit);
-    observer.observe(map.getDiv());
+    if (!followBounds) {
+      fit();
+      observer.observe(map.getDiv());
+    }
     return () => {
       observer.disconnect();
-      listeners.forEach(listener => listener.remove());
-      [...layers, ...overlays].forEach(shape => shape.setMap(null));
+      route.setMap(null);
       popup.close();
     };
-  }, [view, model]);
+  }, [view, model, followBounds]);
 
+  const location = useRef<ReturnType<typeof googleLocation> | null>(null);
   useEffect(() => {
-    if (!view || !currentPosition) return;
-    const { latitude: lat, longitude: lng, accuracy } = currentPosition;
-    const point = new google.maps.Data({map: view.map});
-    point.add({ geometry: new google.maps.Data.Point({lat,lng}) });
-    point.setStyle({ icon: { path: google.maps.SymbolPath.CIRCLE, scale: 8, fillColor: '#2563eb', fillOpacity: 1,
-      strokeColor: '#fff', strokeWeight: 3 }, zIndex: 30 });
-    const radius = new google.maps.Circle({ map: view.map, center: {lat,lng}, radius: Math.min(accuracy, 20000),
-      clickable: false, strokeWeight: 1, strokeColor: '#2563eb', fillColor: '#2563eb', fillOpacity: 0.1 });
-    return () => { point.setMap(null); radius.setMap(null); };
+    if (!view) return;
+    const dot = googleLocation(view.map);
+    location.current = dot;
+    return () => { location.current = null; dot.remove(); };
+  }, [view]);
+  useEffect(() => {
+    location.current?.update(currentPosition);
   }, [currentPosition, view]);
   useEffect(() => {
-    if (!view || !focusPosition) return;
+    if (!view || !focusPosition || (restored.current && initialFocus.current === focusPosition)) return;
     view.map.setZoom(focusPosition.zoom ?? 15);
     view.map.panTo({lat: focusPosition.latitude, lng: focusPosition.longitude});
   }, [view, focusPosition]);
 
+  useEffect(() => {
+    if (!view || !selectedLocation || model || selectedLocation === initialSelection.current) return;
+    view.map.setZoom(17);
+    view.map.panTo({lat: selectedLocation.latitude, lng: selectedLocation.longitude});
+  }, [view, selectedLocation, model]);
+
+  // Plain DOM overlays avoid an extra Maps library or map ID. Keep the
+  // destination visible when changing basemaps before a route is requested.
+  useEffect(() => {
+    if (!view || paused) return;
+    const { map } = view;
+    const overlay = new google.maps.OverlayView();
+    const root = map.getDiv();
+    const section = root.closest('section');
+    const obstacles = Array.from(section?.querySelectorAll<HTMLElement>('[data-map-obstacle]') ?? []);
+    const labels: { at: google.maps.LatLng; node: HTMLDivElement; below: boolean }[] = [];
+    const targetBelow = !!(currentPosition && journeyTarget && journeyTarget.coordinate[0] < currentPosition.latitude);
+    function label(at: google.maps.LatLngLiteral, name: string, title: string, current = false) {
+      const node = document.createElement('div');
+      node.className = 'hu-google-label' + (current ? ' hu-google-here' : '');
+      const heading = document.createElement('small');
+      heading.textContent = title;
+      node.append(heading, name);
+      labels.push({ at: new google.maps.LatLng(at), node, below: current ? !targetBelow : targetBelow });
+    }
+    if (following && journeyTarget) label(position(journeyTarget.coordinate), journeyTarget.name, journeyTarget.label);
+    else if (!model && selectedLocation) label({ lat: selectedLocation.latitude, lng: selectedLocation.longitude }, selectedLocation.name, '');
+    if (following && currentPosition) label({lat: currentPosition.latitude, lng: currentPosition.longitude}, 'Buradasın', '', true);
+    if (!labels.length) return;
+
+    const place = () => {
+      const projection = overlay.getProjection();
+      if (!projection || !labels[0].node.isConnected) return;
+      const bounds = root.getBoundingClientRect();
+      const avoid = obstacles.map(el => el.getBoundingClientRect()).filter(r => r.height).map(r => ({
+        x: r.left - bounds.left, y: r.top - bounds.top, width: r.width, height: r.height,
+      }));
+      const viewport = {width: bounds.width, height: bounds.height - 24};
+      const locations = labels.map(({at}) => projection.fromLatLngToContainerPixel(at));
+      for (const pin of locations) if (pin) avoid.push({x:pin.x-9, y:pin.y-9, width:18, height:18});
+      const sizes = labels.map(({node}) => ({width:node.offsetWidth, height:node.offsetHeight}));
+      labels.forEach(({node,at,below},i) => {
+        const pin = locations[i];
+        const origin = projection.fromLatLngToDivPixel(at);
+        const spot = pin && origin && placeJourneyLabel(pin, sizes[i], viewport, avoid, below);
+        node.style.visibility = spot ? 'visible' : 'hidden';
+        if (!spot || !pin || !origin) return;
+        avoid.push(spot);
+        if (node.dataset.side !== spot.side) node.dataset.side = spot.side;
+        node.style.left = origin.x + spot.x - pin.x + 'px';
+        node.style.top = origin.y + spot.y - pin.y + 'px';
+        node.style.setProperty('--pin-x', Math.max(10,Math.min(spot.width-10,pin.x-spot.x))+'px');
+      });
+    };
+    const layout = new ResizeObserver(place);
+    overlay.onAdd = () => {
+      for (const {node} of labels) {
+        overlay.getPanes()?.floatPane.append(node);
+        layout.observe(node);
+      }
+      for (const el of obstacles) layout.observe(el);
+    };
+    overlay.draw = place;
+    overlay.onRemove = () => labels.forEach(({node}) => node.remove());
+    overlay.setMap(map);
+    const idle = map.addListener('idle', place);
+    let observer: ResizeObserver | undefined;
+    if (followBounds && currentPosition && journeyTarget) {
+      const pair = {
+        from: {lat: currentPosition.latitude, lng: currentPosition.longitude},
+        to: position(journeyTarget.coordinate),
+        near: (journeyTarget.meters ?? 0) < 55,
+      };
+      observer = new ResizeObserver(() => {
+        const next = trackingCamera(pair, root.clientWidth, root.clientHeight);
+        if (!next) return;
+        const center = map.getCenter();
+        const current = map.getZoom();
+        // Avoid bouncing between different sets of raster tiles as the
+        // rider reaches a stop. Zoom out immediately to keep both pins.
+        if (current == null || next.zoom < current || next.zoom-current > 1) map.moveCamera(next);
+        else {
+          const drift = 12 * 360 / (256 * 2 ** current);
+          if (!center || Math.abs(center.lat()-next.center.lat) > drift * .7 ||
+              Math.abs(center.lng()-next.center.lng) > drift) map.panTo(next.center);
+        }
+      });
+      observer.observe(root);
+    }
+    return () => {
+      observer?.disconnect();
+      layout.disconnect();
+      idle.remove();
+      overlay.setMap(null);
+    };
+  }, [view, paused, currentPosition, selectedLocation, journeyTarget, following, followBounds, model]);
+
   // Keep Google's logo and attribution outside the planner's overlay panels.
-  return <div className="absolute" style={{top:mapInsets.top, left:mapInsets.left, right:mapInsets.right, bottom:Math.max(0, mapInsets.bottom - 36)}}>
-    <div ref={host} className="h-full w-full" data-map-engine="google" aria-label="Yol tarifi haritası" role="region" />
+  return <div className="absolute" style={service ? { inset: 0 } : {top:mapInsets.top, left:mapInsets.left, right:mapInsets.right, bottom:Math.max(0, mapInsets.bottom - 36)}}>
+    <div ref={host} style={{contain: 'layout paint', visibility: view ? 'visible' : 'hidden'}}
+      className={service ? 'hu-google-line-map' : 'h-full w-full'} data-map-engine="google" aria-label="Yol tarifi haritası" role="region" />
+    {view && service && <Suspense fallback={<p role="status">Hat yükleniyor…</p>}>
+      <GoogleServiceMap map={view.map} service={service} />
+    </Suspense>}
     {!view && <p role="status" className="pointer-events-none absolute inset-0 grid place-items-center text-sm text-gray-600">Harita yükleniyor…</p>}
   </div>;
 }

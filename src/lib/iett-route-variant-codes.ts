@@ -10,12 +10,24 @@ export function isIettRouteDirection(value: unknown): value is IettRouteDirectio
   return value === 'D' || value === 'G';
 }
 
-export function buildIettLineContextHref(code: string, selection: { direction?: string; stopCode?: string; patternId?: string } = {}) {
-  const path = `/otobus-hatlari/${encodeURIComponent(code.toLowerCase())}`;
-  const params = new URLSearchParams();
+export type IettLineContext = { direction?: string; stopCode?: string; patternId?: string };
+
+function addLineContext(params: URLSearchParams, selection: IettLineContext) {
   if (isIettRouteDirection(selection.direction)) params.set('yon', selection.direction);
   if (selection.stopCode && /^\d{1,12}$/u.test(selection.stopCode)) params.set('durak', selection.stopCode);
   if (selection.patternId && /^[a-f\d]{64}$/u.test(selection.patternId)) params.set('varyant', selection.patternId);
+}
+
+export function buildIettMapHref(code: string, selection: IettLineContext = {}) {
+  const params = new URLSearchParams({ hat: code });
+  addLineContext(params, selection);
+  return `/yol-tarifi?${params}`;
+}
+
+export function buildIettLineContextHref(code: string, selection: IettLineContext = {}) {
+  const path = `/otobus-hatlari/${encodeURIComponent(code.toLowerCase())}`;
+  const params = new URLSearchParams();
+  addLineContext(params, selection);
   return params.size ? `${path}?${params}` : path;
 }
 

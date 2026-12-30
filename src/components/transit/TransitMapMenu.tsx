@@ -1,3 +1,8 @@
+import { districts } from '@/app/harita/ortakoy/istanbul';
+import MapFilters from '@/app/harita/ortakoy/MapFilters';
+import MapFeedback from './MapFeedback';
+import type { Filters, Layer } from '@/app/harita/ortakoy/layers';
+import '@/app/harita/ortakoy/pilot.css';
 import { Coffee, Laptop, Plug, LibraryBig, ShoppingBasket, CarTaxiFront, Wheat, Wifi, Package, Banknote, Stethoscope, BusFront, Check, Cross, Fuel, ListChecks, MapPinned, ParkingCircle, Route, SlidersHorizontal, Toilet, Utensils, WifiOff, type LucideIcon } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { offlineTransitRouteUrl } from '@/lib/transit/offline-route';
@@ -6,6 +11,14 @@ import { venueCities, venueCityKeys, venueFeatures, type Feature, type VenueCity
 
 export interface TransitMapMenuProps {
   previewFilters?: boolean;
+  cityOptions?: {
+    google: boolean;
+    chooseGoogle: (enabled: boolean) => void;
+    prepareCity: () => void;
+    visible: Layer[];
+    change: (value: Filters) => void;
+    visitDistrict?: (point: [number, number]) => void;
+  };
   showPlanner: boolean;
   onTogglePlanner: () => void;
   showGuides: boolean;
@@ -106,7 +119,7 @@ const itemClass = 'flex min-h-11 w-full items-center gap-2 rounded-lg px-2.5 tex
 
 export default function TransitMapMenu({
   venues,
-  previewFilters, showPlanner, onTogglePlanner, showGuides, showToilets, showPharmacies, showRestaurants, showParking, showFuel,
+  cityOptions, previewFilters, showPlanner, onTogglePlanner, showGuides, showToilets, showPharmacies, showRestaurants, showParking, showFuel,
   showLibrary, onToggleLibrary, showMarket, onToggleMarket, showTaxi, onToggleTaxi, showBread, onToggleBread, showWifi, onToggleWifi, showCargo, onToggleCargo, showAtms, showClinics, onToggleAtms, onToggleClinics,
   onToggleGuides, onToggleToilets, onTogglePharmacies, onToggleRestaurants, onToggleParking, onToggleFuel, hasOfflineRoute,
   showNearby, nearbyDisabled, onToggleNearby, hasRouteResult, showRouteResult, onToggleRouteResult, triggerRef,
@@ -114,7 +127,6 @@ export default function TransitMapMenu({
   const menuId = useId();
   const container = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
-
   useEffect(() => {
     if (!open) return;
 
@@ -139,24 +151,108 @@ export default function TransitMapMenu({
     modules.push({ label: 'Rota sonucu', icon: ListChecks, active: showRouteResult, toggle: onToggleRouteResult });
   }
 
-  const filters: MapMenuOption[] = [
-    { ...filterItems.guides, active: showGuides, toggle: onToggleGuides },
-    { ...filterItems.toilets, active: showToilets, toggle: onToggleToilets },
-    { ...filterItems.pharmacies, active: showPharmacies, toggle: onTogglePharmacies },
-    { ...filterItems.cafes, venue: 'cafes', active: venues.cafes.enabled, toggle: venues.cafes.toggle },
-    { ...filterItems.work, venue: 'work', active: venues.work.enabled, toggle: venues.work.toggle },
-    { ...filterItems.parking, active: showParking, toggle: onToggleParking },
-    { ...filterItems.fuel, active: showFuel, toggle: onToggleFuel },
-    { ...filterItems.cargo, active: showCargo, toggle: onToggleCargo },
-    { ...filterItems.wifi, active: showWifi, toggle: onToggleWifi },
-    { ...filterItems.bread, active: showBread, toggle: onToggleBread },
-    { ...filterItems.taxi, active: showTaxi, toggle: onToggleTaxi },
-    { ...filterItems.market, active: showMarket, toggle: onToggleMarket },
-    { ...filterItems.library, active: showLibrary, toggle: onToggleLibrary },
-    { ...filterItems.atms, active: showAtms, toggle: onToggleAtms },
-    { ...filterItems.clinics, active: showClinics, toggle: onToggleClinics },
-    { ...filterItems.restaurants, active: showRestaurants, toggle: onToggleRestaurants },
-  ];
+  const services = {
+    guides: { ...filterItems.guides, active: showGuides, toggle: onToggleGuides },
+    toilets: { ...filterItems.toilets, active: showToilets, toggle: onToggleToilets },
+    pharmacies: { ...filterItems.pharmacies, active: showPharmacies, toggle: onTogglePharmacies },
+    cafes: { ...filterItems.cafes, venue: 'cafes', active: venues.cafes.enabled, toggle: venues.cafes.toggle },
+    work: { ...filterItems.work, venue: 'work', active: venues.work.enabled, toggle: venues.work.toggle },
+    parking: { ...filterItems.parking, active: showParking, toggle: onToggleParking },
+    fuel: { ...filterItems.fuel, active: showFuel, toggle: onToggleFuel },
+    cargo: { ...filterItems.cargo, active: showCargo, toggle: onToggleCargo },
+    wifi: { ...filterItems.wifi, active: showWifi, toggle: onToggleWifi },
+    bread: { ...filterItems.bread, active: showBread, toggle: onToggleBread },
+    taxi: { ...filterItems.taxi, active: showTaxi, toggle: onToggleTaxi },
+    market: { ...filterItems.market, active: showMarket, toggle: onToggleMarket },
+    library: { ...filterItems.library, active: showLibrary, toggle: onToggleLibrary },
+    atms: { ...filterItems.atms, active: showAtms, toggle: onToggleAtms },
+    clinics: { ...filterItems.clinics, active: showClinics, toggle: onToggleClinics },
+    restaurants: { ...filterItems.restaurants, active: showRestaurants, toggle: onToggleRestaurants },
+  } satisfies Record<string, MapMenuOption>;
+  const filters: MapMenuOption[] = Object.values(services);
+
+  if (cityOptions && !previewFilters) {
+    const serviceKeys = Object.keys(services) as (keyof typeof services)[];
+    const cityKeys = cityOptions.google ? [] : cityOptions.visible.filter((layer) => !Object.hasOwn(services, layer));
+    const features = { i: 'wifi', p: 'power', l: 'laptop' } as const;
+    const value: Filters = {
+      visible: [...cityKeys, ...serviceKeys.filter((key) => services[key].active)],
+      features: Object.entries(features).filter(([, key]) => venues.features.includes(key)).map(([code]) => code),
+    };
+    function update(next: Filters) {
+      for (const key of serviceKeys) {
+        if ((cityOptions?.google || key !== 'guides') && services[key].active !== next.visible.includes(key)) services[key].toggle();
+      }
+      for (const [code, feature] of Object.entries(features)) {
+        if (venues.features.includes(feature) !== next.features.includes(code)) venues.toggle(feature);
+      }
+      // CMS service layers already have their own renderer, filters and refresh logic.
+      if (!cityOptions?.google) cityOptions?.change({
+        visible: next.visible.filter((key) => key === 'guides' || !Object.hasOwn(services, key)),
+        features: [],
+      });
+    }
+    return (
+      <div className="hu22 hu-planner-filters">
+        <MapFilters triggerRef={triggerRef} value={value} change={update}
+          onOpen={() => {
+            // The city chooser owns its own dialog. Only the local adapter
+            // may preload here. Never request Google data before selection.
+            if (cityOptions.google) cityOptions.prepareCity();
+            else void import('./TransitGoogleView').catch(() => {});
+          }}
+          supported={cityOptions.google ? serviceKeys : undefined}
+          modules={(close) => (
+            <>
+            <fieldset className="hu-map-choice">
+              <legend>Harita</legend>
+              <div>
+                {['Hızlı Ulaşım 3B', 'Google Maps'].map((label, i) => {
+                  const active = cityOptions.google === (i === 1);
+                  return <button key={label} type="button" aria-pressed={active} onClick={() => {
+                    close();
+                    if (!active) cityOptions.chooseGoogle(i === 1);
+                  }}>
+                    <i aria-hidden>{active && <Check size={14} strokeWidth={3} />}</i>
+                    {label}
+                  </button>;
+                })}
+              </div>
+            </fieldset>
+            <MapFeedback />
+            <fieldset>
+              <legend>Yolculuk</legend>
+              <div>
+                {modules.map(({ label, icon: Icon, toggle, active, disabled }) => (
+                  <button type="button" className="md:hidden" key={label} aria-pressed={active}
+                    disabled={disabled} onClick={() => { close(); toggle(); }}>
+                    <Icon aria-hidden size={16} />{label}
+                  </button>
+                ))}
+                {cityOptions.visitDistrict && (
+                  <select aria-label="İstanbul ilçesine git" value="" onChange={({ currentTarget }) => {
+                    const point = districts[currentTarget.value as keyof typeof districts];
+                    if (point) { close(); cityOptions.visitDistrict?.(point); }
+                  }}>
+                    <option value="" disabled>İlçeye git</option>
+                    {Object.keys(districts).map((district) => <option key={district}>{district}</option>)}
+                  </select>
+                )}
+                {hasOfflineRoute && <a href={offlineTransitRouteUrl}><WifiOff size={15} />Çevrimdışı rota</a>}
+              </div>
+            </fieldset>
+            </>
+          )}
+          venueOptions={<>
+            <select aria-label="Mekan ili" value={venues.city} onChange={event => venues.changeCity(event.target.value as VenueCity)}>
+              {venueCityKeys.map(city => <option key={city} value={city}>{venueCities[city].label}</option>)}
+            </select>
+            <span role="status">{venues.failed ? <button type="button" onClick={venues.retry}>Tekrar dene</button>
+              : venues.count == null ? 'Yükleniyor…' : venues.count + ' mekân'}</span>
+          </>} />
+      </div>
+    );
+  }
   const sections = [
     { id: `${menuId}-modules`, label: 'Modüller', options: modules, showOfflineRoute: hasOfflineRoute },
     { id: `${menuId}-filters`, label: 'Harita filtreleri', options: filters },
@@ -190,6 +286,7 @@ export default function TransitMapMenu({
       </button>
 
       <div id={menuId} data-tip="filters" hidden={!open && !previewFilters} className="pointer-events-auto absolute top-full right-0 mt-2 max-h-[min(36rem,calc(100dvh-5rem))] md:max-h-[min(30rem,calc(100dvh-5rem-var(--transit-navigation-offset,0px)-env(safe-area-inset-top)))] w-64 max-w-[calc(100vw-1.5rem)] divide-y divide-slate-100 overflow-y-auto overscroll-contain rounded-2xl bg-white shadow-lg ring-1 ring-slate-900/10">
+        {!previewFilters && <div className="p-1"><MapFeedback /></div>}
         {sections.map(({ id, label, options, showOfflineRoute }) => (
           <section key={id} hidden={previewFilters && options === modules} aria-labelledby={id} className={options === modules ? 'p-1 md:hidden' : 'p-1'}>
             <h2 id={id} className="px-2.5 pt-1 pb-0.5 text-xs font-semibold text-slate-600">{label}</h2>

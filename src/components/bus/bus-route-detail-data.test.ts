@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { loadBusRouteDetailResponses } from './bus-route-detail-data.ts';
 
-test('bus detail loader requests only the four static package endpoints', async () => {
+test('bus detail loader requests only the three detail endpoints without map geometry', async () => {
   const requestedUrls: string[] = [];
   const fetcher = (async (input: RequestInfo | URL) => {
     requestedUrls.push(String(input));
@@ -15,12 +15,10 @@ test('bus detail loader requests only the four static package endpoints', async 
     '/api/iett/hatlar?kod=500%20T',
     '/api/iett/sefer-saatleri?hatKodu=500%20T',
     '/api/iett/durak-detay?hatKodu=500%20T',
-    '/api/iett/guzergah?hatKodu=500%20T',
   ]);
   assert.equal(responses.hatRes.status, 'fulfilled');
   assert.equal(responses.seferRes.status, 'fulfilled');
   assert.equal(responses.durakRes.status, 'fulfilled');
-  assert.equal(responses.pathRes.status, 'fulfilled');
 });
 
 test('bus detail loader preserves successful static responses when one endpoint fails', async () => {
@@ -34,5 +32,4 @@ test('bus detail loader preserves successful static responses when one endpoint 
   assert.equal(responses.hatRes.status, 'fulfilled');
   assert.equal(responses.seferRes.status, 'rejected');
   assert.equal(responses.durakRes.status, 'fulfilled');
-  assert.equal(responses.pathRes.status, 'fulfilled');
 });

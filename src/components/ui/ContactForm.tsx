@@ -14,13 +14,16 @@ type FormData = {
 };
 
 type ContactFormProps = {
-  variant?: 'default' | 'compact';
+  variant?: 'default' | 'compact' | 'map';
 };
 
 export default function ContactForm({ variant = 'default' }: ContactFormProps) {
   const compact = variant === 'compact';
+  const map = variant === 'map';
+  const prefix = map ? 'map-feedback-' : '';
+  const subject = map ? 'Harita Sorunu' : '';
   const [form, setForm] = useState<FormData>({
-    name: '', email: '', subject: '', message: '', website: '',
+    name: '', email: '', subject, message: '', website: '',
   });
   const [status, setStatus] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
   const [errorMsg, setErrorMsg] = useState('');
@@ -88,7 +91,7 @@ export default function ContactForm({ variant = 'default' }: ContactFormProps) {
 
       startCooldown(retryAfter || 300);
       setStatus('sent');
-      setForm({ name: '', email: '', subject: '', message: '', website: '' });
+      setForm({ name: '', email: '', subject, message: '', website: '' });
     } catch (err) {
       setStatus('error');
       setErrorMsg(err instanceof Error ? err.message : 'Bir hata oluştu');
@@ -97,7 +100,7 @@ export default function ContactForm({ variant = 'default' }: ContactFormProps) {
 
   if (status === 'sent') {
     return (
-      <div className={`flex flex-col items-center justify-center text-center ${compact ? 'py-5' : 'py-12'}`}>
+      <div role="status" className={`flex flex-col items-center justify-center text-center ${compact ? 'py-5' : 'py-12'}`}>
         <CheckCircle className={`text-brand-green ${compact ? 'mb-2 h-8 w-8' : 'mb-4 h-12 w-12'}`} />
         <h3 className={`font-semibold ${compact ? 'mb-1 text-base' : 'mb-2 text-lg'}`}>
           Mesajınız Gönderildi!
@@ -121,7 +124,9 @@ export default function ContactForm({ variant = 'default' }: ContactFormProps) {
     );
   }
 
-  const fieldClassName = compact
+  const fieldClassName = map
+    ? 'w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-base text-slate-900 focus:border-brand-soft-blue focus:outline-none focus:ring-2 focus:ring-brand-soft-blue/25'
+    : compact
     ? 'w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm transition-colors focus:border-brand-soft-blue focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-soft-blue/20'
     : 'w-full border border-gray-300 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-dark-blue focus:border-transparent transition-colors';
   const labelClassName = compact
@@ -132,12 +137,12 @@ export default function ContactForm({ variant = 'default' }: ContactFormProps) {
     <form onSubmit={handleSubmit} className={compact ? 'space-y-2.5' : 'space-y-4'}>
       <div className={compact ? 'grid grid-cols-2 gap-2 lg:grid-cols-3' : 'space-y-4'}>
         <div>
-          <label htmlFor="name" className={labelClassName}>
+          <label htmlFor={prefix + 'name'} className={labelClassName}>
             Ad Soyad <span className="text-red-500">*</span>
           </label>
           <input
             type="text"
-            id="name"
+            id={prefix + 'name'}
             name="name"
             autoComplete="name"
             required
@@ -151,12 +156,12 @@ export default function ContactForm({ variant = 'default' }: ContactFormProps) {
         </div>
 
         <div>
-          <label htmlFor="email" className={labelClassName}>
+          <label htmlFor={prefix + 'email'} className={labelClassName}>
             E-posta <span className="text-red-500">*</span>
           </label>
           <input
             type="email"
-            id="email"
+            id={prefix + 'email'}
             name="email"
             autoComplete="email"
             required
@@ -168,7 +173,7 @@ export default function ContactForm({ variant = 'default' }: ContactFormProps) {
           />
         </div>
 
-        <div className={compact ? 'col-span-2 lg:col-span-1' : undefined}>
+        {!map && <div className={compact ? 'col-span-2 lg:col-span-1' : undefined}>
           <label htmlFor="subject" className={labelClassName}>
             Konu <span className="text-red-500">*</span>
           </label>
@@ -188,24 +193,24 @@ export default function ContactForm({ variant = 'default' }: ContactFormProps) {
             <option value="Reklam">Reklam</option>
             <option value="Diğer">Diğer</option>
           </select>
-        </div>
+        </div>}
       </div>
 
       <div className={compact ? 'flex flex-col gap-2 sm:flex-row sm:items-end' : undefined}>
         <div className={compact ? 'min-w-0 flex-1' : undefined}>
-          <label htmlFor="message" className={labelClassName}>
-            Mesajınız <span className="text-red-500">*</span>
+          <label htmlFor={prefix + 'message'} className={labelClassName}>
+            {map ? 'Ne oldu?' : 'Mesajınız'} <span className="text-red-500">*</span>
           </label>
           <textarea
-            id="message"
+            id={prefix + 'message'}
             name="message"
             required
             minLength={10}
             maxLength={5000}
-            rows={compact ? 2 : 5}
+            rows={compact ? 2 : map ? 4 : 5}
             value={form.message}
             onChange={handleChange}
-            placeholder="Mesajınızı yazın..."
+            placeholder={map ? 'Örneğin 500T hattında durağı seçince harita donuyor.' : 'Mesajınızı yazın...'}
             className={`${fieldClassName} resize-y`}
           />
         </div>
@@ -227,17 +232,17 @@ export default function ContactForm({ variant = 'default' }: ContactFormProps) {
           ) : (
             <>
               <Send className="h-4 w-4" />
-              Gönder
+              {map ? 'Bildirimi gönder' : 'Gönder'}
             </>
           )}
         </button>
       </div>
 
       <div className="absolute -left-[10000px] h-px w-px overflow-hidden" aria-hidden="true">
-        <label htmlFor="website">Web siteniz</label>
+        <label htmlFor={prefix + 'website'}>Web siteniz</label>
         <input
           type="text"
-          id="website"
+          id={prefix + 'website'}
           name="website"
           value={form.website}
           onChange={handleChange}

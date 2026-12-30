@@ -39,16 +39,17 @@ const GoogleView = dynamic(
 );
 
 type Props = TransitExploreMapViewProps & {
+  service?: import('./google-service-engine').GoogleLine;
   accessToken?: string;
   google: boolean;
   onGoogleUnavailable: () => void;
   googleGeometry: boolean;
 };
 
-export default function DirectionsMap({ accessToken, google, onGoogleUnavailable, googleGeometry, ...view }: Props) {
+export default function DirectionsMap({ accessToken, google, service, onGoogleUnavailable, googleGeometry, ...view }: Props) {
   const [mapboxUnavailable, setMapboxUnavailable] = useState(false);
   const handleMapboxUnavailable = useCallback(() => setMapboxUnavailable(true), []);
-  if (google) return <GoogleView {...view} onUnavailable={onGoogleUnavailable} />;
+  if (google) return <GoogleView {...view} service={service} onUnavailable={onGoogleUnavailable} />;
   // Never pass Google Directions results to another map, including during provider changes.
   const model = googleGeometry ? null : view.model;
   return accessToken && !mapboxUnavailable

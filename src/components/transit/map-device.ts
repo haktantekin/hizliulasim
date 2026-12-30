@@ -1,0 +1,29 @@
+// This is a coarse browser hint, not a hardware inventory. Never persist it.
+type MapDevice = {
+  readonly deviceMemory?: number;
+  readonly userAgent?: string;
+  readonly userAgentData?: { readonly mobile?: boolean };
+};
+
+function phoneMemory(device?: MapDevice): number | undefined {
+  const gb = device?.deviceMemory;
+  // A 6 GB Android WebView can report 4 GB.
+  if (typeof gb !== 'number' || !Number.isFinite(gb) || gb <= 0) return;
+  if (device?.userAgentData?.mobile || /Android|iPhone|iPad|iPod|Mobile/i.test(device?.userAgent ?? '')) return gb;
+}
+
+// Whether to release an inactive engine is independent of rendering detail.
+export function isLowMemoryPhone(device?: MapDevice): boolean {
+  return (phoneMemory(device) ?? Infinity) <= 2;
+}
+
+export function stageLineDetails(device?: MapDevice): boolean {
+  return (phoneMemory(device) ?? Infinity) <= 4;
+}
+
+// WebKit can discard an idle WebGL surface before the full overview is ready.
+// Include iOS browsers with their own product tokens, but avoid allocating a
+// retained buffer for Chromium and Android WebView.
+export function retainLineFrame(ua: string): boolean {
+  return /AppleWebKit\//i.test(ua) && !/(?:Chrome|Chromium|Android)\b/i.test(ua);
+}

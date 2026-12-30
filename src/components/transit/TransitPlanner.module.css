@@ -14,6 +14,13 @@
   grid-row: 1;
 }
 
+/* Filters still offer the same report action in short or landscape views. */
+@media (max-height: 580px) {
+  .search :global(.hu-map-report) {
+    display: none;
+  }
+}
+
 .mapNotice {
   display: flex;
   grid-row: 2;

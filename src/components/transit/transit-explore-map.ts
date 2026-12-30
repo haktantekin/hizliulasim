@@ -1,5 +1,6 @@
 import { placeRoute, roadUrl } from '@/lib/maps/road-url';
 import { venuePaths } from '@/lib/workplaces';
+import type { FollowTarget } from '@/lib/transit/journey-follow';
 import type { Coordinate } from '@/lib/transit/contracts';
 import { dutyScheduleLabel, pharmacySources } from '@/lib/transit/duty-pharmacies';
 import type { TransitMapMarker, TransitMapModel } from '@/lib/transit/map-model';
@@ -30,6 +31,11 @@ export interface TransitMapControls {
 }
 
 export interface TransitExploreMapViewProps {
+  paused?: boolean;
+  camera?: { current: TransitMapPosition | null };
+  selectedLocation?: PlannerLocation;
+  journeyTarget?: FollowTarget;
+  following?: boolean;
   model: TransitMapModel | null;
   points: Record<TransitPointLayer, TransitExplorePoint[]>;
   onSelectDestination: (point: TransitExplorePoint) => void;

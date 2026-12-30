@@ -5,6 +5,7 @@ import {
   advanceJourney, buildTransitJourney, describeJourneyStage, initialJourneyProgress,
   isJourneyPositionReliable, trackJourneyPosition,
 } from './journey.ts';
+import { followJourney, followTarget, freshPosition } from './journey-follow.ts';
 import { getJourneyAlightingChoices, joinRemainingJourney, replaceJourneyAlighting } from './journey-alighting.ts';
 import { buildTransitMapModel } from './map-model.ts';
 import { createLiveJourneySnapshot } from './live-journey-snapshot.ts';
@@ -205,4 +206,51 @@ test('monotonically tracks the original ride stops after an earlier target was s
   assert.equal(describeJourneyStage(stages, laterFix).title, 'Planlanan iniş durağını geçtin');
   assert.equal(describeJourneyStage(stages, laterFix).advanceDisabled, true);
   assert.strictEqual(trackJourneyPosition(stages, laterFix, fix(stops[2].coordinate), [...stops, nextStop]), laterFix);
+});
+
+
+const gps = (coordinate: Coordinate, seconds: number, accuracy = 7) => ({
+  ...fix(coordinate, accuracy), recordedAt: 1_000_000 + seconds * 1_000,
+});
+
+test('boarding needs motion along the line and next-stop guidance follows the selected itinerary', () => {
+  const stages = buildTransitJourney(makeItinerary([walking(origin, ride.board.coordinate), ride]));
+  const waiting = followJourney(stages, {progress:initialJourneyProgress}, gps(ride.board.coordinate, 0));
+  assert.equal(waiting.progress.stageIndex, 1);
+  for (const sample of [gps(ride.board.coordinate, 10), gps([41.0012,29], 15),
+    gps([41.002, 29.01], 20), gps(stops[1].coordinate, 20, 91), gps(stops[1].coordinate, 0)]) {
+    assert.equal(followJourney(stages, waiting, sample).progress.stageIndex, 1);
+  }
+  const riding = followJourney(stages, waiting, gps(stops[1].coordinate, 13));
+  assert.deepEqual(riding.progress, {stageIndex:2, rideStopIndex:1});
+  const target = followTarget(stages[2], riding.progress, gps(stops[1].coordinate, 13));
+  assert.equal(target?.label,'Sıradaki durak');
+  assert.equal(target?.name, stops[2].name);
+  assert.equal(target?.near, stops[1].name);
+  const next = followJourney(stages, riding, gps(stops[2].coordinate, 25));
+  assert.equal(followTarget(stages[2], next.progress, null)?.label,'İniş durağı');
+  assert.equal(followJourney(stages, next, gps(stops[1].coordinate, 31)).progress.rideStopIndex, 2);
+});
+
+test('a stopped vehicle is not an exit and stale GPS data cannot be used as a live location', () => {
+  const stages = buildTransitJourney(makeItinerary([ride, walking(ride.alight.coordinate, destination)]));
+  const arrival = gps(ride.alight.coordinate, 0);
+  const atStop = followJourney(stages, {progress:{stageIndex:1,rideStopIndex:2}}, arrival);
+  assert.equal(freshPosition(arrival,arrival.recordedAt+31000),false);
+  assert.equal(freshPosition(arrival,arrival.recordedAt+1000),true);
+  assert.equal(freshPosition(gps(ride.alight.coordinate,0,70),arrival.recordedAt),false);
+  assert.equal(followJourney(stages,atStop,gps(ride.alight.coordinate,20)).progress.stageIndex,1);
+  assert.equal(followJourney(stages,atStop,gps([41.0044,29],28)).progress.stageIndex,2);
+  assert.equal(followJourney(stages,atStop,gps([41.0044,29],28),undefined,true).progress.stageIndex,1);
+  assert.equal(followJourney(stages,atStop,gps(destination,6)).progress.stageIndex,1);
+});
+
+test('an unobserved stop can be inferred between two ordered fixes but not at an ambiguous return', () => {
+  const stages = buildTransitJourney(makeItinerary([ride]));
+  const first = followJourney(stages, {progress:{stageIndex:1,rideStopIndex:0}}, gps([41.00115,29],0));
+  const second = followJourney(stages,first,gps([41.0025,29],20));
+  assert.equal(second.progress.rideStopIndex,1);
+  const loop = buildTransitJourney(makeItinerary([{...ride,stops:[stops[0],stops[1],stops[2],stops[0]]}]));
+  const point = followJourney(loop,{progress:initialJourneyProgress},gps(stops[0].coordinate,0));
+  assert.equal(followJourney(loop,point,gps(stops[1].coordinate,15)).progress.stageIndex,0);
 });

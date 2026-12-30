@@ -1,14 +1,22 @@
 'use client';
 
+import type { InitialService } from '@/lib/maps/iett-link';
 import { cityAt, venueCities, type VenueCity } from '@/lib/workplaces';
 import { useParkingLayer } from './useParkingLayer';
 import { useFuelLayer } from './useFuelLayer';
 import { useDirectoryLayers, type DirectoryLayer } from './useDirectoryLayers';
+import dynamic from 'next/dynamic';
 import DirectionsMap from './DirectionsMap';
+import MapFeedback from './MapFeedback';
+import type { FollowTarget } from '@/lib/transit/journey-follow';
+import { insideIstanbulMap } from '@/app/harita/ortakoy/istanbul';
+import { initialFilters, toggleFilter } from '@/app/harita/ortakoy/layers';
 import { BusFront, LocateFixed, LoaderCircle, Minus, Plus } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
+import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { emitTransitActivity } from '@/lib/activityEvent';
+import { isLowMemoryPhone } from './map-device';
+import { LineSelectionProvider } from '@/app/harita/ortakoy/LineSelection';
 import { requestCurrentPosition } from '@/lib/browserGeolocation';
 import type { TransitItinerary } from '@/lib/transit/contracts';
 import { buildTransitMapModel, buildWalkingEndpointMapModel } from '@/lib/transit/map-model';
@@ -21,6 +29,23 @@ import {
   type TransitExploreMapViewProps, type TransitExplorePoint, type TransitMapControls,
   type TransitMapInsets, type TransitMapPosition,
 } from './transit-explore-map';
+
+const MobileServiceMap = dynamic(() => import('./MobileServiceMap').catch(() => ({
+  default: function FailedLine({ fallback }: { fallback: () => void }) {
+    useEffect(fallback, [fallback]);
+    return null;
+  },
+})), { ssr: false });
+
+const CityMap = dynamic(() => import('./IstanbulDirectionsView').catch(() => ({
+  default: function FailedMap({ onUnavailable }: TransitExploreMapViewProps) {
+    useEffect(onUnavailable, [onUnavailable]);
+    return null;
+  },
+})), {
+  ssr: false,
+  loading: () => <p className="grid h-full place-items-center text-sm" role="status">İstanbul haritası açılıyor…</p>,
+});
 
 function venueFocus(city: VenueCity): TransitMapPosition {
   const [latitude, longitude] = venueCities[city].center;
@@ -63,6 +88,15 @@ function usePointLayer(layer: TransitCmsPointLayer, initiallyEnabled = false) {
 }
 
 interface TransitExploreMapProps {
+  cityMap: boolean;
+  chooseGoogle: (enabled: boolean) => void;
+  googleFailed: boolean;
+  initialService?: InitialService;
+  centerOnOpen: boolean;
+  originLocation?: PlannerLocation;
+  onLeaveCity: () => void;
+  selectedLocation?: PlannerLocation;
+  onChooseOrigin: (value: PlannerLocation) => void;
   onGoogleReady: () => void;
   google: boolean;
   onGoogleUnavailable: () => void;
@@ -71,6 +105,8 @@ interface TransitExploreMapProps {
   selectedStep: number | null;
   walkingTurn?: WalkingTurn;
   journeyPosition: TransitMapPosition | null;
+  following: boolean;
+  journeyTarget?: FollowTarget;
   mapInsets?: TransitMapInsets;
   mapMenu: Omit<TransitMapMenuProps, 'showGuides' | 'showToilets' | 'showPharmacies' | 'showRestaurants' | 'showParking' | 'showFuel' | 'showLibrary' | 'onToggleLibrary' | 'venues' | 'showMarket' | 'onToggleMarket' | 'showTaxi' | 'onToggleTaxi' | 'showBread' | 'onToggleBread' | 'showWifi' | 'onToggleWifi' | 'showCargo' | 'onToggleCargo' | 'showAtms' | 'showClinics' | 'onToggleAtms' | 'onToggleClinics' | 'onToggleFuel' | 'onToggleGuides' | 'onToggleToilets' | 'onTogglePharmacies' | 'onToggleRestaurants' | 'onToggleParking' | 'nearbyDisabled' | 'onToggleNearby'> & {
     target: HTMLElement | null;
@@ -92,14 +128,40 @@ interface TransitExploreMapProps {
   onClearPharmacyFocus: () => void;
 }
 
+// Only keep a map once it has been opened by the rider. While covered it
+// takes one fresh GPS snapshot on opening the chooser, not a second
+// continuous stream of updates. It stays inert until selected.
+const JourneyMapSurface = memo(function JourneyMapSurface({ active, children }: { active: boolean; refresh?: number; children: ReactNode }) {
+  return <div className="absolute inset-0" inert={!active} style={active ? undefined : { opacity: 0, pointerEvents: 'none' }}>
+    {children}
+  </div>;
+}, (prev, next) => !prev.active && !next.active && prev.refresh === next.refresh);
+
 const toolButton = 'grid size-10 shrink-0 place-items-center rounded-xl bg-white text-brand-dark-blue shadow-md ring-1 ring-slate-900/10 transition-colors hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue disabled:cursor-wait disabled:text-gray-400';
 
 export default function TransitExploreMap({
-  google, onGoogleReady, onGoogleUnavailable, accessToken, itinerary, selectedStep, walkingTurn, journeyPosition, onSelectDestination, onOpenNearby, nearbyButtonRef,
+  initialService, cityMap, chooseGoogle, googleFailed, centerOnOpen, originLocation, following, journeyTarget, onLeaveCity, selectedLocation, onChooseOrigin, google, onGoogleReady, onGoogleUnavailable, accessToken, itinerary, selectedStep, walkingTurn, journeyPosition, onSelectDestination, onOpenNearby, nearbyButtonRef,
   mapInsets = EMPTY_TRANSIT_MAP_INSETS, mapMenu, pharmacyPoints, showPharmacyList, pharmacyFocus,
   onTogglePharmacies, onClearPharmacyFocus,
   startWithToilets, startWithFuel, startWithParking, initialDirectory, initialVenueCity, sharedWalkingEndpoints,
 }: TransitExploreMapProps) {
+  const [cityFilters, setCityFilters] = useState(initialFilters);
+  const [tilted, setTilted] = useState(true);
+  const [directLine, setDirectLine] = useState(initialService);
+  // Share the line selection with the full planner. A filter, a GPS focus
+  // or a landmark can hand off the camera without keeping two canvases.
+  const [compactLine, setCompactLine] = useState(() => !!initialService &&
+    typeof window !== 'undefined' && matchMedia('(pointer:coarse) and (max-width: 700px)').matches);
+  const fullLine = useCallback(() => setCompactLine(false), []);
+  const [closeCityDetail, setCloseDetail] = useState<(() => void) | null>(null);
+  const onInspect = useCallback((close: (() => void) | null) => setCloseDetail(() => close), []);
+  const inspecting = !!closeCityDetail || !!directLine;
+  const dismissLine = useCallback(() => {
+    setDirectLine(undefined);
+    const url = new URL(window.location.href);
+    for (const param of ['hat', 'yon', 'durak', 'varyant']) url.searchParams.delete(param);
+    window.history.replaceState(null, '', url);
+  }, []);
   const guides = usePointLayer('guides');
   const toilets = usePointLayer('toilets', startWithToilets);
   const restaurants = usePointLayer('restaurants');
@@ -119,8 +181,10 @@ export default function TransitExploreMap({
     return origin && destination ? buildWalkingEndpointMapModel(origin, destination) : null;
   }, [itinerary, selectedStep, walkingTurn, origin, destination]);
   const [leafletUnavailable, setLeafletUnavailable] = useState(false);
-  const [controls, setControls] = useState<TransitMapControls | null>(null);
+  const [cityControls, setCityControls] = useState<TransitMapControls | null>(null);
+  const [otherControls, setOtherControls] = useState<TransitMapControls | null>(null);
   const mapOpened = useRef(false);
+  const canAutoCenter = useRef(centerOnOpen && cityMap);
   const [focusPosition, setFocusPosition] = useState<TransitMapPosition | null>(null);
   const [locating, setLocating] = useState(false);
   const [locationMessage, setLocationMessage] = useState('');
@@ -136,11 +200,43 @@ export default function TransitExploreMap({
     ...mapInsets,
     bottom: mapInsets.bottom + 36,
   }), [mapInsets]);
-  const currentPosition = journeyPosition ?? focusPosition;
+  const currentPosition = following ? journeyPosition : focusPosition;
+  const mapFocus = pharmacyFocus ?? cityFocus ?? focusPosition;
+  const camera = useRef<TransitMapPosition | null>(null);
   const view = {
-    model, points, onSelectDestination, onOpenNearby: openNearbyFromPin, mapInsets: cameraInsets, currentPosition,
-    focusPosition: pharmacyFocus ?? cityFocus ?? focusPosition, onControlsReady: setControls,
+    camera, selectedLocation, journeyTarget, following, model, points, onSelectDestination, onOpenNearby: openNearbyFromPin, mapInsets: cameraInsets, currentPosition,
+    focusPosition: mapFocus,
   };
+  const canChooseMap = cityMap && (!mapFocus || insideIstanbulMap(mapFocus))
+    && (!currentPosition || insideIstanbulMap(currentPosition))
+    && (!model?.bounds || model.bounds.every(([latitude, longitude]) => insideIstanbulMap({ latitude, longitude })));
+  const useCity = canChooseMap && !google;
+  const googleLine = google && canChooseMap && directLine ? { selection: directLine, close: dismissLine } : undefined;
+  const closeDetail = googleLine?.close ?? closeCityDetail;
+  const controls = useCity ? cityControls : otherControls;
+  // Only a deliberate switch during navigation can park a loaded engine.
+  // Stale timers are cancelled on switches, navigation end and unmount.
+  const [parked, setParked] = useState<'city' | 'google' | null>(null);
+  const navigating = canChooseMap && following && !!journeyTarget && !googleFailed;
+  const keepJourney = navigating && parked === (useCity ? 'google' : 'city');
+  const [cityRefresh, refreshCity] = useState(0);
+  const switchMap = (nextGoogle: boolean) => {
+    if (nextGoogle === google) return;
+    setParked(navigating && controls && !isLowMemoryPhone(navigator) ? (useCity ? 'city' : 'google') : null);
+    chooseGoogle(nextGoogle);
+  };
+  useEffect(() => {
+    if (!parked) return;
+    const release = () => setParked(null);
+    const timer = window.setTimeout(release, keepJourney ? 30000 : 0);
+    const background = () => { if (document.hidden) release(); };
+    document.addEventListener('visibilitychange', background);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', background);
+    };
+  }, [parked, keepJourney]);
+  const detailOpen = !!googleLine || (useCity && inspecting);
   const loadingLayers = layers.filter(({ enabled, status }) => enabled && status === 'loading');
   const failedLayers = layers.filter(({ enabled, status }) => enabled && status === 'error');
   const overlayStyle = {
@@ -155,6 +251,35 @@ export default function TransitExploreMap({
     mapOpened.current = true;
     emitTransitActivity('map_open');
   }, [controls]);
+
+  // Read only an already granted permission. A gesture or a deep link takes precedence,
+  // even if a slow GPS callback arrives after the user clears the planner.
+  useEffect(() => {
+    if (selectedLocation || mapFocus || model || inspecting) canAutoCenter.current = false;
+  }, [selectedLocation, mapFocus, model, inspecting]);
+
+  useEffect(() => {
+    if (!canAutoCenter.current || !navigator.permissions || !navigator.geolocation) return;
+    let active = true;
+    const cancel = () => { canAutoCenter.current = false; };
+    const request = locationRequest.current;
+    const applicable = () => active && canAutoCenter.current && locationRequest.current === request;
+    window.addEventListener('pointerdown', cancel, true);
+    window.addEventListener('wheel', cancel, true);
+    window.addEventListener('keydown', cancel, true);
+    void navigator.permissions.query({ name: 'geolocation' }).then(({ state }) => {
+      if (state !== 'granted' || !applicable()) return;
+      requestCurrentPosition(navigator.geolocation, ({ coords: { latitude, longitude, accuracy } }) => {
+        if (applicable()) setFocusPosition({ latitude, longitude, accuracy });
+      }, () => {}, { maximumAge: 30_000, timeout: 7_000, enableHighAccuracy: false }, applicable);
+    }).catch(() => {});
+    return () => {
+      active = false;
+      window.removeEventListener('pointerdown', cancel, true);
+      window.removeEventListener('wheel', cancel, true);
+      window.removeEventListener('keydown', cancel, true);
+    };
+  }, []);
 
   function locate(showNearby: boolean) {
     if (!navigator.geolocation) {
@@ -193,7 +318,36 @@ export default function TransitExploreMap({
       {mapMenuTarget && createPortal(
         <TransitMapMenu
           {...mapMenuProps}
-          showGuides={guides.enabled}
+          showPlanner={!detailOpen && mapMenuProps.showPlanner}
+          onTogglePlanner={() => {
+            closeDetail?.();
+            if (!detailOpen || !mapMenuProps.showPlanner) mapMenuProps.onTogglePlanner();
+          }}
+          onToggleRouteResult={() => {
+            closeDetail?.();
+            if (!detailOpen || !mapMenuProps.showRouteResult) mapMenuProps.onToggleRouteResult();
+          }}
+          showRouteResult={!detailOpen && mapMenuProps.showRouteResult}
+          cityOptions={canChooseMap ? {
+            google, chooseGoogle: switchMap,
+            prepareCity: () => {
+              if (keepJourney && !useCity && cityControls) refreshCity(n => n + 1);
+            },
+            visible: cityFilters.visible,
+            change: (filters) => {
+              if (filters.visible.some(key => !initialFilters.visible.includes(key))) fullLine();
+              setCityFilters(filters);
+            },
+            visitDistrict: model ? undefined : ([longitude, latitude]) => {
+              closeDetail?.();
+              onClearPharmacyFocus();
+              locationRequest.current++;
+              setLocating(false);
+              setLocationMessage('');
+              setCityFocus({ longitude, latitude, accuracy: 0, zoom: 16.45 });
+            },
+          } : undefined}
+          showGuides={useCity ? cityFilters.visible.includes('guides') : guides.enabled}
           showToilets={toilets.enabled}
           showPharmacies={showPharmacyList}
           showRestaurants={restaurants.enabled}
@@ -207,6 +361,7 @@ export default function TransitExploreMap({
           showMarket={market.enabled}
           showLibrary={library.enabled}
           venues={{ cafes, work, ...venueFilters, changeCity: city => {
+            closeDetail?.();
             onClearPharmacyFocus();
             locationRequest.current++;
             setLocating(false);
@@ -224,30 +379,54 @@ export default function TransitExploreMap({
           showClinics={clinics.enabled}
           onToggleAtms={atms.toggle}
           onToggleClinics={clinics.toggle}
-          onToggleGuides={guides.toggle}
+          onToggleGuides={useCity ? () => setCityFilters((active) => toggleFilter(active, 'guides')) : guides.toggle}
           onToggleToilets={toilets.toggle}
-          onTogglePharmacies={onTogglePharmacies}
+          onTogglePharmacies={() => {
+            if (!showPharmacyList) closeDetail?.();
+            onTogglePharmacies();
+          }}
           onToggleRestaurants={restaurants.toggle}
           onToggleParking={parking.toggle}
           nearbyDisabled={!controls || locating}
-          onToggleNearby={() => mapMenuProps.showNearby ? onCloseNearby() : locate(true)}
+          showNearby={!detailOpen && mapMenuProps.showNearby}
+          onToggleNearby={() => {
+            closeDetail?.();
+            if (!mapMenuProps.showNearby) locate(true);
+            else if (!detailOpen) onCloseNearby();
+          }}
         />,
         mapMenuTarget,
       )}
       {leafletUnavailable ? (
-        <p role="status" className="grid h-full place-items-center p-4 text-center text-sm text-gray-600">
-          Harita yüklenemedi. Başlangıç ve hedef aramasıyla rota hesaplayabilirsiniz.
-        </p>
-      ) : (
-        <div className="absolute inset-0 isolate">
-          <DirectionsMap {...view} accessToken={accessToken} google={google} onGoogleReady={onGoogleReady} onGoogleUnavailable={onGoogleUnavailable}
-            googleGeometry={itinerary?.metadata.dataVersion.startsWith('google-') ?? false} onUnavailable={handleLeafletUnavailable} />
+        <div className="grid h-full place-items-center p-4 text-center text-sm text-gray-600">
+          <div className="max-w-sm space-y-3">
+            <p role="status">Harita yüklenemedi. Başlangıç ve hedef aramasıyla rota hesaplayabilirsiniz.</p>
+            <MapFeedback />
+          </div>
         </div>
+      ) : (
+        <LineSelectionProvider>
+          <div className="absolute inset-0 isolate">
+            {(useCity || (keepJourney && cityControls)) && <JourneyMapSurface active={useCity} refresh={cityRefresh}>
+              {directLine && compactLine && !model && !currentPosition && !mapFocus && !layers.some(l => l.enabled) && !pharmacyPoints.length
+                ? <MobileServiceMap selection={directLine} camera={camera} onControlsReady={setCityControls}
+                    tilted={tilted} onTilt={setTilted} filters={cityFilters} close={dismissLine} fallback={fullLine} onInspect={onInspect} />
+                : <CityMap {...view} initialService={directLine} onDismissLine={dismissLine} paused={!useCity} prepare={cityRefresh} onControlsReady={setCityControls} onUnavailable={onLeaveCity} filters={cityFilters} tilted={tilted} onTilt={setTilted}
+                following={following} target={journeyTarget} originLocation={originLocation} onChooseOrigin={onChooseOrigin} selectedLocation={selectedLocation} onInspect={onInspect} />}
+            </JourneyMapSurface>}
+            {(!useCity || (keepJourney && otherControls)) && <JourneyMapSurface active={!useCity}>
+              <DirectionsMap {...view} paused={useCity} onControlsReady={setOtherControls} accessToken={accessToken} google={google || useCity} onGoogleReady={onGoogleReady} onGoogleUnavailable={onGoogleUnavailable}
+                service={googleLine}
+                googleGeometry={itinerary?.metadata.dataVersion.startsWith('google-') ?? false} onUnavailable={handleLeafletUnavailable} />
+            </JourneyMapSurface>}
+          </div>
+        </LineSelectionProvider>
       )}
-      {!leafletUnavailable && (
+      {!leafletUnavailable && !detailOpen && (
         <>
           <div className="pointer-events-none absolute right-[max(0.75rem,env(safe-area-inset-right))] z-10 grid max-w-[calc(100%-1.5rem)] justify-items-end gap-1.5 md:mt-12"
             style={{ top: `max(calc(env(safe-area-inset-top, 0px) + 0.75rem), ${mapInsets.top + 8}px)` }}>
+            {googleFailed && <p role="status" className="max-w-60 rounded-lg bg-white px-3 py-2 text-xs text-brand-dark-blue shadow">Google Maps açılamadı. Hızlı Ulaşım haritasıyla devam edebilirsin.</p>}
             {loadingLayers.length > 0 && <p role="status" className="rounded-lg bg-white/95 px-2 py-1 text-xs text-gray-600 shadow-sm">Harita noktaları yükleniyor…</p>}
             {failedLayers.map(({ layer, label, retry }) => (
               <p key={layer} role="status" className="pointer-events-auto flex flex-wrap items-center gap-x-2 rounded-lg bg-white/95 px-2 text-xs text-gray-700 shadow-sm">
@@ -262,13 +441,19 @@ export default function TransitExploreMap({
             <div role="status" className={locationMessage || locating ? 'max-w-56 rounded-xl bg-white px-3 py-2 text-xs text-gray-700 shadow-md' : 'sr-only'}>
               {locationMessage || (locating ? 'Konumunuz alınıyor…' : currentPosition ? 'Konumunuz haritada gösteriliyor.' : '')}
             </div>
-            <button ref={nearbyButtonRef} type="button" title="Konumunuzun yakınındaki seferleri göster"
+            <button data-map-obstacle ref={nearbyButtonRef} type="button" title="Konumunuzun yakınındaki seferleri göster"
               disabled={!controls || locating} onClick={() => locate(true)}
               className="hidden min-h-10 items-center gap-1.5 rounded-xl bg-white px-2.5 text-xs font-bold text-brand-dark-blue shadow-md ring-1 ring-slate-900/10 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue disabled:text-gray-400 md:inline-flex">
               <BusFront aria-hidden="true" className="size-4" /> Yakındaki seferler
             </button>
-            <div role="group" aria-label="Harita kontrolleri" className="flex items-end gap-1.5 md:flex-col">
-              <button type="button" aria-label="Konumumu göster" title="Konumumu göster" aria-busy={locating}
+            <div data-map-obstacle data-city-tools={canChooseMap || undefined} role="group" aria-label="Harita kontrolleri" className="flex items-end gap-1.5 md:flex-col">
+              {useCity && (
+                <button type="button" className={toolButton + ' text-sm font-bold'}
+                  aria-label={tilted ? '2B görünüme geç' : '3B görünüme geç'} onClick={() => setTilted((v) => !v)}>
+                  {tilted ? '2B' : '3B'}
+                </button>
+              )}
+              <button type="button" aria-label="Konumumu göster"  title="Konumumu göster" aria-busy={locating}
                 disabled={!controls || locating} onClick={() => locate(false)} className={toolButton}>
                 {locating ? <LoaderCircle aria-hidden className="size-[18px] motion-safe:animate-spin" /> : <LocateFixed aria-hidden className="size-[18px]" />}
               </button>
@@ -281,7 +466,7 @@ export default function TransitExploreMap({
             </div>
           </div>
           {model?.hasApproximateGeometry && (
-            <p className="pointer-events-none absolute z-10 flex max-w-[min(12rem,calc(100%-10rem))] items-center gap-1.5 rounded-md bg-white/95 px-2 py-1 text-[11px] text-gray-700 shadow-sm md:max-w-none"
+            <p data-map-obstacle data-city-legend={canChooseMap || undefined} className="pointer-events-none absolute z-10 flex max-w-[min(12rem,calc(100%-10rem))] items-center gap-1.5 rounded-md bg-white/95 px-2 py-1 text-[11px] text-gray-700 shadow-sm md:max-w-none"
               style={{ left: `max(calc(env(safe-area-inset-left, 0px) + 0.75rem), ${mapInsets.left + 8}px)`, bottom: `max(calc(env(safe-area-inset-bottom, 0px) + 2rem), ${mapInsets.bottom + 30}px)` }}>
               <span aria-hidden="true" className="w-4 shrink-0 border-t-2 border-dashed border-gray-600" />
               Kesik çizgi: Yaklaşık güzergâh

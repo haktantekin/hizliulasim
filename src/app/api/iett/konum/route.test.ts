@@ -89,6 +89,8 @@ test('verified members share one provider result per line during the live cache 
   const refreshed = await handler(request('hatKodu=500t', 'third-token'));
   assert.equal(refreshed.headers.get('X-IETT-Live-Cache'), 'MISS');
   assert.equal(providerCalls, 2);
+  assert.deepEqual(await refreshed.json(), [{ kapino: 'K-2' }]);
+  assert.equal(refreshed.headers.get('X-IETT-Live-Updated-At'), new Date(now).toISOString());
 });
 
 test('provider failures use a recent stale result without breaking the line page', async () => {

@@ -1,3 +1,5 @@
+import { Suspense } from 'react';
+import { hasIstanbulArchive, readIettLineLink } from '@/lib/maps/istanbul-archive';
 import { venueCity } from '@/lib/workplaces';
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -31,8 +33,27 @@ export default async function YolTarifiPage({ searchParams }: YolTarifiPageProps
   const direct = readRoadTarget(query);
   if (direct) return <RoadDirections key={JSON.stringify(direct)} {...direct}
     accessToken={mapboxToken?.startsWith('pk.') ? mapboxToken : undefined} />;
-  const pilotModes = await getAvailableTransitPilotModes(new Date());
   const { locateOrigin, ...initialState } = parseTransitPlannerUrl(query);
+  const requestLine = query.has('hat') && !initialState.origin && !initialState.destination && !query.has('katman');
+  // A bus line is local. Stream the optional metro/minibus availability
+  // separately so a remote routing feed cannot hold up the line map.
+  const modes = getAvailableTransitPilotModes(new Date());
+  const [istanbulMap, line] = await Promise.all([
+    hasIstanbulArchive(), requestLine ? readIettLineLink(query) : undefined,
+  ]);
+  const initialService = istanbulMap ? line : undefined;
+  if (requestLine && !initialService) {
+    return (
+      <main className="mx-auto max-w-lg space-y-4 px-5 py-12">
+        <h1 className="text-xl font-bold">Hat haritası açılamadı</h1>
+        <p>Bu hat ve yön için harita verisi bulunamadı. Hat listesinden güncel güzergâhı seçebilirsin.</p>
+        <div className="flex gap-5 font-semibold text-brand-soft-blue">
+          <Link href="/otobus-hatlari">Otobüs Hatları</Link>
+          <Link href="/yol-tarifi">Yol Tarifi</Link>
+        </div>
+      </main>
+    );
+  }
   const shortcut = query.get('shortcut');
   const initialShortcut = shortcut === 'home' || shortcut === 'work' ? shortcut : undefined;
   const layer = query.get('katman');
@@ -53,15 +74,20 @@ export default async function YolTarifiPage({ searchParams }: YolTarifiPageProps
   if (initialShortcut || initialPharmaciesOpen || initialToiletsOpen || initialFuelOpen || initialParkingOpen || initialDirectory) delete initialState.destinationQuery;
   const autoStart = !initialShortcut && !initialPharmaciesOpen && !initialState.arrivalAt
     && initialState.origin && initialState.destination;
-  if ((initialState.travelMode === 'metro' || initialState.travelMode === 'minibus')
-    && !pilotModes.includes(initialState.travelMode)) initialState.travelMode = 'transit';
+  const pilotModes = initialService && initialState.travelMode !== 'minibus' ? modes : await modes;
+  if (initialState.travelMode === 'minibus'
+    && !(await pilotModes).includes(initialState.travelMode)) initialState.travelMode = 'transit';
 
   return (
     <main data-transit-map-screen className="relative isolate h-dvh w-full overflow-hidden bg-gray-100">
       <StructuredData id="schema-route-planner" data={plannerSchema} />
       <TransitPlanner
-        key={JSON.stringify([initialState, initialShortcut, layer, initialVenueCity, locateOrigin])}
+        key={JSON.stringify([initialState, initialShortcut, layer, initialVenueCity, locateOrigin, initialService])}
         variant="full"
+        istanbulMap={istanbulMap}
+        initialService={initialService}
+        centerOnOpen={!requestLine && !layer && !initialShortcut && !initialState.origin && !initialState.destination
+          && !initialState.destinationQuery && !locateOrigin && !query.has('m') && !query.has('il')}
         initialState={autoStart ? { ...initialState, departureAt: new Date().toISOString() } : initialState}
         initialLocateOrigin={locateOrigin && !initialShortcut && !initialPharmaciesOpen && !initialToiletsOpen && !initialFuelOpen && !initialParkingOpen && !initialDirectory}
         initialShortcut={initialShortcut}
@@ -93,18 +119,27 @@ export default async function YolTarifiPage({ searchParams }: YolTarifiPageProps
               <Link href="/ulasim-rehberi/otogarlar/esenler-otogarina-nasil-giderim">Esenler Otogarı yol tarifi</Link>
               <Link href="/ulasim-rehberi/hastaneler/cam-ve-sakura-devlet-hastanesi">Çam ve Sakura Şehir Hastanesi yol tarifi</Link>
             </nav>
-          <DataSourceNotice
-            sources={[
-              'ibbOpenData', 'openStreetMap', 'ispark', 'googleMaps', 'pharmacySchedule', 'ibbCityMap', 'familyHealth', 'konyaAtms', 'overturePlaces',
-              ...(pilotModes.includes('metro') ? ['metroIstanbul' as const] : []),
-              ...(pilotModes.includes('minibus') ? ['ibbMinibus' as const] : []),
-            ]}
-            note={`Toplu taşıma rotaları İETT GTFS verisiyle hesaplanır. Gerektiğinde Google Maps üzerinden ek rota aranır.${pilotModes.length ? ' Pilot hatların kapsamı sınırlıdır ve süreleri tahminidir.' : ''} Kütüphane konumları belediyeler, OpenStreetMap ve Overture Maps verilerine dayanır. Semt pazarları, taksi durakları, Halk Ekmek büfeleri ve Wi-Fi noktaları belediye verilerine dayanır. Kargo ve teslimat noktaları OpenStreetMap ve Overture Maps verilerinden derlendi. Sağlık ocakları ile ATM konumları resmî kayıtlar, OpenStreetMap ve Overture Maps verilerinden derlenmiştir. Tahmini konumları gitmeden önce teyit edin. Otoparklar İSPARK ve OpenStreetMap, benzin istasyonları OpenStreetMap verilerine dayanır. Tuvalet noktaları İBB ve OpenStreetMap kaynaklarından gelir. AVM, cami ve benzin istasyonu pinleri mekânın konumunu gösterebilir.`}
-            className="mt-2! border-gray-200 bg-white shadow-lg"
-          />
+            <Suspense fallback={null}>
+              <PlannerSources modes={modes} />
+            </Suspense>
           </div>
         )}
       />
     </main>
+  );
+}
+
+async function PlannerSources({ modes }: { modes: ReturnType<typeof getAvailableTransitPilotModes> }) {
+  const pilotModes = await modes;
+  return (
+    <DataSourceNotice
+      sources={[
+        'ibbOpenData', 'openStreetMap', 'ispark', 'googleMaps', 'pharmacySchedule', 'ibbCityMap', 'familyHealth', 'konyaAtms', 'overturePlaces',
+        ...(pilotModes.includes('metro') ? ['metroIstanbul' as const] : []),
+        ...(pilotModes.includes('minibus') ? ['ibbMinibus' as const] : []),
+      ]}
+      note={`Toplu taşıma rotaları İETT GTFS verisiyle hesaplanır. Gerektiğinde Google Maps üzerinden ek rota aranır.${pilotModes.length ? ' Pilot hatların kapsamı sınırlıdır ve süreleri tahminidir.' : ''} Kütüphane konumları belediyeler, OpenStreetMap ve Overture Maps verilerine dayanır. Semt pazarları, taksi durakları, Halk Ekmek büfeleri ve Wi-Fi noktaları belediye verilerine dayanır. Kargo ve teslimat noktaları OpenStreetMap ve Overture Maps verilerinden derlendi. Sağlık ocakları ile ATM konumları resmî kayıtlar, OpenStreetMap ve Overture Maps verilerinden derlenmiştir. Tahmini konumları gitmeden önce teyit edin. Otoparklar İSPARK ve OpenStreetMap, benzin istasyonları OpenStreetMap verilerine dayanır. Tuvalet noktaları İBB ve OpenStreetMap kaynaklarından gelir. AVM, cami ve benzin istasyonu pinleri mekânın konumunu gösterebilir.`}
+      className="mt-2! border-gray-200 bg-white shadow-lg"
+    />
   );
 }

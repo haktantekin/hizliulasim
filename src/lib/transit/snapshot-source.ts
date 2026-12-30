@@ -844,6 +844,12 @@ function readRoutingPilot(storage: SnapshotStorage): Promise<RoutingPilotFeed | 
     .then((bytes) => ({ revision: sha256(bytes), data: parseTransitPilot(parseJson(bytes)) }))
     .catch(() => null);
   routingPilotFeedCache.set(cacheScope, { expiresAt: now + routingPilotCacheTtlMs, pending }, mib);
+  // Don't keep a network miss for a full successful-cache interval.
+  void pending.then((result) => {
+    if (!result && routingPilotFeedCache.get(cacheScope)?.pending === pending) {
+      routingPilotFeedCache.set(cacheScope, { expiresAt: Date.now() + 2_000, pending }, mib);
+    }
+  });
   return pending;
 }
 
@@ -858,6 +864,19 @@ export async function getAvailableTransitPilotModes(departureAt: Date): Promise<
   const feed = storage ? await readRoutingPilot(storage) : null;
   if (!feed || !pilotCoversDate(feed, departureAt)) return [];
   return [...new Set(feed.data.routes.map(({ mode }) => mode))];
+}
+
+export async function metroRoutingStations(date: Date) {
+  const storage = await getStorage().catch(() => null);
+  const feed = storage && await readRoutingPilot(storage);
+  if (!feed || !pilotCoversDate(feed, date)) return null;
+  const lines = feed.data.routes.filter(({ mode }) => mode === 'metro');
+  // Only suggest stations represented in the same schedule the router uses.
+  return lines.flatMap(({ lineCode, directions }) => {
+    const stops = directions.flatMap(({ stops }) => stops);
+    return [...new Map(stops.map(({ id, name, latitude, longitude }) =>
+      [id, { id, lineCode, name, latitude, longitude }])).values()];
+  });
 }
 
 function pilotDigest(id: string): string {

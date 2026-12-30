@@ -3,6 +3,7 @@
 import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Map, Navigation, Share2, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { formatTransitDistance } from '@/lib/transit/distance';
+import type { FollowTarget } from '@/lib/transit/journey-follow';
 import type { JourneyBoardingDetails } from '@/lib/transit/journey';
 import type { JourneyWalkGuide } from './useJourneyWalk';
 import TransitLiveJourneyShareControls, { type JourneyShareControls } from './TransitLiveJourneyShareControls';
@@ -14,6 +15,8 @@ interface TransitJourneyPanelProps {
   detail?: string;
   boarding?: JourneyBoardingDetails;
   status?: string;
+  target?: FollowTarget;
+  retryLocation?: () => void;
   complete: boolean;
   canGoBack: boolean;
   onBack: () => void;
@@ -85,7 +88,7 @@ function WalkDirections({ walk }: { walk: JourneyWalkGuide }) {
 }
 
 export default function TransitJourneyPanel({
-  stepNumber, stepCount, title, detail, boarding, status, complete, canGoBack, onBack, onAdvance, advanceLabel, advanceDisabled, onStop,
+  stepNumber, stepCount, title, detail, boarding, target, retryLocation, status, complete, canGoBack, onBack, onAdvance, advanceLabel, advanceDisabled, onStop,
   alightingChoices, onChangeAlighting, replanning, share, walk, destination, overview, onToggleMap, notices,
 }: TransitJourneyPanelProps) {
   const headingId = useId();
@@ -141,6 +144,19 @@ export default function TransitJourneyPanel({
           <p className="text-base leading-snug font-bold text-brand-dark-blue wrap-break-word">{walk ? walkTitle : title}</p>
           {walk && <WalkDirections walk={walk} />}
           {walk && boarding && <p className="mt-1.5 text-sm text-gray-700">Durakta {boarding.headsign && `${boarding.headsign} yönündeki `}<strong>{boarding.lineCode}</strong> hattına bin.</p>}
+          {target && (
+            <div className="mt-1.5 rounded-xl bg-blue-50 px-2.5 py-2 text-sm text-brand-dark-blue">
+              {target.near && <p className="mb-1 flex items-center gap-1.5 text-xs">
+                <span className="size-2 shrink-0 rounded-full bg-blue-600" />
+                <span>Şu an {target.near} yakınındasın</span>
+              </p>}
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span>{target.label}</span>
+                {target.meters != null && <span aria-label="Kuş uçuşu mesafe" className="font-semibold tabular-nums">≈ {formatTransitDistance(target.meters)}</span>}
+              </div>
+              <p className="font-bold wrap-break-word">{target.name}</p>
+            </div>
+          )}
           {detail && !walk?.path && <p className="mt-1 text-sm leading-snug text-gray-700 wrap-break-word">{detail}</p>}
           {boarding && (
             <dl aria-label="Biniş ve aktarma bilgileri" className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2.5 gap-y-1 rounded-lg border border-blue-100 bg-blue-50/50 px-2.5 py-2 text-sm leading-snug text-brand-dark-blue">
@@ -155,6 +171,7 @@ export default function TransitJourneyPanel({
             </dl>
           )}
           {status && <p className="mt-1 text-xs leading-snug text-gray-600 wrap-break-word">{status}</p>}
+          {retryLocation && <button type="button" className="min-h-9 text-sm font-semibold text-brand-dark-blue underline" onClick={retryLocation}>Konumu tekrar dene</button>}
           {info.map((notice) => <p key={notice} className="mt-1 text-xs text-gray-600">{notice}</p>)}
         </div>
         {(alightingChoices?.previous || alightingChoices?.next) && (

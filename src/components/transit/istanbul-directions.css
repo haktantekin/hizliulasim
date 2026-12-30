@@ -1,0 +1,258 @@
+/* The planner owns the viewport, safe areas, navigation and bottom sheets. */
+.hu22.hu-directions {
+  position: absolute;
+  z-index: 0;
+  --bottom: max(28px, calc(var(--transit-navigation-offset, 0px) + 10px));
+  background: #f8ead7;
+}
+.hu-directions:not([data-inspecting='true']) .hu22-credits {
+  bottom: var(--transit-map-attribution-bottom, 0px);
+  left: var(--transit-map-attribution-left, 0px);
+  right: auto;
+  width: auto;
+}
+.hu-directions[data-inspecting='true'] .hu22-credits {
+  bottom: var(--transit-navigation-offset, 0px);
+}
+.hu-directions .hu22-credits {
+  font-size: 10px;
+  background: #ffffffdf;
+  color: #25436c;
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+[data-transit-map-screen]:has(:not([inert]) > .hu-directions[data-inspecting='true']) [data-planner-panels] {
+  visibility: hidden;
+  pointer-events: none;
+}
+[data-transit-map-screen]:has(:not([inert]) > .hu-directions[data-inspecting='true']) [data-planner-home] {
+  display: block;
+}
+.hu-directions .hu-direction-end {
+  border: 3px solid white;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  box-shadow: 0 1px 7px #0f263e88;
+}
+.hu-directions .hu-direction-end[data-active='true'] {
+  width: 24px;
+  height: 24px;
+  box-shadow: 0 0 0 3px #224e94;
+}
+.hu-directions .hu-guide {
+  font-size: 14px;
+  font-weight: 650;
+  margin-top: 10px;
+  min-height: 34px;
+  width: 100%;
+  color: #135eaf;
+}
+.hu-directions .hu-inspect-tools {
+  position: absolute;
+  z-index: 2;
+  top: max(0.75rem, env(safe-area-inset-top));
+  left: max(0.75rem, env(safe-area-inset-left));
+  min-height: 44px;
+  align-items: center;
+  display: flex;
+  gap: clamp(3px, 5vw - 12px, 6px);
+}
+.hu-directions .hu-inspect-tools button {
+  background: white;
+  color: var(--navy);
+  box-shadow: 0 2px 9px #132c5629;
+  width: clamp(32px, 14vw - 8px, 38px);
+  height: 38px;
+}
+.hu22.hu-directions.hu-google-line {
+  background: transparent;
+  pointer-events: none;
+  z-index: 1;
+}
+.hu-google-line .hu-inspect-tools,
+.hu-google-line .hu22-itinerary {
+  pointer-events: auto;
+}
+.hu-google-line-map,
+.hu-google-line .hu-line-path,
+.hu-google-line .hu22-trace {
+  position: absolute;
+  inset: 0 0 var(--line-bottom, 0px) var(--line-left, 0px);
+}
+.hu-google-line-map {
+  /* The Maps SDK can set inline positioning when it takes ownership. */
+  position: absolute !important;
+}
+.hu-google-line .hu-line-path {
+  width: calc(100% - var(--line-left, 0px));
+  height: calc(100% - var(--line-bottom, 0px));
+}
+.hu-google-line .hu-line-path, .hu-google-line .hu22-trace {
+  clip-path: inset(0 0 22px 0);
+}
+@media (max-width: 584px) {
+  .hu-google-line .hu22-itinerary {
+    max-height: max(96px, calc(100% - var(--bottom) - 206px));
+  }
+}
+.hu-directions .maplibregl-popup-content {
+  border-radius: 16px;
+  color: #203757;
+  padding: 18px 14px 12px;
+  box-shadow: 0 5px 18px #0b335032;
+  line-height: 1.35;
+}
+.hu-directions .maplibregl-popup-close-button {
+  font-size: 20px;
+  width: 24px;
+  height: 24px;
+}
+.hu-directions .maplibregl-popup-content button:not(.maplibregl-popup-close-button) {
+  min-height: 36px;
+  font-size: 13px;
+  background: #193459;
+  color: white;
+  padding: 6px;
+}
+.hu-directions .hu22-place-card .hu22-actions button {
+  min-height: 42px;
+}
+.hu-directions .hu22-map {
+  color: #173456;
+}
+.hu-directions .hu22-map canvas {
+  touch-action: none;
+}
+@media (max-width: 750px) {
+  .hu-directions .hu22-surface:has(.hu22-board),
+  .hu-directions .hu22-itinerary {
+    max-height: calc(100dvh - var(--bottom) - var(--top) - 65px);
+  }
+}
+
+@media (max-width: 767px) {
+  [data-city-tools='true'] {
+    margin-right: 58px;
+  }
+}
+@media (min-width: 768px) {
+  [data-city-tools='true'] {
+    margin-bottom: 52px;
+  }
+}
+@media (max-width: 767px) {
+  [data-city-legend='true'] {
+    margin-bottom: 45px;
+  }
+}
+
+.hu-directions .hu-chosen-point {
+  width: 40px;
+  height: 40px;
+  border: 3px solid #fc721a;
+  box-shadow:
+    0 0 0 2px white,
+    0 3px 9px #7b301b40;
+  background: radial-gradient(circle, #ee5d0c 4px, white 5px 7px, #fc721a20 8px);
+  pointer-events: none;
+  border-radius: 50%;
+}
+.hu-directions .hu-direction-end {
+  z-index: 1;
+}
+.hu-directions .maplibregl-popup {
+  z-index: 2;
+}
+
+.hu-directions[data-following='true'] .hu22-city-points {
+  visibility: hidden;
+}
+.hu-directions .hu-live-position,
+.hu-directions .hu-stop-ahead {
+  z-index: 3;
+  pointer-events: none;
+}
+.hu-directions .hu-stop-ahead {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 3px solid white;
+  background: #f56b11;
+  box-shadow: 0 0 0 2px #f56b11;
+  z-index: 2;
+}
+.hu-live-position span,
+.hu-stop-ahead span {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 5px 10px;
+  line-height: 1.22;
+  font-size: 12px;
+  font-weight: 700;
+  border-radius: 11px;
+  box-shadow: 0 2px 12px #0d2d5530;
+  color: white;
+  text-align: center;
+}
+.hu-live-position span {
+  top: 20px;
+  background: #1654bb;
+  white-space: nowrap;
+}
+.hu-stop-ahead span {
+  bottom: 19px;
+  background: #193459;
+  min-width: 105px;
+  width: max-content;
+  max-width: min(175px, 40vw);
+  overflow-wrap: anywhere;
+}
+.hu-stop-ahead small {
+  display: block;
+  color: #ffd5af;
+  font-size: 11px;
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+
+.hu-google-label {
+  position: absolute;
+  pointer-events: none;
+  visibility: hidden;
+  color: white;
+  background: #193459;
+  font-size: 12px;
+  font-weight: 700;
+  border-radius: 10px;
+  padding: 5px 8px;
+  text-align: center;
+  box-shadow: 0 2px 9px #15345240;
+  width: max-content;
+  max-width: 145px;
+  overflow-wrap: anywhere;
+}
+.hu-google-label small {
+  display: block;
+  font-size: 11px;
+  color: #ffd5af;
+}
+.hu-google-label:is([data-side="above"],[data-side="below"]):not(.hu-google-here)::after {
+  content: '';
+  position: absolute;
+  bottom: -8px;
+  left: var(--pin-x, 50%);
+  transform: translateX(-50%);
+  border: 5px solid transparent;
+  border-top-color: #193459;
+}
+.hu-google-label.hu-google-here {
+  background: #1654bb;
+}
+.hu-google-label[data-side="below"]:not(.hu-google-here)::after {
+  top: -8px;
+  bottom: auto;
+  border-top-color: transparent;
+  border-bottom-color: #193459;
+}

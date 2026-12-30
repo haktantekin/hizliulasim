@@ -57,7 +57,7 @@ const travelModeLabels = {
   minibus: 'Minibüs',
 } as const satisfies Record<RouteTravelMode, string>;
 
-const selectableTravelModes = ['transit', 'walking', 'bus'] as const satisfies readonly RouteTravelMode[];
+const selectableTravelModes = ['transit', 'walking', 'bus', 'metro'] as const satisfies readonly RouteTravelMode[];
 
 const providerLabels = {
   iett: 'İETT',
@@ -72,7 +72,7 @@ export function getTravelModeLabel(mode: RouteTravelMode): string {
 }
 
 export function getSelectableTravelModes(pilotModes: readonly TransitPilotMode[] = []): readonly RouteTravelMode[] {
-  return pilotModes.length ? [...selectableTravelModes, ...pilotModes] : selectableTravelModes;
+  return pilotModes.includes('minibus') ? [...selectableTravelModes, 'minibus'] : selectableTravelModes;
 }
 
 export function getUsedTransitModes(itinerary: TransitItinerary): RideMode[] {

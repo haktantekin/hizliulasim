@@ -67,6 +67,20 @@ test('sends one validated message and starts the browser cooldown', async (t) =>
   });
 });
 
+test('map reports reach the contact mailbox with a distinct subject', async (t) => {
+  const sendMail = t.mock.fn(async (mail: { subject: string }) => { void mail; });
+  const post = createContactPost({
+    config,
+    sendMail,
+    takeRateLimit: () => ({ allowed: true, retryAfterSeconds: 0 }),
+    getClientKey: () => 'map-report',
+  });
+  const response = await post(makeRequest({ ...validBody, subject: 'Harita Sorunu' }));
+  assert.equal(response.status, 200);
+  assert.equal(sendMail.mock.callCount(), 1);
+  assert.equal(sendMail.mock.calls[0].arguments[0].subject, '[Hızlı Ulaşım İletişim] Harita Sorunu');
+});
+
 test('VDS sends contact messages only from the site mailbox', async (t) => {
   const original = process.env;
   process.env = { ...original, HU_BUILD_ON_VDS: '1', SMTP_USER: 'old@example.com', SMTP_PASS: 'test' };
