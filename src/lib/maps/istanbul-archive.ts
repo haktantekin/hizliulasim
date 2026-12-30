@@ -1,4 +1,4 @@
-import { open, stat, readFile } from 'node:fs/promises';
+import { open, stat, readFile, type FileHandle } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { resolveLineLink, routeFileCode } from './iett-link.ts';
 import { join } from 'node:path';
@@ -49,6 +49,32 @@ const headers = {
   'X-Content-Type-Options': 'nosniff',
   'Cache-Control': 'private, max-age=3600, no-transform',
 };
+async function readSlice(fd: FileHandle, start: number, length: number) {
+  const data = new Uint8Array(length);
+  let n = 0;
+  while (n < length) {
+    const { bytesRead } = await fd.read(data, n, length - n, start + n);
+    if (!bytesRead) throw Error('Incomplete archive');
+    n += bytesRead;
+  }
+  return data;
+}
+
+// Public page keys only. File name, offset and length are server-controlled.
+async function detailPage(root: string, key: string) {
+  const pages: Record<string, number[]> = groves.index;
+  if (!Object.hasOwn(pages, key)) return error(404);
+  const [start, length] = pages[key];
+  const fd = await open(join(root, 'istanbul-details.bin'), 'r');
+  try {
+    return new Response(await readSlice(fd, start, length), {
+      headers: { ...headers, 'Content-Type': 'application/octet-stream', 'Content-Length': String(length) },
+    });
+  } finally {
+    await fd.close();
+  }
+}
+
 async function bytes(file: string, range: string | null) {
   const fd = await open(file, 'r');
   try {
@@ -64,13 +90,7 @@ async function bytes(file: string, range: string | null) {
       end - start >= 2097152
     )
       return new Response(null, { status: 416, headers: { 'Content-Range': 'bytes */' + size } });
-    const data = new Uint8Array(end - start + 1);
-    let n = 0;
-    while (n < data.length) {
-      const { bytesRead } = await fd.read(data, n, data.length - n, start + n);
-      if (!bytesRead) return error(503);
-      n += bytesRead;
-    }
+    const data = await readSlice(fd, start, end - start + 1);
     return new Response(data, {
       status: 206,
       headers: {
@@ -117,6 +137,7 @@ export async function mapResource(parts: string[], range: string | null) {
   if (!root) return error(404);
   try {
     if (parts.length === 1 && names.has(parts[0])) return await bytes(join(root, parts[0]), range);
+    if (parts.length === 2 && parts[0] === 'istanbul-details') return await detailPage(root, parts[1]);
     if (parts[0] !== 'iett' || parts[1] !== iettVersion) return error(404);
     const dir = join(root, 'iett', iettVersion);
     const name = parts.at(-1)!;

@@ -26,6 +26,20 @@ test('Planner uses the city archive only when the local package is complete', as
  await mkdir(folder,{recursive:true});
  await writeFile(join(folder,'11SA.json'),'{"line":"11SA"}');
  assert.equal(await hasIstanbulArchive(),true);
+ const [id,[start,length]]=Object.entries(groves.index).find(([,v])=>v[0]>0)!;
+ const page=['istanbul-details',id];
+ assert.equal((await mapResource(page,null)).status,503);
+ const payload=Buffer.alloc(start+length+1,42);
+ payload.fill(19,start,start+length);
+ await writeFile(join(dir,'istanbul-details.bin'),payload);
+ const details=await mapResource(page,null);
+ assert.equal(details.status,200);
+ assert.equal(details.headers.get('content-length'),String(length));
+ assert.equal(details.headers.has('content-range'),false);
+ assert.deepEqual(Buffer.from(await details.arrayBuffer()),payload.subarray(start,start+length));
+ for(const invalid of ['0','../.env','constructor','__proto__',id+'.bin']){
+   assert.equal((await mapResource(['istanbul-details',invalid],null)).status,404);
+ }
  const bytes=await mapResource([file],'bytes=3-6');
  assert.equal(bytes.status,206);
  assert.equal(bytes.headers.get('Content-Range'),'bytes 3-6/10');

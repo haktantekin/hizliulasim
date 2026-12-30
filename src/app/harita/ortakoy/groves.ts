@@ -38,15 +38,13 @@ function footprint(corners: Point[], metres: number) {
   };
 }
 
-async function fetchPage(offset: number, length: number, signal?: AbortSignal) {
-  const response = await fetch('/harita-data/istanbul-details.bin', {
-    headers: { Range: `bytes=${offset}-${offset + length - 1}` },
-    signal,
-  });
-  const range = response.headers.get('content-range');
-  if (response.status !== 206 || !range?.startsWith(`bytes ${offset}-${offset + length - 1}/`)) {
+// A CDN can drop Range on a .bin cache miss. Request one indexed page
+// as a complete resource so the browser never needs the whole archive.
+async function fetchPage(key: number, signal?: AbortSignal) {
+  const response = await fetch('/harita-data/istanbul-details/' + key, { signal });
+  if (response.status !== 200) {
     await response.body?.cancel();
-    throw Error('Invalid tree archive range');
+    throw Error('Map detail page unavailable');
   }
   return new Uint8Array(await response.arrayBuffer());
 }
@@ -59,7 +57,8 @@ async function unpackGrove(packed: Uint8Array<ArrayBuffer>) {
 // Only intersecting pages stay decoded. A bounded compressed cache lets the
 // user pan back without another download. No abandoned fetch can replace the
 // set of pages in the current camera view.
-export function treeStore(load = fetchPage, capacity = 64, unpack = unpackGrove) {
+type PageLoader = (offset: number, length: number, signal?: AbortSignal) => Promise<Uint8Array<ArrayBuffer>>;
+export function treeStore(load?: PageLoader, capacity = 64, unpack = unpackGrove) {
   const cache = new Map<number, Uint8Array<ArrayBuffer>>();
   // Navigation draws trees but not directory pins. Keep the packed rows
   // until a caller actually asks for visible places.
@@ -69,7 +68,7 @@ export function treeStore(load = fetchPage, capacity = 64, unpack = unpackGrove)
     const previous = active.get(key);
     if (previous) return previous;
     const [offset, length] = pageIndex[key];
-    const packed = cache.get(key) ?? (await load(offset, length, signal));
+    const packed = cache.get(key) ?? (await (load ? load(offset, length, signal) : fetchPage(key, signal)));
     signal?.throwIfAborted();
     if (packed.byteLength !== length) throw Error('Incomplete tree page');
     const bytes = await unpack(packed);
