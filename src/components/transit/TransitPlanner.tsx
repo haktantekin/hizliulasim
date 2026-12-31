@@ -58,6 +58,7 @@ import TransitSummary from './TransitSummary';
 import { useHasOfflineTransitRoute } from './useHasOfflineTransitRoute';
 import { useTransitJourney } from './useTransitJourney';
 import { useJourneyWalk, usePlannedWalks } from './useJourneyWalk';
+import { liveGuidance } from '@/lib/transit/live-guidance';
 import { useTransitLiveJourneyShare } from './useTransitLiveJourneyShare';
 import { type MetroStationOption, useTransitLocationLookup } from './useTransitLocationLookup';
 import { useSavedTransit } from './useSavedTransit';
@@ -375,6 +376,8 @@ function PlannerControls({
   const googleWalks = requestGoogleRoute && !mapboxRoute;
   const plannedWalks = usePlannedWalks(canDrawWalks ? itinerary : null, googleWalks);
   const walk = useJourneyWalk(canDrawWalks ? currentStep : undefined, journey.position, googleWalks, plannedWalks);
+  const cue = liveGuidance(journey.stage, journey.progress, journey.position, journey.target, walk, journey.nextStage);
+  const previewTurn = walk && walk.index !== walk.liveIndex;
   const path = walk?.path;
   const mapItinerary = useMemo(() => {
     if (!itinerary || (!path && !plannedWalks)) return itinerary;
@@ -945,7 +948,8 @@ function PlannerControls({
             <TransitJourneyPanel
               {...journeyStep}
               status={journey.status}
-              target={journey.riding ? journey.target : undefined}
+              target={journey.stage?.kind === 'ride' ? journey.target : undefined}
+              cue={cue}
               retryLocation={journey.retryLocation}
               replanning={journey.replanning}
               onChangeAlighting={journey.changeAlighting}
@@ -1033,7 +1037,7 @@ function PlannerControls({
         walkingTurn={overview ? undefined : walk?.turn}
         journeyPosition={journey.position}
         following={!!journeyStep && !journeyStep.complete}
-        journeyTarget={!overview ? journey.target : undefined}
+        journeyTarget={overview || previewTurn ? undefined : cue?.mapTarget ?? journey.target}
         pharmacyPoints={pharmacyPoints}
         showPharmacyList={showPharmacyList}
         startWithToilets={startWithToilets}

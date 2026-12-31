@@ -6,6 +6,8 @@ import { formatTransitDistance } from '@/lib/transit/distance';
 import type { FollowTarget } from '@/lib/transit/journey-follow';
 import type { JourneyBoardingDetails } from '@/lib/transit/journey';
 import type { JourneyWalkGuide } from './useJourneyWalk';
+import type { LiveCue } from '@/lib/transit/live-guidance';
+import LiveInstruction from './LiveInstruction';
 import TransitLiveJourneyShareControls, { type JourneyShareControls } from './TransitLiveJourneyShareControls';
 
 interface TransitJourneyPanelProps {
@@ -16,6 +18,7 @@ interface TransitJourneyPanelProps {
   boarding?: JourneyBoardingDetails;
   status?: string;
   target?: FollowTarget;
+  cue?: LiveCue;
   retryLocation?: () => void;
   complete: boolean;
   canGoBack: boolean;
@@ -52,20 +55,22 @@ function BoardingStopName({ name, code }: JourneyBoardingDetails['board']) {
   );
 }
 
-function WalkDirections({ walk }: { walk: JourneyWalkGuide }) {
+function WalkDirections({ walk, live }: { walk: JourneyWalkGuide; live: boolean }) {
   const { path, turn, index, select, meters, tracking, liveIndex } = walk;
   if (!path?.turns?.length || !turn) {
     return <p className="mt-1 text-xs text-gray-600">{path === undefined
       ? 'Yürüyüş yolu hesaplanıyor…' : 'Sokak tarifi alınamadı. Planlanan yürüyüşü takip ediyorsun.'}</p>;
   }
   const next = path.turns[index + 1];
+  const preview = !live || index !== liveIndex;
+  if (!preview && path.turns.length === 1) return null;
   const button = 'grid size-9 shrink-0 place-items-center rounded-lg bg-white text-brand-dark-blue disabled:opacity-35';
   return (
     <div className="mt-1.5 rounded-xl border border-blue-100 bg-blue-50 px-2.5 py-2 text-brand-dark-blue">
       <div className="flex items-center justify-between gap-1">
         <div className="text-xs font-medium tabular-nums">
-          {tracking && index === liveIndex ? 'Konumundan' : 'Yürüyüş'} · {index + 1}/{path.turns.length}
-          <strong className="block text-sm">{formatTransitDistance(meters ?? turn.meters)}</strong>
+          {tracking && index !== liveIndex ? 'Önizleme' : 'Yürüyüş'} · {index + 1}/{path.turns.length}
+          {preview && <strong className="block text-sm">{formatTransitDistance(meters ?? turn.meters)}</strong>}
         </div>
         {tracking && index !== liveIndex && (
           <button type="button" onClick={() => select(liveIndex)} className="text-xs font-semibold underline">Konumuma dön</button>
@@ -81,15 +86,15 @@ function WalkDirections({ walk }: { walk: JourneyWalkGuide }) {
           </div>
         )}
       </div>
-      <p className="mt-1 text-sm leading-snug font-bold wrap-break-word">{turn.instruction}</p>
-      {next && <p className="mt-1 text-xs leading-snug text-gray-700 wrap-break-word"><span className="font-semibold">Sonra</span> · {next.instruction}</p>}
+      {preview && <p className="mt-1 text-sm leading-snug font-bold wrap-break-word">{turn.instruction}</p>}
+      {preview && next && <p className="mt-1 text-xs leading-snug text-gray-700 wrap-break-word"><span className="font-semibold">Sonra</span> · {next.instruction}</p>}
     </div>
   );
 }
 
 export default function TransitJourneyPanel({
   stepNumber, stepCount, title, detail, boarding, target, retryLocation, status, complete, canGoBack, onBack, onAdvance, advanceLabel, advanceDisabled, onStop,
-  alightingChoices, onChangeAlighting, replanning, share, walk, destination, overview, onToggleMap, notices,
+  alightingChoices, onChangeAlighting, replanning, share, walk, destination, overview, onToggleMap, notices, cue,
 }: TransitJourneyPanelProps) {
   const headingId = useId();
   const shareId = useId();
@@ -109,7 +114,7 @@ export default function TransitJourneyPanel({
   }, []);
 
   return (
-    <section aria-labelledby={headingId} className="grid min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)_auto]">
+    <section aria-labelledby={headingId} className="grid min-h-0 min-w-0 grid-rows-[auto_auto_minmax(0,1fr)_auto] [@media(max-height:580px)]:block [@media(max-height:580px)]:overflow-y-auto">
       <header className="flex items-center gap-2 border-b border-gray-100 px-3 py-1.5 text-brand-dark-blue">
         <Navigation aria-hidden="true" className="size-4 shrink-0" />
         <h2 ref={heading} id={headingId} tabIndex={-1} className="min-w-0 flex-1 rounded-sm text-sm leading-tight font-bold focus-visible:outline-2 focus-visible:outline-brand-soft-blue">
@@ -135,16 +140,24 @@ export default function TransitJourneyPanel({
           </>
         )}
       </header>
+      <div><LiveInstruction cue={cue} /></div>
 
       <div ref={scrollArea} className="min-h-0 overflow-y-auto overscroll-contain px-3 py-2.5">
         <div id={shareId} hidden={complete || !shareOpen} className="mb-2">
           {share && shareOpen && !complete && <TransitLiveJourneyShareControls share={share} />}
         </div>
-        <div role="status" aria-live="polite" aria-atomic="true">
-          <p className="text-base leading-snug font-bold text-brand-dark-blue wrap-break-word">{walk ? walkTitle : title}</p>
-          {walk && <WalkDirections walk={walk} />}
+        {(status || retryLocation) && (
+          <div className={retryLocation ? 'mb-2 rounded-xl bg-amber-50 px-2.5 pt-2 text-amber-950' : 'mb-1 text-gray-600'}>
+            {status && <p role="status" className="text-xs leading-snug wrap-break-word">{status}</p>}
+            {retryLocation && <button type="button" className="min-h-10 text-sm font-semibold underline" onClick={retryLocation}>Konumu tekrar dene</button>}
+          </div>
+        )}
+        <div role="status" aria-live={cue ? 'off' : 'polite'} aria-atomic="true">
+          {(!cue || (walk && cue.kind === 'walk' && walk.tracking && walk.path?.turns?.[walk.liveIndex + 1])) &&
+            <p className="text-base leading-snug font-bold text-brand-dark-blue wrap-break-word">{walk ? walkTitle : title}</p>}
+          {walk && <WalkDirections walk={walk} live={cue?.kind === 'walk' && walk.tracking} />}
           {walk && boarding && <p className="mt-1.5 text-sm text-gray-700">Durakta {boarding.headsign && `${boarding.headsign} yönündeki `}<strong>{boarding.lineCode}</strong> hattına bin.</p>}
-          {target && (
+          {target && !cue && (
             <div className="mt-1.5 rounded-xl bg-blue-50 px-2.5 py-2 text-sm text-brand-dark-blue">
               {target.near && <p className="mb-1 flex items-center gap-1.5 text-xs">
                 <span className="size-2 shrink-0 rounded-full bg-blue-600" />
@@ -157,7 +170,7 @@ export default function TransitJourneyPanel({
               <p className="font-bold wrap-break-word">{target.name}</p>
             </div>
           )}
-          {detail && !walk?.path && <p className="mt-1 text-sm leading-snug text-gray-700 wrap-break-word">{detail}</p>}
+          {detail && !walk?.path && !cue && <p className="mt-1 text-sm leading-snug text-gray-700 wrap-break-word">{detail}</p>}
           {boarding && (
             <dl aria-label="Biniş ve aktarma bilgileri" className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2.5 gap-y-1 rounded-lg border border-blue-100 bg-blue-50/50 px-2.5 py-2 text-sm leading-snug text-brand-dark-blue">
               <dt className="text-xs font-medium text-gray-600">Biniş</dt>
@@ -170,8 +183,6 @@ export default function TransitJourneyPanel({
               <dd className="font-semibold wrap-break-word"><BoardingStopName {...boarding.alight} /></dd>
             </dl>
           )}
-          {status && <p className="mt-1 text-xs leading-snug text-gray-600 wrap-break-word">{status}</p>}
-          {retryLocation && <button type="button" className="min-h-9 text-sm font-semibold text-brand-dark-blue underline" onClick={retryLocation}>Konumu tekrar dene</button>}
           {info.map((notice) => <p key={notice} className="mt-1 text-xs text-gray-600">{notice}</p>)}
         </div>
         {(alightingChoices?.previous || alightingChoices?.next) && (

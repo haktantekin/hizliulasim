@@ -126,7 +126,7 @@ export function useJourneyWalk(step: TransitLeg | undefined, position: LiveJourn
   const index = preview && preview.path === path && preview.liveIndex === liveIndex ? preview.index : liveIndex;
   const turn = turns?.[index];
   return {
-    path, index, turn, liveIndex, tracking: !!live,
+    path, index, turn, liveIndex, tracking: !!live, liveMeters: live?.meters,
     meters: live && index === liveIndex ? live.meters : turn?.meters,
     select: (next: number) => {
       if (path && turns?.[next]) setPreview({ path, index: next, liveIndex });

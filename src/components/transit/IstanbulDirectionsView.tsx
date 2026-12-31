@@ -337,8 +337,7 @@ export default function IstanbulDirectionsView({
           targetPoint &&
           currentPosition &&
           target?.meters != null &&
-          target.meters <= 2500 &&
-          targetKind !== 'Hedef'
+          target.meters <= 2500
         ) {
           const here = lngLat(currentPosition);
           const there: Point = [targetPoint[1], targetPoint[0]];

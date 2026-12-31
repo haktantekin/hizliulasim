@@ -14,7 +14,7 @@ type Stage = Stages[number];
 type Sample = { position: Fix; index: number; along: number };
 export type JourneyTracking = { progress: JourneyProgress; sample?: Sample };
 export type FollowTarget = {
-  label: 'Biniş durağı' | 'Sıradaki durak' | 'İniş durağı' | 'Hedef';
+  label: 'Biniş durağı' | 'Sıradaki durak' | 'İniş durağı' | 'Hedef' | 'Sonraki adım';
   name: string;
   coordinate: Coordinate;
   near?: string;
@@ -26,9 +26,17 @@ export function freshPosition(fix: Fix, now: number) {
   return age >= -2000 && age <= 30000 && isJourneyPositionReliable(fix);
 }
 
+// Reject impossible jumps before moving either the camera or the trip.
+export function plausibleFix(previous: Fix | null, fix: Fix) {
+  if (!previous) return true;
+  const seconds = (fix.recordedAt - previous.recordedAt) / 1000;
+  return seconds > 0 && (seconds >= 30 ||
+    distance(coord(fix), coord(previous)) <= 45 * seconds + previous.accuracy + fix.accuracy);
+}
+
 // Project fixes onto ordered stop pairs. Never use a crossing or a return on
 // the same road to jump ahead in the itinerary.
-function locate(stops: readonly TransitStopReference[], fix: Fix) {
+function locate(stops: readonly (TransitStopReference | Coordinate)[], fix: Fix) {
   const here = coord(fix);
   const scale = 111195;
   const lngScale = scale * Math.cos((fix.latitude * Math.PI) / 180);
@@ -38,8 +46,9 @@ function locate(stops: readonly TransitStopReference[], fix: Fix) {
     at = 0,
     competing = Infinity;
   for (let i = 0; i + 1 < stops.length; i++) {
-    const a = stops[i].coordinate,
-      b = stops[i + 1].coordinate;
+    const start = stops[i], end = stops[i + 1];
+    const a = 'coordinate' in start ? start.coordinate : start;
+    const b = 'coordinate' in end ? end.coordinate : end;
     const x = (b[1] - a[1]) * lngScale,
       y = (b[0] - a[0]) * scale;
     const px = (here[1] - a[1]) * lngScale,
@@ -74,12 +83,20 @@ export function followJourney(
   if (stage.kind === 'walk') {
     const next = trackJourneyPosition(stages, progress, fix);
     const board = stages[next.stageIndex];
-    const stops = board?.kind === 'board' ? board.ride.stops : undefined;
-    return { progress: next, sample: stops ? locate(stops, fix) : undefined };
+    if (board?.kind !== 'board' || distance(coord(fix), board.ride.board.coordinate) > 85) {
+      return { progress: next };
+    }
+    const { stops, geometryQuality, geometry } = board.ride;
+    const path = stops && stops.length >= 2 ? stops : geometryQuality === 'exact' ? geometry : undefined;
+    return { progress: next, sample: path ? locate(path, fix) : undefined };
   }
-  const stops = trackingStops ?? stage.ride.stops;
-  if (!stops || stops.length < 2) return state;
-  const current = locate(stops, fix);
+  const { ride } = stage;
+  const stops = trackingStops ?? ride.stops;
+  // A provider may only return endpoints. Use the geometry for direction
+  // without treating the polyline's vertices as intermediate stops.
+  const hasStops = stops && stops.length >= 2;
+  const current = hasStops ? locate(stops, fix)
+    : stage.kind === 'board' && ride.geometryQuality === 'exact' ? locate(ride.geometry, fix) : undefined;
   const elapsed = sample ? (fix.recordedAt - sample.position.recordedAt) / 1000 : 0;
   if (sample && elapsed <= 0) return state;
   if (
@@ -93,19 +110,25 @@ export function followJourney(
     // Proximity alone also describes somebody waiting. Require motion in
     // the planned direction at vehicle speed, using distinct, fresh fixes.
     if (!current) return { progress };
-    if (!sample || elapsed > 45) return { progress, sample: current };
+    const atBoard = distance(coord(fix), ride.board.coordinate) <= 85;
+    if (!sample || elapsed > 45) return { progress, sample: atBoard ? current : undefined };
     const moved = current.along - sample.along;
     if (
       elapsed < 4 ||
       moved < Math.max(65, 2 * (fix.accuracy + sample.position.accuracy)) ||
       moved / elapsed < 3
     ) {
-      return { progress, sample: elapsed > 25 || moved < -25 ? current : sample };
+      const reset = elapsed > 25 || moved < -25;
+      return { progress, sample: reset ? (atBoard ? current : undefined) : sample };
     }
     next = advanceJourney(stages, progress, 'next');
   }
-  next = trackJourneyPosition(stages, next, fix, stops);
+  if (hasStops) next = trackJourneyPosition(stages, next, fix, stops);
+  else if (distance(coord(fix), ride.alight.coordinate) + fix.accuracy <= 45) {
+    next = { ...next, rideStopIndex: ride.stopCount };
+  }
   if (
+    hasStops &&
     current &&
     current.index > next.rideStopIndex &&
     sample &&
@@ -133,7 +156,7 @@ export function followJourney(
       from = coord(sample.position);
     const moved = distance(here, from);
     const toward = distance(from, walk.target) - distance(here, walk.target);
-    const beyond = stops[stage.ride.stopCount + 1];
+    const beyond = stops?.[stage.ride.stopCount + 1];
     const walkingAway =
       !beyond || distance(from, beyond.coordinate) - distance(here, beyond.coordinate) < moved * 0.65;
     if (

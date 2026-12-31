@@ -10,7 +10,7 @@ import {
 import { getJourneyAlightingChoices, joinRemainingJourney, replaceJourneyAlighting,
   type AlightingDirection, type JourneyAlightingChange } from '@/lib/transit/journey-alighting';
 
-import { followJourney, followTarget, freshPosition, type JourneyTracking } from '@/lib/transit/journey-follow';
+import { followJourney, followTarget, freshPosition, plausibleFix, type JourneyTracking } from '@/lib/transit/journey-follow';
 
 interface ActiveJourney extends JourneyTracking {
   source: TransitItinerary;
@@ -91,6 +91,7 @@ export function useTransitJourney(itinerary: TransitItinerary | null, requestRem
     let retry: ReturnType<typeof setTimeout> | undefined;
     let attemptedFallback = false;
     let lastFix = 0;
+    let previous: LiveJourneyPosition | null = null;
     function stopWatching() {
       generation++;
       clearTimeout(expiry);
@@ -101,6 +102,7 @@ export function useTransitJourney(itinerary: TransitItinerary | null, requestRem
       }
     }
     function unavailable(status: string, retryable = true) {
+      previous = null;
       setRun((current) => current?.source === trackingSource
         ? { ...current, position: null, sample: undefined, status, retryable } : current);
     }
@@ -125,6 +127,8 @@ export function useTransitJourney(itinerary: TransitItinerary | null, requestRem
           unavailable('Konum net değil. GPS sinyali iyileşince takip devam edecek.');
           return;
         }
+        if (!plausibleFix(previous, position)) return;
+        previous = position;
         lastFix = position.recordedAt;
         attemptedFallback = false;
         clearTimeout(expiry);
@@ -255,11 +259,13 @@ export function useTransitJourney(itinerary: TransitItinerary | null, requestRem
     description,
     itinerary: active?.itinerary ?? null,
     replanning: active?.rerouteStatus === 'loading',
-    status: description?.complete || active?.rerouteStatus ? undefined : active?.alighting?.needsReroute
-      ? 'İndikten sonra kalan rota bu duraktan yeniden hesaplanacak.' : active?.status,
+    status: description?.complete || active?.rerouteStatus ? undefined : active?.status ?? (active?.alighting?.needsReroute
+      ? 'İndikten sonra kalan rota bu duraktan yeniden hesaplanacak.' : undefined),
     position: trackingSource ? active?.position ?? null : null,
     target,
-    riding: active?.stages[active.progress.stageIndex]?.kind === 'ride',
+    stage: active && !active.rerouteStatus ? active.stages[active.progress.stageIndex] : undefined,
+    nextStage: active && !active.alighting?.needsReroute ? active.stages[active.progress.stageIndex + 1] : undefined,
+    progress: active?.progress ?? initialJourneyProgress,
     retryLocation: trackingSource && active?.retryable ? retryLocation : undefined,
     shareSource: trackingSource ? active?.shareKey ?? null : null,
     getShareSnapshot,

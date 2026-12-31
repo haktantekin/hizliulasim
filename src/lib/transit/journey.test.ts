@@ -5,7 +5,8 @@ import {
   advanceJourney, buildTransitJourney, describeJourneyStage, initialJourneyProgress,
   isJourneyPositionReliable, trackJourneyPosition,
 } from './journey.ts';
-import { followJourney, followTarget, freshPosition } from './journey-follow.ts';
+import { followJourney, followTarget, freshPosition, plausibleFix } from './journey-follow.ts';
+import { liveGuidance } from './live-guidance.ts';
 import { getJourneyAlightingChoices, joinRemainingJourney, replaceJourneyAlighting } from './journey-alighting.ts';
 import { buildTransitMapModel } from './map-model.ts';
 import { createLiveJourneySnapshot } from './live-journey-snapshot.ts';
@@ -211,6 +212,79 @@ test('monotonically tracks the original ride stops after an earlier target was s
 
 const gps = (coordinate: Coordinate, seconds: number, accuracy = 7) => ({
   ...fix(coordinate, accuracy), recordedAt: 1_000_000 + seconds * 1_000,
+});
+
+test('live instructions progress from walking and boarding to the right stop and final walk', () => {
+  const stages = buildTransitJourney(makeItinerary([walking(origin, ride.board.coordinate), ride,
+    walking(ride.alight.coordinate, destination)]));
+  let state: ReturnType<typeof followJourney> = { progress: initialJourneyProgress };
+  const move = (coordinate: Coordinate, seconds: number) => {
+    const position = gps(coordinate, seconds);
+    state = followJourney(stages, state, position);
+    const stage = stages[state.progress.stageIndex];
+    return liveGuidance(stage, state.progress, position, followTarget(stage, state.progress, position));
+  };
+  assert.equal(move(origin, 0)?.kind, 'walk');
+  assert.match(move(ride.board.coordinate, 60)!.title, /98MB/);
+  assert.match(move(ride.board.coordinate, 65)!.hint, /Bakırköy/);
+  assert.match(move(stops[1].coordinate, 78)!.title, /İkinci Durak/);
+  assert.equal(move(stops[2].coordinate, 90)?.kind, 'prepare');
+  assert.equal(move([41.0036, 29], 97)?.kind, 'prepare');
+  assert.equal(move(ride.alight.coordinate, 103)?.kind, 'exit');
+  assert.equal(move(ride.alight.coordinate, 110)?.kind, 'exit');
+  assert.equal(move([41.0044, 29], 136)?.kind, 'walk');
+  assert.equal(move(destination, 180), undefined);
+  assert.equal(state.progress.stageIndex, stages.length);
+});
+
+test('only a plausible fix near the correct boarding stop can start automatic boarding', () => {
+  const stages = buildTransitJourney(makeItinerary([ride]));
+  const start = gps(stops[0].coordinate, 0);
+  assert.equal(plausibleFix(start, gps(stops[3].coordinate, 1)), false);
+  assert.equal(plausibleFix(start, gps(stops[3].coordinate, 40)), true);
+  const away = followJourney(stages, { progress: initialJourneyProgress }, gps(stops[1].coordinate, 0));
+  assert.equal(followJourney(stages, away, gps(stops[2].coordinate, 12)).progress.stageIndex, 0);
+  assert.equal(liveGuidance(stages[0], initialJourneyProgress, null), undefined);
+});
+
+test('an exit with a direct transfer announces the next line and direction without assuming alighting', () => {
+  const transfer = { ...ride, lineCode: 'KM60', headsign: 'Cevizli', board: { ...ride.board, ...stops[3] } };
+  const stages = buildTransitJourney(makeItinerary([ride, transfer]));
+  const arrival = gps(ride.alight.coordinate, 10);
+  const progress = { stageIndex: 1, rideStopIndex: ride.stopCount };
+  const cue = liveGuidance(stages[1], progress, arrival, undefined, undefined, stages[2]);
+  assert.equal(cue?.kind, 'exit');
+  assert.match(cue!.hint, /KM60.*Cevizli/);
+  const wait = followJourney(stages, { progress }, arrival);
+  assert.deepEqual(wait.progress, progress);
+  const next = advanceJourney(stages, wait.progress, 'next');
+  assert.equal(liveGuidance(stages[next.stageIndex], next, arrival)?.kind, 'board');
+});
+
+test('a route with only endpoint stops uses real geometry without inventing intermediate stops', () => {
+  const stages = buildTransitJourney(makeItinerary([{ ...ride, stops: undefined }]));
+  const atBoard = followJourney(stages, {progress:initialJourneyProgress}, gps(ride.board.coordinate, 0));
+  const riding = followJourney(stages, atBoard, gps(stops[1].coordinate, 12));
+  assert.deepEqual(riding.progress, { stageIndex: 1, rideStopIndex: 0 });
+  const fix = gps(ride.alight.coordinate, 38);
+  const atExit = followJourney(stages, riding, fix);
+  assert.equal(liveGuidance(stages[1], atExit.progress, fix)?.kind, 'exit');
+});
+
+test('both maps focus on the next street maneuver and do not announce an off-path turn', () => {
+  const stages = buildTransitJourney(makeItinerary([walking(origin, destination)]));
+  const fix = gps(origin, 0);
+  const target = followTarget(stages[0], initialJourneyProgress, fix);
+  const path = { provider: 'mapbox' as const, meters: 550, seconds: 400, warnings: [],
+    coordinates: [origin, stops[1].coordinate, destination], turns: [
+      { start: 0, end: 1, meters: 220, instruction: 'Düz devam et' },
+      { start: 1, end: 2, meters: 330, instruction: 'Sağa dön' }] };
+  const walk = { path, tracking: true, liveIndex: 0, liveMeters: 213 };
+  const cue = liveGuidance(stages[0], initialJourneyProgress, fix, target, walk);
+  assert.deepEqual(cue?.mapTarget?.coordinate, stops[1].coordinate);
+  assert.equal(cue?.title, 'Düz devam et');
+  assert.equal(cue?.meters, 213);
+  assert.equal(liveGuidance(stages[0], initialJourneyProgress, fix, target, {...walk, tracking:false})?.kind, 'check');
 });
 
 test('boarding needs motion along the line and next-stop guidance follows the selected itinerary', () => {

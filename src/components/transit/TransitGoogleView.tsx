@@ -47,7 +47,7 @@ export default function TransitGoogleView({
   const model = service ? null : itinerary;
   const selectedLocation = service ? undefined : selected;
   const followBounds = !!(!service && following && currentPosition && journeyTarget && journeyTarget.meters != null &&
-    journeyTarget.meters < 2500 && journeyTarget.label !== 'Hedef');
+    journeyTarget.meters <= 2500);
   const initialFollow = useRef(followBounds && currentPosition && journeyTarget ? {
     from: {lat: currentPosition.latitude, lng: currentPosition.longitude},
     to: position(journeyTarget.coordinate), near: (journeyTarget.meters ?? 0) < 55,
