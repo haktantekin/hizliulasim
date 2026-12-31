@@ -9,9 +9,22 @@ const icons = { walk: Footprints, board: BusFront, ride: Route, prepare: MapPin,
 
 export default function LiveInstruction({ cue }: { cue?: LiveCue }) {
   const [voice, setVoice] = useState<SpeechSynthesisVoice>();
+  const [deviceVoice, setDeviceVoice] = useState<MessagePort>();
   const [enabled, setEnabled] = useState(false);
   const [failed, setFailed] = useState(false);
   const speaking = useRef<SpeechSynthesisUtterance | null>(null);
+  // WebView may not expose the browser Speech API. An app with an installed
+  // offline Turkish voice can hand the top-level planner a dedicated port.
+  useEffect(() => {
+    const read = () => {
+      const port = (window as Window & { huNavigationVoice?: MessagePort }).huNavigationVoice;
+      if (port instanceof MessagePort) setDeviceVoice(port);
+    };
+    read();
+    window.addEventListener('hu-voice-ready', read);
+    window.dispatchEvent(new Event('hu-voice-request'));
+    return () => window.removeEventListener('hu-voice-ready', read);
+  }, []);
   useEffect(() => {
     // Only offer on-device speech. Street names and destinations stay on the device.
     const synth = window.speechSynthesis;
@@ -24,6 +37,19 @@ export default function LiveInstruction({ cue }: { cue?: LiveCue }) {
 
   // A change of instruction is announced once. GPS distance ticks never interrupt it.
   const message = cue && (cue.kind === 'walk' ? cue.title : cue.title + '. ' + cue.hint);
+  useEffect(() => {
+    if (voice || !deviceVoice || !enabled || !message || document.hidden) return;
+    const failed = (event: MessageEvent) => {
+      if (event.data === 'error') { setEnabled(false); setFailed(true); }
+    };
+    deviceVoice.addEventListener('message', failed);
+    deviceVoice.start();
+    deviceVoice.postMessage(message);
+    return () => {
+      deviceVoice.removeEventListener('message', failed);
+      deviceVoice.postMessage('');
+    };
+  }, [voice, deviceVoice, enabled, message]);
   useEffect(() => {
     if (!voice || !enabled || !message || document.hidden) return;
     const speech = new SpeechSynthesisUtterance(message);
@@ -65,7 +91,7 @@ export default function LiveInstruction({ cue }: { cue?: LiveCue }) {
         </div>
         {failed && <p className="mt-1 text-xs">Ses başlatılamadı. Tekrar deneyebilirsin.</p>}
       </div>
-      {voice && <button type="button" className="grid size-10 shrink-0 place-items-center rounded-xl bg-white/15 focus-visible:outline-2"
+      {(voice || deviceVoice) && <button type="button" className="grid size-10 shrink-0 place-items-center rounded-xl bg-white/15 focus-visible:outline-2"
         aria-label="Sesli yönlendirme" aria-pressed={enabled} onClick={() => { setFailed(false); setEnabled(!enabled); }}>
         {enabled ? <Volume2 aria-hidden="true" className="size-5" /> : <VolumeX aria-hidden="true" className="size-5" />}
       </button>}

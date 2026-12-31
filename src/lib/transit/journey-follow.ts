@@ -14,13 +14,14 @@ type Stage = Stages[number];
 type Sample = { position: Fix; index: number; along: number };
 export type JourneyTracking = { progress: JourneyProgress; sample?: Sample };
 export type FollowTarget = {
-  label: 'Biniş durağı' | 'Sıradaki durak' | 'İniş durağı' | 'Hedef' | 'Sonraki adım';
+  label: 'Biniş durağı' | 'Sıradaki durak' | 'İniş durağı' | 'Biniş istasyonu' | 'Sıradaki istasyon' | 'İniş istasyonu' | 'Hedef' | 'Sonraki adım' | 'Önerilen çıkış';
   name: string;
   coordinate: Coordinate;
   near?: string;
   meters?: number;
 };
 const coord = (p: Fix): Coordinate => [p.latitude, p.longitude];
+export const usesStations = (mode: string) => mode === 'metro' || mode === 'rail' || mode === 'funicular';
 export function freshPosition(fix: Fix, now: number) {
   const age = now - fix.recordedAt;
   return age >= -2000 && age <= 30000 && isJourneyPositionReliable(fix);
@@ -109,16 +110,24 @@ export function followJourney(
   if (stage.kind === 'board') {
     // Proximity alone also describes somebody waiting. Require motion in
     // the planned direction at vehicle speed, using distinct, fresh fixes.
-    if (!current) return { progress };
+    const rail = usesStations(ride.mode);
+    // A curved street can briefly leave the corridor between the two stops.
+    // Keep the observed departure, never advance from an unmatched fix.
+    if (!current) return sample && elapsed <= 45 ? state : { progress };
     const atBoard = distance(coord(fix), ride.board.coordinate) <= 85;
-    if (!sample || elapsed > 45) return { progress, sample: atBoard ? current : undefined };
+    // Underground sections may have no reception between stations. After a
+    // gap require a unique later station match, not just the passage of time.
+    const resumed = rail && elapsed > 45 && elapsed <= 600 && hasStops &&
+      trackJourneyPosition(stages, advanceJourney(stages, progress, 'next'), fix, stops).rideStopIndex > 0;
+    if (!sample || (elapsed > 45 && !resumed)) return { progress, sample: atBoard ? current : undefined };
     const moved = current.along - sample.along;
+    const displacement = distance(coord(sample.position), coord(fix));
     if (
       elapsed < 4 ||
-      moved < Math.max(65, 2 * (fix.accuracy + sample.position.accuracy)) ||
-      moved / elapsed < 3
+      Math.min(moved, displacement) < Math.max(65, 2 * (fix.accuracy + sample.position.accuracy)) ||
+      moved / elapsed < 3 || displacement / elapsed < 2.5 || moved / elapsed > 45
     ) {
-      const reset = elapsed > 25 || moved < -25;
+      const reset = elapsed > 25 || moved < -25 || (atBoard && displacement < 12 && elapsed >= 5);
       return { progress, sample: reset ? (atBoard ? current : undefined) : sample };
     }
     next = advanceJourney(stages, progress, 'next');
@@ -138,9 +147,20 @@ export function followJourney(
   ) {
     next = { ...next, rideStopIndex: current.index };
   }
-  // At a transfer, a stopped bus is not proof the rider got off. For a
-  // walking transfer require arrival, then movement toward the walk target.
   const walk = stages[progress.stageIndex + 1];
+  // After a dwell at a shared platform show the next boarding instructions.
+  // This is NOT evidence of boarding the next vehicle. Start a new observation.
+  if (stage.kind === 'ride' && !needsReroute && walk?.kind === 'board' &&
+    progress.rideStopIndex === ride.stopCount && next.rideStopIndex === ride.stopCount &&
+    sample && elapsed >= 8 && elapsed <= 45 &&
+    distance(coord(sample.position), ride.alight.coordinate) + sample.position.accuracy <= 45 &&
+    distance(coord(fix), ride.alight.coordinate) + fix.accuracy <= 45 &&
+    distance(coord(fix), walk.ride.board.coordinate) + fix.accuracy <= 45 &&
+    distance(coord(fix), coord(sample.position)) <= 18) {
+    const board = advanceJourney(stages, next, 'next');
+    return followJourney(stages, { progress: board }, fix);
+  }
+  // For a walking transfer require arrival, then movement toward the walk target.
   if (
     stage.kind === 'ride' &&
     !needsReroute &&
@@ -199,19 +219,22 @@ export function followTarget(
     meters: fix ? Math.round(distance(coord(fix), coordinate)) : undefined,
   });
   if (stage.kind === 'walk') {
-    const board = stage.nextRide?.board;
-    if (board) return make('Biniş durağı', board.name, board.coordinate);
+    if (stage.nextRide) {
+      const { board, mode } = stage.nextRide;
+      return make(usesStations(mode) ? 'Biniş istasyonu' : 'Biniş durağı', board.name, board.coordinate);
+    }
     if (stage.target) return make('Hedef', stage.targetName || 'Varış noktası', stage.target);
     return;
   }
   const { ride } = stage;
-  if (stage.kind === 'board') return make('Biniş durağı', ride.board.name, ride.board.coordinate);
+  const station = usesStations(ride.mode);
+  if (stage.kind === 'board') return make(station ? 'Biniş istasyonu' : 'Biniş durağı', ride.board.name, ride.board.coordinate);
   const i = progress.rideStopIndex;
   if (i > ride.stopCount) return;
   const stop = ride.stops?.[i];
   const near = fix && stop && distance(coord(fix), stop.coordinate) <= 55 ? stop.name : undefined;
   const next = ride.stops?.[i + 1];
   return next && i + 1 < ride.stopCount
-    ? make('Sıradaki durak', next.name, next.coordinate, near)
-    : make('İniş durağı', ride.alight.name, ride.alight.coordinate, near);
+    ? make(station ? 'Sıradaki istasyon' : 'Sıradaki durak', next.name, next.coordinate, near)
+    : make(station ? 'İniş istasyonu' : 'İniş durağı', ride.alight.name, ride.alight.coordinate, near);
 }

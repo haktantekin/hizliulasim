@@ -101,6 +101,7 @@ export default function TransitJourneyPanel({
   const heading = useRef<HTMLHeadingElement>(null);
   const [shareOpen, setShareOpen] = useState(false);
   const sharing = share?.phase === 'active';
+  const automatic = cue && (cue.kind === 'board' || cue.kind === 'ride' || cue.kind === 'prepare');
   const scrollArea = useRef<HTMLDivElement>(null);
   const walkTitle = boarding ? `${boarding.board.name} durağına yürü`
     : destination && destination !== 'Hedef' ? `${destination} yönünde yürü` : title;
@@ -114,7 +115,7 @@ export default function TransitJourneyPanel({
   }, []);
 
   return (
-    <section aria-labelledby={headingId} className="grid min-h-0 min-w-0 grid-rows-[auto_auto_minmax(0,1fr)_auto] [@media(max-height:580px)]:block [@media(max-height:580px)]:overflow-y-auto">
+    <section data-hu-journey aria-labelledby={headingId} className="grid min-h-0 min-w-0 grid-rows-[auto_auto_minmax(0,1fr)_auto] [@media(max-height:580px)]:block [@media(max-height:580px)]:overflow-y-auto">
       <header className="flex items-center gap-2 border-b border-gray-100 px-3 py-1.5 text-brand-dark-blue">
         <Navigation aria-hidden="true" className="size-4 shrink-0" />
         <h2 ref={heading} id={headingId} tabIndex={-1} className="min-w-0 flex-1 rounded-sm text-sm leading-tight font-bold focus-visible:outline-2 focus-visible:outline-brand-soft-blue">
@@ -153,6 +154,10 @@ export default function TransitJourneyPanel({
           </div>
         )}
         <div role="status" aria-live={cue ? 'off' : 'polite'} aria-atomic="true">
+          {cue?.exitNode && <p className="mb-2 text-xs text-gray-600">
+            Hedefe yakın çıkış önerisi · <a className="underline" href={`https://www.openstreetmap.org/node/${cue.exitNode}`}
+              target="_blank" rel="noreferrer">© OpenStreetMap katkıcıları</a>. Güncel tabelaları takip et.
+          </p>}
           {(!cue || (walk && cue.kind === 'walk' && walk.tracking && walk.path?.turns?.[walk.liveIndex + 1])) &&
             <p className="text-base leading-snug font-bold text-brand-dark-blue wrap-break-word">{walk ? walkTitle : title}</p>}
           {walk && <WalkDirections walk={walk} live={cue?.kind === 'walk' && walk.tracking} />}
@@ -203,6 +208,8 @@ export default function TransitJourneyPanel({
             })}
           </div>
         )}
+        {automatic && <button type="button" onClick={onAdvance} disabled={replanning || advanceDisabled}
+          className="mt-1 min-h-10 text-xs font-semibold text-brand-dark-blue underline">Adımı elle ilerlet</button>}
       </div>
 
       <footer className="flex items-center justify-end gap-2 border-t border-gray-100 px-3 py-2">
@@ -212,11 +219,16 @@ export default function TransitJourneyPanel({
             <ArrowLeft aria-hidden="true" className="size-4" /> Önceki adım
           </button>
         )}
-        <button type="button" onClick={complete ? onStop : onAdvance} disabled={!complete && (replanning || advanceDisabled)}
+        {automatic ? (
+          <span className="flex min-h-10 flex-1 items-center justify-center gap-2 text-center text-xs font-semibold text-brand-dark-blue">
+            <Navigation aria-hidden="true" className="size-4 shrink-0" />
+            {cue.kind === 'board' ? 'Binişin konumla takip ediliyor' : cue.kind === 'prepare' ? 'İnişin yaklaştı' : 'İnişin yaklaşınca haber vereceğiz'}
+          </span>
+        ) : <button type="button" onClick={complete ? onStop : onAdvance} disabled={!complete && (replanning || advanceDisabled)}
           className="inline-flex min-h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg bg-brand-soft-blue px-3 py-1 text-sm leading-tight font-semibold text-white hover:bg-brand-dark-blue focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue disabled:opacity-50">
           {complete ? 'Kapat' : advanceLabel}
           {!complete && <ArrowRight aria-hidden="true" className="size-4 shrink-0" />}
-        </button>
+        </button>}
       </footer>
     </section>
   );

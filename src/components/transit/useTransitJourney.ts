@@ -10,7 +10,7 @@ import {
 import { getJourneyAlightingChoices, joinRemainingJourney, replaceJourneyAlighting,
   type AlightingDirection, type JourneyAlightingChange } from '@/lib/transit/journey-alighting';
 
-import { followJourney, followTarget, freshPosition, plausibleFix, type JourneyTracking } from '@/lib/transit/journey-follow';
+import { followJourney, followTarget, freshPosition, plausibleFix, usesStations, type JourneyTracking } from '@/lib/transit/journey-follow';
 
 interface ActiveJourney extends JourneyTracking {
   source: TransitItinerary;
@@ -101,10 +101,17 @@ export function useTransitJourney(itinerary: TransitItinerary | null, requestRem
         watch = undefined;
       }
     }
-    function unavailable(status: string, retryable = true) {
+    function unavailable(status: string, retryable = true, signalLost = true) {
       previous = null;
-      setRun((current) => current?.source === trackingSource
-        ? { ...current, position: null, sample: undefined, status, retryable } : current);
+      setRun((current) => {
+        if (!current || current.source !== trackingSource) return current;
+        const stage = current.stages[current.progress.stageIndex];
+        const rail = signalLost && stage && stage.kind !== 'walk' && usesStations(stage.ride.mode);
+        const sample = rail && stage.kind === 'board' ? current.sample : undefined;
+        const last = rail && stage.kind === 'ride' && stage.ride.stops?.[current.progress.rideStopIndex];
+        return { ...current, position: null, sample, retryable,
+          status: last ? status + ' Son takip edilen istasyon · ' + last.name : status };
+      });
     }
 
     function watchWhileVisible() {
@@ -112,7 +119,7 @@ export function useTransitJourney(itinerary: TransitItinerary | null, requestRem
       lastFix = 0;
       attemptedFallback = false;
       if (document.visibilityState !== 'visible') {
-        unavailable(waitingForLocation, false);
+        unavailable(waitingForLocation, false, false);
         return;
       }
       if (!navigator.geolocation) return unavailable(locationUnavailable);
@@ -150,7 +157,7 @@ export function useTransitJourney(itinerary: TransitItinerary | null, requestRem
         if (generation !== token) return;
         if (code === 1) {
           stopWatching();
-          unavailable('Konum izni kapalı. İzin verene kadar adımları elle ilerletebilirsin.');
+          unavailable('Konum izni kapalı. İzin verene kadar adımları elle ilerletebilirsin.', true, false);
           return;
         }
         if (lastFix && Date.now() - lastFix < 30000) return;

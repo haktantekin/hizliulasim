@@ -7,6 +7,7 @@ import {
 } from './journey.ts';
 import { followJourney, followTarget, freshPosition, plausibleFix } from './journey-follow.ts';
 import { liveGuidance } from './live-guidance.ts';
+import { suggestedExit } from './metro-exits.ts';
 import { getJourneyAlightingChoices, joinRemainingJourney, replaceJourneyAlighting } from './journey-alighting.ts';
 import { buildTransitMapModel } from './map-model.ts';
 import { createLiveJourneySnapshot } from './live-journey-snapshot.ts';
@@ -259,6 +260,58 @@ test('an exit with a direct transfer announces the next line and direction witho
   assert.deepEqual(wait.progress, progress);
   const next = advanceJourney(stages, wait.progress, 'next');
   assert.equal(liveGuidance(stages[next.stageIndex], next, arrival)?.kind, 'board');
+});
+
+test('same-stop transfer moves to boarding after a dwell, then follows the new line without a tap', () => {
+  const reverse = [...stops].reverse();
+  const second = { ...ride, lineCode: 'KM60', headsign: 'Cevizli', stops: reverse,
+    board: { ...ride.board, ...reverse[0] }, alight: { ...ride.alight, ...reverse[3] } };
+  const stages = buildTransitJourney(makeItinerary([ride, second]));
+  const arrival = followJourney(stages, { progress: { stageIndex: 1, rideStopIndex: 2 } }, gps(stops[3].coordinate, 1));
+  const still = followJourney(stages, arrival, gps(stops[3].coordinate, 5));
+  assert.equal(still.progress.stageIndex, 1);
+  const waiting = followJourney(stages, still, gps(stops[3].coordinate, 12));
+  assert.equal(waiting.progress.stageIndex, 2);
+  assert.equal(followJourney(stages, waiting, gps(stops[3].coordinate, 20)).progress.stageIndex, 2);
+  const onward = followJourney(stages, waiting, gps(stops[2].coordinate, 25));
+  assert.deepEqual(onward.progress, { stageIndex: 3, rideStopIndex: 1 });
+  assert.equal(followJourney(stages, still, gps(stops[3].coordinate, 12), undefined, true).progress.stageIndex, 1);
+});
+
+test('metro resumes after a tunnel only when a later station and travel speed agree', () => {
+  const stations = stops.map((s, i) => ({ ...s, coordinate: [41 + 0.01 * i, 29] as Coordinate }));
+  const metro = { ...ride, mode: 'metro' as const, lineCode: 'M2', stops: stations,
+    board: { ...ride.board, ...stations[0] }, alight: { ...ride.alight, ...stations[3] } };
+  const stages = buildTransitJourney(makeItinerary([metro]));
+  const start = followJourney(stages, { progress: initialJourneyProgress }, gps(stations[0].coordinate, 0));
+  for (const fix of [gps(stations[0].coordinate, 130), gps([41.006, 29], 140),
+    gps([41.01, 29.004], 100), gps(stations[1].coordinate, 650), gps(stations[1].coordinate, 99, 90)]) {
+    assert.equal(followJourney(stages, start, fix).progress.stageIndex, 0);
+  }
+  const signal = gps(stations[1].coordinate, 120);
+  const resumed = followJourney(stages, start, signal);
+  assert.deepEqual(resumed.progress, { stageIndex: 1, rideStopIndex: 1 });
+  const target = followTarget(stages[1], resumed.progress, signal);
+  assert.equal(target?.label, 'Sıradaki istasyon');
+  assert.match(liveGuidance(stages[1], resumed.progress, signal, target)!.title, /Sıradaki istasyon/);
+  const approach = gps(stations[2].coordinate, 240);
+  assert.equal(liveGuidance(stages[1], followJourney(stages, resumed, approach).progress, approach)?.kind, 'prepare');
+});
+
+test('M2 portal suggestions depend on the destination, station identity and time', () => {
+  const at: Coordinate = [41.108094796, 29.0207947235];
+  const m2 = { ...ride, mode: 'metro' as const, lineCode: 'M2', alight: {
+    ...ride.alight, name: 'İTÜ-Ayazağa', stopId: 'pilot:metro:32', coordinate: at } };
+  const campus: Coordinate = [41.10763, 29.02453];
+  assert.equal(suggestedExit(m2, campus)?.label, '1 · İTÜ');
+  assert.equal(suggestedExit(m2, at), undefined);
+  assert.equal(suggestedExit({ ...m2, arrivalTime: '03:05' }, campus), undefined);
+  assert.equal(suggestedExit({ ...m2, lineCode: 'M6' }, campus), undefined);
+  assert.equal(suggestedExit({ ...m2, alight: ride.alight }, campus), undefined);
+  const stages = buildTransitJourney(makeItinerary([m2, walking(at, campus)]));
+  const cue = liveGuidance(stages[1], { stageIndex: 1, rideStopIndex: 3 }, gps(at, 120), undefined, null, stages[2]);
+  assert.equal(cue?.mapTarget?.label, 'Önerilen çıkış');
+  assert.equal(cue?.exitNode, 14256058147);
 });
 
 test('a route with only endpoint stops uses real geometry without inventing intermediate stops', () => {

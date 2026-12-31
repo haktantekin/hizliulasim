@@ -141,7 +141,7 @@ export function describeJourneyStage(stages: readonly JourneyStage[], progress: 
   if (stage.kind === 'board') {
     return {
       ...counter, title: `${ride.lineCode} hattına ${stage.transfer ? 'aktarma yap' : 'bin'}`,
-      boarding: ride, advanceLabel: 'Bindim',
+      boarding: ride, advanceLabel: 'Elle ilerle',
     };
   }
 
