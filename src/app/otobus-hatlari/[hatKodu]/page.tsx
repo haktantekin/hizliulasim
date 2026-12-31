@@ -15,6 +15,7 @@ import { hospitalRouteName } from '@/components/bus/bus-route-variants';
 import { linePage } from '@/components/bus/iett-page-cache';
 import { lineJourneys, mainStops } from '@/components/bus/line-journeys';
 import { lineOverview } from '@/components/bus/line-overview';
+import { lineSearchCopy } from '@/components/bus/line-search';
 import LineOverview from '@/components/bus/LineOverview';
 import { busPageGraph, officialLineGuide, siteUrl } from '@/components/bus/iett-page-data';
 import { alternativeForLine } from '@/lib/istanbulLineAlternatives';
@@ -30,20 +31,21 @@ const lineDetails = cache(async (hatKodu: string) => {
   const routeName = isHospitalVariant ? hospitalRouteName : data?.line.SHATADI ?? guide?.route;
   const canonical = siteUrl + '/otobus-hatlari/' + encodeURIComponent(code.toLocaleLowerCase('tr-TR'));
   const overview = data && routeName?.trim() ? lineOverview(code, routeName, mainStops(code, data), data.schedules) : null;
-  const heading = guide ? guide.route + (code === '34T' ? ' Metrobüs Hattı' : ' Otobüs Hattı')
-    : overview?.heading ?? 'Otobüs Saatleri ve Durakları – İstanbul';
+  const search = alternative ? undefined : lineSearchCopy(code, data, overview?.rows, guide);
+  const heading = search?.heading ?? (guide ? guide.route + (code === '34T' ? ' Metrobüs Hattı' : ' Otobüs Hattı')
+    : overview?.heading ?? 'Otobüs Saatleri ve Durakları – İstanbul');
   const title = alternative
     ? `${code} Yerine Hangi Hat Kullanılır? ${alternative.route}`
     : `${code} ${heading}`;
-  return { code, data, guide, alternative, heading, overview, isHospitalVariant, canonical, title };
+  return { code, data, guide, alternative, heading, overview, search, isHospitalVariant, canonical, title };
 });
 
 export async function generateMetadata(props: Props): Promise<Metadata> {
   const slug=(await props.params).hatKodu;
   const city=regions.find(item=>item.slug===slug);
   if(city)return regionMeta(city);
-  const { code, guide, alternative, overview, canonical, title } = await lineDetails(slug);
-  const description = alternative?.summary ?? (guide
+  const { code, guide, alternative, overview, search, canonical, title } = await lineDetails(slug);
+  const description = search?.description ?? alternative?.summary ?? (guide
     ? guide.minutes === null
       ? `${code} ${guide.route} için İETT hat bilgisi, tarife türü ve resmî sefer sorgulama bağlantısı.`
       : `${code} ${guide.route} hattının güzergâhı, İETT’nin belirttiği ${guide.minutes} dakikalık tek yön süresi ve resmî sefer bilgileri.`
