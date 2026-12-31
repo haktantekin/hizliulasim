@@ -1,3 +1,14 @@
+import type { MetroLine, MetroStation } from '../types/metro.ts';
+
+export function initialMetroRoute(code: string, snapshot: { lines: MetroLine[]; stations: MetroStation[] }) {
+  const line = snapshot.lines.find(item => item.Name === code);
+  if (!line) return;
+  const stations = snapshot.stations.filter(item => item.LineId === line.Id)
+    .sort((a, b) => a.Order - b.Order);
+  if (!stations.length) return;
+  return { line, stations };
+}
+
 export function metroLinePath(code: string): string {
   return `/rayli-sistemler/${code.toUpperCase()}`;
 }

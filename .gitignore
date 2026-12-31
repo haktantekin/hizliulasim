@@ -103,6 +103,7 @@ settings.json
 !src/lib/isparkSnapshot.test.ts
 !src/lib/metroClient.test.ts
 !src/lib/metroSnapshot.test.ts
+!src/lib/metroRoutes.test.ts
 !src/lib/metroAnnouncements.test.ts
 !src/lib/uiLayers.test.ts
 !src/lib/mobileDownload.test.ts

@@ -31,16 +31,17 @@ const StationMap = dynamic(() => import('./StationMap'), {
 
 interface Props {
   hatKodu: string;
+  initialRoute?: { line: MetroLine; stations: MetroStation[] };
 }
 
-export default function MetroHatDetailClient({ hatKodu }: Props) {
+export default function MetroHatDetailClient({ hatKodu, initialRoute }: Props) {
   const equipment = useEquipment();
-  const [line, setLine] = useState<MetroLine | null>(null);
-  const [stations, setStations] = useState<MetroStation[]>([]);
+  const [line, setLine] = useState<MetroLine | null>(initialRoute?.line ?? null);
+  const [stations, setStations] = useState<MetroStation[]>(initialRoute?.stations ?? []);
   const [announcements, setAnnouncements] = useState<MetroAnnouncement[]>([]);
   const [stationsUnavailable, setStationsUnavailable] = useState(false);
   const [announcementsUnavailable, setAnnouncementsUnavailable] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!initialRoute);
   const [error, setError] = useState(false);
   const [activeTab, setActiveTab] = useState<'stations' | 'announcements'>('stations');
   const headings = buildMetroDetailHeadings(hatKodu);
@@ -50,7 +51,8 @@ export default function MetroHatDetailClient({ hatKodu }: Props) {
     let cancelled = false;
     async function fetchData() {
       try {
-        setLoading(true);
+        // Keep the server-rendered line and stops visible during the live refresh.
+        if (!initialRoute) setLoading(true);
         setError(false);
 
         // First fetch all lines to find this line's data
@@ -59,10 +61,7 @@ export default function MetroHatDetailClient({ hatKodu }: Props) {
           l => (l.Name || '').toUpperCase() === hatKodu.toUpperCase()
         );
 
-        if (!found) {
-          if (!cancelled) setError(true);
-          return;
-        }
+        if (!found) throw new Error('Hat bilgisi bulunamadı.');
 
         if (!cancelled) setLine(found);
 
@@ -74,21 +73,26 @@ export default function MetroHatDetailClient({ hatKodu }: Props) {
 
         if (cancelled) return;
 
-        setStationsUnavailable(stationsResult.status === 'rejected');
+        setStationsUnavailable(!initialRoute && stationsResult.status === 'rejected');
         setAnnouncementsUnavailable(announcementsResult.status === 'rejected');
         const stationsData = stationsResult.status === 'fulfilled' ? stationsResult.value : [];
-        setStations(stationsData.sort((a, b) => (a.Order ?? 0) - (b.Order ?? 0)));
+        if (!initialRoute || stationsData.length > 0) {
+          setStations(stationsData.sort((a, b) => (a.Order ?? 0) - (b.Order ?? 0)));
+        }
 
         setAnnouncements(announcementsResult.status === 'fulfilled' ? announcementsResult.value : []);
       } catch {
-        if (!cancelled) setError(true);
+        if (!cancelled) {
+          if (initialRoute) setAnnouncementsUnavailable(true);
+          else setError(true);
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
     }
     fetchData();
     return () => { cancelled = true; };
-  }, [hatKodu]);
+  }, [hatKodu, initialRoute]);
 
   if (loading) {
     return (
