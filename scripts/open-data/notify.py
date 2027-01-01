@@ -3,8 +3,11 @@ import json
 import os
 import smtplib
 import ssl
+import sys
 from datetime import datetime, timezone, timedelta
 from email.message import EmailMessage
+from email.policy import SMTP
+from email.utils import format_datetime, make_msgid
 from pathlib import Path
 from time import time
 
@@ -29,16 +32,20 @@ def incidents(now, state, expected, missing):
                 yield key, since, status.get('reason', 'MissingCheck')
 
 
-def deliver(text):
+def deliver(text, *, test=False):
     cfg = json.loads((Path(os.environ['CREDENTIALS_DIRECTORY']) / 'smtp').read_bytes())
     if cfg['SMTP_USER'] != 'iletisim@hizliulasim.com' or cfg['SMTP_PORT'] != '465':
         raise ValueError('unexpected SMTP identity')
-    msg = EmailMessage()
-    msg['Subject'] = 'Hızlı Ulaşım | 24 saattir güncellenemeyen ulaşım verileri'
+    msg = EmailMessage(policy=SMTP)
+    msg['Date'] = format_datetime(datetime.now(timezone(timedelta(hours=3))))
+    msg['Message-ID'] = make_msgid(domain='hizliulasim.com')
+    msg['Subject'] = ('Hızlı Ulaşım | Veri uyarısı gönderim testi' if test else
+                      'Hızlı Ulaşım | 24 saattir güncellenemeyen ulaşım verileri')
     msg['From'] = 'Hızlı Ulaşım <' + cfg['SMTP_USER'] + '>'
     msg['To'] = cfg['CONTACT_TO']
-    msg.set_content(text)
-    with smtplib.SMTP_SSL(cfg['SMTP_HOST'], 465, timeout=20, context=ssl.create_default_context()) as client:
+    msg.set_content(text, charset='utf-8', cte='quoted-printable')
+    with smtplib.SMTP_SSL(cfg['SMTP_HOST'], 465, local_hostname='hizliulasim.com',
+                          timeout=20, context=ssl.create_default_context()) as client:
         client.login(cfg['SMTP_USER'], cfg['SMTP_PASS'])
         client.send_message(msg)
 
@@ -74,4 +81,10 @@ def check(now, expected, send=deliver):
 
 
 if __name__ == '__main__':
-    check(int(time()), {kind: sources(kind) for kind in SLOTS})
+    try:
+        check(int(time()), {kind: sources(kind) for kind in SLOTS})
+    except (smtplib.SMTPException, OSError) as exc:
+        # Avoid writing a crash file or exposing addresses and SMTP replies.
+        print('Alert check failed:', type(exc).__name__, getattr(exc, 'smtp_code', ''),
+              file=sys.stderr)
+        sys.exit(1)

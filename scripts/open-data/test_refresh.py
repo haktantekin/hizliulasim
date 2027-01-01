@@ -1,7 +1,10 @@
 import gzip
 import json
+import os
+import smtplib
 import tempfile
 import unittest
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from subprocess import CompletedProcess
 from unittest.mock import Mock, patch
@@ -55,6 +58,31 @@ class RefreshTest(unittest.TestCase):
         refresh.atomic_json(path, dict(adiyaman=refresh.result('regional', ok, t + 2*day, False)))
         notify.check(t + 3*day, {'regional': ['adiyaman']}, send)
         self.assertEqual(send.call_count, 2)
+
+    def test_smtp_headers_and_delivery_error(self):
+        cfg = dict(SMTP_USER='iletisim@hizliulasim.com', SMTP_PASS='fixture',
+                   CONTACT_TO='ops@example.org', SMTP_HOST='smtp.example.org', SMTP_PORT='465')
+        (self.root/'smtp').write_text(json.dumps(cfg), encoding='utf-8')
+        with patch.dict(os.environ, CREDENTIALS_DIRECTORY=str(self.root), SSLKEYLOGFILE=''), \
+             patch('notify.smtplib.SMTP_SSL') as smtp:
+            client=smtp.return_value.__enter__.return_value
+            notify.deliver('Samsun için deneme.', test=True)
+            mail=client.send_message.call_args.args[0]
+            self.assertEqual(str(mail['To']), cfg['CONTACT_TO'])
+            self.assertEqual(mail['From'].addresses[0].addr_spec, cfg['SMTP_USER'])
+            self.assertIn('test', str(mail['Subject']))
+            self.assertEqual(parsedate_to_datetime(mail['Date']).utcoffset().total_seconds(), 10800)
+            self.assertTrue(str(mail['Message-ID']).endswith('@hizliulasim.com>'))
+            self.assertIn('Samsun için', mail.get_content())
+            self.assertTrue(mail.as_bytes().isascii())
+            self.assertIn(b'\r\n', mail.as_bytes())
+            self.assertTrue(smtp.call_args.kwargs['context'].check_hostname)
+            client.send_message.side_effect=smtplib.SMTPDataError(550, b'refused')
+            with self.assertRaises(smtplib.SMTPDataError):
+                notify.deliver('Bildirim')
+            alert=client.send_message.call_args.args[0]
+            self.assertNotEqual(mail['Message-ID'],alert['Message-ID'])
+            self.assertNotIn('test',str(alert['Subject']))
 
     def test_missing(self):
         send = Mock()

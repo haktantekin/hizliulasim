@@ -275,13 +275,48 @@ def malatya():
     group('malatya','MOTAŞ',base,[('lines','Hatlar',rows,-78)])
 
 
+def samsun_key(name):
+    return re.sub(r'\s*-\s*', '-', ' '.join(name.split()))
+
+
+def samsun_supplements(listed, previous, timetable):
+    """Use a previous URL only when the live timetable still names that line."""
+    pdfs = defaultdict(set)
+    for card in timetable.select('.pdf-line-box'):
+        title = card.select_one('h3')
+        link = card.select_one('a[href*="/assets/uploaded/line_pdfs/"]')
+        if not title or not link:
+            continue
+        for code in title.select('.line-code'):
+            code.decompose()
+        pdf = urljoin('https://samulas.com.tr/', link['href'])
+        if re.fullmatch(r'https://samulas\.com\.tr/assets/uploaded/line_pdfs/[\w-]+\.pdf', pdf):
+            pdfs[samsun_key(text(title))].add(pdf)
+    names = {samsun_key(name) for name in listed.values()}
+    for group_data in previous.get('groups', []):
+        for old in group_data.get('items', []):
+            name, url = old['name'], old['url']
+            key = samsun_key(name)
+            if key in names or url in listed or len(pdfs.get(key, ())) != 1:
+                continue
+            if not re.fullmatch(r'https://samulas\.com\.tr/otobus-detay/[0-9]+', url):
+                continue
+            names.add(key)
+            yield name, url, next(iter(pdfs[key]))
+
+
 def samsun():
     host='samulas.com.tr'
     base='https://'+host+'/'
     rows=[]
-    def load(r):
+    def load(r, expected_pdf=None):
         raw=fetch(r['url'],host).decode('utf8')
         soup=BeautifulSoup(raw,'html.parser')
+        if samsun_key(text(soup.h1)) != samsun_key(r['name']):
+            raise ValueError('Different SAMULAS route')
+        if expected_pdf and not any(urljoin(base,a['href']) == expected_pdf
+                                    for a in soup.select('a[href*=".pdf"]')):
+            raise ValueError('Different SAMULAS timetable')
         blocks=[]
         for key,day in [('haftaIci','Hafta içi'),('cumartesi','Cumartesi'),('pazar','Pazar')]:
             name=''
@@ -294,18 +329,36 @@ def samsun():
                         blocks.append(section(day+' · '+name,values))
         points=[point(name,lat,lng) for lat,lng,name in re.findall(
             r'(?m)^\s*var latLng = \[([\d.]+), ([\d.]+)\];[\s\S]{0,260}?title = "<b>[^:]+: ([^<]+)</b>"',raw)]
+        if not points and not blocks:
+            raise ValueError('Empty SAMULAS detail')
         if points:
             r['directions']=[dict(label='Duraklar',points=points,path=[],week=[])]
         r['blocks']=blocks
     number=1
+    listed={}
     while number<=8:
         listing=json.loads(fetch(base+'api/v1/lines/list_v2?page='+str(number)+'&limit=100&line_id=',host))['data']
         for line in listing['data']:
             url=base+'otobus-detay/'+str(int(line['id']))
-            rows.append(detail(item(line['text'],url),load))
+            listed[url]=line['text']
         if number>=listing['pagination']['totalPages']:
             break
         number+=1
+    if not listed or len(listed) != int(listing['pagination']['total']):
+        raise ValueError('Incomplete SAMULAS directory')
+    for url,name in listed.items():
+        rows.append(detail(item(name,url),load))
+    # Ring services can disappear from list_v2 while still being published
+    # separately. Re-read each timetable and its stops, never copy old times.
+    path=OUT/'samsun.json.gz'
+    if path.is_file():
+        prior=json.loads(gzip.decompress(path.read_bytes()))
+        if any(r['url'] not in listed for g in prior['groups'] for r in g['items']):
+            timetable=page(base+'sefer-bilgilendirme',host)
+            for name,url,pdf in samsun_supplements(listed, prior, timetable):
+                r=item(name,url)
+                load(r,pdf)
+                rows.append(r)
     group('samsun','SAMULAŞ',base+'otobusler',[('lines','Otobüs hatları',rows,-60)])
 
 
