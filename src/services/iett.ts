@@ -7,7 +7,7 @@ import type {
   IETTGaraj,
   IETTDurakDetay,
 } from '@/types/iett';
-import { buildIettHatParams } from '@/lib/iettRequest';
+import { buildIettHatParams } from '../lib/iettRequest.ts';
 
 // IETT SOAP API Endpoints
 const ENDPOINTS = {
@@ -108,12 +108,12 @@ async function callSoapMethod<T>(
 /**
  * Get bus line info. If hatKodu is empty, returns all lines.
  */
-export async function getHat(hatKodu: string = ''): Promise<IETTHat[]> {
+export async function getHat(hatKodu: string = '', timeoutMs = 15000): Promise<IETTHat[]> {
   return callSoapMethod<IETTHat>(
     ENDPOINTS.hatDurakGuzergah,
     'GetHat_json',
     buildIettHatParams(hatKodu),
-    15000,
+    timeoutMs,
     hatKodu ? 300 : 3600 // Single hat: 5 min, all hats: 1 hour
   );
 }
@@ -146,11 +146,11 @@ export async function getGaraj(): Promise<IETTGaraj[]> {
 /**
  * Get planned departure times for a bus line
  */
-export async function getPlanlananSeferSaati(hatKodu: string): Promise<IETTPlanlananSefer[]> {
+export async function getPlanlananSeferSaati(hatKodu: string, timeoutMs = 15000): Promise<IETTPlanlananSefer[]> {
   return callSoapMethod<IETTPlanlananSefer>(
     ENDPOINTS.planlananSeferSaati,
     'GetPlanlananSeferSaati_json',
-    { HatKodu: hatKodu }
+    { HatKodu: hatKodu }, timeoutMs
   );
 }
 

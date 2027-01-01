@@ -3,6 +3,8 @@ export interface NearbyDeparture {
   direction: string;
   departureAt: string;
   source: 'scheduled' | 'live';
+  /** Exact timetable time at the origin, when the intermediate stop is interpolated. */
+  plannedOrigin?: { name: string; departureAt: string };
   cancelled?: true;
 }
 
@@ -21,6 +23,8 @@ export interface NearbyDeparturesStop {
   coordinate: [number, number];
   distanceMeters: number;
   departures: NearbyDeparture[];
+  timetable?: 'iett-weekly';
+  incompleteSchedule?: true;
   cancellations?: NearbyCancellation[];
   cancellationsUnavailable?: true;
 }

@@ -29,6 +29,7 @@ export function boardForDirection(stop: NearbyDeparturesStop, direction: string,
   // General notices specify an origin, not a headsign. Only attribute a notice to a
   // specific direction when the timetable confirmed cancellation of that trip.
   const cancellations = stop.cancellations?.filter(notice => departures.some(row =>
-    row.cancelled && row.lineCode === notice.lineCode && row.departureAt.slice(0, 16) === notice.scheduledAt.slice(0, 16)));
+    row.cancelled && row.lineCode === notice.lineCode
+      && (row.plannedOrigin?.departureAt ?? row.departureAt).slice(0, 16) === notice.scheduledAt.slice(0, 16)));
   return { ...stop, departures, cancellations };
 }

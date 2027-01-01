@@ -54,6 +54,8 @@ const iconButton = 'grid size-11 shrink-0 place-items-center rounded-lg text-bra
 
 function isDeparture(departure: Partial<NearbyDeparture> | null): departure is NearbyDeparture {
   return typeof departure?.lineCode === 'string' && typeof departure.direction === 'string'
+    && (departure.plannedOrigin === undefined || (typeof departure.plannedOrigin?.name === 'string'
+      && typeof departure.plannedOrigin.departureAt === 'string' && Number.isFinite(Date.parse(departure.plannedOrigin.departureAt))))
     && typeof departure.departureAt === 'string' && Number.isFinite(Date.parse(departure.departureAt))
     && (departure.source === 'scheduled' || departure.source === 'live');
 }
@@ -98,12 +100,13 @@ function DepartureRows({ stop, now, compact = false }: { stop: NearbyDeparturesS
     .slice(0, compact ? 2 : undefined);
 
   if (!upcoming.length) {
+    if (stop.incompleteSchedule) return <p className="px-3 py-2 text-sm text-gray-600">Bu aralık için planlı sefer doğrulanamadı. Tekrar deneyebilirsin.</p>;
     return <p className="px-3 py-2 text-sm text-gray-600">Önümüzdeki 90 dakika için planlı sefer bulunamadı.</p>;
   }
 
   return (
     <ul className="divide-y divide-gray-100 px-3" aria-label={`${stop.name} planlı seferleri`}>
-      {upcoming.map(({ lineCode, direction, departureAt, cancelled }) => {
+      {upcoming.map(({ lineCode, direction, departureAt, plannedOrigin, cancelled }) => {
         const departure = new Date(departureAt);
         const minutes = Math.ceil((departure.getTime() - now) / 60_000);
         return (
@@ -111,9 +114,12 @@ function DepartureRows({ stop, now, compact = false }: { stop: NearbyDeparturesS
             <strong className="rounded-md bg-brand-light-blue/40 px-1.5 py-0.5 text-xs text-brand-dark-blue">{lineCode}</strong>
             <span className="text-sm leading-snug text-gray-800 wrap-break-word">
               <span className="sr-only">Yön </span>{direction}
+              {plannedOrigin && <span className="block text-xs text-gray-600">
+                {plannedOrigin.name} kalkışı {istanbulTime.format(new Date(plannedOrigin.departureAt))}
+              </span>}
             </span>
             <div className="grid justify-items-end gap-0.5 whitespace-nowrap tabular-nums">
-              <time dateTime={departureAt} className={`text-sm leading-tight font-bold ${cancelled === true ? 'text-gray-500 line-through' : 'text-brand-dark-blue'}`}>{istanbulTime.format(departure)}</time>
+              <time dateTime={departureAt} className={`text-sm leading-tight font-bold ${cancelled === true ? 'text-gray-500 line-through' : 'text-brand-dark-blue'}`}>{plannedOrigin && '≈ '}{istanbulTime.format(departure)}</time>
               <span className="flex items-center gap-1 text-[11px] leading-tight text-gray-600">
                 {cancelled === true ? (
                   <span className="rounded bg-red-50 px-1 py-0.5 font-semibold text-red-800">İptal</span>
@@ -182,6 +188,12 @@ function DepartureBoard({ stop, now, compact = false, live }: {
       {stop.cancellationsUnavailable === true && (
         <p className="bg-amber-50 px-3 py-2 text-xs text-amber-950">
           İptal durumu tam olarak doğrulanamadı. Planlı saatler değişebilir.
+        </p>
+      )}
+      {stop.timetable === 'iett-weekly' && (
+        <p className="px-3 py-1.5 text-xs text-gray-600">
+          İETT haftalık tarifesi · ≈ Yaklaşık durak saati. Özel günlerde saatler değişebilir.
+          {stop.incompleteSchedule && stop.departures.length > 0 && ' Yalnızca doğrulanan hatlar gösteriliyor.'}
         </p>
       )}
       <DepartureRows stop={stop} now={now} compact={compact} />

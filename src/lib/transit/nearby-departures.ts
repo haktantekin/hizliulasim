@@ -9,6 +9,7 @@ import { currentNearbyAlertsTime, getNearbyTripCancellations } from './nearby-ca
 import type { NearbyCancellation, NearbyDeparture, NearbyDeparturesResponse } from './nearby-departures-contract.ts';
 import { streamScheduledStopDepartures } from './router.ts';
 import { getServiceContext } from './service-calendar.ts';
+import { weeklyStopBoard } from './weekly-stop-times.ts';
 import { loadActiveSnapshotWithPreflight, loadSnapshotShard, TransitSnapshotError, type LoadedSnapshot } from './snapshot-source.ts';
 import { findNearbyDepartureStops, getNearbyStopGridPaths, loadNearbyStopGrid } from './spatial.ts';
 
@@ -94,11 +95,24 @@ export async function getNearbyDepartures(point: Coordinate, now: Date, signal: 
     (manifest) => [...getNearbyStopGridPaths(manifest, [point]).values()],
     { signal, checkTime, scheduledRouteReads: true, parallelPreflight: true },
   );
-  if (!getServiceContext(now, snapshot.manifest).serviceDays.length) throw new TransitSnapshotError('DATA_UNAVAILABLE');
+  const context = getServiceContext(now, snapshot.manifest);
+  const expired = context.serviceDate > snapshot.manifest.serviceDateRange.end;
+  if (!context.serviceDays.length && !expired) throw new TransitSnapshotError('DATA_UNAVAILABLE');
   const grid = await loadNearbyStopGrid(snapshot, [point], checkTime);
   const nearby = findNearbyDepartureStops(point, grid, snapshot.manifest.schemaVersion, stopCode);
   if (!nearby.length) return { stops: [] };
   onStage?.('schedule');
+  const until = new Date(now.getTime() + departureHorizonMs);
+  if (expired) {
+    // Keep only the verified spatial index. Never roll an expired service day
+    // forward or read a cached hour outside its published calendar.
+    const stops = await Promise.all(nearby.map(item => weeklyStopBoard(
+      item, now, until, signal, alerts, stopCode ? knownLineCodes : undefined,
+      Boolean(groupDirections && stopCode), maxDeparturesPerGroup,
+    )));
+    checkTime();
+    return { stops };
+  }
 
   // An exact stop lookup already verified its passing lines with its coordinates. Reuse that
   // same package, but always evaluate the cancellation feed for the current request.
@@ -113,7 +127,6 @@ export async function getNearbyDepartures(point: Coordinate, now: Date, signal: 
   // A favorite is one exact platform. The first four buses may all have the same headsign.
   const byDirection = groupDirections && stopCode && nearby.length === 1 ? new Map<string, Boarding[]>() : null;
   const ambiguousDepartures = new Set<Boarding>();
-  const until = new Date(now.getTime() + departureHorizonMs);
   // Scan every earlier bucket and every bucket starting at the cutoff before returning the first departures.
   const readBucket = (startsAt: number) => byDirection !== null || [...schedules.values()].some((selections) => (
     selections.length < maxDeparturesPerGroup || selections[maxDeparturesPerGroup - 1].departureEpochMs >= startsAt
