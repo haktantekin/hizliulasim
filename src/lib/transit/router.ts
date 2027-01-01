@@ -735,11 +735,29 @@ export function getArriveByConnectionPaths(manifest: TransitManifest, earliest: 
 function selectTopologyBuckets(manifest: TransitManifest, departureAt: Date, overrides: Partial<RouterLimits>,
   checkTime: () => void): Bucket[] {
   const limits = routerLimits(overrides);
-  const context = getServiceContext(departureAt, manifest);
+  let context = getServiceContext(departureAt, manifest);
+  const { start, end } = manifest.serviceDateRange;
+  const expired = context.serviceDate > end;
+  if (expired) {
+    // Only the timetable-independent planner can reuse the network. Use civil dates
+    // so departures just after midnight in Istanbul still pick the right weekday.
+    const weekMs = 7 * 24 * hourMs;
+    const requested = Date.parse(context.serviceDate);
+    const reference = requested - Math.ceil((requested - Date.parse(end)) / weekMs) * weekMs;
+    if (reference < Date.parse(start)) return [];
+    context = getServiceContext(new Date(reference + 12 * hourMs), manifest);
+  }
   const day = context.serviceDays.find((candidate) => candidate.serviceDate === context.serviceDate);
   if (!day) return [];
   const representativeTime = day.anchorEpochMs + 10 * hourMs;
-  const buckets = selectBuckets(manifest, representativeTime, representativeTime + hourMs - 1, checkTime);
+  const buckets = selectBuckets(manifest, representativeTime, representativeTime + hourMs - 1, checkTime)
+    .filter((bucket) => {
+      if (!expired) return true;
+      // Don't project a one-off exception, an overnight carryover or a retired service.
+      const { calendar } = manifest.indexes.serviceClasses[bucket.classId];
+      return bucket.day.serviceDate === day.serviceDate && calendar.weekdays[day.weekdayIndex] === 1
+        && calendar.startDate !== null && calendar.startDate <= day.serviceDate && calendar.endDate === end;
+    });
   const firstStart = buckets[0]?.startEpochMs;
   return buckets.filter((bucket) => bucket.startEpochMs === firstStart).slice(0, limits.maxBuckets);
 }

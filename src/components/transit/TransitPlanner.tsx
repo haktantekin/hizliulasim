@@ -26,6 +26,7 @@ import {
   getCurrentDepartureAt,
   getCurrentLocationButtonVisibility,
   getItinerarySummary,
+  getTransitCoverageNotice,
   isPlannerLocation,
   reducePlanner,
   type PlannerAction,
@@ -990,6 +991,9 @@ function PlannerControls({
                   </button>
                 </div>
               </div>
+              {!detailsOpen && activeItinerary?.metadata.topologyReferenceDate && (
+                <p className="text-xs leading-relaxed text-gray-600 md:hidden">{getTransitCoverageNotice(activeItinerary)}</p>
+              )}
               {routeFare && <div className="md:hidden"><TransitRouteFare fare={routeFare} showDetails={false} /></div>}
               {hasRouteActions && (
                 <div className="flex gap-2">

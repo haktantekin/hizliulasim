@@ -150,8 +150,11 @@ export function createTransitRouteHandler({
       const snapshot = night || arrivalAt || query.travelMode === 'bus' ? baseSnapshot
         : await loadSnapshotWithRoutingPilot(baseSnapshot, query.departureAt);
       version = snapshot.version;
-      usedFallback = snapshot.usedFallback;
-      if (night && !getServiceContext(query.departureAt, snapshot.manifest).serviceDays.length) {
+      const context = getServiceContext(query.departureAt, snapshot.manifest);
+      const estimatedNetwork = !night && !arrivalAt && context.serviceDate > snapshot.manifest.serviceDateRange.end;
+      usedFallback = snapshot.usedFallback || estimatedNetwork;
+      if (estimatedNetwork) fallbackReason ??= 'OUTSIDE_SERVICE_CALENDAR';
+      if (night && !context.serviceDays.length) {
         return fail('DATA_UNAVAILABLE', 'OUTSIDE_SERVICE_CALENDAR');
       }
 
@@ -204,6 +207,15 @@ export function createTransitRouteHandler({
       for (const journey of journeys.slice(0, maxAlternatives)) {
         checkTime();
         const itinerary = await buildItinerary(journey, snapshot, { now });
+        if (estimatedNetwork) {
+          // Validate the original trip against its source date first. Fares and the
+          // presented journey belong to the requested Istanbul date.
+          itinerary.metadata.topologyReferenceDate = itinerary.metadata.serviceDate;
+          itinerary.metadata.serviceDate = context.serviceDate;
+          for (const step of itinerary.steps) {
+            if (step.kind === 'ride') step.estimatedDuration = true;
+          }
+        }
         if (arrivalAt || night) {
           itinerary.departureAt = new Date(journey[0].departureEpochMs).toISOString();
           itinerary.arrivalAt = new Date(journey[journey.length - 1].arrivalEpochMs).toISOString();

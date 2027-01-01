@@ -266,6 +266,8 @@ export interface TransitItinerary {
     agencies?: {name: string; url: string}[];
     generatedAt: string;
     serviceDate: string;
+    /** Last covered weekday used for the network only, never for scheduled departures. */
+    topologyReferenceDate?: string;
     approximateWalking: boolean;
     geometryQuality: GeometryQuality;
   };

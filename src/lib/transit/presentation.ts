@@ -87,6 +87,9 @@ export function getTransitCoverageNotice(
   itinerary: TransitItinerary,
   coverage?: readonly Readonly<Omit<TransitProviderCoverage, 'modes'> & { modes: readonly RideMode[] }>[],
 ): string | null {
+  if (itinerary.metadata.topologyReferenceDate) {
+    return 'Güncel sefer takvimi doğrulanamadı. Son bilinen güzergâh kullanıldı. Saatler tahminidir.';
+  }
   const usedModes = new Set(getUsedTransitModes(itinerary));
   const estimated = itinerary.steps.some((step) => step.kind === 'ride' && step.estimatedDuration === true);
   if (!coverage) {

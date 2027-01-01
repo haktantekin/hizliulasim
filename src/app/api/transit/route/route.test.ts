@@ -11,7 +11,7 @@ import {
 } from '../test-storage.ts';
 import { createTransitRouteHandler } from './handler.ts';
 import { dynamic, POST, runtime } from './route.ts';
-import type { TransitItinerary, TransitRouteRequest } from '../../../../lib/transit/contracts.ts';
+import type { TransitItinerary, TransitManifest, TransitRouteRequest } from '../../../../lib/transit/contracts.ts';
 import { fallbackIstanbulkartTariff } from '../../../../data/transit/istanbul-fares.ts';
 
 const params: Record<string, unknown> = {
@@ -346,6 +346,75 @@ for (const [label, path, payload] of malformedShards) {
     assert.match(JSON.stringify(logs), /INVALID_SHARD/u);
   });
 }
+
+function weeklyService(manifest: TransitManifest, weekday: 'friday' | 'sunday' = 'friday', end = '2026-12-31') {
+  manifest.serviceDateRange = { start: '2026-12-01', end };
+  Object.values(manifest.indexes.serviceClasses)[0].calendar = {
+    weekdays: weekday === 'friday' ? [0, 0, 0, 0, 1, 0, 0] : [0, 0, 0, 0, 0, 0, 1],
+    startDate: '2026-12-01', endDate: end,
+    addedDates: [], removedDates: [],
+  };
+}
+
+for (const travelMode of ['bus', 'transit']) {
+  test(`after GTFS expiry, ${travelMode} reuses only the weekly network and keeps the Istanbul departure date`, async (t) => {
+    const storage = fixtureStorage(t);
+    storage.publish('current', 'expired_test', { editManifest: weeklyService });
+    const time = '2026-12-31T21:12:00Z'; // Friday 00:12 in Istanbul.
+    const { get, logs } = routeHandler({ now: () => new Date(time) });
+    const response = await get(routeRequest(body => {
+      body.departureAt = time;
+      body.travelMode = travelMode;
+    }));
+    assert.equal(response.status, 200);
+    const { itineraries: [route], metadata } = await response.json();
+    assert.equal(metadata.usedFallback, true);
+    assert.equal(route.metadata.topologyReferenceDate, '2026-12-25');
+    assert.equal(route.metadata.serviceDate, '2027-01-01');
+    assert.equal(route.departureTime, '00:12');
+    assert.equal(route.steps[1].lineCode, 'T1');
+    assert.equal(route.steps[1].estimatedDuration, true);
+    assert.equal(route.departureAt, undefined);
+    assert.equal(storage.reads.includes(`versions/expired_test/${connectionPath(10)}`), true);
+    assert.match(JSON.stringify(logs), /OUTSIDE_SERVICE_CALENDAR/u);
+  });
+}
+
+test('a Sunday request several weeks after expiry uses Sunday routes and switches back on calendar renewal', async (t) => {
+  const storage = fixtureStorage(t);
+  const time = '2027-01-17T09:00:00Z';
+  const { get } = routeHandler({ now: () => new Date(time) });
+  for (const [version, end] of [['expired', '2026-12-31'], ['renewed', '2027-04-30']]) {
+    storage.publish('current', version, { editManifest: manifest => weeklyService(manifest, 'sunday', end) });
+    const response = await get(routeRequest(body => { body.departureAt = time; }));
+    assert.equal(response.status, 200);
+    const { itineraries: [route], metadata } = await response.json();
+    assert.equal(metadata.dataVersion, version);
+    assert.equal(metadata.usedFallback, version === 'expired');
+    assert.equal(route.metadata.topologyReferenceDate, version === 'expired' ? '2026-12-27' : undefined);
+    assert.equal(route.metadata.serviceDate, '2027-01-17');
+  }
+});
+
+test('the network fallback never supplies timed services, other weekdays or pre-calendar dates', async (t) => {
+  const storage = fixtureStorage(t);
+  storage.publish('current', 'expired_test', { editManifest: weeklyService });
+  const { get } = routeHandler({ now: () => new Date('2027-01-01T06:00:00Z') });
+  await expectError(await get(routeRequest(arriveBy('2027-01-01T09:00:00Z'))), 404, 'NO_ROUTE');
+  for (const time of ['2027-01-02T07:00:00Z', '2026-11-27T07:00:00Z']) {
+    await expectError(await get(routeRequest(body => { body.departureAt = time; })), 404, 'NO_ROUTE');
+  }
+  assert.equal(storage.reads.some(path => path.includes('/connections/')), false);
+});
+
+test('a one-off service does not recur a week after the calendar ends', async (t) => {
+  const storage = fixtureStorage(t);
+  storage.publish('current', 'single_date');
+  const time = '2026-11-17T07:00:00Z';
+  const { get } = routeHandler({ now: () => new Date(time) });
+  await expectError(await get(routeRequest(body => { body.departureAt = time; })), 404, 'NO_ROUTE');
+  assert.equal(storage.reads.some(path => path.includes('/connections/')), false);
+});
 
 test('bounds the topology search to one representative bucket', async (t) => {
   const storage = fixtureStorage(t);

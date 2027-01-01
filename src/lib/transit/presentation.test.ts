@@ -154,6 +154,9 @@ test('summarizes used modes and explains stale, estimated and v1 coverage', () =
   assert.equal(getTransitCoverageNotice(mixed, coverage),
     'Metro İstanbul için son doğrulanmış paket kullanılıyor. Bazı yolculuk süreleri tahminidir.');
   assert.equal(getTransitCoverageNotice(itinerary), 'Bu rota mevcut İETT otobüs verisiyle hesaplandı.');
+  const expired = { ...itinerary, metadata: { ...itinerary.metadata, topologyReferenceDate: '2026-12-25' } };
+  assert.match(getTransitCoverageNotice(expired) ?? '', /Saatler tahminidir/);
+  assert.match(getTransitCoverageNotice(expired, coverage) ?? '', /Saatler tahminidir/);
 });
 
 test('summarizes duration, walking, transfers and scheduled times for each alternative', () => {
