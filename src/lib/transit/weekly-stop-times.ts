@@ -15,7 +15,8 @@ const day = 1440 * minute;
 const clock = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Europe/Istanbul', year: 'numeric', month: '2-digit', day: '2-digit',
 });
-type Line = { stops: IETTDurakDetay[]; times: IETTPlanlananSefer[]; minutes: number };
+export type WeeklyLine = { stops: IETTDurakDetay[]; times: IETTPlanlananSefer[]; minutes: number };
+type Line = WeeklyLine;
 type ReadLine = (code: string) => Promise<Line | null>;
 
 let durations: { until: number; promise: Promise<Map<string, number>> } | undefined;
@@ -76,7 +77,25 @@ export function createLineReader(load: ReadLine) {
     return data;
   };
 }
-const readLine = createLineReader(loadLine);
+export const readWeeklyLine = createLineReader(loadLine);
+
+// Offsets in milliseconds, shared by the stop board and the journey planner.
+// GetHat supplies minutes for the whole line, not individual stop times.
+export function stopOffsets(stops: IETTDurakDetay[], minutes: number): number[] | null {
+  if (!Number.isFinite(minutes) || minutes <= 0 || minutes > 300) return null;
+  const distances = [0];
+  let total = 0;
+  for (const [index, current] of stops.entries()) {
+    if (current.SIRANO !== index + 1 || !(current.YKOORDINATI > 39 && current.YKOORDINATI < 43)
+      || !(current.XKOORDINATI > 27 && current.XKOORDINATI < 31)) return null;
+    if (index === 0) continue;
+    const prev = stops[index - 1];
+    total += haversineDistanceMeters([prev.YKOORDINATI, prev.XKOORDINATI], [current.YKOORDINATI, current.XKOORDINATI]);
+    distances.push(total);
+  }
+  if (!total) return null;
+  return distances.map((meters, i) => i ? Math.max(1, Math.round(minutes * meters / total)) * minute : 0);
+}
 
 type Platform = { direction: string; origin: string; offset: number };
 function platformFor(stops: IETTDurakDetay[], code: string, minutes: number): Platform | null {
@@ -87,42 +106,37 @@ function platformFor(stops: IETTDurakDetay[], code: string, minutes: number): Pl
   if (!origin || !direction) return null;
   // Like the CMS GTFS interpolation, weight the trip by distance along the
   // ordered stops. Never present this estimate as a vehicle observation.
-  let total = 0;
-  let atStop = 0;
-  for (const [index, current] of stops.entries()) {
-    if (current.SIRANO !== index + 1 || !(current.YKOORDINATI > 39 && current.YKOORDINATI < 43)
-      || !(current.XKOORDINATI > 27 && current.XKOORDINATI < 31)) return null;
-    if (index === 0) continue;
-    const prev = stops[index - 1];
-    total += haversineDistanceMeters([prev.YKOORDINATI, prev.XKOORDINATI], [current.YKOORDINATI, current.XKOORDINATI]);
-    if (index === i) atStop = total;
+  const offsets = stopOffsets(stops, minutes);
+  return offsets && { direction, origin, offset: offsets[i] };
+}
+
+export function weeklyStarts(line: Line, code: string, way: string, now: number) {
+  const midnight = Date.parse(clock.format(now) + 'T00:00:00+03:00');
+  const starts = new Set<number>();
+  for (const base of [midnight - day, midnight, midnight + day]) {
+    const weekday = new Date(base + 12 * 60 * minute).getUTCDay();
+    const kind = weekday === 0 ? 'P' : weekday === 6 ? 'C' : 'I';
+    for (const row of line.times) {
+      // Only the base path is verified by DurakDetay. A detour may skip this stop.
+      if (row.SHATKODU !== code || row.SYON !== way || row.SGUNTIPI !== kind
+        || row.SGUZERAH !== code + '_' + way + '_D0' || !/^(?:[0-3]\d|4[0-7]):[0-5]\d$/u.test(row.DT)) continue;
+      const [h, m] = row.DT.split(':').map(Number);
+      starts.add(base + (h * 60 + m) * minute);
+    }
   }
-  if (!total) return null;
-  return { direction, origin, offset: i === 0 ? 0 : Math.max(1, Math.round(minutes * atStop / total)) * minute };
+  return [...starts].sort((a, b) => a - b);
 }
 
 function departures(line: Line, code: string, stopCode: string, now: number, horizon: number, limit: number) {
-  const midnight = Date.parse(clock.format(now) + 'T00:00:00+03:00');
   const rows: NearbyDeparture[] = [];
   for (const way of ['G', 'D']) {
     // SOAP and GTFS do not use interchangeable direction letters.
     const path = line.stops.filter(s => s.HATKODU === code && s.YON === way).sort((a, b) => a.SIRANO - b.SIRANO);
     const platform = platformFor(path, stopCode, line.minutes);
     if (!platform) continue;
-    const starts = new Set<number>();
-    for (const base of [midnight - day, midnight, midnight + day]) {
-      const weekday = new Date(base + 12 * 60 * minute).getUTCDay();
-      const kind = weekday === 0 ? 'P' : weekday === 6 ? 'C' : 'I';
-      for (const row of line.times) {
-        // Only the base path is verified by DurakDetay. A detour may skip this stop.
-        if (row.SHATKODU !== code || row.SYON !== way || row.SGUNTIPI !== kind
-          || row.SGUZERAH !== code + '_' + way + '_D0' || !/^(?:[0-3]\d|4[0-7]):[0-5]\d$/u.test(row.DT)) continue;
-        const [h, m] = row.DT.split(':').map(Number);
-        const start = base + (h * 60 + m) * minute;
-        if (start + platform.offset >= now && start + platform.offset <= horizon) starts.add(start);
-      }
-    }
-    for (const start of [...starts].sort((a, b) => a - b).slice(0, limit)) {
+    const starts = weeklyStarts(line, code, way, now)
+      .filter(start => start + platform.offset >= now && start + platform.offset <= horizon);
+    for (const start of starts.slice(0, limit)) {
       rows.push({ lineCode: code, direction: platform.direction, source: 'scheduled',
         departureAt: new Date(start + platform.offset).toISOString(),
         ...(platform.offset && { plannedOrigin: { name: platform.origin, departureAt: new Date(start).toISOString() } }),
@@ -135,7 +149,7 @@ function departures(line: Line, code: string, stopCode: string, now: number, hor
 export async function weeklyStopBoard(
   { stop, distanceMeters }: NearbyStop, now: Date, horizon: Date, signal: AbortSignal,
   alerts: Promise<IettAlertsResult | null> | null, knownCodes: readonly string[] | undefined,
-  groupDirections: boolean, limit: number, read: ReadLine = readLine,
+  groupDirections: boolean, limit: number, read: ReadLine = readWeeklyLine,
 ): Promise<NearbyDeparturesStop> {
   const stopCode = stop.stopCode;
   const passing = knownCodes ?? (stopCode ? await getStaticLinesByStop(stopCode).then(

@@ -52,7 +52,8 @@ function changeRide(ride: Ride, choice: TransitAlightingOption, direction: Aligh
 }
 
 function attachJourneySteps(original: TransitItinerary, steps: TransitLeg[], keyPoints: TransitBoardingPoint[]): TransitItinerary {
-  const durationMinutes = steps.reduce((sum, step) => sum + step.durationMinutes, 0);
+  const durationMinutes = steps.reduce((sum, step) => sum + step.durationMinutes
+    + (step.kind === 'ride' ? step.iettTiming?.waitMinutes ?? 0 : 0), 0);
   const walkingMinutes = steps.reduce((sum, step) => sum + (step.kind === 'walk' ? step.durationMinutes : 0), 0);
   const transferCount = Math.max(0, steps.filter(({ kind }) => kind === 'ride').length - 1);
   return {

@@ -3,6 +3,7 @@ import { getTransitRouteFare } from '../../../../lib/transit/fare-route-sources.
 import { buildItinerary } from '../../../../lib/transit/itinerary.ts';
 import { compareItineraries } from '../../../../lib/transit/itinerary-ranking.ts';
 import { getServiceContext } from '../../../../lib/transit/service-calendar.ts';
+import type { TimingCandidate } from '../../../../lib/transit/iett-timing.ts';
 import { currentNetworkJoin } from '../../../../lib/iett-static/network-service.ts';
 import { networkGrid } from '../../../../lib/iett-static/network-join.ts';
 import { isNightDeparture, nightHorizonMs } from '../../../../lib/transit/night-time.ts';
@@ -50,6 +51,7 @@ interface RouteHandlerOptions {
   log?: (entry: object) => void;
   walkingRoute?: (query: ReturnType<typeof parseRouteRequest>, signal: AbortSignal) => Promise<TransitItinerary>;
   loadFareTariff?: () => Promise<{ table: IstanbulkartTariff; fallback: boolean }>;
+  timeBuses?: (options: TimingCandidate[], start: Date, request: Request) => Promise<TransitItinerary[]>;
 }
 
 export function createTransitRouteHandler({
@@ -60,6 +62,7 @@ export function createTransitRouteHandler({
   log = (entry) => { process.stdout.write(`${JSON.stringify(entry)}\n`); },
   walkingRoute,
   loadFareTariff,
+  timeBuses,
 }: RouteHandlerOptions = {}) {
   const limits: Partial<RouterLimits> = night
     ? { wallTimeMs: 24000, horizonSeconds: nightHorizonMs / 1000, maxBoardings: 2, maxBuckets: 10, ...overrides }
@@ -208,8 +211,7 @@ export function createTransitRouteHandler({
       }
       if (!journeys.length) return fail('NO_ROUTE');
 
-      const fareTariff = await fareRequest;
-      const itineraries: TransitItinerary[] = [];
+      const candidates: TimingCandidate[] = [];
       for (const journey of journeys.slice(0, maxAlternatives)) {
         checkTime();
         const itinerary = await buildItinerary(journey, snapshot, { now });
@@ -226,6 +228,20 @@ export function createTransitRouteHandler({
           itinerary.departureAt = new Date(journey[0].departureEpochMs).toISOString();
           itinerary.arrivalAt = new Date(journey[journey.length - 1].arrivalEpochMs).toISOString();
         }
+        const walks = journey.flatMap(leg => leg.kind === 'walk' ? [{
+          seconds: leg.walkingSeconds,
+          ...(leg.role === 'transfer' && { minimumTransfer: (leg.arrivalEpochMs - leg.departureEpochMs) / 1000 }),
+        }] : []);
+        candidates.push({ itinerary, walks });
+      }
+      // Reprice and rank only after every connection and transfer has been timed.
+      const base = candidates.map(c => c.itinerary);
+      const timed = timeBuses && expand
+        ? await timeBuses(candidates, query.departureAt, request).catch(() => base) : base;
+      checkTime();
+      const fareTariff = await fareRequest;
+      const itineraries: TransitItinerary[] = [];
+      for (const itinerary of timed) {
         const fare = getTransitRouteFare(itinerary, fareTariff?.table);
         if (fare && fareTariff) {
           const { checkedAt, sourceUrl } = fareTariff.table;

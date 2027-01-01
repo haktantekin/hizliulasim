@@ -84,6 +84,17 @@ test('posts the seven route contract fields without putting coordinates in the r
   assert.equal(init?.signal, signal);
 });
 
+test('keeps a valid IETT estimate but drops malformed or unobserved live times without losing the route', async (t) => {
+  const timing = { scheduledAt: input.departureAt.toISOString(), source: 'vehicle', waitMinutes: 4,
+    observedAt: '2026-11-10T06:59:50.000Z' };
+  const options = [timing, { ...timing, observedAt: undefined }, { ...timing, waitMinutes: -1 }];
+  const itineraries = options.map(iettTiming => ({ ...itinerary, steps: [{ ...itinerary.steps[0], iettTiming }] }));
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ ...payload, itineraries }));
+  const result = await requestTransitRoutes(input);
+  assert.deepEqual(result.itineraries.map(r => r.steps[0].kind === 'ride' && r.steps[0].iettTiming),
+    [timing, undefined, undefined]);
+});
+
 test('requests only fastest transit departures from the night endpoint and accepts midnight crossings', async (t) => {
   const result = { ...payload, itineraries: [nightTrip] };
   const fetchRoute = t.mock.method(globalThis, 'fetch', async () => Response.json(result));

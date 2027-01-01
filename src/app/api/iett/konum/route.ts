@@ -10,7 +10,7 @@ export const revalidate = 0;
 const getLiveVehicleLocations = createLiveVehicleHandler({
   verifySession: verifyLiveIettSession,
   getLocations: getHatOtoKonum,
-});
+}, true);
 
 export async function GET(request: Request) {
   return getLiveVehicleLocations(request);

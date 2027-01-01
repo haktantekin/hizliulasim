@@ -121,6 +121,27 @@ test('preflights adjacent stop grids and the first connection hour before routin
   assert.doesNotMatch(JSON.stringify(logs), /41\.000987|29\.021234|originLat|Başlangıç|hizliulasim|internal-assets/u);
 });
 
+test('retimes depart-now candidates before fare calculation and ranking, but not an arrive-by query', async (t) => {
+  fixtureStorage(t).publish('current', 'current_test', { schemaVersion: 2 });
+  const request = routeRequest();
+  let seen = 0;
+  const { get } = routeHandler({ now: () => new Date(String(params.departureAt)),
+    timeBuses: async ([{ itinerary, walks }], start, original) => {
+      if (original === request && start.getTime() === Date.parse(String(params.departureAt))
+        && walks.length === 2 && !itinerary.fare) seen++;
+      return [48, 31].map(durationMinutes => ({ ...itinerary, durationMinutes }));
+    } });
+  const result = await get(request);
+  assert.equal(result.status, 200);
+  const { itineraries } = await result.json();
+  assert.deepEqual(itineraries.map((i: TransitItinerary) => i.durationMinutes), [31, 48]);
+  assert.ok(itineraries.every((i: TransitItinerary) => i.fare));
+  assert.equal(seen, 1);
+  const by = await get(routeRequest(arriveBy('2026-11-10T07:30:00Z')));
+  assert.equal(by.status, 200);
+  assert.equal((await by.json()).itineraries.length, 1);
+});
+
 test('returns v2 provider coverage after preflighting the compact transfer graph', async (t) => {
   const storage = fixtureStorage(t);
   storage.publish('current', 'multimodal_test', { schemaVersion: 2 });

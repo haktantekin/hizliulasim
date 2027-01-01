@@ -991,7 +991,8 @@ function PlannerControls({
                   </button>
                 </div>
               </div>
-              {!detailsOpen && activeItinerary?.metadata.topologyReferenceDate && (
+              {!detailsOpen && activeItinerary && (activeItinerary.metadata.topologyReferenceDate
+                || activeItinerary.steps.some(s => s.kind === 'ride' && s.iettTiming)) && (
                 <p className="text-xs leading-relaxed text-gray-600 md:hidden">{getTransitCoverageNotice(activeItinerary)}</p>
               )}
               {routeFare && <div className="md:hidden"><TransitRouteFare fare={routeFare} showDetails={false} /></div>}

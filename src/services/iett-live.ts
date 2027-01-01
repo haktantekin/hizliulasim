@@ -92,7 +92,7 @@ export async function verifyLiveIettSession(token: string): Promise<LiveSessionS
   return status;
 }
 
-export function createLiveVehicleHandler(dependencies: LiveVehicleDependencies) {
+function createLocationReader(dependencies: Omit<LiveVehicleDependencies, 'verifySession'>) {
   const now = dependencies.now ?? Date.now;
   const liveCacheTtlMs = dependencies.liveCacheTtlMs ?? defaultLiveCacheTtlMs;
   const liveStaleTtlMs = dependencies.liveStaleTtlMs ?? defaultLiveStaleTtlMs;
@@ -150,6 +150,18 @@ export function createLiveVehicleHandler(dependencies: LiveVehicleDependencies) 
     }
   }
 
+  return loadLocations;
+}
+
+// Both signed-in map requests and the planner use the same in-flight requests,
+// freshness window and hourly upstream limit. This cache contains no sessions.
+export function sharedIettLocations(getLocations: LiveVehicleDependencies['getLocations']) {
+  const server = globalThis as typeof globalThis & { huIettFleetV1?: ReturnType<typeof createLocationReader> };
+  return server.huIettFleetV1 ??= createLocationReader({ getLocations });
+}
+
+export function createLiveVehicleHandler(dependencies: LiveVehicleDependencies, shared = false) {
+  const loadLocations = shared ? sharedIettLocations(dependencies.getLocations) : createLocationReader(dependencies);
   return async function getLiveVehicles(request: Request): Promise<Response> {
     const lineCode = normalizeIettStaticCode(new URL(request.url).searchParams.get('hatKodu') ?? '');
     if (lineCode === null) {
@@ -183,7 +195,7 @@ export function createLiveVehicleHandler(dependencies: LiveVehicleDependencies) 
       return response(entry.data, 200, {
         'X-IETT-Live-Cache': cacheStatus,
         'X-IETT-Live-Updated-At': new Date(entry.fetchedAt).toISOString(),
-        'X-IETT-Live-Refresh-Seconds': String(Math.round(liveCacheTtlMs / 1000)),
+        'X-IETT-Live-Refresh-Seconds': String(Math.round((entry.expiresAt - entry.fetchedAt) / 1000)),
         ...(cacheStatus === 'STALE' ? { Warning: '110 - "Response is stale"' } : {}),
       });
     } catch (error) {

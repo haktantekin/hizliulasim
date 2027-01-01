@@ -113,6 +113,14 @@ function hasAlightingOptions(value: unknown, { stops, board, alight, durationMin
   return previous === undefined || next === undefined || parseInstant(previous.arrivalAt) < parseInstant(next.arrivalAt);
 }
 
+function isIettTiming(value: unknown) {
+  return isRecord(value) && (value.scheduledAt === undefined || Number.isFinite(parseInstant(value.scheduledAt)))
+    && typeof value.waitMinutes === 'number' && Number.isSafeInteger(value.waitMinutes)
+    && value.waitMinutes >= 0 && value.waitMinutes <= 360
+    && ((value.source === 'schedule' && value.scheduledAt !== undefined && value.observedAt === undefined)
+      || (value.source === 'vehicle' && Number.isFinite(parseInstant(value.observedAt))));
+}
+
 function isStep(value: unknown): boolean {
   if (!isRecord(value)
     || !isNonnegativeNumber(value.durationMinutes) || !isNonnegativeNumber(value.distanceMeters)
@@ -231,6 +239,8 @@ async function fetchTransitRoutes(
       || !itinerary.steps.some((step) => step.kind === 'ride'))) throw new TransitRouteError('DATA_UNAVAILABLE');
     if (itinerary.fare !== undefined && !isRouteFare(itinerary.fare)) delete itinerary.fare;
     for (const step of itinerary.steps) {
+      if (step.kind === 'ride' && step.iettTiming !== undefined
+        && (step.mode !== 'bus' || !isIettTiming(step.iettTiming))) delete step.iettTiming;
       if (step.kind === 'ride' && step.alightingOptions !== undefined
         && !hasAlightingOptions(step.alightingOptions, step)) delete step.alightingOptions;
     }

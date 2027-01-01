@@ -246,6 +246,13 @@ export type TransitLeg = TransitLegDetails & (
       stops?: TransitStopReference[];
       alightingOptions?: { previous?: TransitAlightingOption; next?: TransitAlightingOption };
       estimatedDuration?: boolean;
+      /** Waiting at the platform, separate from time spent walking or riding. */
+      iettTiming?: {
+        waitMinutes: number;
+        scheduledAt?: string;
+        source: 'schedule' | 'vehicle';
+        observedAt?: string;
+      };
     }
 );
 

@@ -87,6 +87,16 @@ export function getTransitCoverageNotice(
   itinerary: TransitItinerary,
   coverage?: readonly Readonly<Omit<TransitProviderCoverage, 'modes'> & { modes: readonly RideMode[] }>[],
 ): string | null {
+  const rides = itinerary.steps.filter(step => step.kind === 'ride');
+  if (rides.length && rides.every(step => step.iettTiming)) {
+    const live = rides.filter(step => step.iettTiming?.source === 'vehicle').map(step => step.lineCode);
+    const wait = rides.reduce((total, step) => total + (step.iettTiming?.waitMinutes ?? 0), 0);
+    const source = [
+      ...(rides.some(step => step.iettTiming?.scheduledAt) ? ['Haftalık İETT tarifesi'] : []),
+      ...(live.length ? [`${[...new Set(live)].join(', ')} araç konumu`] : []),
+    ].join(' ve ');
+    return `${source} · ${wait ? wait + ' dk bekleme dahil. ' : ''}Varış saati tahminidir.`;
+  }
   if (itinerary.metadata.topologyReferenceDate) {
     return 'Güncel sefer takvimi doğrulanamadı. Son bilinen güzergâh kullanıldı. Saatler tahminidir.';
   }
@@ -141,7 +151,10 @@ export function buildTimelineItems(itinerary: TransitItinerary, showStopDetails 
         kind: 'board', mode: step.mode, stepIndex, lineCode: step.lineCode,
         stop: getStopLabel(step.board, showStopDetails && step.mode === 'bus'),
         vehicle: boardingVehicles[step.mode], action: 'durağında bin', time: step.departureTime,
-        stopCountLabel: `${step.stopCount} durak`,
+        stopCountLabel: [`${step.stopCount} durak`, ...(step.iettTiming ? [
+          step.iettTiming.source === 'vehicle' ? 'Canlı tahmin' : 'Planlı sefer',
+          step.iettTiming.waitMinutes ? `${step.iettTiming.waitMinutes} dk bekleme` : '1 dk’dan az bekleme',
+        ] : [])].join(' · '),
       },
       {
         kind: 'alight', mode: step.mode, stepIndex, stop: getStopLabel(step.alight, showStopDetails && step.mode === 'bus'),
