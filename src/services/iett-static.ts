@@ -16,6 +16,7 @@ export interface IettStaticMetadata {
   source: IettStaticDataSource;
   version: string | null;
   generatedAt: string | null;
+  networkCheckedAt?: string;
 }
 
 export interface IettStaticResult<T> {
@@ -66,6 +67,7 @@ function localResult<Resource, Data>(resource: LoadedIettStaticResource<Resource
       source: resource.usedFallback ? 'previous' : 'current',
       version: resource.version,
       generatedAt: resource.generatedAt,
+      ...(resource.networkCheckedAt && { networkCheckedAt: resource.networkCheckedAt }),
     },
   };
 }
@@ -265,5 +267,6 @@ export function iettStaticResponseHeaders(metadata: IettStaticMetadata): Record<
     'X-Hizliulasim-Data-Source': `iett-${metadata.source}`,
     ...(metadata.version === null ? {} : { 'X-Hizliulasim-Data-Version': metadata.version }),
     ...(metadata.generatedAt === null ? {} : { 'X-Hizliulasim-Data-Generated-At': metadata.generatedAt }),
+    ...(metadata.networkCheckedAt && { 'X-Hizliulasim-Network-Checked-At': metadata.networkCheckedAt }),
   };
 }

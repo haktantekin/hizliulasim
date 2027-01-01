@@ -4,6 +4,7 @@ export interface IettFreshness {
   source: IettFreshnessSource;
   version: string | null;
   generatedAt: string | null;
+  networkCheckedAt?: string;
 }
 
 export const scheduleDataLabel = 'Planlanan';
@@ -16,15 +17,22 @@ export function parseIettFreshnessHeaders(headers: Headers): IettFreshness | nul
   const generatedAt = headers.get('X-Hizliulasim-Data-Generated-At');
   if (generatedAt !== null && !Number.isFinite(Date.parse(generatedAt))) return null;
   if (version === null || generatedAt === null) return null;
-  return { source, version, generatedAt };
+  const checked = headers.get('X-Hizliulasim-Network-Checked-At');
+  return { source, version, generatedAt,
+    ...(source === 'current' && checked && Number.isFinite(Date.parse(checked)) && { networkCheckedAt: checked }) };
 }
 
 export function formatIettFreshness(freshness: IettFreshness | null): string | null {
   if (freshness === null) return null;
   if (freshness.generatedAt === null) return null;
-  const date = new Intl.DateTimeFormat('tr-TR', {
+  const formatter = new Intl.DateTimeFormat('tr-TR', {
     dateStyle: 'long', timeStyle: 'short', timeZone: 'Europe/Istanbul',
-  }).format(new Date(freshness.generatedAt));
+  });
+  const date = formatter.format(new Date(freshness.generatedAt));
+  if (freshness.source === 'current' && freshness.networkCheckedAt && Number.isFinite(Date.parse(freshness.networkCheckedAt))) {
+    const checked = formatter.format(new Date(freshness.networkCheckedAt));
+    return `İETT güzergâh ve durak kontrolü: ${checked} · Temel veri paketi: ${date}`;
+  }
   return freshness.source === 'previous'
     ? `Önceki doğrulanmış veri paketi: ${date}`
     : `Veri güncellemesi: ${date}`;

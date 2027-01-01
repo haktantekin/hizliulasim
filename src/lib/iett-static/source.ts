@@ -76,6 +76,7 @@ export interface LoadedIettStaticPackage {
 
 export interface LoadedIettStaticResource<T> {
   readonly data: T;
+  readonly networkCheckedAt?: string;
   readonly version: string;
   readonly generatedAt: string;
   readonly usedFallback: boolean;
@@ -409,9 +410,10 @@ async function withFallback<T>(operation: (snapshot: LoadedIettStaticPackage) =>
   return previous;
 }
 
-function resource<T>(snapshot: LoadedIettStaticPackage, data: T): LoadedIettStaticResource<T> {
+function resource<T>(snapshot: LoadedIettStaticPackage, data: T, networkCheckedAt?: string): LoadedIettStaticResource<T> {
   return Object.freeze({
     data,
+    ...(networkCheckedAt && { networkCheckedAt }),
     version: snapshot.version,
     generatedAt: snapshot.manifest.generatedAt,
     usedFallback: snapshot.usedFallback,
@@ -446,7 +448,10 @@ export async function loadIettStaticLine(code: string): Promise<LoadedIettStatic
   return withFallback(async (snapshot) => {
     await readDirectory(snapshot);
     const data = await readIettLineFromPackage(snapshot, code);
-    return data ? resource(snapshot, data) : null;
+    if (!data) return null;
+    const network = snapshot.network;
+    const checkedAt = network?.lines.has(data.line.SHATKODU) ? network.checkedAt : undefined;
+    return resource(snapshot, data, checkedAt);
   });
 }
 
@@ -458,14 +463,16 @@ async function loadStop(code: string, loadCurrent = readPackage): Promise<Loaded
       // A missing code is authoritative only for a healthy directory.
       await readDirectory(snapshot);
       const added = snapshot.network && networkStop(snapshot.network, code, null);
-      return added ? resource(snapshot, added) : null;
+      return added ? resource(snapshot, added, snapshot.network?.checkedAt) : null;
     }
     // Both files are pinned by the verified manifest. Require both to succeed
     // before exposing the stop, without waiting a second network round trip.
     const [, bytes] = await Promise.all([readDirectory(snapshot), readShard(snapshot, path)]);
     const data = parseShard(bytes, parseIettStaticStop);
     if (data.stop.SDPICARETNO !== code) throw new IettStaticSourceError('INVALID_SHARD');
-    return resource(snapshot, snapshot.network ? networkStop(snapshot.network, code, data)! : data);
+    const network = snapshot.network;
+    return resource(snapshot, network ? networkStop(network, code, data)! : data,
+      network?.stops.has(code) ? network.checkedAt : undefined);
   }, loadCurrent);
 }
 
