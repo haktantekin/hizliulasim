@@ -7,6 +7,8 @@ import groves from '../../app/harita/ortakoy/groves.json' with { type: 'json' };
 import { tileBytes } from '../../app/harita/ortakoy/tree-grid.ts';
 import { districts } from '../../app/harita/ortakoy/istanbul.ts';
 import { archiveRoot } from './istanbul-archive.ts';
+import { currentNetwork } from '../iett-static/network-service.ts';
+import type { IettNetwork } from '../iett-static/network.ts';
 
 function normal(text: string) {
   return text
@@ -90,13 +92,28 @@ export function rankPlaces(query: string, entries: Entry[]) {
   return predictions;
 }
 
+const currentEntries = new WeakMap<IettNetwork, { base: Entry[]; places: Entry[] }>();
+function withIettStops(base: Entry[]) {
+  const network = currentNetwork();
+  if (!network) return base;
+  const cached = currentEntries.get(network);
+  if (cached?.base === base) return cached.places;
+  const places = base.filter(item => !item.code || !network.stops.has(item.code));
+  for (const [code, s] of network.stops) {
+    places.push(entry([Math.round(s.XKOORDINATI * 1e5), Math.round(s.YKOORDINATI * 1e5),
+      'bus_stop', s.SDURAKADI, code]));
+  }
+  currentEntries.set(network, { base, places });
+  return places;
+}
+
 export async function searchIstanbul(query: string) {
   const root = archiveRoot();
   if (!root || query.trim().length < 2 || query.length > 100) return [];
   if (index?.root !== root) index = { root, value: readPlaces(root) };
   const current = index;
   try {
-    return rankPlaces(query, await current.value);
+    return rankPlaces(query, withIettStops(await current.value));
   } catch {
     if (index === current) index = undefined;
     return [];

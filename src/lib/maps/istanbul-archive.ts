@@ -1,6 +1,8 @@
 import { open, stat, readFile, type FileHandle } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { resolveLineLink, routeFileCode } from './iett-link.ts';
+import { currentNetwork } from '../iett-static/network-service.ts';
+import { mapBoard, mapPlans } from './iett-network.ts';
 import { join } from 'node:path';
 import groves from '../../app/harita/ortakoy/groves.json' with { type: 'json' };
 import { loadRoad } from '../../../scripts/harita/iett-roads.mjs';
@@ -22,6 +24,9 @@ export async function readIettLineLink(query: URLSearchParams) {
   const code = routeFileCode(query.get('hat')?.toUpperCase() ?? '');
   if (!root || !code) return;
   try {
+    const network = currentNetwork();
+    const plans = network && mapPlans(network, code);
+    if (plans) return resolveLineLink(query, plans);
     const file = join(root, 'iett', iettVersion, 'routes', code + '.json');
     return resolveLineLink(query, JSON.parse(await readFile(file, 'utf8')));
   } catch {
@@ -141,11 +146,12 @@ export async function mapResource(parts: string[], range: string | null) {
     if (parts[0] !== 'iett' || parts[1] !== iettVersion) return error(404);
     const dir = join(root, 'iett', iettVersion);
     const name = parts.at(-1)!;
+    const network = currentNetwork();
     if (parts.length === 4 && parts[2] === 'roads') {
       const match = /^([A-Z0-9-]{1,16})_[GD]_D0\.json$/.exec(name);
       if (!match) return error(404);
       const code = match[1] === '19V-1' ? '19V' : match[1];
-      if (!(await stat(join(dir, 'routes', code + '.json'))).isFile()) return error(404);
+      if (!network?.lines.has(code) && !(await stat(join(dir, 'routes', code + '.json'))).isFile()) return error(404);
       const data = await road(dir, name.slice(0, -5));
       return Response.json(data, {
         headers: { ...headers, 'Cache-Control': data ? 'private, max-age=900' : 'private, max-age=180' },
@@ -153,6 +159,21 @@ export async function mapResource(parts: string[], range: string | null) {
     }
     const plan = parts.length === 4 && parts[2] === 'routes' && /^[A-Z0-9-]{1,16}\.json$/.test(name);
     if (!plan && !(parts.length === 3 && /^\d{1,10}\.json$/.test(name))) return error(404);
+    if (network) {
+      const key = name.slice(0, -5);
+      const dynamic = { ...headers, 'Cache-Control': 'private, max-age=180' };
+      if (plan) {
+        const plans = mapPlans(network, key);
+        if (plans) return Response.json(plans, { headers: dynamic });
+      } else {
+        const original = await readFile(join(dir, name), 'utf8').catch(e => {
+          if (e.code !== 'ENOENT') throw e;
+          return '{}';
+        });
+        const board = mapBoard(network, key, JSON.parse(original));
+        return Object.keys(board).length ? Response.json(board, { headers: dynamic }) : error(404);
+      }
+    }
     return new Response(await readFile(join(dir, plan ? 'routes' : '', name), 'utf8'), {
       headers: { ...headers, 'Content-Type': 'application/json; charset=utf-8' },
     });

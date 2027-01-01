@@ -1,4 +1,6 @@
 import { readStopAsset } from '../transit/bundled-asset.ts';
+import { networkDirectory, networkLine, networkStop, type IettNetwork } from './network.ts';
+import { currentNetwork } from './network-service.ts';
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
 import { lstat, open, realpath } from 'node:fs/promises';
@@ -64,6 +66,7 @@ interface StaticStorage {
 }
 
 export interface LoadedIettStaticPackage {
+  readonly network?: IettNetwork;
   readonly pointer: Readonly<IettStaticPointer>;
   readonly manifest: IettStaticManifest;
   readonly version: string;
@@ -372,14 +375,16 @@ async function readPackage(storage: StaticStorage, name: PointerName): Promise<L
     manifest,
     version: pointer.version,
     usedFallback: name === 'previous',
+    network: manifest.schemaVersion === 3 && name === 'current' ? currentNetwork() : undefined,
     [storageSymbol]: storage,
   });
 }
 
 async function readDirectory(snapshot: LoadedIettStaticPackage): Promise<IettStaticDirectory> {
   const path = snapshot.manifest.indexes.directory;
-  return verifiedDirectory.read(shardKey(snapshot, path), async () =>
+  const directory = await verifiedDirectory.read(shardKey(snapshot, path), async () =>
     parseShard(await readShard(snapshot, path), parseIettStaticDirectory));
+  return snapshot.network ? networkDirectory(snapshot.network, directory) : directory;
 }
 
 async function attempt<T>(storage: StaticStorage, name: PointerName,
@@ -430,10 +435,10 @@ export async function readIettLineFromPackage(snapshot: LoadedIettStaticPackage,
   const normalized = normalizeIettStaticCode(code);
   if (normalized === null) return null;
   const path = snapshot.manifest.indexes.lines[normalized];
-  if (path === undefined) return null;
+  if (path === undefined) return snapshot.network ? networkLine(snapshot.network, normalized, null) : null;
   const data = parseShard(await readShard(snapshot, path), parseIettStaticLine);
   if (data.line.SHATKODU !== normalized) throw new IettStaticSourceError('INVALID_SHARD');
-  return data;
+  return snapshot.network ? networkLine(snapshot.network, normalized, data) : data;
 }
 
 export async function loadIettStaticLine(code: string): Promise<LoadedIettStaticResource<IettStaticLine> | null> {
@@ -452,14 +457,15 @@ async function loadStop(code: string, loadCurrent = readPackage): Promise<Loaded
     if (path === undefined) {
       // A missing code is authoritative only for a healthy directory.
       await readDirectory(snapshot);
-      return null;
+      const added = snapshot.network && networkStop(snapshot.network, code, null);
+      return added ? resource(snapshot, added) : null;
     }
     // Both files are pinned by the verified manifest. Require both to succeed
     // before exposing the stop, without waiting a second network round trip.
     const [, bytes] = await Promise.all([readDirectory(snapshot), readShard(snapshot, path)]);
     const data = parseShard(bytes, parseIettStaticStop);
     if (data.stop.SDPICARETNO !== code) throw new IettStaticSourceError('INVALID_SHARD');
-    return resource(snapshot, data);
+    return resource(snapshot, snapshot.network ? networkStop(snapshot.network, code, data)! : data);
   }, loadCurrent);
 }
 
@@ -471,12 +477,13 @@ export async function loadIettStaticStop(code: string) {
 // different stops, share one current manifest per worker for at most one minute.
 // API, live and directory callers outside these pages still check every pointer.
 export function createStopPageSource() {
-  let active: { scope: string; until: number; pending: Promise<LoadedIettStaticPackage> } | undefined;
+  let active: { scope: string; until: number; pending: Promise<LoadedIettStaticPackage>; network?: IettNetwork } | undefined;
 
   function current(storage: StaticStorage) {
-    if (active?.scope === storage.cacheScope && Date.now() < active.until) return active.pending;
+    const network = currentNetwork();
+    if (active?.scope === storage.cacheScope && network === active.network && Date.now() < active.until) return active.pending;
     const pending = readPackage(storage, 'current');
-    active = { scope: storage.cacheScope, until: Date.now() + 60_000, pending };
+    active = { scope: storage.cacheScope, until: Date.now() + 60_000, pending, network };
     pending.catch(() => { if (active?.pending === pending) active = undefined; });
     return pending;
   }

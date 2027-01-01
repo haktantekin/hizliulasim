@@ -4,6 +4,7 @@ import { getServiceContext, isServiceActive, serviceTimeToEpochMs, type ServiceD
 import { loadSnapshotTransferGraph, stopTimetableBucket, streamSnapshotConnections, TransitSnapshotError,
   type LoadedSnapshot } from './snapshot-source.ts';
 import { createTransferCandidateLoader, estimateWalk } from './spatial.ts';
+import { changedEdges } from '../iett-static/network-edges.ts';
 
 export interface RouterLimits {
   horizonSeconds: number;
@@ -93,6 +94,7 @@ type AlightingCandidate = { stopId: string; arrivalEpochMs: number };
 
 type RideSegment = SegmentTime & Vehicle & {
   kind: 'ride';
+  currentPath?: boolean;
   serviceDate: string;
   stopIds: string[];
   alightingOptions?: { previous?: AlightingCandidate; next?: AlightingCandidate };
@@ -1257,6 +1259,7 @@ interface TopologyEdge {
 }
 
 interface TransitTopology {
+  updated: ReadonlySet<string>;
   outgoing: ReadonlyMap<string, readonly TopologyEdge[]>;
   representatives: ReadonlyMap<string, TransitConnection>;
   transfers: ReadonlyMap<string, readonly TransitTransfer[]>;
@@ -1358,7 +1361,8 @@ function topologyStateKey(stopId: string, patternId: string | null, sequence: nu
 
 async function loadTransitTopology(snapshot: LoadedSnapshot, buckets: readonly Bucket[], checkTime: () => void,
   diagnostics: SnapshotRouterResult['diagnostics']): Promise<TransitTopology> {
-  const key = JSON.stringify([snapshot.pointer.manifestSha256, snapshot.routingPilot?.revision, ...buckets.map(({ path }) => path)]);
+  const key = JSON.stringify([snapshot.pointer.manifestSha256, snapshot.network?.revision,
+    snapshot.routingPilot?.revision, ...buckets.map(({ path }) => path)]);
   if (snapshot.manifest.schemaVersion === 2 || snapshot.routingPilot?.transfers.length) diagnostics.transferGraphLoaded = true;
   const cached = topologyCache.get(key);
   if (cached) return cached;
@@ -1375,6 +1379,9 @@ async function loadTransitTopology(snapshot: LoadedSnapshot, buckets: readonly B
       transfers.set(transfer.fromStopId, edges);
     }
     for (const edges of transfers.values()) edges.sort((first, second) => compareIds(first.toStopId, second.toStopId));
+    function edgeKey(connection: TransitConnection) {
+      return `${connection.patternId}\0${connection.stopSequence}\0${connection.arrivalStopSequence}\0${connection.toStopId}`;
+    }
     function addConnection(connection: TransitConnection) {
       const representative = representatives.get(connection.patternId);
       if (!representative || compareIds(connection.tripId, representative.tripId) < 0) {
@@ -1382,12 +1389,12 @@ async function loadTransitTopology(snapshot: LoadedSnapshot, buckets: readonly B
       }
       const durationSeconds = Math.max(1, connection.arrival - connection.departure);
       const edges = outgoing.get(connection.fromStopId) ?? new Map<string, TopologyEdge>();
-      const edgeKey = `${connection.patternId}\0${connection.stopSequence}\0${connection.arrivalStopSequence}\0${connection.toStopId}`;
-      const previous = edges.get(edgeKey);
+      const key = edgeKey(connection);
+      const previous = edges.get(key);
       const regularDropOff = connection.dropOffType === 0 && (previous?.regularDropOff ?? true);
       if (!previous || durationSeconds < previous.durationSeconds
         || (durationSeconds === previous.durationSeconds && compareIds(connection.tripId, previous.connection.tripId) < 0)) {
-        edges.set(edgeKey, { connection, durationSeconds, regularDropOff });
+        edges.set(key, { connection, durationSeconds, regularDropOff });
       } else {
         previous.regularDropOff = regularDropOff;
       }
@@ -1403,6 +1410,27 @@ async function loadTransitTopology(snapshot: LoadedSnapshot, buckets: readonly B
         addConnection(instance.connection);
       }
     }
+    const updated = new Set<string>();
+    if (snapshot.network) {
+      const patterns = new Map<string, TopologyEdge[]>();
+      for (const edges of outgoing.values()) for (const edge of edges.values()) {
+        if (!snapshot.network.paths.has(edge.connection.routeId)) continue;
+        const id = edge.connection.patternId;
+        const group = patterns.get(id) ?? [];
+        group.push(edge);
+        patterns.set(id, group);
+      }
+      for (const [id, edges] of patterns) {
+        checkTime();
+        const changes = changedEdges(edges, snapshot.network);
+        if (!changes) continue;
+        updated.add(id);
+        for (const { connection: c } of edges) {
+          outgoing.get(c.fromStopId)!.delete(edgeKey(c));
+        }
+        for (const connection of changes) addConnection(connection);
+      }
+    }
     for (const connection of snapshot.routingPilot?.connections ?? []) addConnection(connection);
     const sorted = new Map<string, readonly TopologyEdge[]>();
     for (const [stopId, edges] of outgoing) {
@@ -1412,7 +1440,7 @@ async function loadTransitTopology(snapshot: LoadedSnapshot, buckets: readonly B
         || first.connection.arrivalStopSequence - second.connection.arrivalStopSequence
         || compareIds(first.connection.toStopId, second.connection.toStopId)));
     }
-    return { outgoing: sorted, representatives, transfers };
+    return { outgoing: sorted, representatives, transfers, updated };
   })();
   topologyCache.set(key, loading);
   while (topologyCache.size > 2) topologyCache.delete(topologyCache.keys().next().value!);
@@ -1482,7 +1510,8 @@ function topologyJourney(destination: TopologyDestination, input: RouterQuery,
     const alightingOptions = adjacentTopologyAlighting(transitions, index, transition, topology, start);
     journey.push({
       kind: 'ride', serviceDate, tripId: vehicle.tripId, routeId: vehicle.routeId, serviceId: vehicle.serviceId,
-      patternId: edge.patternId, shapeId: vehicle.shapeId, directionId: vehicle.directionId, headsign: vehicle.headsign,
+      patternId: edge.patternId, shapeId: vehicle.shapeId, directionId: vehicle.directionId,
+      ...(topology.updated.has(edge.patternId) ? { currentPath: true, headsign: edge.headsign } : { headsign: vehicle.headsign }),
       fromStopId: edge.fromStopId, toStopId: edge.toStopId, stopIds: [edge.fromStopId, edge.toStopId],
       stopSequence: edge.stopSequence, arrivalStopSequence: edge.arrivalStopSequence,
       durationSecondsEstimated: edge.durationSecondsEstimated,

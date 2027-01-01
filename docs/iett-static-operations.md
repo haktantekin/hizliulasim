@@ -1,6 +1,16 @@
 # İETT static bus data operations
 
-The public bus catalogue uses a separate immutable package for lines, stops, planned departures, and route geometry. WordPress builds it after the verified transit package is published. Public reads use only `current.json` or the complete `previous.json` package; they never call an İETT runtime fallback.
+WordPress builds the immutable base package after each verified transit publication. The long-running Next.js server overlays current active Istanbul routes and stops on the current schema 3 catalogue. It leaves planned departures and the previous recovery package untouched.
+
+## Independent İstanbul route refresh
+
+In production, Next.js instrumentation starts one background job per server process when `IETT_STATIC_BASE_URL` is configured. At startup and every 30 minutes it checks the last successful refresh. At six hours it downloads the İETT GetHat and DurakDetay_GYY_wYonAdi bulk lists. Page requests never start these downloads. Set `IETT_NETWORK_SYNC=off` and restart to use the base package alone.
+
+The update checks active codes, direction sequences, coordinates and overall coverage before replacing the in-memory index. A partial or failed refresh retains the last accepted version and retries on the next check. The server writes a compressed recovery copy by atomic rename in `.next/cache/hu-iett/`. A clean release without that cache serves the base catalogue until validation completes. Check `/api/iett/network-status` for the UTC check time, coverage and availability of the identifier tables.
+
+Line pages, stop pages, the route map and station search share the new stop order and passing-line index. Split rings and 19V hospital patterns retain their dedicated map plans. Road data is matched separately. A changed segment without a verified road uses the ordered stop coordinates as approximate geometry.
+
+The daytime depart-now planner joins ordinary D0 directions to the verified transit package using the route and stop ID tables from İBB. Their checksums must match the active manifest. Only continuous runs with ordered common anchors are replaced. New intervals share the existing estimated travel time. Missing or ambiguous joins keep the original graph. This job never extends calendar dates, creates scheduled departures or changes night and arrive-by results.
 
 ## Data boundary
 

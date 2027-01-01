@@ -4,16 +4,19 @@ import { notFound } from 'next/navigation';
 import { officialStopGuide } from '@/lib/busDirectory';
 import { alternativeForLine } from '@/lib/istanbulLineAlternatives';
 import { createStopPageSource, IettStaticSourceError } from '@/lib/iett-static/source';
+import { networkRevision } from '@/lib/iett-static/network-service';
 import { officialLineGuide, readLinePage, readStopPage, routeCode, stopCode } from './iett-page-data';
 
 // Cache only validated public data. Never turn a transient package failure into a cached 404.
-export const lineSnapshot = unstable_cache((code: string) => readLinePage(code), ['iett-line-page-v2'], { revalidate: 300 });
+type RevisionKey = [code: string, revision: string];
+const cachedLine = unstable_cache(([code]: RevisionKey) => readLinePage(code), ['iett-line-page-v2'], { revalidate: 300 });
+export const lineSnapshot = (code: string) => cachedLine([code, networkRevision()]);
 // Only the published stop and line directory is shared. Live departures and alerts have their own lifetimes.
 const pageSource = createStopPageSource();
 export const loadStopPagePackage = pageSource.loadPackage;
 class StopMissingFromSnapshot extends Error {}
 
-const stopSnapshot = unstable_cache(async (code: string) => {
+const stopSnapshot = unstable_cache(async ([code]: RevisionKey) => {
   const data = await readStopPage(code, pageSource);
   // A new package can restore this stop before the positive cache TTL expires.
   if (data === null) throw new StopMissingFromSnapshot();
@@ -38,7 +41,7 @@ export const linePage = detail(routeCode, async (code) => {
   // Leave unknown codes as null (404). A verified guide can render without a timetable.
   return data === null && (officialLineGuide(code) || alternativeForLine(code)) ? undefined : data;
 });
-export const stopPage = detail(stopCode, (code) => stopSnapshot(code).catch((error: unknown) => {
+export const stopPage = detail(stopCode, (code) => stopSnapshot([code, networkRevision()]).catch((error: unknown) => {
   if (error instanceof StopMissingFromSnapshot) return officialStopGuide(code) ? undefined : null;
   throw error;
 }));

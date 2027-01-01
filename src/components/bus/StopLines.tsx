@@ -3,6 +3,7 @@ import { unstable_cache } from 'next/cache';
 import { after } from 'next/server';
 import { readIettLineFromPackage } from '@/lib/iett-static/source';
 import { loadStopPagePackage } from './iett-page-cache';
+import { networkRevision } from '@/lib/iett-static/network-service';
 import { iettHospitalVariantParentCode } from '@/lib/iett-route-variant-codes';
 import { iett19vPatterns } from './bus-route-variants';
 import { describeStopLine, stopLineKey, summarizeLine, type PassingLine } from './stop-line-info';
@@ -31,7 +32,7 @@ export const getStopDirections = cache(async (data: StopPageData) => {
     const line = await readIettLineFromPackage(snapshot, code);
     if (!line) throw new Error('Line is unavailable');
     return summarizeLine(code, line.stops, line.schedules);
-  }, ['stop-line-summary-v1', version], { revalidate: 3600 });
+  }, ['stop-line-summary-v1', version, networkRevision()], { revalidate: 3600 });
 
   const work = Promise.all(codes.map(async code => {
     const summary = await read(code).catch(() => null);

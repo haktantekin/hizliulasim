@@ -3,6 +3,8 @@ import { getTransitRouteFare } from '../../../../lib/transit/fare-route-sources.
 import { buildItinerary } from '../../../../lib/transit/itinerary.ts';
 import { compareItineraries } from '../../../../lib/transit/itinerary-ranking.ts';
 import { getServiceContext } from '../../../../lib/transit/service-calendar.ts';
+import { currentNetworkJoin } from '../../../../lib/iett-static/network-service.ts';
+import { networkGrid } from '../../../../lib/iett-static/network-join.ts';
 import { isNightDeparture, nightHorizonMs } from '../../../../lib/transit/night-time.ts';
 import { DEFAULT_ROUTER_LIMITS, getAllowedTransitModes, getArriveByConnectionPaths, getTopologyConnectionPaths,
   getStartupConnectionPaths, routeTransitSnapshot, routeTransitArriveBy, routeTransitTopology, type RouterLimits, type StopWalk } from '../../../../lib/transit/router.ts';
@@ -147,8 +149,11 @@ export function createTransitRouteHandler({
         scheduledRouteReads: arriveBy || night,
         parallelPreflight: night,
         onFallback: (reason) => { fallbackReason = reason; } });
-      const snapshot = night || arrivalAt || query.travelMode === 'bus' ? baseSnapshot
+      const pinned = night || arrivalAt || query.travelMode === 'bus' ? baseSnapshot
         : await loadSnapshotWithRoutingPilot(baseSnapshot, query.departureAt);
+      const network = !night && !arrivalAt && !pinned.usedFallback && query.travelMode !== 'metro'
+        && query.travelMode !== 'minibus' ? currentNetworkJoin(pinned.manifest) : undefined;
+      const snapshot = network ? { ...pinned, network } : pinned;
       version = snapshot.version;
       const context = getServiceContext(query.departureAt, snapshot.manifest);
       const estimatedNetwork = !night && !arrivalAt && context.serviceDate > snapshot.manifest.serviceDateRange.end;
@@ -159,7 +164,8 @@ export function createTransitRouteHandler({
       }
 
       checkTime();
-      const grid = await loadNearbyStopGrid(snapshot, points, checkTime);
+      const baseGrid = await loadNearbyStopGrid(snapshot, points, checkTime);
+      const grid = network ? networkGrid(baseGrid, network, points) : baseGrid;
       checkTime();
       function candidateWalks(point: Coordinate): StopWalk[] {
         if (!snapshot.routingPilot) return findNearbyStops(point, grid, {}).map(stopWalk);

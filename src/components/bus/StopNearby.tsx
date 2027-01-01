@@ -4,6 +4,7 @@ import { unstable_cache } from 'next/cache';
 import { Bus, ChevronRight, MapPin, TrainFront } from 'lucide-react';
 import { readIettLineFromPackage } from '@/lib/iett-static/source';
 import { loadStopPagePackage } from './iett-page-cache';
+import { networkRevision } from '@/lib/iett-static/network-service';
 import { coordinatesInRouteSearchArea } from '@/lib/transit/route-search-area';
 import { loadGuidePoints } from '@/services/guide-points-cache';
 import { getMetroSnapshot } from '@/services/metro';
@@ -12,27 +13,27 @@ import { buildNearbyBusIndex, nearbyStopDetails } from './stop-nearby';
 
 // Share compact coordinates across cold server instances. Only the nearest
 // results are rendered, and the full index stays on the server.
-const loadRows = unstable_cache(async () => {
+const loadRows = unstable_cache(async (revision: string) => {
   const snapshot = await loadStopPagePackage();
   const line = await readIettLineFromPackage(snapshot, '34G').catch(() => null);
   return {
-    codes: line?.stops.map(row => row.DURAKKODU) ?? [],
+    revision, codes: line?.stops.map(row => row.DURAKKODU) ?? [],
     stops: snapshot.directory.stops.map(row =>
       [row.SDPICARETNO, row.SDURAKADI, row.YKOORDINATI, row.XKOORDINATI] as const),
   };
 }, ['nearby-iett-stop-rows-v1'], { revalidate: 300 });
 
 async function buildIndex() {
-  const { codes, stops } = await loadRows();
+  const { codes, stops } = await loadRows(networkRevision());
   return buildNearbyBusIndex(stops.map(([SDPICARETNO, SDURAKADI, YKOORDINATI, XKOORDINATI]) =>
     ({ SDPICARETNO, SDURAKADI, YKOORDINATI, XKOORDINATI })), new Set(codes));
 }
 
-let index: { until: number; pending: ReturnType<typeof buildIndex> } | undefined;
+let index: { revision: string; until: number; pending: ReturnType<typeof buildIndex> } | undefined;
 function busIndex() {
-  if (!index || index.until <= Date.now()) {
+  if (!index || index.revision !== networkRevision() || index.until <= Date.now()) {
     const pending = buildIndex();
-    index = { until: Date.now() + 300_000, pending };
+    index = { revision: networkRevision(), until: Date.now() + 300_000, pending };
     pending.catch(() => { if (index?.pending === pending) index = undefined; });
   }
   return index.pending;

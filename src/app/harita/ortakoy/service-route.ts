@@ -8,7 +8,7 @@ import { getIettLiveVehicleDirection } from '../../../lib/iett-live-direction.ts
 import { inCorridor, readVehicles } from './vehicles.ts';
 
 export type Selection = BoardLine & { code: string; name: string; href: string };
-export type Plan = BoardLine & { stops: Stop[] };
+export type Plan = BoardLine & { stops: Stop[]; current?: boolean };
 type Road = { path: Point[]; stops: Omit<Stop, 'code'>[] };
 export type ServiceRoute = Plan & { path: Point[]; anchor: number; roadId?: string; opposite: Set<string> };
 const distance = ([x, y]: Point, [a, b]: Point) => Math.hypot((x - a) * 84000, (y - b) * 111000);
@@ -62,7 +62,7 @@ export function matchRoad(plan: ServiceRoute, road: Road, roadId: string, fromDe
     anchor = -1;
   // A line detail link must keep the published stop numbers and platform codes.
   // The road service can omit scheduled calls or add unnumbered waypoints.
-  const scheduled = fromDetail ? plan.stops.slice() : null;
+  const scheduled = fromDetail || plan.current ? plan.stops.slice() : null;
   const stops: Stop[] = [];
   for (const [j, item] of road.stops.entries()) {
     if (!valid(item.point) || !item.name) return null;

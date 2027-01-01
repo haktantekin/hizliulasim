@@ -254,7 +254,7 @@ export async function getDurakDetay(hatKodu: string, timeoutMs?: number): Promis
       },
       body,
       signal: controller.signal,
-      next: { revalidate: 3600 }, // 1 hour cache - stops rarely change
+      ...(hatKodu ? { next: { revalidate: 3600 } } : { cache: 'no-store' as const }),
     });
 
     if (!response.ok) {
@@ -262,6 +262,9 @@ export async function getDurakDetay(hatKodu: string, timeoutMs?: number): Promis
     }
 
     const xml = await response.text();
+    if (!hatKodu && !xml.includes('</DurakDetay_GYY_wYonAdiResponse>')) {
+      throw new Error('Incomplete IETT route response');
+    }
     return parseDurakDetayXml(xml);
   } finally {
     clearTimeout(timer);

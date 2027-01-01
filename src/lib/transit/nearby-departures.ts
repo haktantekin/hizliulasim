@@ -10,6 +10,8 @@ import type { NearbyCancellation, NearbyDeparture, NearbyDeparturesResponse } fr
 import { streamScheduledStopDepartures } from './router.ts';
 import { getServiceContext } from './service-calendar.ts';
 import { weeklyStopBoard } from './weekly-stop-times.ts';
+import { currentNetworkJoin } from '../iett-static/network-service.ts';
+import { networkGrid } from '../iett-static/network-join.ts';
 import { loadActiveSnapshotWithPreflight, loadSnapshotShard, TransitSnapshotError, type LoadedSnapshot } from './snapshot-source.ts';
 import { findNearbyDepartureStops, getNearbyStopGridPaths, loadNearbyStopGrid } from './spatial.ts';
 
@@ -98,7 +100,9 @@ export async function getNearbyDepartures(point: Coordinate, now: Date, signal: 
   const context = getServiceContext(now, snapshot.manifest);
   const expired = context.serviceDate > snapshot.manifest.serviceDateRange.end;
   if (!context.serviceDays.length && !expired) throw new TransitSnapshotError('DATA_UNAVAILABLE');
-  const grid = await loadNearbyStopGrid(snapshot, [point], checkTime);
+  const base = await loadNearbyStopGrid(snapshot, [point], checkTime);
+  const network = expired && !snapshot.usedFallback ? currentNetworkJoin(snapshot.manifest) : undefined;
+  const grid = network ? networkGrid(base, network, [point]) : base;
   const nearby = findNearbyDepartureStops(point, grid, snapshot.manifest.schemaVersion, stopCode);
   if (!nearby.length) return { stops: [] };
   onStage?.('schedule');

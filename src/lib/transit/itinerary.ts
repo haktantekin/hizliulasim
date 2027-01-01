@@ -236,7 +236,9 @@ async function loadJourneyAssets(journey: JourneySegment[], rides: Ride[], snaps
     const id = alightingOptions?.next?.stopId;
     return id !== undefined && !stopIds.has(id) && Object.hasOwn(indexes.stops, id) ? [id] : [];
   }));
-  const requests = { stops: new Set([...stopIds, ...neighborIds]), routes: rides.map(({ routeId }) => routeId),
+  const currentStops = snapshot.network?.stops;
+  const indexedStops = [...stopIds].filter(id => !currentStops?.has(id) || Object.hasOwn(indexes.stops, id));
+  const requests = { stops: new Set([...indexedStops, ...neighborIds]), routes: rides.map(({ routeId }) => routeId),
     patterns: rides.map(({ patternId }) => patternId), shapes: rides.map(({ shapeId }) => shapeId) };
   const expected = expectedRecordCounts(indexes, requests);
   const read = (path: string) => loadSnapshotShard<unknown>(snapshot, path);
@@ -262,7 +264,7 @@ async function loadJourneyAssets(journey: JourneySegment[], rides: Ride[], snaps
   }
 
   const [stops, routes, patterns, shapes, links, neighbors] = await Promise.all([
-    loadIndexed(stopIds, indexes.stops, expected, readStopGrid),
+    loadIndexed(indexedStops, indexes.stops, expected, readStopGrid),
     loadIndexed(requests.routes, indexes.routes, expected, async (path) => {
       const route = await read(path);
       if (!isRoute(route) || !hasPath(indexes.routes, route.routeId, path)
@@ -305,6 +307,23 @@ async function loadJourneyAssets(journey: JourneySegment[], rides: Ride[], snaps
     })),
   ]);
   for (const stop of neighbors) if (stop) stops.set(stop.stopId, stop);
+  if (currentStops) {
+    for (const ride of rides) {
+      const id = ride.alightingOptions?.next?.stopId;
+      if (id && currentStops.has(id)) stops.set(id, currentStops.get(id)!);
+    }
+    for (const id of [...stopIds, ...neighborIds]) {
+      const current = currentStops.get(id);
+      if (current) stops.set(id, current);
+    }
+    for (const ride of rides) {
+      if (!ride.currentPath) continue;
+      const path = snapshot.network?.paths.get(ride.routeId);
+      const pattern = getRequired(patterns, ride.patternId);
+      if (!path || path.direction !== pattern.directionId) return invalidShard();
+      patterns.set(ride.patternId, { ...pattern, stopIds: path.ids });
+    }
+  }
   for (const [sourceId, shapeId] of Object.entries(indexes.sourceShapes)) {
     const shape = shapes.get(shapeId);
     if (shape && shape.sourceShapeId !== sourceId) return invalidShard();
@@ -484,7 +503,7 @@ export function mergeLegGeometry(segments: JourneySegment[], { stops, shapes }: 
     }
     const relevantStops = segment.stopIds.map((id) => stopCoordinate(getRequired(stops, id)));
     const shape = shapes.get(segment.shapeId);
-    if (shape?.geometryQuality === 'exact' && shape.points.length <= maxExactShapePoints) {
+    if (!segment.currentPath && shape?.geometryQuality === 'exact' && shape.points.length <= maxExactShapePoints) {
       const projectionChecks = (shape.points.length - 1) * relevantStops.length;
       if (projectionChecks <= remainingProjectionChecks) {
         remainingProjectionChecks -= projectionChecks;

@@ -104,6 +104,7 @@ interface SnapshotPreflightOptions extends SnapshotReadOptions {
 }
 
 export interface LoadedSnapshot {
+  readonly network?: import('../iett-static/network-join.ts').NetworkJoin;
   readonly pointer: Readonly<TransitSnapshotPointer>;
   readonly manifest: TransitManifest;
   readonly version: string;
