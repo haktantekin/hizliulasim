@@ -2,6 +2,9 @@ import type { Coordinate, TransitBoardingPoint, TransitItinerary, TransitLeg, Tr
 import { getCanonicalStopHref, getModePresentation } from './presentation.ts';
 import type { PlannerLocation } from './share-url.ts';
 import type { WalkingTurn } from '../maps/road.ts';
+import { coloredWalk, slopeBands, type WalkProfiles } from './walk-elevation.ts';
+import type { WarningLayer } from './walk-access.ts';
+import { sidewalkGapColor } from './mobility.ts';
 
 type MarkerRole = TransitBoardingPoint['role'];
 
@@ -12,6 +15,14 @@ export interface TransitMapSegment {
   dashed: boolean;
   dotted?: boolean;
   highlighted: boolean;
+  slopes?: { coordinates: Coordinate[]; color: string }[];
+}
+
+// Only the renderers need individual colour runs. Keep a single logical leg
+// for camera framing, landmark selection and navigation.
+export function paintedSegments(model: TransitMapModel) {
+  return model.segments.flatMap(({ slopes, ...segment }) =>
+    slopes?.length ? slopes.map(run => ({ ...segment, ...run })) : [segment]);
 }
 
 export interface TransitMapPoint {
@@ -32,6 +43,7 @@ export interface TransitMapMarker {
 }
 
 export interface TransitMapModel {
+  warnings?: WarningLayer;
   segments: TransitMapSegment[];
   markers: TransitMapMarker[];
   bounds: [southWest: Coordinate, northEast: Coordinate] | null;
@@ -156,7 +168,7 @@ export function buildWalkingEndpointMapModel(origin: PlannerLocation, destinatio
   };
 }
 
-export function buildTransitMapModel(itinerary: TransitItinerary, selectedStep: number | null = null, turn?: WalkingTurn): TransitMapModel {
+export function buildTransitMapModel(itinerary: TransitItinerary, selectedStep: number | null = null, turn?: WalkingTurn, profiles?: WalkProfiles, warnings?: WarningLayer): TransitMapModel {
   const segments: TransitMapSegment[] = itinerary.steps.map(({ mode, geometry, geometryQuality }, index) => ({
     mode,
     coordinates: geometry,
@@ -169,6 +181,26 @@ export function buildTransitMapModel(itinerary: TransitItinerary, selectedStep: 
   const endpoints = selectedStep === null ? [] : stepEndpoints(itinerary.steps[selectedStep]);
   const markers = buildMarkers(itinerary, endpoints);
   let focusedBounds = activeSegment ? getBounds([activeSegment], endpoints) : null;
+  function paint(segment: TransitMapSegment, line = segment.coordinates, start = 0, end = line.length - 1) {
+    const profile = segment.dotted && profiles?.get(line);
+    const leg = itinerary.steps[segments.indexOf(segment)];
+    const gaps = leg?.kind === 'walk' && leg.mobility?.sidewalkGaps;
+    if (gaps && gaps.length) {
+      const normal = (a: number, b: number) => a === b ? [] : profile ? coloredWalk(line, profile, a, b)
+        : [{ coordinates: line.slice(a, b + 1), color: segment.color }];
+      segment.slopes = gaps.flatMap((gap, i) => [
+        ...normal(i ? gaps[i - 1].end : 0, gap.start),
+        // A missing sidewalk record must not paint over an estimated steep section.
+        ...(profile && leg.kind === 'walk' && leg.mobility?.steepMeters
+          ? normal(gap.start, gap.end).map(run => run.color === slopeBands[3].color
+            ? run : { ...run, color: sidewalkGapColor })
+          : [{ coordinates: line.slice(gap.start, gap.end + 1), color: sidewalkGapColor }]),
+      ]);
+      segment.slopes.push(...normal(gaps[gaps.length - 1].end, end));
+    } else if (profile) segment.slopes = coloredWalk(line, profile, start, end);
+    return segment;
+  }
+  for (const segment of segments) if (segment !== activeSegment) paint(segment);
   if (selectedStep !== null && activeSegment?.dotted && turn && turn.start >= 0 && turn.end > turn.start && turn.end < activeSegment.coordinates.length) {
     const line = activeSegment.coordinates;
     // A one-metre departure can disappear under the pin. Show the exit direction too.
@@ -179,15 +211,20 @@ export function buildTransitMapModel(itinerary: TransitItinerary, selectedStep: 
     const after = line.slice(end);
     const parts: TransitMapSegment[] = [];
     if (before.length > 1) parts.push({ ...activeSegment, coordinates: before, color: '#788599', highlighted: false });
-    if (after.length > 1) parts.push({ ...activeSegment, coordinates: after, highlighted: false });
-    const current = { ...activeSegment, coordinates, highlighted: true };
+    if (after.length > 1) parts.push(paint({ ...activeSegment, coordinates: after, highlighted: false }, line, end));
+    const current = paint({ ...activeSegment, coordinates, highlighted: true }, line, turn.start, end);
     segments.splice(selectedStep, 1, ...parts, current);
     // For short walks show the stop as well as the current street.
     if (itinerary.steps[selectedStep].distanceMeters > 200) {
       focusedBounds = getBounds([current], []);
     }
+  } else if (activeSegment) paint(activeSegment);
+  if (warnings?.selected) {
+    const [lat, lng] = warnings.selected.coordinate;
+    focusedBounds = [[lat - 0.00034, lng - 0.00044], [lat + 0.00034, lng + 0.00044]];
   }
   return {
+    ...(warnings && {warnings}),
     segments,
     markers,
     bounds: focusedBounds ?? getBounds(segments, markers.map(({ coordinate }) => coordinate)),

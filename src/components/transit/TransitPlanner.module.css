@@ -59,6 +59,10 @@
     max-height: min(60dvh, 32rem);
   }
 
+  .results[data-expanded="false"]:has([data-elevation-open="true"], [data-access-open="true"]) {
+    max-height: min(54dvh, 22rem);
+  }
+
   .singleResult[data-route-visible="true"] {
     max-height: min(48dvh, 26rem);
   }
@@ -93,5 +97,13 @@
 
   .withJourneyStart {
     grid-template-rows: auto minmax(0, 1fr);
+  }
+}
+
+@media (min-width: 48rem) and (max-height: 50rem) {
+  .withJourneyStart:has([data-elevation-open], [data-access-open]) {
+    display: block;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
   }
 }

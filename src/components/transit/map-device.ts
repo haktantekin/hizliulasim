@@ -1,5 +1,11 @@
 import { appStores, mobileDownloadPath, mobilePlatform } from '../../lib/mobileDownload.ts';
 
+// The first choice is the initial basemap in both browsers and app WebViews.
+export const plannerMaps = [
+  { label: 'Google Maps', google: true },
+  { label: 'Hızlı Ulaşım 3B', google: false },
+] as const;
+
 // A generic Android "wv" token can also mean a link opened inside a social app.
 export function isPlannerApp(userAgent: string) {
   return /\bHizliUlasim(?:Android|iOS)?\/\d/i.test(userAgent);
@@ -11,8 +17,8 @@ export function mapDownload(browser: Pick<Navigator, 'userAgent' | 'maxTouchPoin
   // The native iOS planner doesn't embed this map yet.
   if (platform === 'ios') return null;
   return platform === 'android'
-    ? { href: mobileDownloadPath, label: '3B harita için uygulamayı indir' }
-    : { href: appStores.android.url, label: '3B harita için Android uygulamasını indir' };
+    ? { href: mobileDownloadPath, label: '3B haritayı uygulamada da kullan' }
+    : { href: appStores.android.url, label: '3B haritayı Android uygulamasında da kullan' };
 }
 
 // This is a coarse browser hint, not a hardware inventory. Never persist it.

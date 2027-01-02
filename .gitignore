@@ -157,3 +157,10 @@ skills-lock.json
 !src/services/cms-post.test.ts
 !src/services/cms-session.test.ts
 !src/app/api/traffic/traffic.test.ts
+!src/app/api/transit/walk-reports/route.test.ts
+!src/lib/transit/walk-decisions.test.ts
+!src/lib/transit/mobility-network.test.ts
+!src/lib/transit/walk-access.test.ts
+!src/lib/transit/walk-elevation.test.ts
+!src/app/api/transit/route/mobility.test.ts
+!wordpress/plugins/hizliulasim-walk-reports/README.md

@@ -40,6 +40,54 @@
   height: 24px;
   box-shadow: 0 0 0 3px #224e94;
 }
+
+/* Shared by the 3D renderer and the Google overlay. Both anchor the tip. */
+.hu-directions button.hu-walk-pin,
+.gm-style button.hu-walk-pin {
+  width: 30px;
+  height: 30px;
+  margin: 0;
+  padding: 0;
+  border: 2px solid white;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  background: var(--pin-color);
+  color: white;
+  box-shadow: 0 2px 5px #15294e66;
+  z-index: 1;
+}
+button.hu-walk-pin::after {
+  content: '';
+  position: absolute;
+  left: calc(50% - 1px);
+  top: 50%;
+  width: 2px;
+  height: var(--tail, 0px);
+  transform-origin: top;
+  transform: rotate(var(--angle)) translateY(14px);
+  background: var(--pin-color);
+  box-shadow: 0 0 0 1px white;
+  border-radius: 3px;
+  pointer-events: none;
+}
+.hu-walk-pin svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: white;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.hu-directions button.hu-walk-pin[aria-pressed='true'],
+.gm-style button.hu-walk-pin[aria-pressed='true'],
+button.hu-walk-pin:focus-visible {
+  z-index: 2;
+  outline: 3px solid #163a65;
+  outline-offset: 1px;
+}
 .hu-directions .hu-guide {
   font-size: 14px;
   font-weight: 650;

@@ -1,5 +1,5 @@
 import type { FeatureCollection, LineString } from 'geojson';
-import type { TransitMapModel } from '@/lib/transit/map-model';
+import { paintedSegments, type TransitMapModel } from '@/lib/transit/map-model';
 import { getTransitPathStyle } from '@/lib/transit/map-style';
 
 type RouteProperties = {
@@ -19,7 +19,7 @@ export function longitudeLatitude([latitude, longitude]: readonly [number, numbe
 export function routeFeatures(
   model: TransitMapModel | null,
 ): FeatureCollection<LineString, RouteProperties> {
-  const segments = model?.segments ?? [];
+  const segments = model ? paintedSegments(model) : [];
   const hasActiveSegment = segments.some(({ highlighted }) => highlighted);
   return {
     type: 'FeatureCollection',

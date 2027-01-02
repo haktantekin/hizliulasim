@@ -69,6 +69,19 @@ Her senaryoda `Tümü`, Yürüme, Otobüs, Metro, Vapur, Marmaray ve Minibüs fi
 - Operatör geri dönüşü CMS publisher kilidi altında, doğrulanmış `previous.json` pointer'ını current olarak atomik yazmakla yapılır. Dosyalar elle taşınmaz ve yayınlanmış orijinaller bozulmaz.
 - Geri dönüşten sonra frontend cache/revalidation yapılır; `/api/transit/status` ve temsilî rota tekrar doğrulanır.
 
+## İstanbul genelinde yerel yaya kontrolü
+
+Yol Tarifi, İstanbul il sınırındaki yaya ağında her sorguyu seçilen başlangıç, hedef ve tercihle hesaplar. Google Maps ve Hızlı Ulaşım 3B aynı sonuçları kullanır. Bebek arabası ve tekerlekli sandalye için her alternatifin yaya bağlantıları ayrı incelenir. Toplu taşımada durağa gidiş, aktarma ve duraktan hedefe yürüyüş de aynı veri sürümünü kullanır. Birbirine yakın yollar arasında kayıtsız bir geçiş oluşturulmaz.
+
+- Yerel kurulum için Node 22.15+, Python, osmium, numpy ve Shapely 2 gerekir. Örnek kurulum komutu `python -m pip install --target .tmp/istanbul-walks/python osmium numpy "shapely>=2"`. Özel yorumlayıcı için `HU_WALK_PYTHON` kullanılabilir.
+- `npm run dev` açılışta ve 15 dakikada bir kontrol zamanına bakar. Altı saatte bir İBB geçit ve yayalaştırma kayıtlarını ve [Geofabrik Türkiye](https://download.geofabrik.de/europe/turkey.html) güncelleme sırasını kontrol eder. İlk çalışmada Türkiye dosyasını indirir. Sonraki çalışmalarda günlük değişiklikleri sırayla uygular ve TR-34 sınırında yol ve engel verisini üretir. Bu işlem kullanıcı konumunu kaynaklara göndermez.
+- `npm run walk:check` hemen karşılaştırır. `npm run walk:check -- --force` veriler aynı kalsa da ağı ve test sonuçlarını yeniden hesaplar. `HU_WALK_REVIEW=off` arka plan kontrolünü durdurur. CI, üretim derlemesi ve üretim sunucusu bu görevi çalıştırmaz.
+- `.tmp/istanbul-walks/` içinde güncel ağ dosyası tamamlandıktan sonra `current.json` değişir. Sunucu her istekte durumu denetler, yeni ağı yüklerken dosya özetini doğrular. Özel rota sorguları bu dosyalara yazılmaz. `durum.md` içindeki 39 ilçe örneği ve yedi ek hedef yalnızca otomatik testlerdir. Kurallar veya veri biçimi değiştiğinde `reviewVersion` artırılır.
+- Yönlendirme için yolun tamamında tercihe uygun bağlantılar, eğim ve engel kontrolü, uçlarda en fazla iki metre sapma ve kesintisiz adım bilgisi gerekir. İBB işareti tek başına kaldırım veya rampa kanıtı sayılmaz. Belirsiz kaldırım bağlantıları yalnızca yürüyüş önizlemesinde gösterilir. Önizleme ile navigasyon başlatılamaz. Harita kayıtları sahadaki anlık koşulları garanti etmez.
+- Yaya yolunun son bölümünde yalnızca taşıt bariyeri kayıtlıysa yönlendirme o bariyerin yaklaşım tarafındaki bir hedefte bitebilir. Bariyerin üzerindeki ya da ötesindeki hedefe bu bağlantıdan ulaşılamaz. Bu son bölüm otobüs durağına erişim veya aktarma için kullanılmaz. Rota kartı ve son talimat bariyeri belirtir.
+- Doğrulanmış bir yürüyüş bulunamazsa ikinci arama, belirsiz kaldırım mesafesini azaltmayı dener. Önizlemenin değişmesi için dik bölüm artmamalı ve ek yol hem 300 metreyi hem de ilk uzunluğun %40’ını aşmamalıdır. Bu karşılaştırma yönlendirmeyi açmaz.
+- Kaynak hatasında yeni onay verilmez, bir saat sonra yeniden denenir. Son başarılı kontrolün üzerinden yedi saat geçtiğinde veya günlük OSM verisi 36 saatlik olduğunda yeni yönlendirmeler kapanır. Geliştirme sunucusu kapalıyken kaçan kontrol ilk açılışta yapılır.
+
 ## Dağıtım kontrol listesi
 
 - Frontend transit testleri, TypeScript, hedefli ESLint, `git diff --check` ve production build geçmeli.

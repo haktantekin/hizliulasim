@@ -1,5 +1,6 @@
 import type { IETTDurak } from '../../types/iett.ts';
 import type { RoutePreference, RouteTravelMode } from './contracts.ts';
+import { isMobility } from './mobility.ts';
 import { parseInstant } from './iso-time.ts';
 import { canonicalizeRouteCoordinates, coordinatesInRouteSearchArea } from './route-search-area.ts';
 
@@ -33,7 +34,7 @@ function getSingleParam(params: URLSearchParams, key: string): string | undefine
 }
 
 function isPreference(value: string | undefined): value is RoutePreference {
-  return value === 'fastest' || value === 'less-walking' || value === 'fewer-transfers';
+  return value === 'fastest' || value === 'less-walking' || value === 'fewer-transfers' || isMobility(value);
 }
 
 function isTravelMode(value: string | undefined): value is RouteTravelMode {

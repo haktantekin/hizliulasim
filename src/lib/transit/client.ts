@@ -4,6 +4,8 @@ import type {
 } from './contracts.ts';
 import { parseInstant } from './iso-time.ts';
 import { nightHorizonMs } from './night-time.ts';
+import { isMobility } from './mobility.ts';
+import { obstructed, parseWalkPoint } from './walk-report.ts';
 import { canonicalizeRouteCoordinates } from './route-search-area.ts';
 
 const errorMessages = {
@@ -128,7 +130,34 @@ function isStep(value: unknown): boolean {
     || !isGeometryQuality(value.geometryQuality)
     || !Array.isArray(value.geometry) || !value.geometry.every(isCoordinate)) return false;
 
-  if (value.kind === 'walk') return value.mode === 'walking';
+  if (value.kind === 'walk') {
+    if (value.mode !== 'walking') return false;
+    const info = value.mobility;
+    if (info === undefined) return true;
+    const size = value.geometry.length;
+    return value.geometryQuality === 'exact' && isRecord(info) && isMobility(info.profile)
+      && isNonnegativeNumber(info.steepMeters) && isNonnegativeNumber(info.approachMeters)
+      && (info.verified === undefined || (info.verified === true && !info.sidewalkGaps &&
+        info.steepMeters === 0 && info.approachMeters <= 2))
+      && (info.endsBeforeGate === undefined || typeof info.endsBeforeGate === 'boolean')
+      && (info.approvedPoints === undefined || (Array.isArray(info.approvedPoints) &&
+        info.approvedPoints.every(p => {
+          const point = parseWalkPoint(p);
+          return point && !obstructed(point);
+        })))
+      && Array.isArray(info.turns)
+      && (info.sidewalkGaps === undefined
+        ? (value.distanceMeters === 0 || info.turns.length > 0 || info.steepMeters > 0)
+        : info.turns.length === 0 && Array.isArray(info.sidewalkGaps) && info.sidewalkGaps.length > 0
+          && info.sidewalkGaps.every((gap, i, all) => isRecord(gap) && typeof gap.street === 'string'
+            && gap.street.trim().length > 0 && isNonnegativeNumber(gap.meters) && gap.meters > 0
+            && typeof gap.start === 'number' && Number.isInteger(gap.start) && gap.start >= (i ? all[i - 1].end : 0)
+            && typeof gap.end === 'number' && Number.isInteger(gap.end) && gap.end > gap.start && gap.end < size))
+      && info.turns.every((turn, i, turns) => isRecord(turn) && typeof turn.instruction === 'string'
+        && isNonnegativeNumber(turn.meters) && typeof turn.start === 'number' && Number.isInteger(turn.start)
+        && typeof turn.end === 'number' && Number.isInteger(turn.end) && turn.end > turn.start && turn.end < size
+        && turn.start === (i ? turns[i - 1].end : 0) && (i < turns.length - 1 || turn.end === size - 1));
+  }
   return value.kind === 'ride' && typeof value.mode === 'string' && rideModes.has(value.mode as TransitProviderMode)
     && typeof value.lineCode === 'string' && typeof value.color === 'string'
     && (value.headsign === undefined || (typeof value.headsign === 'string' && value.headsign.trim() !== ''))
@@ -285,12 +314,24 @@ export async function requestTransitRoutes(
   signal?.throwIfAborted();
   const body = routeRequestBody(input);
   const { arrivalAt } = input;
+  const load = async () => {
+    const response = await fetchTransitRoutes(body, { arrivalAt, signal, googleMap });
+    if (response.itineraries.some(item => item.steps.some(leg => leg.kind === 'walk' && leg.mobility &&
+      !leg.mobility.turns.length && (leg.mobility.sidewalkGaps || leg.mobility.steepMeters > 0)) &&
+      (!isMobility(input.preference) || input.travelMode !== 'walking' || item.steps.length !== 1 ||
+        !item.metadata.approximateWalking))) throw new TransitRouteError('DATA_UNAVAILABLE');
+    if (isMobility(input.preference) && response.itineraries.some(item =>
+      item.steps.some(leg => leg.kind === 'walk' && leg.mobility?.profile !== input.preference))) {
+      throw new TransitRouteError('DATA_UNAVAILABLE');
+    }
+    return response;
+  };
   try {
-    return await fetchTransitRoutes(body, { arrivalAt, signal, googleMap });
+    return await load();
   } catch (error) {
     if (arrivalAt !== undefined || !(error instanceof TransitRouteError) || error.code !== 'DATA_UNAVAILABLE') {
       throw error;
     }
-    return fetchTransitRoutes(body, { arrivalAt, signal, googleMap });
+    return load();
   }
 }

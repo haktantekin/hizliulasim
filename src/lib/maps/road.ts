@@ -5,7 +5,7 @@ import { reserveGoogle } from './quota.ts';
 export type RoadMode = 'walking' | 'driving';
 export type WalkingTurn = { instruction: string; meters: number; start: number; end: number };
 export type RoadPath = {
-  provider: 'google' | 'mapbox';
+  provider: 'google' | 'mapbox' | 'osm';
   coordinates: Coordinate[];
   seconds: number;
   meters: number;

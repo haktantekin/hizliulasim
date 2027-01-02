@@ -2,6 +2,7 @@ import type { InitialService } from '@/lib/maps/iett-link';
 import type { Point } from '@/app/harita/ortakoy/engine-types';
 import type { ServiceEngine } from '@/app/harita/ortakoy/ServiceMap';
 import { pinLocation } from '@/app/harita/ortakoy/service-pins';
+import { routeWorldWidth, sameRouteScale } from './google-route-scale';
 import { clipRoute } from './clip-route';
 
 export interface GoogleLine {
@@ -46,17 +47,19 @@ export function googleServiceEngine(map: google.maps.Map, line: SVGPathElement):
       line.style.strokeDasharray = approximate ? '6 7' : '';
       function render() {
         const offset = anchor && projection?.fromLatLngToContainerPixel(locationOf(anchor.point));
-        if (!offset) return;
-        const next = 256 * 2 ** (map.getZoom() ?? 11);
+        if (!offset || !projection) return;
+        const next = routeWorldWidth(projection);
+        if (next === undefined) return;
+        const rescale = !sameRouteScale(scale, next);
         const w = root.clientWidth, h = root.clientHeight;
         // Translate the previous drawing as Google pans. Only reclip the
         // full line when the viewport has used up the 64 px overscan.
-        if (scale === next && width === w && height === h &&
+        if (!rescale && width === w && height === h &&
           Math.abs(lastX - offset.x) < 60 && Math.abs(lastY - offset.y) < 60) {
           line.setAttribute('transform', 'translate(' + (offset.x - lastX) + ' ' + (offset.y - lastY) + ')');
           return;
         }
-        if (scale !== next) {
+        if (rescale) {
           scale = next;
           for (const p of points) {
             p.x = (p.u - anchor.u) * scale;

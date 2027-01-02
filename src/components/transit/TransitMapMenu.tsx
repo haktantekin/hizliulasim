@@ -1,7 +1,7 @@
 import { districts } from '@/app/harita/ortakoy/istanbul';
 import MapFilters from '@/app/harita/ortakoy/MapFilters';
 import MapFeedback from './MapFeedback';
-import { mapDownload } from './map-device';
+import { mapDownload, plannerMaps } from './map-device';
 import type { Filters, Layer } from '@/app/harita/ortakoy/layers';
 import '@/app/harita/ortakoy/pilot.css';
 import { ArrowUpRight, Coffee, Laptop, Plug, LibraryBig, ShoppingBasket, CarTaxiFront, Wheat, Wifi, Package, Banknote, Stethoscope, BusFront, Check, Cross, Fuel, ListChecks, MapPinned, ParkingCircle, Route, SlidersHorizontal, Smartphone, Toilet, Utensils, WifiOff, type LucideIcon } from 'lucide-react';
@@ -209,11 +209,11 @@ export default function TransitMapMenu({
             <fieldset className="hu-map-choice">
               <legend>Harita</legend>
               <div>
-                {['Hızlı Ulaşım 3B', 'Google Maps'].map((label, i) => {
-                  const active = cityOptions.google === (i === 1);
+                {plannerMaps.map(({ label, google }) => {
+                  const active = cityOptions.google === google;
                   return <button key={label} type="button" aria-pressed={active} onClick={() => {
                     close();
-                    if (!active) cityOptions.chooseGoogle(i === 1);
+                    if (!active) cityOptions.chooseGoogle(google);
                   }}>
                     <i aria-hidden>{active && <Check size={14} strokeWidth={3} />}</i>
                     {label}

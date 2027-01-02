@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { routeWorldWidth, sameRouteScale } from './google-route-scale.ts';
 import { clipRoute } from './clip-route.ts';
 
 test('route crosses the entire viewport with both endpoints outside', () => {
@@ -31,4 +32,22 @@ test('moving the pane keeps the original projection and visible dash offsets', (
     assert.deepEqual(clipRoute(points, 30, 20, dx, dy), clipRoute(moved, 30, 20));
   }
   assert.deepEqual(points, saved);
+});
+
+
+test('zoom cache follows the drawn Google overlay, including after a pan or an interrupted zoom', () => {
+  let origin = 120, width = 2 ** 22;
+  const projection = { fromLatLngToDivPixel: ({ lng }: { lng: number }) =>
+    ({ x: origin + (lng - 28.31) * width / 360 }) };
+  const initial = routeWorldWidth(projection)!;
+  assert.ok(sameRouteScale(initial, width));
+  origin = -15400.14;
+  assert.ok(sameRouteScale(initial, routeWorldWidth(projection)!));
+  for (const factor of [0.5, 1.134, 2]) {
+    width = 2 ** 22 * factor;
+    const current = routeWorldWidth(projection)!;
+    assert.ok(!sameRouteScale(initial, current));
+    assert.ok(sameRouteScale(width, current));
+  }
+  assert.equal(routeWorldWidth({ fromLatLngToDivPixel: () => null }), undefined);
 });

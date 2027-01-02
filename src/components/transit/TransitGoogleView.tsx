@@ -4,7 +4,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import type { GoogleLine } from './google-service-engine';
 import Supercluster from 'supercluster';
 import './istanbul-directions.css';
-import { trackingCamera } from './google-tracking-camera';
+import { routeCamera, trackingCamera } from './google-tracking-camera';
 import { placeJourneyLabel } from './google-journey-labels';
 import { loadGoogleBaseMap, subscribeToGoogleMapsAuthFailure } from '../bus/google-maps-loader';
 import { drawGoogleJourney, googleLocation } from './google-journey-overlay';
@@ -189,17 +189,14 @@ export default function TransitGoogleView({
     if (!view || !model?.bounds) return;
     const {map, popup} = view;
     const route = drawGoogleJourney(map, popup, model);
-    const [sw,ne] = model.bounds;
+    const [sw, ne] = model.bounds;
+    const root = map.getDiv();
     const fit = () => {
-      if (sw[0] === ne[0] && sw[1] === ne[1]) {
-        map.setCenter(position(sw)); map.setZoom(15);
-      } else map.fitBounds({south:sw[0], west:sw[1], north:ne[0], east:ne[1]}, 36);
+      const frame = routeCamera(position(sw), position(ne), root.clientWidth, root.clientHeight);
+      if (frame) map.moveCamera(frame);
     };
     const observer = new ResizeObserver(fit);
-    if (!followBounds) {
-      fit();
-      observer.observe(map.getDiv());
-    }
+    if (!followBounds) observer.observe(root);
     return () => {
       observer.disconnect();
       route.setMap(null);

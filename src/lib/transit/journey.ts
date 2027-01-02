@@ -1,4 +1,5 @@
 import type { Coordinate, TransitItinerary, TransitLeg, TransitStopReference } from './contracts.ts';
+import { mobilityLevel } from './mobility.ts';
 
 type Ride = Extract<TransitLeg, { kind: 'ride' }>;
 
@@ -46,6 +47,8 @@ const radians = Math.PI / 180;
 const metersPerDegree = 6_371_000 * radians;
 
 export function buildTransitJourney(itinerary: TransitItinerary): JourneyStage[] {
+  const level = mobilityLevel(itinerary);
+  if (level && level !== 'verified') return [];
   const stages: JourneyStage[] = [];
   let hasRidden = false;
   for (const [stepIndex, step] of itinerary.steps.entries()) {

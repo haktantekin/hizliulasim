@@ -2,3 +2,5 @@
 !iett-roads.test.mjs
 !map-layers.test.mjs
 !compact-maplibre.test.mjs
+!pedestrian-links.test.mjs
+!istanbul-walk-refresh.test.mjs

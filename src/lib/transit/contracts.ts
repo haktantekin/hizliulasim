@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto';
+import { isMobility, type Mobility, type SidewalkGap } from './mobility.ts';
+import type { WalkPoint } from './walk-report.ts';
 import type { TransitRouteFare } from './fare-contract.ts';
 import { isServiceDate, MAX_ROUTE_DEPARTURE_AHEAD_MS, parseInstant } from './iso-time.ts';
 import { routeSearchBounds } from './route-search-area.ts';
@@ -7,7 +9,7 @@ export const TRANSIT_SCHEMA_VERSION = 1;
 export { MAX_ROUTE_DEPARTURE_AHEAD_MS } from './iso-time.ts';
 
 export type Coordinate = [latitude: number, longitude: number];
-export type RoutePreference = 'fastest' | 'less-walking' | 'fewer-transfers';
+export type RoutePreference = 'fastest' | 'less-walking' | 'fewer-transfers' | Mobility;
 export type RouteTravelMode = 'transit' | 'walking' | 'bus' | 'metro' | 'minibus';
 export type TransitMode = 'bus' | 'metro' | 'tram' | 'rail' | 'ferry' | 'funicular' | 'cable_car' | 'minibus' | 'walking';
 export type TransitProvider = 'iett' | 'metro' | 'tcdd' | 'sehirhatlari' | 'minibus';
@@ -231,7 +233,19 @@ interface TransitLegDetails {
 }
 
 export type TransitLeg = TransitLegDetails & (
-  | { kind: 'walk'; mode: 'walking' }
+  | { kind: 'walk'; mode: 'walking'; mobility?: {
+    profile: Mobility;
+    turns: import('../maps/road.ts').WalkingTurn[];
+    steepMeters: number;
+    approachMeters: number;
+    /** Set only by the evidence-checked router, never by an ordinary street search. */
+    verified?: true;
+    /** The destination lies on the approach. Passage past the gate is unverified. */
+    endsBeforeGate?: boolean;
+    /** Preview only. Indices refer to the walk geometry, not to directions. */
+    sidewalkGaps?: SidewalkGap[];
+    approvedPoints?: WalkPoint[];
+  } }
   | {
       kind: 'ride';
       mode: Exclude<TransitMode, 'walking'>;
@@ -270,6 +284,7 @@ export interface TransitItinerary {
   metadata: {
     dataVersion: string;
     notices?: string[];
+    walkOnlyReason?: 'no-transit' | 'unavailable';
     agencies?: {name: string; url: string}[];
     generatedAt: string;
     serviceDate: string;
@@ -557,7 +572,7 @@ export function parseRouteRequest(value: unknown, now = new Date()): TransitRout
   }
 
   const preference = readRouteString(value, 'preference');
-  if (preference !== 'fastest' && preference !== 'less-walking' && preference !== 'fewer-transfers') {
+  if (preference !== 'fastest' && preference !== 'less-walking' && preference !== 'fewer-transfers' && !isMobility(preference)) {
     throw new TypeError('Invalid preference');
   }
 

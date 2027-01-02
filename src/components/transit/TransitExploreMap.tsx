@@ -21,6 +21,8 @@ import { requestCurrentPosition } from '@/lib/browserGeolocation';
 import type { TransitItinerary } from '@/lib/transit/contracts';
 import { buildTransitMapModel, buildWalkingEndpointMapModel } from '@/lib/transit/map-model';
 import type { WalkingTurn } from '@/lib/maps/road';
+import type { WalkProfiles } from '@/lib/transit/walk-elevation';
+import type { WarningLayer } from '@/lib/transit/walk-access';
 import type { PlannerLocation } from '@/lib/transit/share-url';
 import type { TransitCmsPointLayer } from '@/lib/transit/points';
 import TransitMapMenu, { type TransitMapMenuProps } from './TransitMapMenu';
@@ -104,6 +106,8 @@ interface TransitExploreMapProps {
   itinerary: TransitItinerary | null;
   selectedStep: number | null;
   walkingTurn?: WalkingTurn;
+  walkProfiles?: WalkProfiles;
+  walkWarnings?: WarningLayer;
   journeyPosition: TransitMapPosition | null;
   following: boolean;
   journeyTarget?: FollowTarget;
@@ -140,6 +144,7 @@ const JourneyMapSurface = memo(function JourneyMapSurface({ active, children }: 
 const toolButton = 'grid size-10 shrink-0 place-items-center rounded-xl bg-white text-brand-dark-blue shadow-md ring-1 ring-slate-900/10 transition-colors hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue disabled:cursor-wait disabled:text-gray-400';
 
 export default function TransitExploreMap({
+  walkProfiles, walkWarnings,
   initialService, cityMap, chooseGoogle, googleFailed, centerOnOpen, originLocation, following, journeyTarget, onLeaveCity, selectedLocation, onChooseOrigin, google, onGoogleReady, onGoogleUnavailable, accessToken, itinerary, selectedStep, walkingTurn, journeyPosition, onSelectDestination, onOpenNearby, nearbyButtonRef,
   mapInsets = EMPTY_TRANSIT_MAP_INSETS, mapMenu, pharmacyPoints, showPharmacyList, pharmacyFocus,
   onTogglePharmacies, onClearPharmacyFocus,
@@ -176,10 +181,10 @@ export default function TransitExploreMap({
     [guides.points, toilets.points, restaurants.points, parking.points, fuel.points, cafes.points, work.points, library.points, market.points, taxi.points, bread.points, wifi.points, cargo.points, atms.points, clinics.points, pharmacyPoints]);
   const { origin, destination } = sharedWalkingEndpoints ?? {};
   const model = useMemo(() => {
-    if (itinerary) return buildTransitMapModel(itinerary, selectedStep, walkingTurn);
+    if (itinerary) return buildTransitMapModel(itinerary, selectedStep, walkingTurn, walkProfiles, walkWarnings);
     // Keep both endpoints visible while a shared route is loading.
     return origin && destination ? buildWalkingEndpointMapModel(origin, destination) : null;
-  }, [itinerary, selectedStep, walkingTurn, origin, destination]);
+  }, [itinerary, selectedStep, walkingTurn, origin, destination, walkProfiles, walkWarnings]);
   const [leafletUnavailable, setLeafletUnavailable] = useState(false);
   const [cityControls, setCityControls] = useState<TransitMapControls | null>(null);
   const [otherControls, setOtherControls] = useState<TransitMapControls | null>(null);

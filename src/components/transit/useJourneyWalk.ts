@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { RoadPath } from '@/lib/maps/road';
 import type { Coordinate, TransitItinerary, TransitLeg } from '@/lib/transit/contracts';
 import { haversineDistanceMeters } from '@/lib/transit/distance';
@@ -63,7 +63,13 @@ export function usePlannedWalks(itinerary: TransitItinerary | null, google: bool
 export function useJourneyWalk(step: TransitLeg | undefined, position: LiveJourneyPosition | null, google: boolean,
   planned?: Map<JourneyWalk, RoadPath | null>) {
   const leg = step?.kind === 'walk' ? step : null;
-  const plannedPath = leg && planned?.get(leg);
+  // Keep the assessed street geometry through GPS fixes and map changes.
+  // A generic directions request here can silently route back onto stairs.
+  const assessed = useMemo<RoadPath | undefined>(() => leg?.mobility ? {
+    provider: 'osm', coordinates: leg.geometry, turns: leg.mobility.turns,
+    meters: leg.distanceMeters, seconds: leg.durationMinutes * 60, warnings: [],
+  } : undefined, [leg]);
+  const plannedPath = assessed ?? (leg && planned?.get(leg));
   const pending = leg?.geometryQuality === 'approximate' && leg.distanceMeters > 0 && plannedPath === undefined;
   const [result, setResult] = useState<WalkResult>();
   const [preview, setPreview] = useState<{ path: RoadPath; index: number; liveIndex: number }>();
@@ -72,7 +78,7 @@ export function useJourneyWalk(step: TransitLeg | undefined, position: LiveJourn
   useEffect(() => {
     const origin = leg?.geometry[0];
     const destination = leg?.geometry.at(-1);
-    if (!leg || !origin || !destination || pending) return;
+    if (!leg || !origin || !destination || pending || leg.mobility) return;
     let controller: AbortController | undefined;
     let path = plannedPath;
     let requestedAt = Date.now();

@@ -14,6 +14,11 @@ import { estimateWalk, findDirectRouteStops, findNearbyStops, getNearbyStopGridP
   type NearbyStop } from '../../../../lib/transit/spatial.ts';
 import { googleTransit, needsTransitHelp } from '../../../../lib/maps/google-transit.ts';
 import { walkingItinerary } from '../../../../lib/maps/road.ts';
+import { isMobility, mobilityArea } from '../../../../lib/transit/mobility.ts';
+import { haversineDistanceMeters } from '../../../../lib/transit/distance.ts';
+import { inArea } from '../../../../lib/transit/walk-access.ts';
+import { mobilityPlanner } from '../../../../lib/transit/mobility-route.ts';
+import { walkingNetwork } from '../../../../lib/transit/mobility-source.ts';
 import { WalkingRouteError } from '../../../../lib/transit/walking-route.ts';
 import { fallbackIstanbulkartTariff, type IstanbulkartTariff } from '../../../../data/transit/istanbul-fares.ts';
 
@@ -34,8 +39,10 @@ function json(body: unknown, status = 200): Response {
   return Response.json(body, { status, headers: { 'Cache-Control': 'private, no-store' } });
 }
 
-function errorResponse(code: RouteErrorCode, arriveBy: boolean): Response {
+function errorResponse(code: RouteErrorCode, arriveBy: boolean, accessibleWalk: boolean): Response {
   const { status, message } = errors[code];
+  if (code === 'NO_ROUTE' && accessibleWalk && !arriveBy)
+    return json({ error: { code, message: 'Bu tercihle kesintisiz bir yaya bağlantısı bulunamadı.' } }, status);
   return json({ error: { code, message: code === 'NO_ROUTE' && arriveBy ? noArriveByRouteMessage : message } }, status);
 }
 
@@ -88,13 +95,25 @@ export function createTransitRouteHandler({
     let usedFallback = false;
     let originCandidates = 0;
     let destinationCandidates = 0;
+    let nearbyWalks: TransitItinerary[] = [];
     let alternatives = 0;
     let arriveBy = false;
+    let accessibleWalk = false;
 
     function fail(code: RouteErrorCode, reason: string = code) {
+      if (nearbyWalks.length && code !== 'INVALID_REQUEST' && reason !== 'INTERNAL_ERROR') {
+        outcome = 'ok';
+        fallbackReason = reason;
+        usedFallback = true;
+        alternatives = nearbyWalks.length;
+        version = nearbyWalks[0].metadata.dataVersion;
+        for (const item of nearbyWalks) item.metadata.walkOnlyReason = code === 'NO_ROUTE' ? 'no-transit' : 'unavailable';
+        return json({ itineraries: nearbyWalks, metadata: { dataVersion: version, usedFallback },
+          diagnostics: { ...diagnostics, originCandidates, destinationCandidates } });
+      }
       outcome = code;
       errorCode = reason;
-      return errorResponse(code, arriveBy);
+      return errorResponse(code, arriveBy, accessibleWalk);
     }
 
     let googleQuery: ReturnType<typeof parseRouteRequest> | undefined;
@@ -128,17 +147,29 @@ export function createTransitRouteHandler({
       }
 
       checkTime();
+      const profile = isMobility(query.preference) ? query.preference : undefined;
+      accessibleWalk = !!profile && query.travelMode === 'walking';
+      if (profile && !inArea([query.origin, query.destination], mobilityArea)) return fail('NO_ROUTE');
+      const mobility = profile ? mobilityPlanner(query, profile, await walkingNetwork(request)) : undefined;
       if (query.travelMode === 'walking') {
-        const itinerary = walkingRoute ? await walkingRoute(query, abort.signal)
-          : await walkingItinerary(query, googleMap, abort.signal);
+        const itineraries = mobility ? mobility.walking(requestedAt) :
+          [walkingRoute ? await walkingRoute(query, abort.signal) : await walkingItinerary(query, googleMap, abort.signal)];
         checkTime();
-        version = itinerary.metadata.dataVersion;
-        alternatives = 1;
-        return json({ itineraries: [itinerary], metadata: { dataVersion: version, usedFallback: false },
+        if (!itineraries.length) return fail('NO_ROUTE');
+        version = itineraries[0].metadata.dataVersion;
+        alternatives = itineraries.length;
+        usedFallback = Boolean(mobility && itineraries[0].metadata.approximateWalking);
+        return json({ itineraries, metadata: { dataVersion: version, usedFallback },
           diagnostics: { ...diagnostics, originCandidates: 0, destinationCandidates: 0 } });
       }
 
-      if (googleMap && !night && !arrivalAt && query.travelMode === 'transit') googleQuery = query;
+      if (googleMap && !mobility && !night && !arrivalAt && query.travelMode === 'transit') googleQuery = query;
+      // “Tümü” can also offer a short, assessed pedestrian option. Never
+      // substitute it for an explicitly requested vehicle mode.
+      if (mobility && query.travelMode === 'transit' && haversineDistanceMeters(query.origin, query.destination) <= 1800) {
+        nearbyWalks = mobility.walking(requestedAt).filter(i => i.steps[0].distanceMeters <= 1800);
+        if (nearbyWalks.length && wallTimeMs === null) timer = setTimeout(() => abort.abort(), 5000);
+      }
       const fareRequest = loadFareTariff?.().catch(() => ({ table: fallbackIstanbulkartTariff, fallback: true }));
       const points = [query.origin, query.destination];
       const baseSnapshot = await loadActiveSnapshotWithPreflight((manifest) => [
@@ -170,16 +201,19 @@ export function createTransitRouteHandler({
       const baseGrid = await loadNearbyStopGrid(snapshot, points, checkTime);
       const grid = network ? networkGrid(baseGrid, network, points) : baseGrid;
       checkTime();
-      function candidateWalks(point: Coordinate): StopWalk[] {
-        if (!snapshot.routingPilot) return findNearbyStops(point, grid, {}).map(stopWalk);
+      function endpointWalks(nearby: NearbyStop[], role: 'access' | 'egress') {
+        return mobility ? mobility.stops(nearby, role) : nearby.map(stopWalk);
+      }
+      function candidateWalks(point: Coordinate, role: 'access' | 'egress'): StopWalk[] {
+        if (!snapshot.routingPilot) return endpointWalks(findNearbyStops(point, grid, {}), role);
         const pilotPrefix = query.travelMode === 'transit' ? 'pilot:' : `pilot:${query.travelMode}:`;
         const pilotStops = findNearbyStops(point, grid, { include: ({ stopId }) => stopId.startsWith(pilotPrefix) });
         const busStops = query.travelMode === 'transit'
           ? findNearbyStops(point, grid, { include: ({ stopId }) => !stopId.startsWith('pilot:') }) : [];
-        return [...busStops, ...pilotStops].map(stopWalk);
+        return endpointWalks([...busStops, ...pilotStops], role);
       }
-      const access = candidateWalks(query.origin);
-      const egress = candidateWalks(query.destination);
+      const access = candidateWalks(query.origin, 'access');
+      const egress = candidateWalks(query.destination, 'egress');
       originCandidates = access.length;
       destinationCandidates = egress.length;
       checkTime();
@@ -200,8 +234,8 @@ export function createTransitRouteHandler({
       const hasDirect = journeys.some(journey => new Set(journey.flatMap(step => step.kind === 'ride' ? [step.routeId] : [])).size === 1);
       if (expand && !hasDirect && maxAlternatives > 0) {
         const wider = await routeTransitTopology(snapshot, { ...routingQuery,
-          access: findDirectRouteStops(query.origin, grid).map(stopWalk),
-          egress: findDirectRouteStops(query.destination, grid).map(stopWalk),
+          access: endpointWalks(findDirectRouteStops(query.origin, grid), 'access'),
+          egress: endpointWalks(findDirectRouteStops(query.destination, grid), 'egress'),
           limits: { ...limits, maxBoardings: 1 },
         }, routingOptions);
         if (wider.status === 'ok') {
@@ -215,6 +249,7 @@ export function createTransitRouteHandler({
       for (const journey of journeys.slice(0, maxAlternatives)) {
         checkTime();
         const itinerary = await buildItinerary(journey, snapshot, { now });
+        if (mobility && !mobility.apply(journey, itinerary)) continue;
         if (estimatedNetwork) {
           // Validate the original trip against its source date first. Fares and the
           // presented journey belong to the requested Istanbul date.
@@ -235,6 +270,7 @@ export function createTransitRouteHandler({
         candidates.push({ itinerary, walks });
       }
       // Reprice and rank only after every connection and transfer has been timed.
+      if (!candidates.length) return fail('NO_ROUTE');
       const base = candidates.map(c => c.itinerary);
       const timed = timeBuses && expand
         ? await timeBuses(candidates, query.departureAt, request).catch(() => base) : base;
@@ -251,7 +287,9 @@ export function createTransitRouteHandler({
       }
       checkTime();
       if (!itineraries.length) return fail('NO_ROUTE');
+      if (nearbyWalks.length) itineraries.push(nearbyWalks[0]);
       itineraries.sort((a, b) => compareItineraries(a, b, query.preference));
+      if (nearbyWalks.length && itineraries.length > maxAlternatives) itineraries.length = maxAlternatives;
       const response = json({ itineraries, metadata: { dataVersion: version, usedFallback,
         ...(snapshot.manifest.schemaVersion === 2 && { providerCoverage: snapshot.manifest.providerCoverage }) },
         diagnostics: { ...diagnostics, originCandidates, destinationCandidates } });

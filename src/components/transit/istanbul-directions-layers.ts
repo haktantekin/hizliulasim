@@ -4,6 +4,7 @@ import type { TransitMapModel } from '@/lib/transit/map-model';
 import { getModePresentation } from '@/lib/transit/presentation';
 import { insideIstanbulMap } from '@/app/harita/ortakoy/istanbul';
 import { longitudeLatitude, routeFeatures } from './transit-lines';
+import { spreadWarnings, warningPin } from './walk-warning-pin';
 import {
   TRANSIT_POINT_LAYERS,
   TRANSIT_POINT_PIN_SIZE,
@@ -122,7 +123,30 @@ export function plotRoute({ map, popup }: LiveView, model: TransitMapModel | nul
     };
     return new Marker({ element: node }).setLngLat(center).addTo(map);
   });
+  const alerts = model?.warnings;
+  const pins: { center: [number, number]; node: HTMLButtonElement }[] = [];
+  if (alerts && markers) {
+    for (const item of alerts.items) {
+      const center = longitudeLatitude(item.coordinate);
+      const node = warningPin(item, alerts, (content) => {
+        popup.remove().setLngLat(center).setDOMContent(content).addTo(map);
+      });
+      pins.push({ center, node });
+      markers.push(new Marker({ element: node, anchor: 'bottom' }).setLngLat(center).addTo(map));
+    }
+  }
+  function arrange() {
+    spreadWarnings(
+      pins.map(({ center, node }) => ({ ...map.project(center), node })),
+      model?.markers.map(m => map.project(longitudeLatitude(m.coordinate))) ?? [],
+    );
+  }
+  if (pins.length) {
+    arrange();
+    map.on('moveend', arrange);
+  }
   return () => {
+    if (pins.length) map.off('moveend', arrange);
     markers?.forEach((m) => m.remove());
     popup.remove();
   };

@@ -1,7 +1,9 @@
-import type { TransitMapModel } from '@/lib/transit/map-model';
+import { paintedSegments, type TransitMapModel } from '@/lib/transit/map-model';
 import { getTransitPathStyle } from '@/lib/transit/map-style';
 import { createTransitRoutePopup, type TransitMapPosition } from './transit-explore-map';
+import { routeWorldWidth, sameRouteScale } from './google-route-scale';
 import { clipRoute } from './clip-route';
+import { spreadWarnings, warningPin } from './walk-warning-pin';
 
 // A single route surface, translated by Maps along with the street tiles.
 // Reproject vertices on zoom, not on each GPS update or pan.
@@ -14,7 +16,7 @@ export function drawGoogleJourney(map: google.maps.Map, popup: google.maps.InfoW
   svg.setAttribute('stroke-linecap', 'round');
   svg.setAttribute('stroke-linejoin', 'round');
   const active = model.segments.some(s => s.highlighted);
-  const paths = model.segments.filter(s => s.coordinates.length > 1)
+  const paths = paintedSegments(model).filter(s => s.coordinates.length > 1)
     .sort((a, b) => Number(a.highlighted) - Number(b.highlighted))
     .map(({ coordinates, highlighted, dashed, dotted, color }) => {
       const style = getTransitPathStyle({ size: 'full', highlighted, dashed, dotted, dimmed: active && !highlighted });
@@ -25,25 +27,24 @@ export function drawGoogleJourney(map: google.maps.Map, popup: google.maps.InfoW
     });
   const pad = 64;
   let anchor: google.maps.LatLng | undefined;
-  let zoom: number | undefined;
+  let scale: number | undefined;
   let width = 0, height = 0;
-  let projectedZoom: number | undefined;
   let reference: google.maps.LatLng | undefined;
   let projectedPaths: {x:number; y:number}[][] = [];
-  function renderRoute() {
+  function renderRoute(projection: google.maps.MapCanvasProjection) {
     const center = map.getCenter();
-    const projection = overlay.getProjection();
-    if (!center || !projection) return;
+    if (!center) return;
     const div = map.getDiv();
     const w = div.clientWidth + pad * 2, h = div.clientHeight + pad * 2;
     const current = projection.fromLatLngToDivPixel(center);
-    if (!current) return;
+    const pixels = routeWorldWidth(projection);
+    if (!current || pixels === undefined) return;
+    const rescale = !sameRouteScale(scale, pixels);
     let origin = anchor && projection.fromLatLngToDivPixel(anchor);
-    if (!origin || zoom !== map.getZoom() || w !== width || h !== height ||
+    if (!origin || rescale || w !== width || h !== height ||
         Math.max(Math.abs(current.x-origin.x), Math.abs(current.y-origin.y)) > pad - 12) {
       anchor = center;
       origin = current;
-      zoom = map.getZoom();
       width = w;
       height = h;
       svg.setAttribute('width', String(w));
@@ -52,8 +53,8 @@ export function drawGoogleJourney(map: google.maps.Map, popup: google.maps.InfoW
       // A pan translates the whole north-up raster map by the same
       // amount. Reuse the offsets even if Maps rebases its overlay pane.
       let base = reference && projection.fromLatLngToDivPixel(reference);
-      if (!base || zoom !== projectedZoom) {
-        projectedZoom = zoom;
+      if (!base || rescale) {
+        scale = pixels;
         reference = center;
         base = current;
         projectedPaths = paths.map(({points}) => {
@@ -109,12 +110,38 @@ export function drawGoogleJourney(map: google.maps.Map, popup: google.maps.InfoW
     };
     return { center, node };
   });
+  const alerts = model.warnings;
+  if (alerts) for (const item of alerts.items) {
+    const center = new google.maps.LatLng(...item.coordinate);
+    const node = warningPin(item, alerts, content => {
+      popup.setContent(content);
+      popup.setPosition(center);
+      popup.open({map, shouldFocus:false});
+    });
+    node.style.position = 'absolute';
+    node.style.transform = 'translate(-50%, -100%)';
+    google.maps.OverlayView.preventMapHitsAndGesturesFrom(node);
+    buttons.push({ center, node });
+  }
   let bounds: google.maps.MapsEventListener | undefined;
+  let idle: google.maps.MapsEventListener | undefined;
   let frame = 0;
   function refresh() {
     cancelAnimationFrame(frame);
     frame = 0;
-    renderRoute();
+    const projection = overlay.getProjection();
+    if (!projection || !svg.parentNode) return;
+    renderRoute(projection);
+    const pins = [], endpoints = [];
+    for (const { node, center } of buttons) {
+      const p = projection.fromLatLngToDivPixel(center);
+      if (!p) continue;
+      node.style.left = p.x + 'px';
+      node.style.top = p.y + 'px';
+      if (node.dataset.warning) pins.push({node,x:p.x,y:p.y});
+      else endpoints.push(p);
+    }
+    if (pins.length) spreadWarnings(pins,endpoints);
   }
   function schedule() {
     if (!frame) frame = requestAnimationFrame(refresh);
@@ -123,24 +150,18 @@ export function drawGoogleJourney(map: google.maps.Map, popup: google.maps.InfoW
     const panes = overlay.getPanes();
     panes?.overlayLayer.append(svg);
     bounds = map.addListener('bounds_changed', schedule);
+    idle = map.addListener('idle', schedule);
     for (const {node} of buttons) panes?.overlayMouseTarget.append(node);
   };
-  overlay.draw = () => {
-    const projection = overlay.getProjection();
-    refresh();
-    for (const { node, center } of buttons) {
-      const p = projection.fromLatLngToDivPixel(center);
-      if (!p) continue;
-      node.style.left = p.x + 'px';
-      node.style.top = p.y + 'px';
-    }
-  };
+  overlay.draw = refresh;
   overlay.onRemove = () => {
     bounds?.remove();
+    idle?.remove();
     cancelAnimationFrame(frame);
     frame = 0;
     svg.remove();
     anchor = undefined;
+    scale = undefined;
     for (const { node } of buttons) node.remove();
   };
   overlay.setMap(map);

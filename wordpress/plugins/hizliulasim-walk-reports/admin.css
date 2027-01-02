@@ -1,0 +1,36 @@
+.hu-wr { max-width: 1260px; color: #183757; font-size: 14px; overflow-wrap: anywhere }
+.hu-wr h1, .hu-wr h2 { color: #183757; font-weight: 650 }
+.hu-wr h1 { font-size: 25px; margin-top: 12px }
+.hu-wr h2 { margin: 0 0 6px; font-size: 19px }
+.hu-wr p { color: #506479; font-size: 14px; margin: 6px 0 16px }
+.hu-wr nav, .hu-wr form { display: flex; gap: 8px; flex-wrap: wrap; margin: 18px 0 0 }
+.hu-wr nav a, .hu-wr form button { border: 1px solid #cbd8e6; border-radius: 9px; padding: 11px 16px; background: white; color: #25466a; font-weight: 600; cursor: pointer; text-decoration: none }
+.hu-wr nav b { margin-left: 6px; font-variant-numeric: tabular-nums }
+.hu-wr nav a[aria-current], .hu-wr form button { background: #244872; border-color: #244872; color: white }
+.hu-wr form button[value="rejected"] { background: white; color: #a32636; border-color: #ecb9bc }
+.hu-wr form button:hover { filter: brightness(.94) }
+.hu-wr .wr-layout { display: grid; grid-template-columns: minmax(284px, 34%) minmax(0,1fr); align-items: start; gap: 16px; margin-top: 15px }
+.hu-wr .wr-detail, .hu-wr .wr-list, .hu-wr .wr-empty { background: white; border: 1px solid #dce3eb; border-radius: 14px; overflow: hidden }
+.hu-wr .wr-empty { padding: 32px; margin-top: 15px; text-align: center }
+.hu-wr .wr-list { max-height: min(75vh, 755px); overflow-y: auto; position: relative }
+.hu-wr .wr-list a { display: grid; gap: 5px; padding: 15px; text-decoration: none; color: inherit; border-left: 4px solid transparent; border-bottom: 1px solid #e8edf3 }
+.hu-wr .wr-list a:hover { background: #f2f7fc }
+.hu-wr .wr-list a[aria-current] { background: #eaf3ff; border-left-color: #1766bd }
+.hu-wr small { color: #53667a; font-size: 12px }
+.hu-wr #hu-wr-map { height: clamp(260px,37vh,435px); z-index: 0 }
+.hu-wr .wr-pin { background: #617b99; border: 3px solid white; box-sizing: border-box; border-radius: 50%; box-shadow: 0 1px 6px #193c6a70 }
+.hu-wr .wr-active { background: #1562be; box-shadow: 0 0 0 9px #1864bf38, 0 1px 5px #193c6a70 }
+.hu-wr .wr-body { padding: 20px }
+.hu-wr dl { display: flex; gap: 12px }
+.hu-wr dl div { flex: 1; background: #f1f5fa; border-radius: 9px; padding: 10px 14px }
+.hu-wr dd { margin: 4px 0 0; font-weight: 650; font-size: 16px }
+.hu-wr .wr-note { border-left: 3px solid #b4cae2; padding-left: 12px; white-space: pre-wrap; color: #183757 }
+.hu-wr .wr-related { margin-block: 12px; padding: 10px; border-radius: 9px; background: #fff6de; color: #714200 }
+.hu-wr .wr-related summary { cursor: pointer; font-weight: 600 }
+.hu-wr .wr-related a { display: block; padding: 9px 0 1px; color: inherit }
+@media(max-width:800px) {
+  .hu-wr .wr-layout { grid-template-columns: minmax(0,1fr) }
+  .hu-wr .wr-list { max-height: 175px }
+  .hu-wr .wr-body { padding: 14px }
+  .hu-wr nav a { padding: 9px }
+}

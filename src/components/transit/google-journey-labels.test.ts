@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { trackingCamera } from './google-tracking-camera.ts';
+import { routeCamera, trackingCamera } from './google-tracking-camera.ts';
 import { placeJourneyLabel } from './google-journey-labels.ts';
 
 const size = { width: 145, height: 64 };
@@ -36,6 +36,18 @@ test('an impossible fit leaves the name in the journey card instead of covering 
 
 test('an offscreen stop is not shown at a different location after panning', () => {
   assert.equal(placeJourneyLabel({x:-10,y:90},size,viewport,[],true),undefined);
+});
+
+test('the Galata overview fits again when the alternative routes and warnings shrink the map', () => {
+  const sw = { lat: 41.0221, lng: 28.9731 };
+  const ne = { lat: 41.0261, lng: 28.9751 };
+  const full = routeCamera(sw, ne, 390, 704)!;
+  const aboveCard = routeCamera(sw, ne, 390, 370)!;
+  assert.equal(full.zoom, 17);
+  assert.equal(aboveCard.zoom, 15);
+  assert.deepEqual(full.center, aboveCard.center);
+  assert.equal(routeCamera(sw, ne, 390, 0), undefined);
+  assert.deepEqual(routeCamera(sw, sw, 390, 370), { center: sw, zoom: 15 });
 });
 
 test('first camera fits Bakkal and the next 11SA stop without a second tile zoom', () => {

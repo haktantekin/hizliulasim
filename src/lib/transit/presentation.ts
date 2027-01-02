@@ -4,6 +4,7 @@ import type {
   Coordinate, RoutePreference, RouteTravelMode, TransitBoardingPoint, TransitItinerary, TransitMode, TransitProviderCoverage,
 } from './contracts.ts';
 import { coordinatesInRouteSearchArea } from './route-search-area.ts';
+import { isMobility } from './mobility.ts';
 import { formatIstanbulTimeInput, getArrivalInputError, parseIstanbulTimeInput } from './planner-time.ts';
 import type { TransitPilotMode } from './pilot-data.ts';
 import type { InitialPlannerState, PlannerLocation, ShareablePlannerState } from './share-url.ts';
@@ -88,7 +89,8 @@ export function getTransitCoverageNotice(
   coverage?: readonly Readonly<Omit<TransitProviderCoverage, 'modes'> & { modes: readonly RideMode[] }>[],
 ): string | null {
   const rides = itinerary.steps.filter(step => step.kind === 'ride');
-  if (rides.length && rides.every(step => step.iettTiming)) {
+  if (!rides.length) return null;
+  if (rides.every(step => step.iettTiming)) {
     const live = rides.filter(step => step.iettTiming?.source === 'vehicle').map(step => step.lineCode);
     const wait = rides.reduce((total, step) => total + (step.iettTiming?.waitMinutes ?? 0), 0);
     const source = [
@@ -319,7 +321,8 @@ export function createPlannerState(
     destinationLocked: fixedDestination !== undefined,
     departureAt: initialState.departureAt ?? '',
     arrivalInput: Number.isFinite(arrival) ? formatIstanbulTimeInput(arrival) : null,
-    preference: initialState.preference ?? 'fastest',
+    preference: initialState.travelMode === 'walking' && !isMobility(initialState.preference)
+      ? 'fastest' : initialState.preference ?? 'fastest',
     travelMode: initialState.travelMode ?? 'transit',
     requestedAlternative: initialState.selectedAlternative ?? 0,
     route: { kind: 'idle' },
@@ -445,7 +448,8 @@ export function reducePlanner(state: PlannerState, action: PlannerAction): Plann
     case 'set-preference':
       return state.preference === action.preference ? state : invalidateRoute({ ...state, preference: action.preference });
     case 'set-travel-mode':
-      return state.travelMode === action.travelMode ? state : invalidateRoute({ ...state, travelMode: action.travelMode });
+      return state.travelMode === action.travelMode ? state : invalidateRoute({ ...state, travelMode: action.travelMode,
+        preference: action.travelMode === 'walking' && !isMobility(state.preference) ? 'fastest' : state.preference });
     case 'set-arrival-input':
       return state.arrivalInput === action.value ? state : invalidateRoute({ ...state, arrivalInput: action.value });
     case 'submit-route':

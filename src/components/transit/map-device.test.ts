@@ -1,15 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isLowMemoryPhone, stageLineDetails, retainLineFrame, isPlannerApp, mapDownload } from './map-device.ts';
+import { isLowMemoryPhone, stageLineDetails, retainLineFrame, isPlannerApp, mapDownload, plannerMaps } from './map-device.ts';
 
-test('only our marked app WebViews default to the Istanbul 3D map and never promote installation', () => {
+test('the shared planner starts on Google and keeps Istanbul 3D selectable', () => {
+  assert.deepEqual(plannerMaps, [
+    { label: 'Google Maps', google: true },
+    { label: 'Hızlı Ulaşım 3B', google: false },
+  ]);
+});
+
+test('our marked app WebViews never promote installation', () => {
   for (const userAgent of ['Android 15; wv) Mobile HizliUlasimAndroid/1', 'iPhone HizliUlasimiOS/2', 'HizliUlasim/1']) {
     assert.equal(isPlannerApp(userAgent), true);
     assert.equal(mapDownload({ userAgent, maxTouchPoints: 5 }), null);
   }
 });
 
-test('web starts on Google Maps and only promotes an app supporting the 3D map', () => {
+test('the web download link only promotes an app supporting the 3D map', () => {
   for (const userAgent of ['Android 15; wv)', 'Android Chrome/145', 'Windows NT', 'iPhone', 'Macintosh', '']) {
     assert.equal(isPlannerApp(userAgent), false);
     const link = mapDownload({ userAgent, maxTouchPoints: 5 })?.href;
