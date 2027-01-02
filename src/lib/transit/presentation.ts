@@ -493,8 +493,9 @@ export function reducePlanner(state: PlannerState, action: PlannerAction): Plann
         // Walking uses the selected basemap's provider, so requesting the
         // path again in 3D cannot switch the user back to Google.
         if (!action.browsing || state.travelMode === 'walking') return calculateRoute(state, action.departureAt);
-        // Explicitly switching to 3D must not loop back into Google search.
-        if (!local.length) return invalidateRoute(state);
+        // A preview is handled by the renderer. If there is no independent
+        // alternative, the original result must stay on its provider map.
+        if (!local.length) return state;
         return { ...state, route: { ...route, alternatives: local, selectedAlternative: 0, selectedStep: null } };
       }
       return { ...state, route: { ...route, alternatives: local, selectedAlternative: local.indexOf(selected) } };

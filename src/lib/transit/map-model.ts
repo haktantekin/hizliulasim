@@ -136,7 +136,7 @@ function stepEndpoints(step: TransitLeg | undefined): Coordinate[] {
   return start && end ? [start, end] : [];
 }
 
-function getBounds(segments: TransitMapSegment[], points: Coordinate[]): TransitMapModel['bounds'] {
+export function getBounds(segments: TransitMapSegment[], points: Coordinate[]): TransitMapModel['bounds'] {
   let bounds: TransitMapModel['bounds'] = null;
   function extend([latitude, longitude]: Coordinate) {
     if (bounds === null) {

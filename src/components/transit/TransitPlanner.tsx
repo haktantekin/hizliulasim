@@ -6,6 +6,7 @@ import { insideIstanbulMap } from '@/app/harita/ortakoy/istanbul';
 import MapFeedback from './MapFeedback';
 import WalkReportDialog from './WalkReportDialog';
 import { plannerMaps } from './map-device';
+import type { CityPreview } from '@/lib/transit/city-preview';
 import type { DirectoryLayer } from './useDirectoryLayers';
 
 import dynamic from 'next/dynamic';
@@ -323,13 +324,18 @@ function PlannerControls({
   const [hasGoogle, setHasGoogle] = useState(false);
   // A manual basemap change stays local to this planner session.
   const [selectedGoogle, setSelectedGoogle] = useState<boolean>(plannerMaps[0].google);
+  const [switchRequest, setSwitchRequest] = useState<{
+    route: PlannerRoute; preview?: CityPreview; returning?: boolean; message?: string;
+  } | null>(null);
   const [googleFailed, setGoogleFailed] = useState(false);
   const chooseGoogle = useCallback((enabled: boolean) => {
+    setSwitchRequest(null);
     setSelectedGoogle(enabled);
     setGoogleFailed(false);
     if (enabled) setFallback(false);
   }, []);
   const onGoogleUnavailable = useCallback(() => {
+    setSwitchRequest(null);
     setFallback(true);
     setGoogleFailed(true);
     setSelectedGoogle(false);
@@ -344,7 +350,20 @@ function PlannerControls({
   const leaveCity = useCallback(() => setClassicMap(true), []);
   const inCity = istanbulMap && !compact && !classicMap && (!initialVenueCity || initialVenueCity === 'istanbul') &&
     [origin.value, destination.value].every(point => !point || insideIstanbulMap(point));
-  const useGoogle = mapAllowed && (!inCity || selectedGoogle) && !fallback;
+  // A 3D preview is scoped to this exact selection. Leave the original
+  // result untouched for the return trip, including the highlighted step.
+  const currentSwitch = inCity && mapAllowed && !fallback && switchRequest?.route === route ? switchRequest : null;
+  const cityPreview = currentSwitch?.returning ? undefined : currentSwitch?.preview;
+  const restorePreview = useCallback(() => {
+    setGoogleFailed(true);
+    setSwitchRequest(request => request?.preview ? { ...request, returning: false } : request);
+  }, []);
+  useEffect(() => {
+    if (!currentSwitch?.message) return;
+    const timer = setTimeout(() => setSwitchRequest(request => request === currentSwitch ? null : request), 6500);
+    return () => clearTimeout(timer);
+  }, [currentSwitch]);
+  const useGoogle = mapAllowed && !cityPreview && (!inCity || selectedGoogle) && !fallback;
   const compareTransit = travelMode === 'transit' || travelMode === 'metro' || travelMode === 'minibus';
   // Standard walking directions use the displayed Google map. Mobility
   // routing still requires locally reviewed pedestrian evidence.
@@ -364,7 +383,8 @@ function PlannerControls({
 
   const currentLocationButtons = getCurrentLocationButtonVisibility(variant, origin, destination);
   const canCalculate = Boolean(origin.value && destination.value);
-  const activeItinerary = route.kind === 'success' ? route.alternatives[route.selectedAlternative] : null;
+  const selection = route.kind === 'success' ? route.alternatives[route.selectedAlternative] : null;
+  const activeItinerary = cityPreview ? null : selection;
   const gaps = sidewalkGaps(activeItinerary);
   const level = mobilityLevel(activeItinerary);
   const needsPreview = level !== undefined && level !== 'verified';
@@ -374,11 +394,11 @@ function PlannerControls({
   const compactModel = useMemo(() => compact && route.kind === 'success' && activeItinerary
     ? buildTransitMapModel(activeItinerary, route.selectedStep) : null, [compact, route, activeItinerary]);
   useEffect(() => {
-    if (useGoogle || route.kind !== 'success') return;
+    if (useGoogle || cityPreview || route.kind !== 'success') return;
     // Keep a selected local journey intact, including its active step. Never
     // carry provider-only alternatives over to the other basemap.
     dispatch({ type: 'leave-google', departureAt: getCurrentDepartureAt(), browsing: !fallback && mapAllowed });
-  }, [useGoogle, route.kind, fallback, mapAllowed]);
+  }, [useGoogle, cityPreview, route.kind, fallback, mapAllowed]);
   const requestRemainingRoute = useCallback(async (remainingOrigin: Coordinate, signal: AbortSignal) => {
     if (!destination.value) throw new TransitRouteError('INVALID_REQUEST');
     const { itineraries } = await requestTransitRoutes({
@@ -398,6 +418,36 @@ function PlannerControls({
   const providerRoute = googleRoute || mapboxRoute;
   const journeyShare = useTransitLiveJourneyShare(providerRoute ? null : journey.shareSource, journey.getShareSnapshot);
   const journeyStep = journey.description;
+  function switchBasemap(google: boolean) {
+    if (google && cityPreview) {
+      // Keep the local view available if the Google SDK or its quota fails on return.
+      setGoogleFailed(false);
+      setSwitchRequest({ route, preview: cityPreview, returning: true });
+      return;
+    }
+    if (google || !googleRoute || travelMode === 'walking') {
+      chooseGoogle(google);
+      return;
+    }
+    if (journeyStep || needsPreview || !origin.value || !destination.value || !activeItinerary) {
+      setSwitchRequest({ route, message: journeyStep
+        ? 'Yönlendirme kesilmesin diye bu yolculuk Google Maps’te devam ediyor.'
+        : 'Bu rotanın doğrulanmış 3B karşılığı yok. Google Maps açık kaldı.' });
+      return;
+    }
+    const pending = { route, message: '3B güzergâh hazırlanıyor…' };
+    setSwitchRequest(pending);
+    const start = origin.value;
+    const end = destination.value;
+    void import('@/lib/transit/city-preview')
+      .then(({ matchingCityPreview }) => matchingCityPreview(start, end, activeItinerary))
+      .catch(() => null)
+      .then(preview => {
+        // A late import must never replace a new search, step or journey.
+        setSwitchRequest(current => current !== pending ? current : preview ? { route, preview }
+          : { route, message: 'Bu güzergâhın 3B verisi yok. Rotan Google Maps’te açık kaldı.' });
+      });
+  }
   const [overview, setOverview] = useState(false);
   const stepIndex = journeyStep?.stepIndex ?? null;
   const currentStep = stepIndex === null ? undefined : journey.itinerary?.steps[stepIndex];
@@ -421,8 +471,8 @@ function PlannerControls({
   }, [itinerary, path, stepIndex, plannedWalks]);
   const elevation = useWalkElevation(canDrawWalks ? mapItinerary : null);
   const showRouteResult = !nearbyAnchor && !journeyStep && !savedPanel && !showPharmacyList;
-  const mobilePlannerOpen = plannerRequested && (!activeItinerary || editingItinerary === activeItinerary);
-  const showMobileRouteResult = Boolean(showRouteResult && !mobilePlannerOpen && activeItinerary && hiddenMobileItinerary !== activeItinerary);
+  const mobilePlannerOpen = plannerRequested && (!selection || editingItinerary === selection);
+  const showMobileRouteResult = Boolean(showRouteResult && !mobilePlannerOpen && selection && hiddenMobileItinerary !== selection);
   const walkAccess = useWalkAccess(elevation, showRouteResult && route.kind === 'success' &&
     (showMobileRouteResult || insets.left > 0), overview ? null : stepIndex, level === 'verified');
   const reportedLeg = walkAccess.reporting && activeItinerary?.steps[walkAccess.reporting.step];
@@ -593,14 +643,14 @@ function PlannerControls({
     }
     setPharmacyFocus({ latitude: pharmacy.latitude, longitude: pharmacy.longitude, accuracy: 0 });
     setPharmacyView('map');
-    setHiddenMobileItinerary(activeItinerary);
+    setHiddenMobileItinerary(selection);
     mapMenuButton.current?.focus({ preventScroll: true });
   }
 
   function toggleMobilePlanner() {
     setMobilePlannerOpen(!mobilePlannerOpen);
     if (!mobilePlannerOpen) {
-      setEditingItinerary(activeItinerary);
+      setEditingItinerary(selection);
       setNearbyAnchor(null);
       setSavedPanel(null);
       setPharmacyView((current) => current === 'list' ? 'map' : current);
@@ -613,7 +663,7 @@ function PlannerControls({
   }
 
   function closeMobileRouteResult() {
-    setHiddenMobileItinerary(activeItinerary);
+    setHiddenMobileItinerary(selection);
     mapMenuButton.current?.focus({ preventScroll: true });
   }
 
@@ -631,6 +681,7 @@ function PlannerControls({
 
   function startJourney() {
     if (!canStartJourney) return;
+    setSwitchRequest(null);
     setOverview(false);
     resultsRef.current?.scrollTo(0, 0);
     setMobilePlannerOpen(false);
@@ -866,7 +917,7 @@ function PlannerControls({
                   onClick={toggleMobilePlanner} className={`${headerButton} size-11 bg-white shadow-sm`}>
                   <Route aria-hidden="true" className="size-5" />
                 </button>
-                {activeItinerary && !journeyStep && (
+                {selection && !journeyStep && (
                   <button type="button" aria-label="Rota sonucu" aria-expanded={showMobileRouteResult}
                     onClick={toggleMobileRouteResult} className={`${headerButton} size-11 bg-white shadow-sm`}>
                     <ListChecks aria-hidden="true" className="size-5" />
@@ -911,7 +962,7 @@ function PlannerControls({
                 openSavedPanel({ kind: 'stops' });
               }} />
             </div>
-            {mapAllowed && !activeItinerary && <MapFeedback />}
+            {mapAllowed && !selection && <MapFeedback />}
           </section>
           {hasOfflineRoute && (
             <a href={offlineTransitRouteUrl} className="pointer-events-auto mt-2 hidden min-h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 text-sm font-semibold text-brand-dark-blue shadow-sm hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-soft-blue md:inline-flex">
@@ -1010,6 +1061,32 @@ function PlannerControls({
               notices={providerRoute ? journey.itinerary?.metadata.notices : undefined}
             />
           )}
+          {showRouteResult && cityPreview && (
+            <div className="grid gap-2 p-3 text-xs text-brand-dark-blue" aria-label="3B rota önizlemesi">
+              <div className="flex items-center justify-between gap-2">
+                <strong className="text-sm">3B rota önizlemesi</strong>
+                <button type="button" onClick={() => switchBasemap(true)}
+                  className="min-h-10 rounded-lg bg-brand-light-blue/40 px-3 font-semibold hover:bg-blue-100">
+                  Google Maps’e dön
+                </button>
+              </div>
+              <ol className="grid gap-1.5">
+                {cityPreview.legs.map((leg, index) => (
+                  <li key={index} className="flex flex-wrap items-baseline gap-x-2 border-l-4 pl-2" style={{borderColor: leg.color}}>
+                    <strong>{leg.line}</strong><span>{leg.board} → {leg.alight}</span>
+                  </li>
+                ))}
+              </ol>
+              {/* Only our İstanbulkart totals from the municipal tariff. No provider legs or agency details. */}
+              {selection?.fare?.fullKurus != null && selection.fare.studentKurus != null && (
+                <TransitRouteFare showDetails={false} fare={{
+                  fullKurus: selection.fare.fullKurus, studentKurus: selection.fare.studentKurus,
+                  effectiveDate: selection.fare.effectiveDate, tariff: selection.fare.tariff, rides: [],
+                }} />
+              )}
+              <p className="text-gray-600">Kesikli çizgiler yaklaşık yürüme bağlantılarıdır. Saat ve yönlendirme için Google Maps’e dön.</p>
+            </div>
+          )}
           {showRouteResult && summary && (
             <div className={`grid gap-2 p-3 ${hasRouteActions || previewOnly ? '' : 'md:hidden'}`}>
               <div className="flex items-center justify-between gap-2 md:hidden">
@@ -1092,8 +1169,9 @@ function PlannerControls({
       </div>
       {mapAllowed && <TransitExploreMap
         cityMap={inCity && (!googleRoute || useGoogle)}
-        chooseGoogle={chooseGoogle}
+        chooseGoogle={switchBasemap}
         googleFailed={googleFailed && inCity}
+        switchNotice={currentSwitch?.message}
         initialService={initialService}
         centerOnOpen={centerOnOpen}
         originLocation={origin.value ?? undefined}
@@ -1109,8 +1187,9 @@ function PlannerControls({
         accessToken={mapboxAccessToken}
         google={useGoogle && (!mapboxRoute || inCity)}
         onGoogleReady={onGoogleReady}
-        onGoogleUnavailable={onGoogleUnavailable}
+        onGoogleUnavailable={currentSwitch?.returning ? restorePreview : onGoogleUnavailable}
         itinerary={mapItinerary}
+        cityPreview={cityPreview?.model}
         walkProfiles={elevation.profiles}
         walkWarnings={walkAccess.layer}
         selectedStep={journeyStep ? (overview ? null : stepIndex) : route.kind === 'success' ? route.selectedStep : null}
@@ -1142,7 +1221,7 @@ function PlannerControls({
           showNearby: Boolean(nearbyAnchor),
           onCloseNearby: closeNearby,
           hasOfflineRoute,
-          hasRouteResult: Boolean(activeItinerary && !journeyStep),
+          hasRouteResult: Boolean(selection && !journeyStep),
           showRouteResult: showMobileRouteResult,
           onToggleRouteResult: toggleMobileRouteResult,
         }}

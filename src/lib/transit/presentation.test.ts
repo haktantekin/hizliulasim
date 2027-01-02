@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { TransitItinerary, TransitMode } from './contracts.ts';
 import { buildTransitMapModel } from './map-model.ts';
+import { matchingCityPreview } from './city-preview.ts';
 import { formatIstanbulTimeInput, getArrivalInputError, getArrivalTimeInputBounds, parseIstanbulTimeInput } from './planner-time.ts';
 import * as presentation from './presentation.ts';
 
@@ -79,6 +80,45 @@ const itinerary: TransitItinerary = {
     },
   ],
 };
+
+test('Menderes to Bostancı independently projects the selected rail and ferry corridors, never provider geometry', () => {
+  const start = { name: 'Menderes', latitude: 41.04326, longitude: 28.87908 };
+  const end = { name: 'Bostancı Sahil', latitude: 40.95461, longitude: 29.08868 };
+  const ride = itinerary.steps[1];
+  assert.ok(ride.kind === 'ride');
+  const rail = { ...ride, mode: 'rail' as const, lineCode: 'B1 (Marmaray)' };
+  const metro = { ...ride, mode: 'metro' as const, lineCode: 'M1B' };
+  const metroTrip = { ...itinerary, steps: [metro, rail] };
+  const preview = matchingCityPreview(start, end, metroTrip);
+  assert.ok(preview);
+  assert.deepEqual(preview.legs.map(l => [l.board, l.alight]), [['Menderes', 'Yenikapı'], ['Yenikapı', 'Bostancı']]);
+  assert.equal(preview.model.markers.length, 6);
+  assert.deepEqual(preview.model.segments.map(s => s.mode), ['walking', 'metro', 'walking', 'rail', 'walking']);
+  for (const segment of preview.model.segments) {
+    assert.equal(segment.dashed, segment.mode === 'walking');
+    if (!segment.dashed) assert.ok(segment.coordinates.length > 30);
+  }
+  assert.ok(!JSON.stringify(preview).includes('Çarşı'));
+  assert.deepEqual(matchingCityPreview(end, start, { ...itinerary, steps: [rail, metro] })?.legs.map(l => l.board),
+    ['Bostancı', 'Yenikapı']);
+  for (const lineCode of ['97G', '98G']) {
+    assert.equal(matchingCityPreview(start, end, { ...itinerary, steps: [{ ...ride, lineCode }, rail] })?.legs[0].line, lineCode);
+  }
+  const boat = { ...ride, mode: 'ferry' as const, lineCode: 'Kadıköy-Karaköy-Eminönü', operator: 'Turyol',
+    board: { ...ride.board, name: 'Eminönü' }, alight: { ...ride.alight, name: 'Kadıköy' } };
+  const bySea = { ...itinerary, steps: [{ ...ride, lineCode: '78' }, boat, { ...ride, lineCode: '16D' }] };
+  const sea = matchingCityPreview(start, end, bySea);
+  assert.deepEqual(sea?.legs.map(l => [l.board, l.alight]), [
+    ['Kazım Karabekir Mahallesi', 'Eminönü'], ['Eminönü', 'Kadıköy'], ['Kadıköy', 'Çatalçeşme'],
+  ]);
+  assert.ok((sea?.model.segments.find(s => s.mode === 'ferry')?.coordinates.length ?? 0) > 10);
+  assert.equal(matchingCityPreview(start, end, { ...bySea,
+    steps: [{ ...ride, lineCode: '33' }, boat, { ...ride, lineCode: '16D' }] })?.legs[0].board, 'Esenler');
+  assert.equal(matchingCityPreview(start, end, { ...bySea,
+    steps: [bySea.steps[0], { ...boat, operator: 'İDO' }, bySea.steps[2]] }), null);
+  assert.equal(matchingCityPreview(start, end, itinerary), null);
+  assert.equal(matchingCityPreview({ ...start, latitude: 41.5 }, end, metroTrip), null);
+});
 
 test('night journeys distinguish nearby bus platforms by code and walking distance', () => {
   const route = structuredClone(itinerary);
@@ -488,7 +528,7 @@ test('leaving Google drops provider choices but preserves the selected local tri
   const googleOnly = reducePlanner(initial, { type: 'route-succeeded', id: initial.route.id,
     departureAt, alternatives: [google] });
   const back = reducePlanner(googleOnly, { type: 'leave-google', departureAt, browsing: true });
-  assert.equal(back.route.kind, 'idle');
+  assert.equal(back, googleOnly);
   assert.equal(back.origin, initial.origin);
   assert.equal(back.destination, initial.destination);
   const local = reducePlanner(result, { type: 'select-alternative', index: 1 });

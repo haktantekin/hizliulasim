@@ -106,7 +106,27 @@ test('uses the marine transfer ladder and preserves separate night and operator 
   const harem = ride({ ...departure, operator: 'İDO', board: 'Harem', alight: 'Sirkeci' });
   assert.equal(priceFareRoute(route([ride(), harem]), 'full', noMinibuses).fares[1].amountKurus, 2072);
   assert.equal(priceFareRoute(route([ride({ boardingMinute: 10 }), ride({ ...departure, boardingMinute: 35 })]), 'full', noMinibuses).fares[1].amountKurus, 8286);
-  assert.equal(priceFareRoute(route([ride({ ...departure, operator: 'Turyol' })]), 'full', noMinibuses).totalKurus, null);
+  assert.equal(priceFareRoute(route([ride({ ...departure, operator: 'Bilinmeyen' })]), 'full', noMinibuses).totalKurus, null);
+});
+
+test('prices a Turyol transfer between 78 and 16D without treating the special bus as an ordinary transfer', () => {
+  const boat = ride({ vehicle: 'ferry', operator: 'Turyol', line: 'Kadıköy-Karaköy-Eminönü',
+    board: 'Eminönü', alight: 'Kadıköy', boardingMinute: 765 });
+  const trip = route([
+    ride({ line: '78', operator: 'İETT', board: 'Kazım Karabekir Mahallesi', alight: 'Eminönü' }),
+    boat, ride({ line: '16D', operator: 'İETT', board: 'Kadıköy', alight: 'Çatalçeşme', boardingMinute: 798 }),
+  ], { source: 'google' });
+  for (const [card, amounts] of [['full', [4620, 2072, 4620]], ['student', [2255, 602, 4620]]] as const) {
+    const priced = priceFareRoute(trip, card, noMinibuses);
+    assert.deepEqual(priced.fares.map(f => f.amountKurus), amounts);
+    assert.equal(priced.totalKurus, amounts[0] + amounts[1] + amounts[2]);
+  }
+  const single = (changes: Partial<FareRide>) =>
+    priceFareRoute(route([{ ...boat, ...changes }], { source: 'google' }), 'full', noMinibuses).totalKurus;
+  assert.equal(single({ board: 'Kadıköy İskelesi', alight: 'Eminönü' }), 6521);
+  assert.equal(single({ line: 'Boğaz Turu' }), null);
+  assert.equal(single({ board: 'Harem', alight: 'Sirkeci' }), null);
+  assert.equal(single({ board: 'Karaköy', alight: 'Eminönü' }), null);
 });
 
 test('uses exit time for Metrobüs refunds and preserves TCDD fare uncertainty', () => {

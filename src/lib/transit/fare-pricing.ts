@@ -88,6 +88,13 @@ function ferryTariffKind(ride: FareRide, local: boolean): 'city' | 'island' | 'h
   const operator = normalizeFareName(ride.operator ?? '');
   const isIdo = /^IDO(?: |$)|\bISTANBUL DENIZ OTOBUSLERI\b/u.test(operator);
   if ((isIdo || !operator) && pairKey(ride.board, ride.alight) === pairKey('Sirkeci', 'Harem')) return 'harem';
+  // TUHİM §3–4 and §9 cover private commuter boats too. Do not infer
+  // a fare for excursions, international sailings or the İDO car ferry.
+  if (operator === 'TURYOL') {
+    const piers = ['EMINONU', 'KARAKOY', 'KADIKOY', 'USKUDAR'];
+    if (/\b(?:TUR|TURU|TOUR|CRUISE|GEZI|OZEL)\b/u.test(normalizeFareName(ride.line))) return undefined;
+    return [ride.board, ride.alight].every(stop => piers.includes(fareStopName(stop))) ? 'city' : undefined;
+  }
   if (!((local && !operator) || /\bSEHIR HATLARI\b/u.test(operator))) return undefined;
   return [ride.board, ride.alight].some((stop) => islands.has(fareStopName(stop))) ? 'island' : 'city';
 }

@@ -21,7 +21,7 @@ import { requestCurrentPosition } from '@/lib/browserGeolocation';
 import { accessKinds, type AccessKind } from '@/lib/transit/nearby-access';
 import { useFreeWalk, useNeighborhood } from './useNeighborhood';
 import type { TransitItinerary } from '@/lib/transit/contracts';
-import { buildTransitMapModel, buildWalkingEndpointMapModel } from '@/lib/transit/map-model';
+import { buildTransitMapModel, buildWalkingEndpointMapModel, type TransitMapModel } from '@/lib/transit/map-model';
 import type { WalkingTurn } from '@/lib/maps/road';
 import type { WalkProfiles } from '@/lib/transit/walk-elevation';
 import type { WarningLayer } from '@/lib/transit/walk-access';
@@ -95,6 +95,7 @@ interface TransitExploreMapProps {
   cityMap: boolean;
   chooseGoogle: (enabled: boolean) => void;
   googleFailed: boolean;
+  switchNotice?: string;
   initialService?: InitialService;
   centerOnOpen: boolean;
   originLocation?: PlannerLocation;
@@ -106,6 +107,7 @@ interface TransitExploreMapProps {
   onGoogleUnavailable: () => void;
   accessToken?: string;
   itinerary: TransitItinerary | null;
+  cityPreview?: TransitMapModel;
   selectedStep: number | null;
   walkingTurn?: WalkingTurn;
   walkProfiles?: WalkProfiles;
@@ -149,7 +151,7 @@ export default function TransitExploreMap({
   walkProfiles, walkWarnings,
   initialService, cityMap, chooseGoogle, googleFailed, centerOnOpen, originLocation, following, journeyTarget, onLeaveCity, selectedLocation, onChooseOrigin, google, onGoogleReady, onGoogleUnavailable, accessToken, itinerary, selectedStep, walkingTurn, journeyPosition, onSelectDestination, onOpenNearby, nearbyButtonRef,
   mapInsets = EMPTY_TRANSIT_MAP_INSETS, mapMenu, pharmacyPoints, showPharmacyList, pharmacyFocus,
-  onTogglePharmacies, onClearPharmacyFocus,
+  onTogglePharmacies, onClearPharmacyFocus, cityPreview, switchNotice,
   startWithToilets, startWithFuel, startWithParking, initialDirectory, initialVenueCity, sharedWalkingEndpoints,
 }: TransitExploreMapProps) {
   const [cityFilters, setCityFilters] = useState(initialFilters);
@@ -184,10 +186,11 @@ export default function TransitExploreMap({
     [guides.points, toilets.points, restaurants.points, parking.points, fuel.points, cafes.points, work.points, library.points, market.points, taxi.points, bread.points, wifi.points, cargo.points, atms.points, clinics.points, pharmacyPoints]);
   const { origin, destination } = sharedWalkingEndpoints ?? {};
   const model = useMemo(() => {
+    if (cityPreview && !google) return cityPreview;
     if (itinerary) return buildTransitMapModel(itinerary, selectedStep, walkingTurn, walkProfiles, walkWarnings);
     // Keep both endpoints visible while a shared route is loading.
     return origin && destination ? buildWalkingEndpointMapModel(origin, destination) : null;
-  }, [itinerary, selectedStep, walkingTurn, origin, destination, walkProfiles, walkWarnings]);
+  }, [cityPreview, google, itinerary, selectedStep, walkingTurn, origin, destination, walkProfiles, walkWarnings]);
   const [leafletUnavailable, setLeafletUnavailable] = useState(false);
   const [cityControls, setCityControls] = useState<TransitMapControls | null>(null);
   const [otherControls, setOtherControls] = useState<TransitMapControls | null>(null);
@@ -476,6 +479,7 @@ export default function TransitExploreMap({
           )}
           <div className="pointer-events-none absolute right-[max(0.75rem,env(safe-area-inset-right))] z-10 grid max-w-[calc(100%-1.5rem)] justify-items-end gap-1.5 md:mt-12"
             style={{ top: `max(calc(env(safe-area-inset-top, 0px) + 0.75rem), ${mapInsets.top + 8}px)` }}>
+            {switchNotice && <p role="status" className="max-w-60 rounded-lg bg-white px-3 py-2 text-xs text-brand-dark-blue shadow">{switchNotice}</p>}
             {googleFailed && <p role="status" className="max-w-60 rounded-lg bg-white px-3 py-2 text-xs text-brand-dark-blue shadow">Google Maps açılamadı. {useCity ? 'Hızlı Ulaşım haritasıyla devam edebilirsin.' : 'Alternatif harita yükleniyor.'}</p>}
             {loadingLayers.length > 0 && <p role="status" className="rounded-lg bg-white/95 px-2 py-1 text-xs text-gray-600 shadow-sm">Harita noktaları yükleniyor…</p>}
             {failedLayers.map(({ layer, label, retry }) => (
