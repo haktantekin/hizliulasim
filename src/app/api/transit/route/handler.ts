@@ -1,5 +1,5 @@
 import { parseRouteRequest, type Coordinate, type TransitItinerary } from '../../../../lib/transit/contracts.ts';
-import { getTransitRouteFare } from '../../../../lib/transit/fare-route-sources.ts';
+import { getTransitRouteFare, type MinibusRates } from '../../../../lib/transit/fare-route-sources.ts';
 import { buildItinerary } from '../../../../lib/transit/itinerary.ts';
 import { compareItineraries } from '../../../../lib/transit/itinerary-ranking.ts';
 import { getServiceContext } from '../../../../lib/transit/service-calendar.ts';
@@ -12,13 +12,14 @@ import { DEFAULT_ROUTER_LIMITS, getAllowedTransitModes, getArriveByConnectionPat
 import { loadActiveSnapshotWithPreflight, loadSnapshotWithRoutingPilot, TransitSnapshotError } from '../../../../lib/transit/snapshot-source.ts';
 import { estimateWalk, findDirectRouteStops, findNearbyStops, getNearbyStopGridPaths, loadNearbyStopGrid,
   type NearbyStop } from '../../../../lib/transit/spatial.ts';
-import { googleTransit, needsTransitHelp } from '../../../../lib/maps/google-transit.ts';
+import { googleTransit, rankRoutes } from '../../../../lib/maps/google-transit.ts';
+import { sameSiteMapRequest } from '../../../../lib/maps/quota.ts';
 import { walkingItinerary } from '../../../../lib/maps/road.ts';
 import { isMobility, mobilityArea } from '../../../../lib/transit/mobility.ts';
 import { haversineDistanceMeters } from '../../../../lib/transit/distance.ts';
 import { inArea } from '../../../../lib/transit/walk-access.ts';
 import { mobilityPlanner } from '../../../../lib/transit/mobility-route.ts';
-import { walkingNetwork } from '../../../../lib/transit/mobility-source.ts';
+import { assessTransitPreviews, walkingNetwork } from '../../../../lib/transit/mobility-source.ts';
 import { WalkingRouteError } from '../../../../lib/transit/walking-route.ts';
 import { fallbackIstanbulkartTariff, type IstanbulkartTariff } from '../../../../data/transit/istanbul-fares.ts';
 
@@ -58,6 +59,8 @@ interface RouteHandlerOptions {
   log?: (entry: object) => void;
   walkingRoute?: (query: ReturnType<typeof parseRouteRequest>, signal: AbortSignal) => Promise<TransitItinerary>;
   loadFareTariff?: () => Promise<{ table: IstanbulkartTariff; fallback: boolean }>;
+  searchGoogle?: typeof googleTransit;
+  loadMinibusRates?: (lines: string[]) => Promise<MinibusRates>;
   timeBuses?: (options: TimingCandidate[], start: Date, request: Request) => Promise<TransitItinerary[]>;
 }
 
@@ -69,6 +72,8 @@ export function createTransitRouteHandler({
   log = (entry) => { process.stdout.write(`${JSON.stringify(entry)}\n`); },
   walkingRoute,
   loadFareTariff,
+  searchGoogle = googleTransit,
+  loadMinibusRates,
   timeBuses,
 }: RouteHandlerOptions = {}) {
   const limits: Partial<RouterLimits> = night
@@ -117,6 +122,23 @@ export function createTransitRouteHandler({
     }
 
     let googleQuery: ReturnType<typeof parseRouteRequest> | undefined;
+    let googleResults: Promise<TransitItinerary[] | null> | undefined;
+    let shortWalk: Promise<TransitItinerary | null> | undefined;
+    let fareRequest: ReturnType<NonNullable<RouteHandlerOptions['loadFareTariff']>> | undefined;
+    async function price(itineraries: TransitItinerary[]) {
+      const lines = new Set(itineraries.flatMap(item => item.steps.flatMap(s =>
+        s.kind === 'ride' && s.mode === 'minibus' ? [s.lineCode] : [])));
+      const [tariff, minibus] = await Promise.all([fareRequest,
+        lines.size ? loadMinibusRates?.([...lines]).catch(() => undefined) : undefined]);
+      return itineraries.map(itinerary => {
+        const fare = getTransitRouteFare(itinerary, tariff?.table, minibus);
+        if (fare && tariff) {
+          const { checkedAt, sourceUrl } = tariff.table;
+          fare.tariff = { checkedAt, sourceUrl, fallback: tariff.fallback || !!(fare.includesMinibus && minibus?.fallback) };
+        }
+        return fare ? { ...itinerary, fare } : itinerary;
+      });
+    }
     let localOptions: TransitItinerary[] = [];
     const googleMap = request.headers.get('x-hu-map') === 'google';
     async function run() {
@@ -163,14 +185,23 @@ export function createTransitRouteHandler({
           diagnostics: { ...diagnostics, originCandidates: 0, destinationCandidates: 0 } });
       }
 
-      if (googleMap && !mobility && !night && !arrivalAt && query.travelMode === 'transit') googleQuery = query;
+      if (googleMap && !night && !arrivalAt && wallTimeMs === null && query.travelMode !== 'bus'
+        && sameSiteMapRequest(request)) {
+        googleQuery = query;
+        googleResults = searchGoogle(query, request.signal).catch(() => null);
+        if (!profile && query.travelMode === 'transit' && haversineDistanceMeters(query.origin, query.destination) <= 1500) {
+          const pedestrian = { ...query, travelMode: 'walking' as const };
+          shortWalk = (walkingRoute ? walkingRoute(pedestrian, request.signal)
+            : walkingItinerary(pedestrian, true, request.signal)).catch(() => null);
+        }
+      }
       // “Tümü” can also offer a short, assessed pedestrian option. Never
       // substitute it for an explicitly requested vehicle mode.
       if (mobility && query.travelMode === 'transit' && haversineDistanceMeters(query.origin, query.destination) <= 1800) {
         nearbyWalks = mobility.walking(requestedAt).filter(i => i.steps[0].distanceMeters <= 1800);
         if (nearbyWalks.length && wallTimeMs === null) timer = setTimeout(() => abort.abort(), 5000);
       }
-      const fareRequest = loadFareTariff?.().catch(() => ({ table: fallbackIstanbulkartTariff, fallback: true }));
+      fareRequest = loadFareTariff?.().catch(() => ({ table: fallbackIstanbulkartTariff, fallback: true }));
       const points = [query.origin, query.destination];
       const baseSnapshot = await loadActiveSnapshotWithPreflight((manifest) => [
         ...getNearbyStopGridPaths(manifest, points).values(),
@@ -181,10 +212,17 @@ export function createTransitRouteHandler({
         ...(!night && manifest.schemaVersion === 2 ? [manifest.indexes.transferGraph] : []),
       ], { checkTime, signal: abort.signal, connectionPreflight: 'compressed',
         scheduledRouteReads: arriveBy || night,
-        parallelPreflight: night,
+        parallelPreflight: night || !!googleQuery,
         onFallback: (reason) => { fallbackReason = reason; } });
       const pinned = night || arrivalAt || query.travelMode === 'bus' ? baseSnapshot
         : await loadSnapshotWithRoutingPilot(baseSnapshot, query.departureAt);
+      // Version 1 contains IETT buses only. An expired pilot cannot add any
+      // train or minibus, so don't scan the full bus graph for those requests.
+      if (!arrivalAt && pinned.manifest.schemaVersion === 1 && !pinned.routingPilot
+        && (query.travelMode === 'metro' || query.travelMode === 'minibus')) {
+        version = pinned.version;
+        return fail('NO_ROUTE');
+      }
       const network = !night && !arrivalAt && !pinned.usedFallback && query.travelMode !== 'metro'
         && query.travelMode !== 'minibus' ? currentNetworkJoin(pinned.manifest) : undefined;
       const snapshot = network ? { ...pinned, network } : pinned;
@@ -275,16 +313,7 @@ export function createTransitRouteHandler({
       const timed = timeBuses && expand
         ? await timeBuses(candidates, query.departureAt, request).catch(() => base) : base;
       checkTime();
-      const fareTariff = await fareRequest;
-      const itineraries: TransitItinerary[] = [];
-      for (const itinerary of timed) {
-        const fare = getTransitRouteFare(itinerary, fareTariff?.table);
-        if (fare && fareTariff) {
-          const { checkedAt, sourceUrl } = fareTariff.table;
-          fare.tariff = { checkedAt, sourceUrl, fallback: fareTariff.fallback };
-        }
-        itineraries.push(fare ? { ...itinerary, fare } : itinerary);
-      }
+      const itineraries = await price(timed);
       checkTime();
       if (!itineraries.length) return fail('NO_ROUTE');
       if (nearbyWalks.length) itineraries.push(nearbyWalks[0]);
@@ -305,14 +334,31 @@ export function createTransitRouteHandler({
           if (googleQuery && error instanceof TransitSnapshotError) return fail('DATA_UNAVAILABLE', error.code);
           throw error;
         });
-        if (googleQuery && (local.status === 404 || local.status >= 500 || needsTransitHelp(localOptions))) {
-          const extra = await googleTransit(googleQuery, request.signal).catch(() => []);
-          if (extra.length) {
-            version = 'google-transit';
+        if (googleQuery && googleResults) {
+          const [extra, walk] = await Promise.all([googleResults, shortWalk]);
+          const candidates = [...extra ?? []];
+          if (walk?.metadata.dataVersion === 'google-directions' && walk.steps[0]?.distanceMeters <= 1800) {
+            candidates.push(walk);
+          }
+          if (!extra && !candidates.length && local.status === 404) return fail('DATA_UNAVAILABLE', 'PROVIDER_UNAVAILABLE');
+          if (!candidates.length) return local;
+          if (isMobility(googleQuery.preference)) await assessTransitPreviews(candidates).catch(() => {
+            // Missing terrain must not let a partially checked route look safer.
+            for (const item of candidates) delete item.metadata.previewBarriers;
+          });
+          const options = localOptions.length ? localOptions : nearbyWalks;
+          const ranked = rankRoutes([...options, ...candidates], googleQuery, maxAlternatives);
+          const added = ranked.filter(item => candidates.includes(item));
+          if (added.length) {
+            const priced = inArea([googleQuery.origin, googleQuery.destination], mobilityArea) ? await price(added) : added;
+            const itineraries = ranked.map(item => priced[added.indexOf(item)] ?? item);
+            version = itineraries[0].metadata.dataVersion;
             outcome = 'ok';
-            usedFallback = true;
-            alternatives = extra.length;
-            return json({ itineraries: extra, metadata: {dataVersion: version, usedFallback},
+            errorCode = undefined;
+            if (version.startsWith('google-')) usedFallback = !local.ok;
+            alternatives = itineraries.length;
+            for (const item of itineraries) delete item.metadata.walkOnlyReason;
+            return json({ itineraries, metadata: {dataVersion: version, usedFallback},
               diagnostics: { ...diagnostics, originCandidates, destinationCandidates } });
           }
         }

@@ -162,6 +162,22 @@ function mobility(o: Obstacle, mode: 'wheelchair' | 'stroller') {
   return o.ramp === 'yes' ? 'Rampa türü belirsiz' : 'Rampa bilgisi yok';
 }
 
+export function obstacleInfo(o: Obstacle) {
+  const stairs = o.kind === 'steps';
+  return {
+    osm: o.osm,
+    title: stairs ? 'Merdiven' : 'Yüksek kaldırım',
+    detail: [
+      o.name,
+      stairs
+        ? o.count ? o.count + ' basamak' : 'Basamak sayısı bilinmiyor'
+        : o.heightCm ? o.heightCm + ' cm bordür' : 'Bordür yüksekliği belirtilmemiş',
+    ].filter(Boolean).join(' · '),
+    stroller: mobility(o, 'stroller'),
+    chair: mobility(o, 'wheelchair'),
+  };
+}
+
 const gradeLabel = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 1 });
 export function walkWarnings(line: Coordinate[], step: number, data?: AccessSnapshot, profile?: WalkElevation) {
   const results: WalkWarning[] = [];
@@ -235,24 +251,9 @@ export function walkWarnings(line: Coordinate[], step: number, data?: AccessSnap
       results.push({
         kind: o.kind,
         step,
-        osm: o.osm,
+        ...obstacleInfo(o),
         meters,
         coordinate: locate(line, d, meters),
-        title: stairs ? 'Merdiven' : 'Yüksek kaldırım',
-        detail: [
-          o.name,
-          stairs
-            ? o.count
-              ? o.count + ' basamak'
-              : 'Basamak sayısı bilinmiyor'
-            : o.heightCm
-              ? o.heightCm + ' cm bordür'
-              : 'Bordür yüksekliği belirtilmemiş',
-        ]
-          .filter(Boolean)
-          .join(' · '),
-        stroller: mobility(o, 'stroller'),
-        chair: mobility(o, 'wheelchair'),
       });
     }
   }

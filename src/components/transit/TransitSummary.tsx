@@ -17,6 +17,7 @@ const modeIcons = {
 export default function TransitSummary({ itinerary }: { itinerary: TransitItinerary }) {
   const { duration, walking, transfers, departureTime, arrivalTime } = getItinerarySummary(itinerary);
   const usedModes = getUsedTransitModes(itinerary);
+  const barriers = itinerary.metadata.previewBarriers;
   const walks = itinerary.steps.flatMap(step => step.kind === 'walk' && step.mobility ? [step] : []);
   const steep = walks.reduce((m, leg) => m + leg.mobility!.steepMeters, 0);
 
@@ -33,6 +34,14 @@ export default function TransitSummary({ itinerary }: { itinerary: TransitItiner
       <span className="flex flex-wrap items-baseline gap-x-1.5 text-xs">
         <span>{walking}</span><span aria-hidden="true">·</span><span>{transfers}</span>
       </span>
+      {itinerary.metadata.unverifiedAccess && (
+        <span className="text-xs font-medium text-amber-900 dark:text-amber-200">
+          Önizleme · {barriers && (barriers.steps || barriers.kerbs || barriers.slopes)
+            ? [barriers.steps && barriers.steps + ' merdiven', barriers.kerbs && barriers.kerbs + ' yüksek kaldırım',
+              barriers.slopes && barriers.slopes + ' dik eğim'].filter(Boolean).join(', ')
+            : 'Geçişler doğrulanamadı'}
+        </span>
+      )}
       {walks.length > 0 && (
         <span className="text-xs font-medium">
           {formatTransitDistance(walks.reduce((m, leg) => m + leg.distanceMeters, 0))} yaya yolu

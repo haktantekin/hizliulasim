@@ -12,7 +12,10 @@ import {
 import { createTransitRouteHandler } from './handler.ts';
 import { dynamic, POST, runtime } from './route.ts';
 import type { TransitItinerary, TransitManifest, TransitRouteRequest } from '../../../../lib/transit/contracts.ts';
-import { fallbackIstanbulkartTariff } from '../../../../data/transit/istanbul-fares.ts';
+import { fallbackIstanbulkartTariff, fallbackMinibusDistanceTariff } from '../../../../data/transit/istanbul-fares.ts';
+import { buildWalkingItinerary } from '../../../../lib/transit/walking-route.ts';
+import { googleTransitItinerary, rankRoutes } from '../../../../lib/maps/google-transit.ts';
+import { mobilityLevel } from '../../../../lib/transit/mobility.ts';
 
 const params: Record<string, unknown> = {
   originLat: 41.000987, originLng: 28.999913,
@@ -41,6 +44,154 @@ const routeHandler = (options: Parameters<typeof createTransitRouteHandler>[0] =
   const logs: unknown[] = [];
   return { get: createTransitRouteHandler({ now, log: (entry) => logs.push(entry), ...options }), logs };
 };
+
+function metroSample(query: TransitRouteRequest) {
+  const at = query.departureAt.getTime() / 1000;
+  const stop = (name: string) => ({ name, location: { lat: 41, lng: 29 } });
+  function ride(code: string, type: string, agency: string, from: string, to: string, minute: number) {
+    return {
+      travel_mode: 'TRANSIT', duration: { value: 600 }, distance: { value: 4500 },
+      polyline: { points: '_p~iF~ps|U_ulLnnqC' },
+      transit_details: {
+        line: { short_name: code, vehicle: { type }, agencies: [{ name: agency }] },
+        departure_stop: stop(from), arrival_stop: stop(to), num_stops: 9,
+        departure_time: { value: at + minute * 60 }, arrival_time: { value: at + (minute + 10) * 60 },
+      },
+    };
+  }
+  return googleTransitItinerary({ legs: [{
+    departure_time: { value: at + 300 }, arrival_time: { value: at + 1800 }, duration: { value: 1500 },
+    steps: [
+      ride('M1B', 'SUBWAY', 'Metro İstanbul', 'Menderes', 'Yenikapı', 5),
+      ride('B1 (Marmaray)', 'HEAVY_RAIL', 'TCDD', 'Yenikapı', 'Bostancı', 20),
+    ],
+  }] }, query);
+}
+
+test('metro includes a rail transfer, initial wait and shared fare tariff, even without a local metro', async t => {
+  fixtureStorage(t).publish('current', 'google_test');
+  let fareReads = 0;
+  const { get } = routeHandler({
+    searchGoogle: async q => [metroSample(q), metroSample(q)],
+    loadFareTariff: async () => {
+      fareReads++;
+      return { table: fallbackIstanbulkartTariff, fallback: false };
+    },
+  });
+  const request = routeRequest(body => { body.travelMode = 'metro'; });
+  request.headers.set('X-HU-Map', 'google');
+  const response = await get(request);
+  assert.equal(response.status, 200);
+  const { itineraries } = await response.json();
+  assert.equal(itineraries.length, 1);
+  const [trip] = itineraries;
+  assert.equal(trip.durationMinutes, 30);
+  assert.equal(trip.transferCount, 1);
+  assert.equal(trip.fare.fullKurus, 9394);
+  assert.equal(trip.fare.studentKurus, 4487);
+  assert.equal(trip.fare.tariff.fallback, false);
+  assert.equal(fareReads, 1);
+});
+
+test('all modes compares a usable local trip and Google, and preserves local service on provider errors', async t => {
+  fixtureStorage(t).publish('current', 'compare_test');
+  let calls = 0;
+  const { get } = routeHandler({ searchGoogle: async q => {
+    if (++calls > 1) throw new Error('quota');
+    return [metroSample(q)];
+  } });
+  const local = await (await get(routeRequest())).json();
+  assert.equal(calls, 0);
+  const search = () => {
+    const request = routeRequest();
+    request.headers.set('X-HU-Map', 'google');
+    return get(request);
+  };
+  const mixed = await (await search()).json();
+  assert.equal(mixed.itineraries.length, 2);
+  const [a, b] = mixed.itineraries;
+  assert.ok(a.durationMinutes <= b.durationMinutes);
+  assert.equal(a.metadata.dataVersion !== b.metadata.dataVersion, true);
+  const fallback = await (await search()).json();
+  assert.deepEqual(fallback.itineraries, local.itineraries);
+  const request = routeRequest(body => { body.travelMode = 'metro'; });
+  request.headers.set('X-HU-Map', 'google');
+  await expectError(await get(request), 503, 'DATA_UNAVAILABLE');
+});
+
+test('compares a nearby street walk with scheduled transit only for all modes', async t => {
+  fixtureStorage(t).publish('current', 'short_walk');
+  let walks = 0;
+  const { get } = routeHandler({
+    searchGoogle: async q => [metroSample(q)],
+    walkingRoute: async q => {
+      walks++;
+      return buildWalkingItinerary(q, now(), [q.origin, q.destination], 420, 500, 'google-directions');
+    },
+  });
+  for (const mode of ['metro', 'transit']) {
+    const request = routeRequest(body => { body.destinationLat = 41.004; body.destinationLng = 29; body.travelMode = mode; });
+    request.headers.set('X-HU-Map', 'google');
+    const response = await get(request);
+    assert.equal(response.status, 200);
+    const { itineraries } = await response.json();
+    assert.equal(itineraries.some((i: TransitItinerary) => i.metadata.dataVersion === 'google-directions'), mode === 'transit');
+  }
+  assert.equal(walks, 1);
+});
+
+test('prices minibus stop pairs from their own tariff, without assuming a student discount', async t => {
+  fixtureStorage(t).publish('current', 'minibus_rates');
+  const { get } = routeHandler({
+    searchGoogle: async q => {
+      const trip = metroSample(q);
+      const ride = trip.steps[0];
+      assert.equal(ride.kind, 'ride');
+      ride.mode = 'minibus';
+      ride.lineCode = 'A31';
+      ride.board.name = 'Bakırköy';
+      ride.alight.name = '4. Caddesi';
+      trip.steps = [ride];
+      return [trip];
+    },
+    loadMinibusRates: async lines => {
+      assert.deepEqual(lines, ['A31']);
+      return { table: fallbackMinibusDistanceTariff, fallback: false, lines: new Map([['A31', {
+        lineCode: 'A31', lineName: 'Bakırköy–İkitelli', flatFares: [], studentFareTry: 28,
+        entries: [{ boarding: 'BAKIRKÖY', alighting: 'İKİTELLİ-ORGANİZE SAN.', fareTry: 52, distanceKm: 17.11 }],
+      }]]) };
+    },
+  });
+  const request = routeRequest(body => { body.travelMode = 'minibus'; });
+  request.headers.set('X-HU-Map', 'google');
+  const { itineraries: [trip] } = await (await get(request)).json();
+  assert.equal(trip.fare.includesMinibus, true);
+  assert.equal(trip.fare.fullKurus, 5200);
+  assert.equal(trip.fare.studentKurus, 5200);
+});
+
+test('metro filters out bus-only alternatives, accessible Google alternatives never count as verified', () => {
+  for (const preference of ['wheelchair', 'stroller'] as const) {
+    const query: TransitRouteRequest = { origin: [41, 29], destination: [41, 29.1], departureAt: now(), preference, travelMode: 'metro' };
+    const train = metroSample(query);
+    const bus = metroSample(query);
+    for (const step of bus.steps) if (step.kind === 'ride') step.mode = 'bus';
+    assert.deepEqual(rankRoutes([bus, train], query, 3), [train]);
+    assert.equal(mobilityLevel(train), 'partial');
+    assert.equal(train.metadata.unverifiedAccess, preference);
+    assert.deepEqual(rankRoutes([bus], query, 3), []);
+    train.metadata.previewBarriers = { steps: 1, kerbs: 0, slopes: 0 };
+    assert.equal(mobilityLevel(train), 'obstacle');
+    const longer = metroSample(query);
+    longer.walkingMinutes = 22;
+    longer.metadata.previewBarriers = { steps: 0, kerbs: 0, slopes: 0 };
+    assert.equal(rankRoutes([train, longer], query, 1)[0], longer);
+    assert.equal(mobilityLevel(longer), 'partial');
+    const extraChanges = { ...train, transferCount: 3, walkingMinutes: 10, durationMinutes: 164 };
+    const fewerChanges = { ...train, transferCount: 1, walkingMinutes: 15, durationMinutes: 87 };
+    assert.equal(rankRoutes([extraChanges, fewerChanges], query, 1)[0], fewerChanges);
+  }
+});
 const arriveBy = (arrivalAt: string) => (body: Record<string, unknown>) => {
   delete body.departureAt;
   body.arrivalAt = arrivalAt;

@@ -8,6 +8,7 @@ import { routeCamera, trackingCamera } from './google-tracking-camera';
 import { placeJourneyLabel } from './google-journey-labels';
 import { loadGoogleBaseMap, subscribeToGoogleMapsAuthFailure } from '../bus/google-maps-loader';
 import { drawGoogleJourney, googleLocation } from './google-journey-overlay';
+import { plotGoogleAccess } from './google-nearby-access';
 import type { Coordinate } from '@/lib/transit/contracts';
 import { createTransitPointPin, createTransitPointPopup, TRANSIT_EXPLORE_CENTER,
   TRANSIT_POINT_LAYERS, type TransitExploreMapViewProps, type TransitExplorePoint } from './transit-explore-map';
@@ -41,7 +42,7 @@ const GoogleServiceMap = lazy(() => import('./GoogleServiceMap'));
 
 export default function TransitGoogleView({
   model: itinerary, points, paused, currentPosition, focusPosition, mapInsets, camera, selectedLocation: selected, journeyTarget, following, onControlsReady, onUnavailable,
-  onSelectDestination, onOpenNearby, onPickOrigin, onGoogleReady, service,
+  onSelectDestination, onOpenNearby, onPickOrigin, onGoogleReady, service, neighborhood,
 }: TransitExploreMapViewProps & { service?: GoogleLine }) {
   const host = useRef<HTMLDivElement>(null);
   const model = service ? null : itinerary;
@@ -54,8 +55,12 @@ export default function TransitGoogleView({
   } : null);
   const initialSelection = useRef(selectedLocation);
   const initialFocus = useRef(focusPosition);
+  const focusedMap = useRef<google.maps.Map | null>(null);
   const restored = useRef(false);
   const [view, setView] = useState<View>();
+  useEffect(() => {
+    if (view && neighborhood && !paused) return plotGoogleAccess(view.map, neighborhood);
+  }, [view, paused, neighborhood]);
   useEffect(() => {
     const container = host.current!;
     const controller = new AbortController();
@@ -216,7 +221,10 @@ export default function TransitGoogleView({
   }, [currentPosition, view]);
   useEffect(() => {
     if (!view || !focusPosition || (restored.current && initialFocus.current === focusPosition)) return;
-    view.map.setZoom(focusPosition.zoom ?? 15);
+    // Several fixes can arrive before the first tile. Only keep the zoom
+    // after this map has applied a location, never its initial city view.
+    if (!focusPosition.preserveZoom || focusedMap.current !== view.map) view.map.setZoom(focusPosition.zoom ?? 15);
+    focusedMap.current = view.map;
     view.map.panTo({lat: focusPosition.latitude, lng: focusPosition.longitude});
   }, [view, focusPosition]);
 

@@ -320,8 +320,13 @@ export async function requestTransitRoutes(
       !leg.mobility.turns.length && (leg.mobility.sidewalkGaps || leg.mobility.steepMeters > 0)) &&
       (!isMobility(input.preference) || input.travelMode !== 'walking' || item.steps.length !== 1 ||
         !item.metadata.approximateWalking))) throw new TransitRouteError('DATA_UNAVAILABLE');
-    if (isMobility(input.preference) && response.itineraries.some(item =>
-      item.steps.some(leg => leg.kind === 'walk' && leg.mobility?.profile !== input.preference))) {
+    if (isMobility(input.preference) && response.itineraries.some(item => {
+      // A scheduled alternative without assessed paths can only be a preview.
+      if (item.metadata.dataVersion === 'google-transit') {
+        return !googleMap || input.travelMode === 'walking' || item.metadata.unverifiedAccess !== input.preference;
+      }
+      return item.steps.some(leg => leg.kind === 'walk' && leg.mobility?.profile !== input.preference);
+    })) {
       throw new TransitRouteError('DATA_UNAVAILABLE');
     }
     return response;

@@ -22,6 +22,7 @@ import {
   highlightPlace,
   plannerLayers,
   plotDirectory,
+  plotNearbyAccess,
   plotPosition,
   plotJourneyTarget,
   arrangeJourneyLabels,
@@ -88,7 +89,7 @@ function fitRoute(
 export default function IstanbulDirectionsView({
   filters,
   prepare,
-  paused,
+  paused, neighborhood,
   target,
   following,
   camera,
@@ -113,6 +114,9 @@ export default function IstanbulDirectionsView({
   const container = useRef<HTMLDivElement>(null);
   const engine = useRef<Engine | null>(null);
   const [view, setView] = useState<LiveView | null>(null);
+  useEffect(() => {
+    if (view && neighborhood && !paused) return plotNearbyAccess(view, neighborhood);
+  }, [view, paused, neighborhood]);
   const [place, setPlace] = useState<CityPlace | null>(null);
   const [trip, setTrip] = useState<Selection | null>(initialService ?? null);
   const [login, setLogin] = useState(false);
@@ -129,6 +133,7 @@ export default function IstanbulDirectionsView({
   const initial = useRef(selectedLocation);
   const restored = useRef<Props['focusPosition']>(null);
   const mountFocus = useRef(focusPosition);
+  const focusedMap = useRef<LiveView['map'] | null>(null);
   const manual = useRef(false);
   const lastPreparation = useRef(prepare);
   const previous = useRef({ originLocation, selectedLocation, model, focusPosition });
@@ -376,7 +381,8 @@ export default function IstanbulDirectionsView({
       } else {
         map.easeTo({
           center: center ? lngLat(center) : landmarkCenter,
-          zoom: restored.current?.zoom ?? (center === focusPosition ? (focusPosition?.zoom ?? 16.5) : 16.7),
+          zoom: restored.current?.zoom ?? (center === focusPosition
+            ? (focusPosition?.preserveZoom ? map.getZoom() : focusPosition?.zoom ?? 16.5) : 16.7),
           offset,
           duration: 0,
         });
@@ -403,10 +409,11 @@ export default function IstanbulDirectionsView({
     view.popup.remove();
     view.map.easeTo({
       center: lngLat(focusPosition),
-      zoom: focusPosition.zoom ?? 16.5,
+      zoom: focusPosition.preserveZoom && focusedMap.current === view.map ? view.map.getZoom() : focusPosition.zoom ?? 16.5,
       offset: offsetFor(container.current, latest.current),
       duration: 0,
     });
+    focusedMap.current = view.map;
   }, [view, focusPosition]);
   const chosen = trip
     ? undefined

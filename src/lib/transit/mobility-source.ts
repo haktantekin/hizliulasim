@@ -10,6 +10,9 @@ import { activeReview, decisionsFile, onWalkServer, previewScope } from './walk-
 import { readDecisions } from './walk-decisions.ts';
 import { graphDigest, graphName, openReviewedGraph } from './reviewed-network.ts';
 import { terrainPath, terrainSampler, terrainView } from './walk-terrain.ts';
+import { inArea, walkWarnings, type AccessSnapshot } from './walk-access.ts';
+import { profileWalk } from './walk-elevation.ts';
+import type { TransitItinerary } from './contracts.ts';
 
 const unpack = promisify(gunzip);
 
@@ -28,10 +31,41 @@ export function localTerrain(capacity = 12) {
   });
 }
 
+let accessData: Promise<AccessSnapshot & { date: string }> | undefined;
+function readWalkAccess() {
+  return (accessData ??= readFile(process.cwd() + '/public/terrain/istanbul-access-v2.json', 'utf8')
+    .then(text => JSON.parse(text)).catch(error => {
+      accessData = undefined;
+      throw error;
+    }));
+}
+
+// Examine all provider alternatives before the shortlist is cut. A blank
+// result never authorizes guidance, even if no mapped obstacle intersects it.
+export async function assessTransitPreviews(options: TransitItinerary[]) {
+  const data = await readWalkAccess();
+  const sample = localTerrain();
+  for (const item of options) {
+    if (!item.metadata.unverifiedAccess) continue;
+    const walks = item.steps.filter(step => step.kind === 'walk' && step.distanceMeters > 0);
+    if (!walks.length || walks.some(s => s.geometry.length < 2 || !inArea(s.geometry, data.bbox))) continue;
+    const counts = { steps: 0, kerbs: 0, slopes: 0 };
+    for (const leg of walks) {
+      const profile = profileWalk(leg.geometry, sample);
+      for (const warning of walkWarnings(leg.geometry, 0, data, profile)) {
+        if (warning.kind === 'steps') counts.steps++;
+        if (warning.kind === 'kerb') counts.kerbs++;
+        if (warning.kind === 'steep') counts.slopes++;
+      }
+    }
+    item.metadata.previewBarriers = counts;
+  }
+}
+
 async function load() {
   const [bytes, barriers] = await Promise.all([
     readFile(process.cwd() + '/src/data/transit/istanbul-pedestrian-v3.bin').then(unpack),
-    readFile(process.cwd() + '/public/terrain/istanbul-access-v2.json', 'utf8'),
+    readWalkAccess(),
   ]);
   const n = bytes.readUInt32LE(4), m = bytes.readUInt32LE(8);
   if (bytes.toString('ascii', 0, 4) !== 'HUP3' || !n || !m || n % 2 || m % 5 || 12 + (n + m) * 4 >= bytes.length)
@@ -39,7 +73,7 @@ async function load() {
   const xy = new Int32Array(bytes.buffer, bytes.byteOffset + 12, n);
   const edges = new Int32Array(bytes.buffer, bytes.byteOffset + 12 + n * 4, m);
   const { names, date, bbox } = JSON.parse(bytes.toString('utf8', 12 + (n + m) * 4));
-  const access = JSON.parse(barriers);
+  const access = barriers;
   if (!date || date !== access.date || !Array.isArray(names) ||
       [bbox, access.bbox].some(box => JSON.stringify(box) !== JSON.stringify(mobilityArea)))
     throw Error('Inconsistent walking snapshots');

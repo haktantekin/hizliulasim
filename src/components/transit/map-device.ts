@@ -1,6 +1,7 @@
 import { appStores, mobileDownloadPath, mobilePlatform } from '../../lib/mobileDownload.ts';
 
-// The first choice is the initial basemap in both browsers and app WebViews.
+// The map picker is exclusive to the app. Web starts on Google and
+// follows the existing flat map fallback if Google cannot load.
 export const plannerMaps = [
   { label: 'Google Maps', google: true },
   { label: 'Hızlı Ulaşım 3B', google: false },
@@ -17,8 +18,8 @@ export function mapDownload(browser: Pick<Navigator, 'userAgent' | 'maxTouchPoin
   // The native iOS planner doesn't embed this map yet.
   if (platform === 'ios') return null;
   return platform === 'android'
-    ? { href: mobileDownloadPath, label: '3B haritayı uygulamada da kullan' }
-    : { href: appStores.android.url, label: '3B haritayı Android uygulamasında da kullan' };
+    ? { href: mobileDownloadPath, label: '3B harita için uygulamayı indir' }
+    : { href: appStores.android.url, label: '3B harita için Android uygulamasını indir' };
 }
 
 // This is a coarse browser hint, not a hardware inventory. Never persist it.

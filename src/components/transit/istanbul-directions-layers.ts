@@ -5,6 +5,7 @@ import { getModePresentation } from '@/lib/transit/presentation';
 import { insideIstanbulMap } from '@/app/harita/ortakoy/istanbul';
 import { longitudeLatitude, routeFeatures } from './transit-lines';
 import { spreadWarnings, warningPin } from './walk-warning-pin';
+import { nearbyAccessPoints, type Neighborhood } from '@/lib/transit/nearby-access';
 import {
   TRANSIT_POINT_LAYERS,
   TRANSIT_POINT_PIN_SIZE,
@@ -14,6 +15,39 @@ import {
   createTransitLocationMarker,
   type TransitExploreMapViewProps as View,
 } from './transit-explore-map';
+
+export function plotNearbyAccess({ map }: LiveView, layer: Neighborhood) {
+  const pins = new Map<string, Marker>();
+  const popup = new Popup({ offset: 30, maxWidth: '245px' });
+  function update() {
+    const b = map.getBounds();
+    const { clientWidth, clientHeight } = map.getContainer();
+    const points = nearbyAccessPoints(layer, [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()],
+      map.getZoom(), clientWidth, clientHeight, ([lat, lng]) => map.project([lng, lat]));
+    const stale = new Set(pins.keys());
+    for (const point of points) {
+      const [lat, lng] = point.coordinate;
+      const key = point.kind + point.coordinate.join(',');
+      stale.delete(key);
+      if (pins.has(key)) continue;
+      const element = warningPin(point, null, content => {
+        popup.setLngLat([lng, lat]).setDOMContent(content).addTo(map);
+      });
+      pins.set(key, new Marker({ element, anchor: 'bottom' }).setLngLat([lng, lat]).addTo(map));
+    }
+    for (const key of stale) {
+      pins.get(key)?.remove();
+      pins.delete(key);
+    }
+  }
+  update();
+  map.on('moveend', update);
+  return () => {
+    map.off('moveend', update);
+    popup.remove();
+    for (const pin of pins.values()) pin.remove();
+  };
+}
 
 const empty = { type: 'FeatureCollection' as const, features: [] };
 const get = (map: CityMap, id: string) => map.getSource<GeoJSONSource>(id);

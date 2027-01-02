@@ -22,6 +22,11 @@ export function walkLevel(info: Assessment): MobilityLevel {
 }
 
 export function mobilityLevel(itinerary?: TransitItinerary | null, warnings: WalkWarning[] = []): MobilityLevel | undefined {
+  if (itinerary?.metadata.unverifiedAccess) {
+    const barriers = itinerary.metadata.previewBarriers;
+    if (barriers && (barriers.steps || barriers.kerbs || barriers.slopes)) return 'obstacle';
+    return warnings.some(w => w.kind !== 'sidewalk') ? 'obstacle' : 'partial';
+  }
   if (!itinerary?.steps.some(s => s.kind === 'walk' && s.mobility)) return;
   if (warnings.some(w => w.kind !== 'sidewalk')) return 'obstacle';
   let level: MobilityLevel = warnings.length ? 'partial' : 'verified';

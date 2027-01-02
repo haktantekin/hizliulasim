@@ -17,8 +17,10 @@ type Props = {
   modules?: (close: () => void) => ReactNode;
   venueOptions?: ReactNode;
   supported?: Layer[];
+  extraCount?: number;
+  resetExtra?: (defaults: boolean) => void;
 };
-export default function MapFilters({ value, change, triggerRef, onOpen, modules, venueOptions, supported }: Props) {
+export default function MapFilters({ value, change, triggerRef, onOpen, modules, venueOptions, supported, extraCount = 0, resetExtra }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const { visible, features } = value;
   const button = (key: string, label: string, checked: boolean, action: () => void) => (
@@ -43,7 +45,7 @@ export default function MapFilters({ value, change, triggerRef, onOpen, modules,
       >
         <SlidersHorizontal size={18} />
         <span>Filtreler</span>
-        <b>{visible.length}</b>
+        <b>{visible.length + extraCount}</b>
       </button>
       <dialog
         ref={dialog}
@@ -95,14 +97,14 @@ export default function MapFilters({ value, change, triggerRef, onOpen, modules,
             )}
           </div>
           <footer>
-            <button type="button" onClick={() => change(initialFilters)}>
+            <button type="button" onClick={() => { resetExtra?.(true); change(initialFilters); }}>
               Varsayılan
             </button>
-            <button type="button" onClick={() => change({ visible: [], features: [] })}>
+            <button type="button" onClick={() => { resetExtra?.(false); change({ visible: [], features: [] }); }}>
               Temizle
             </button>
             <button type="button" onClick={() => dialog.current?.close()}>
-              Haritayı gör ({visible.length})
+              Haritayı gör ({visible.length + extraCount})
             </button>
           </footer>
         </div>

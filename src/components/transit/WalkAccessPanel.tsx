@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Accessibility, Baby, ChevronDown, ChevronLeft, ChevronRight, MapPinPlus, TriangleAlert } from 'lucide-react';
 import { formatTransitDistance } from '@/lib/transit/distance';
+import type { TransitItinerary } from '@/lib/transit/contracts';
 import {
   inArea,
   sidewalkWarnings,
@@ -39,6 +40,17 @@ async function loadAccess({ signal }: { signal: AbortSignal }): Promise<AccessSn
   return data;
 }
 
+export function useAccessSnapshot(enabled: boolean) {
+  return useQuery({
+    queryKey: ['walk-access', url],
+    queryFn: loadAccess,
+    enabled,
+    staleTime: Infinity,
+    gcTime: 300_000,
+    retry: false,
+  });
+}
+
 export function useWalkAccess(
   { lines, profiles, loading }: ReturnType<typeof useWalkElevation>,
   interactive: boolean,
@@ -49,14 +61,7 @@ export function useWalkAccess(
   const [requested, setRequested] = useState<WalkWarning>();
   const report = setRequested;
   const enabled = lines.some(({ line }) => inArea(line, mobilityArea));
-  const query = useQuery({
-    queryKey: ['walk-access', url],
-    queryFn: loadAccess,
-    enabled,
-    staleTime: Infinity,
-    gcTime: 300_000,
-    retry: false,
-  });
+  const query = useAccessSnapshot(enabled);
   const items = useMemo(
     () =>
       lines.flatMap(({ line, index, gaps }) => {
@@ -91,7 +96,9 @@ export function useWalkAccess(
               : verified
                 ? 'Kontrol harita verilerine dayanır. Sahadaki koşullar değişebilir.'
                 : 'Merdiven veya yüksek bordür kaydı yok. Geçiş uygunluğu bilinmiyor.';
-  return { layer, items, selected, setChoice, status, lines, enabled, reporting, report };
+  const checked = lines.filter(({ line }) => query.data && inArea(line, query.data.bbox) && profiles.has(line));
+  return { layer, items, selected, setChoice, status, lines, enabled, reporting, report, checked,
+    pending: loading || query.isFetching };
 }
 
 function Icon({ kind }: Pick<WalkWarning, 'kind'>) {
@@ -111,7 +118,55 @@ function Icon({ kind }: Pick<WalkWarning, 'kind'>) {
   );
 }
 
-export function WalkAccessPanel({ access }: { access: ReturnType<typeof useWalkAccess> }) {
+export function WalkAccessPanel({ access, itinerary }: {
+  access: ReturnType<typeof useWalkAccess>;
+  itinerary?: TransitItinerary | null;
+}) {
+  if (!itinerary?.steps.some(step => step.kind === 'ride')) return <WalkWarnings access={access} />;
+  const { items, checked, pending, selected, setChoice } = access;
+  const obstacles = items.filter(i => i.kind !== 'sidewalk');
+  const walks = itinerary.steps.flatMap((step, index) => {
+    if (step.kind !== 'walk' || !step.distanceMeters) return [];
+    const before = itinerary.steps.slice(0, index).reverse().find(s => s.kind === 'ride');
+    const after = itinerary.steps.slice(index + 1).find(s => s.kind === 'ride');
+    const label = before && after ? before.lineCode + ' → ' + after.lineCode + ' aktarması'
+      : after ? after.board.name + ' durağına yürüyüş' : (before?.alight.name ?? 'İniş') + ' → Hedef';
+    return [{ index, label, distance: step.distanceMeters, warnings: items.filter(i => i.step === index),
+      covered: checked.some(c => c.index === index) }];
+  });
+  const summary = obstacles.length ? [...new Set(obstacles.map(i => i.title))].join(' · ')
+    : pending ? 'Kontrol ediliyor…'
+    : !walks.length || walks.some(w => !w.covered || w.warnings.length) ? 'Eksik geçiş bilgisi'
+    : 'Yürüyüşte kayıtlı engel yok';
+  return (
+    <>
+      <details className={`rounded-xl border px-2.5 text-xs ${obstacles.length
+        ? 'border-rose-200 bg-rose-50 text-rose-950 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-100'
+        : 'border-slate-200 bg-slate-50 text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100'}`}>
+        <summary className="cursor-pointer py-2 font-semibold">Erişilebilirlik · {summary}</summary>
+        <ol className="grid gap-2 pb-2">
+          {walks.map(w => (
+            <li key={w.index}>
+              <strong>{w.label} · {formatTransitDistance(w.distance)}</strong>
+              {w.warnings.map((warning, i) => (
+                <button key={i} type="button" className="block min-h-9 text-left underline underline-offset-2"
+                  onClick={() => setChoice(warning)}>
+                  {warning.title} · {warning.meters < 1 ? 'Yürüyüşün başında' : formatTransitDistance(warning.meters) + ' sonra'}
+                </button>
+              ))}
+              {!w.covered && <p>{pending ? 'Kontrol ediliyor…' : 'Geçiş veya eğim bilgisi eksik.'}</p>}
+              {w.covered && !w.warnings.length && <p>Kayıtlı merdiven, yüksek kaldırım veya dik eğim yok.</p>}
+            </li>
+          ))}
+        </ol>
+        <p className="pb-2">Araçlara biniş, istasyon içi geçişler ve asansörlerin çalışma durumu doğrulanmadı. Sahada ek engeller olabilir.</p>
+      </details>
+      {(selected || !items.length) && <WalkWarnings access={access} />}
+    </>
+  );
+}
+
+function WalkWarnings({ access }: { access: ReturnType<typeof useWalkAccess> }) {
   const { items, selected, setChoice, status, lines, enabled, report } = access;
   if (!lines.length) return null;
   const index = selected ? items.indexOf(selected) : -1;
@@ -124,13 +179,7 @@ export function WalkAccessPanel({ access }: { access: ReturnType<typeof useWalkA
   if (!items.length)
     return (
       <p role="status" className="text-[11px] leading-snug text-gray-600">
-        {enabled ? (
-          <>
-            {status} {credit}
-          </>
-        ) : (
-          'Bu yürüyüşte merdiven ve bordür verisi yok.'
-        )}
+        {enabled ? status : 'Bu yürüyüşte merdiven ve bordür verisi yok.'}
       </p>
     );
   return (
@@ -144,7 +193,6 @@ export function WalkAccessPanel({ access }: { access: ReturnType<typeof useWalkA
         <TriangleAlert className="size-4 shrink-0" aria-hidden="true" />
         <span className="mr-auto text-left">
           Geçiş uyarıları ({items.length})
-          {!selected && <small className="block text-[10px] font-normal leading-tight">© OpenStreetMap</small>}
         </span>
         {(['steps', 'kerb', 'steep', 'sidewalk'] as const).map((kind) => {
           const count = items.filter((i) => i.kind === kind).length;

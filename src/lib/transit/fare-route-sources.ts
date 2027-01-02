@@ -1,4 +1,5 @@
-import { fallbackIstanbulkartTariff, type IstanbulkartTariff } from '../../data/transit/istanbul-fares.ts';
+import { fallbackIstanbulkartTariff, type IstanbulkartTariff, type MinibusDistanceTariff } from '../../data/transit/istanbul-fares.ts';
+import type { MinibusFareTariff } from '../minibusFare.ts';
 import type { Coordinate, TransitItinerary } from './contracts.ts';
 import type { FareRide, FareRoute, FareVehicle, TransitRouteFare } from './fare-contract.ts';
 import { fareLineCode, marmarayStopCount, normalizeFareName, priceFareRoute } from './fare-pricing.ts';
@@ -34,8 +35,9 @@ function localFareOperator(step: Extract<TransitItinerary['steps'][number], { ki
 
 export function localFareRoute(itinerary: TransitItinerary): FareRoute {
   let previousMinute = 0;
+  const provider = itinerary.metadata.dataVersion === 'google-transit';
   return {
-    source: 'local',
+    source: provider ? 'google' : 'local',
     walkingMinutes: itinerary.walkingMinutes,
     walkingMeters: Math.round(itinerary.steps.reduce((meters, step) => meters + (step.kind === 'walk' ? step.distanceMeters : 0), 0)),
     durationMinutes: itinerary.durationMinutes,
@@ -46,7 +48,7 @@ export function localFareRoute(itinerary: TransitItinerary): FareRoute {
       if (boardingMinute < previousMinute) boardingMinute += dayMinutes;
       previousMinute = boardingMinute;
       const rideMinutes = (minuteOfDay(step.arrivalTime) - time + dayMinutes) % dayMinutes;
-      const operator = localFareOperator(step);
+      const operator = provider ? step.operator : localFareOperator(step);
       const vehicle = identifyVehicle(step.mode, step.lineCode);
       return [{
         vehicle, line: step.lineCode, board: step.board.name, alight: step.alight.name,
@@ -59,23 +61,33 @@ export function localFareRoute(itinerary: TransitItinerary): FareRoute {
   };
 }
 
-export function getTransitRouteFare(itinerary: TransitItinerary, istanbulkart: IstanbulkartTariff = fallbackIstanbulkartTariff): TransitRouteFare | undefined {
+export interface MinibusRates {
+  table: MinibusDistanceTariff;
+  lines: ReadonlyMap<string, MinibusFareTariff | null>;
+  fallback: boolean;
+}
+
+export function getTransitRouteFare(itinerary: TransitItinerary, istanbulkart: IstanbulkartTariff = fallbackIstanbulkartTariff,
+  minibus?: MinibusRates): TransitRouteFare | undefined {
   const route = localFareRoute(itinerary);
   if (route.rides.length === 0 || itinerary.metadata.serviceDate < istanbulkart.effectiveDate) return undefined;
 
   // Istanbulkart does not establish the separate cash/minibus fare or eligibility.
-  const minibusFares = new Map<string, null>();
-  const full = priceFareRoute(route, 'full', minibusFares, { istanbulkart });
-  const student = priceFareRoute(route, 'student', minibusFares, { istanbulkart });
+  const valid = minibus && itinerary.metadata.serviceDate >= minibus.table.effectiveDate ? minibus : undefined;
+  const minibusFares = valid?.lines ?? new Map<string, null>();
+  const options = { istanbulkart, minibus: valid?.table };
+  const full = priceFareRoute(route, 'full', minibusFares, options);
+  const student = priceFareRoute(route, 'student', minibusFares, options);
 
   return {
     effectiveDate: istanbulkart.effectiveDate,
+    ...(route.rides.some(r => r.vehicle === 'minibus') && { includesMinibus: true }),
     fullKurus: full.totalKurus,
     studentKurus: student.totalKurus,
     rides: route.rides.map((ride, index) => {
       const fullRide = full.fares[index];
       const studentRide = student.fares[index];
-      const note = ride.vehicle === 'minibus' ? 'Minibüs için İstanbulkart ücreti doğrulanamadı' : fullRide.note ?? studentRide.note;
+      const note = fullRide.note ?? studentRide.note;
       return { lineCode: ride.line, fullKurus: fullRide.amountKurus, studentKurus: studentRide.amountKurus, ...(note && { note }) };
     }),
   };
@@ -102,8 +114,19 @@ const googleModes: Record<string, FareVehicle> = {
   BUS: 'bus', INTERCITY_BUS: 'bus', TROLLEYBUS: 'bus', SHARE_TAXI: 'minibus',
   SUBWAY: 'metro', METRO_RAIL: 'metro', TRAM: 'tram', FERRY: 'ferry', FUNICULAR: 'funicular',
   CABLE_CAR: 'cable_car', GONDOLA_LIFT: 'cable_car', HEAVY_RAIL: 'rail', COMMUTER_TRAIN: 'rail',
-  RAIL: 'rail', HIGH_SPEED_TRAIN: 'rail', LONG_DISTANCE_TRAIN: 'rail',
+  RAIL: 'rail', HIGH_SPEED_TRAIN: 'rail', LONG_DISTANCE_TRAIN: 'rail', LIGHT_RAIL: 'tram',
 };
+
+export function googleLineInfo(line: NonNullable<NonNullable<GoogleStep['transit_details']>['line']>) {
+  let code = line.short_name || line.name || '';
+  const operator = line.agencies?.[0]?.name;
+  const mode = googleModes[line.vehicle?.type ?? ''] ?? 'other';
+  const isMinibusProvider = mode === 'bus' && normalizeFareName(operator ?? '').includes('TOPLU ULASIM HIZMETLERI');
+  const scheduledMinibus = isMinibusProvider ? minibusCode.exec(code)?.[1] : undefined;
+  const vehicle = scheduledMinibus ? 'minibus' : identifyVehicle(mode, code, `${line.name ?? ''} ${operator ?? ''}`);
+  if (vehicle === 'minibus') code = minibusCode.exec(code)?.[1] ?? code;
+  return { code, operator, vehicle };
+}
 
 export function parseGoogleFareRoutes(payload: GooglePayload): FareRoute[] {
   if (payload?.status === 'ZERO_RESULTS') return [];
@@ -127,13 +150,7 @@ export function parseGoogleFareRoutes(payload: GooglePayload): FareRoute[] {
       const alight = transit?.arrival_stop?.name;
       const boardingEpochSeconds = transit?.departure_time?.value;
       if (!line || !board || !alight || typeof boardingEpochSeconds !== 'number') return [];
-      let code = line.short_name || line.name || '';
-      const operator = line.agencies?.[0]?.name;
-      const mode = googleModes[line.vehicle?.type ?? ''] ?? 'other';
-      const isMinibusProvider = mode === 'bus' && normalizeFareName(operator ?? '').includes('TOPLU ULASIM HIZMETLERI');
-      const scheduledMinibus = isMinibusProvider ? minibusCode.exec(code)?.[1] : undefined;
-      const vehicle = scheduledMinibus ? 'minibus' : identifyVehicle(mode, code, `${line.name ?? ''} ${operator ?? ''}`);
-      if (vehicle === 'minibus') code = minibusCode.exec(code)?.[1] ?? code;
+      const { code, operator, vehicle } = googleLineInfo(line);
       rides.push({
         vehicle, line: code, board, alight,
         stopCount: (vehicle === 'marmaray' ? marmarayStopCount(board, alight) : 0) || transit?.num_stops || 0,

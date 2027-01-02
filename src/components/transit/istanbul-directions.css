@@ -42,6 +42,20 @@
 }
 
 /* Shared by the 3D renderer and the Google overlay. Both anchor the tip. */
+.hu-access-detail {
+  max-width: 210px;
+  padding: 5px;
+  background: white;
+  color: #1c3556;
+  font: 13px/1.45 system-ui, sans-serif;
+}
+.hu-access-detail > * { display: block; margin-top: 5px; }
+.hu-access-detail a { text-decoration: underline; }
+.hu-walk-pin[data-nearby-access] {
+  translate: 0 -10px;
+  --tail: 10px;
+  --angle: 0deg;
+}
 .hu-directions button.hu-walk-pin,
 .gm-style button.hu-walk-pin {
   width: 30px;

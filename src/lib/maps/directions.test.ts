@@ -3,7 +3,7 @@ import test from 'node:test';
 import { mapLimit, reserveGoogle, sameSiteMapRequest } from './quota.ts';
 import { roadPath, validRoadPoint } from './road.ts';
 import { readRoadTarget, roadUrl } from './road-url.ts';
-import { needsTransitHelp } from './google-transit.ts';
+import { rankRoutes } from './google-transit.ts';
 import { prioritizeExactPlace } from '../transit/destination-suggestions.ts';
 import { buildWalkingItinerary } from '../transit/walking-route.ts';
 import type { TransitRouteRequest } from '../transit/contracts.ts';
@@ -27,13 +27,12 @@ test('destination links preserve Turkish names and mode, and never include the s
   assert.equal(validRoadPoint([41, '29']), false);
 });
 
-test('only unresolved or entirely approximate multi-transfer options need additional directions', () => {
+test('walking and transit use the same ranking metrics, including the user preference', () => {
   const route = buildWalkingItinerary(example, new Date(), [example.origin, example.destination], 400, 550, 'local', []);
-  route.metadata.geometryQuality = 'approximate';
-  assert.equal(needsTransitHelp([]), true);
-  assert.equal(needsTransitHelp([route]), false);
-  assert.equal(needsTransitHelp([{...route, transferCount: 2}]), true);
-  assert.equal(needsTransitHelp([{...route, transferCount: 2}, route]), false);
+  const longer = {...route, walkingMinutes: 1, durationMinutes: 30, transferCount: 1};
+  assert.deepEqual(rankRoutes([longer, route], example, 1), [route]);
+  assert.deepEqual(rankRoutes([route, longer], {...example, preference: 'less-walking'}, 1), [longer]);
+  assert.deepEqual(rankRoutes([longer, route], {...example, preference: 'fewer-transfers'}, 1), [route]);
 });
 
 test('same-origin JSON requires matching host and rejects cross-site browser requests', () => {

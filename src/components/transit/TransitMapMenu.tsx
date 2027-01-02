@@ -1,6 +1,9 @@
 import { districts } from '@/app/harita/ortakoy/istanbul';
 import MapFilters from '@/app/harita/ortakoy/MapFilters';
 import MapFeedback from './MapFeedback';
+import { Footprints, Square } from 'lucide-react';
+import { warningIcons } from './walk-warning-pin';
+import { accessKinds, type AccessKind } from '@/lib/transit/nearby-access';
 import { mapDownload, plannerMaps } from './map-device';
 import type { Filters, Layer } from '@/app/harita/ortakoy/layers';
 import '@/app/harita/ortakoy/pilot.css';
@@ -13,6 +16,11 @@ import { venueCities, venueCityKeys, venueFeatures, type Feature, type VenueCity
 export interface TransitMapMenuProps {
   previewFilters?: boolean;
   cityOptions?: {
+    allow3D: boolean;
+    access: AccessKind[];
+    setAccess: (next: AccessKind[]) => void;
+    walking: boolean;
+    toggleWalk?: () => void;
     google: boolean;
     chooseGoogle: (enabled: boolean) => void;
     prepareCity: () => void;
@@ -197,16 +205,18 @@ export default function TransitMapMenu({
     return (
       <div className="hu22 hu-planner-filters">
         <MapFilters triggerRef={triggerRef} value={value} change={update}
+          extraCount={cityOptions.access.length} resetExtra={defaults => cityOptions.setAccess(defaults ? [...accessKinds] : [])}
           onOpen={() => {
             // The city chooser owns its own dialog. Only the local adapter
             // may preload here. Never request Google data before selection.
+            if (!cityOptions.allow3D) return;
             if (cityOptions.google) cityOptions.prepareCity();
             else void import('./TransitGoogleView').catch(() => {});
           }}
           supported={cityOptions.google ? serviceKeys : undefined}
           modules={(close) => (
             <>
-            <fieldset className="hu-map-choice">
+            {cityOptions.allow3D && <fieldset className="hu-map-choice">
               <legend>Harita</legend>
               <div>
                 {plannerMaps.map(({ label, google }) => {
@@ -220,7 +230,7 @@ export default function TransitMapMenu({
                   </button>;
                 })}
               </div>
-            </fieldset>
+            </fieldset>}
             {download && (
               <a href={download.href} target="_blank" rel="noopener noreferrer"
                 className="mb-2 flex min-h-11 items-center justify-center gap-2 rounded-xl bg-blue-700 px-3 py-2 text-center text-[13px]! font-semibold! leading-4! text-white! hover:bg-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700">
@@ -250,6 +260,35 @@ export default function TransitMapMenu({
                 )}
                 {hasOfflineRoute && <a href={offlineTransitRouteUrl}><WifiOff size={15} />Çevrimdışı rota</a>}
               </div>
+            </fieldset>
+            <fieldset>
+              <legend>Erişilebilirlik</legend>
+              <div>
+                {accessKinds.map(kind => {
+                  const icon = warningIcons[kind];
+                  const active = cityOptions.access.includes(kind);
+                  return <button type="button" key={kind} aria-pressed={active}
+                    onClick={() => cityOptions.setAccess(active ? cityOptions.access.filter(k => k !== kind) : [...cityOptions.access, kind])}>
+                    <svg aria-hidden width="17" height="17" className="shrink-0" viewBox="0 0 24 24" fill="none"
+                      stroke={icon.color} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+                      <path d={icon.path} />
+                    </svg>
+                    {kind === 'steps' ? 'Merdivenler' : icon.name}
+                    {active && <Check aria-hidden className="ml-auto shrink-0" size={14} strokeWidth={3} />}
+                  </button>;
+                })}
+                {cityOptions.toggleWalk && (
+                  <button className="col-span-2" type="button" aria-pressed={cityOptions.walking}
+                    onClick={() => { close(); cityOptions.toggleWalk?.(); }}>
+                    {cityOptions.walking ? <Square aria-hidden size={16} /> : <Footprints aria-hidden size={17} />}
+                    {cityOptions.walking ? 'Serbest yürüyüşü durdur' : 'Serbest yürüyüşü başlat'}
+                  </button>
+                )}
+              </div>
+              <p className="mt-1.5 px-1 text-xs leading-4 text-slate-600">
+                {cityOptions.toggleWalk && 'Serbest yürüyüşte harita konumunu takip eder. '}
+                Rota uyarıları filtrelerden bağımsızdır. İstanbul’daki kayıtlar eksik olabilir.
+              </p>
             </fieldset>
             </>
           )}

@@ -47,6 +47,12 @@ export default function MobilityNotice({ itinerary, warnings = [] }: { itinerary
   const walks = itinerary.steps.flatMap((leg) => (leg.kind === 'walk' && leg.mobility ? [leg] : []));
   const profile = walks[0]?.mobility?.profile;
   const level = mobilityLevel(itinerary, warnings);
+  if (level && itinerary.metadata.unverifiedAccess) return (
+    <div role="status" data-mobility-level={level} className={`grid gap-1 rounded-xl border p-2.5 text-xs leading-snug ${styles[level]}`}>
+      <strong>{mobilityLabels[itinerary.metadata.unverifiedAccess]} · Yalnızca önizleme</strong>
+      {level === 'obstacle' ? 'Yürüyüşte engel tespit edildi.' : 'Kaldırım, rampa ve istasyon geçişleri doğrulanamadı.'}
+    </div>
+  );
   if (!profile || !level) return null;
   const steep = walks.reduce((sum, leg) => sum + leg.mobility!.steepMeters, 0);
   const gaps = walks.reduce((sum, leg) => sum + leg.mobility!.approachMeters, 0);

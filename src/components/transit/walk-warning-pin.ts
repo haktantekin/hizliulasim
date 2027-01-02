@@ -1,8 +1,10 @@
 import { formatTransitDistance } from '@/lib/transit/distance';
 import { obstacleColor, sidewalkGapColor } from '@/lib/transit/mobility';
 import type { WarningLayer, WalkWarning } from '@/lib/transit/walk-access';
+import type { AccessPoint } from '@/lib/transit/nearby-access';
 
 export const warningIcons = {
+  ramp: { name: 'Rampa kaydı', color: '#1657a1', path: 'M2 20h20V9L2 20ZM3 12 18 4m-5-1 5 1-1 5' },
   sidewalk: { name: 'Kaldırım bilgisi eksik', color: sidewalkGapColor, path: 'M6 8a6 6 0 1 1 9 5q-3 1-3 3m0 4v.1' },
   steps: { name: 'Merdiven', color: obstacleColor, path: 'M2 20h5v-5h5v-5h5V5h5' },
   kerb: { name: 'Yüksek kaldırım', color: obstacleColor, path: 'M2 19h11V9h9M7 4v10m-3-3 3 3 3-3' },
@@ -36,16 +38,17 @@ export function spreadWarnings(pins: (Spot & { node: HTMLButtonElement })[], end
   }
 }
 
-export function warningPin(item: WalkWarning, layer: WarningLayer, showPopup: (content: HTMLElement) => void) {
+export function warningPin(item: WalkWarning | AccessPoint, layer: WarningLayer | null, showPopup: (content: HTMLElement) => void) {
   const node = document.createElement('button');
   const icon = warningIcons[item.kind];
-  const report = item.kind === 'sidewalk' && item.gap && layer.report;
-  const label = (report ? 'Kaldırım ve rampa bildir · ' : '') +
-    item.title + ' · ' + formatTransitDistance(item.meters) + ' · ' + item.detail;
+  const report = item.kind === 'sidewalk' && item.gap && layer?.report;
+  const label = (report ? 'Kaldırım ve rampa bildir · ' : '') + item.title +
+    ('meters' in item ? ' · ' + formatTransitDistance(item.meters) : '') + ' · ' + item.detail;
   node.type = 'button';
   node.className = 'hu-walk-pin';
   node.title = label;
-  node.dataset.warning = item.kind;
+  if (layer) node.dataset.warning = item.kind;
+  else node.dataset.nearbyAccess = item.kind;
   node.setAttribute('aria-label', label);
   if (report) {
     node.setAttribute('aria-haspopup', 'dialog');
@@ -55,7 +58,7 @@ export function warningPin(item: WalkWarning, layer: WarningLayer, showPopup: (c
       node.addEventListener(type, event => event.stopPropagation());
     }
   }
-  node.setAttribute('aria-pressed', String(layer.selected === item));
+  if (layer) node.setAttribute('aria-pressed', String(layer.selected === item));
   node.style.setProperty('--pin-color', icon.color);
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg');
@@ -67,10 +70,13 @@ export function warningPin(item: WalkWarning, layer: WarningLayer, showPopup: (c
   node.append(svg);
   node.onclick = (e) => {
     e.stopPropagation();
-    if (report) return report(item);
-    if (layer.select) return layer.select(item);
+    if ('meters' in item) {
+      if (report) return report(item);
+      if (layer?.select) return layer.select(item);
+    }
     // The turn-by-turn panel replaces the results while navigating.
     const content = document.createElement('div');
+    if (!layer) content.className = 'hu-access-detail';
     const head = document.createElement('strong');
     head.textContent = item.title;
     content.append(head);

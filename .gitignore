@@ -161,6 +161,7 @@ skills-lock.json
 !src/lib/transit/walk-decisions.test.ts
 !src/lib/transit/mobility-network.test.ts
 !src/lib/transit/walk-access.test.ts
+!src/lib/transit/nearby-access.test.ts
 !src/lib/transit/walk-elevation.test.ts
 !src/app/api/transit/route/mobility.test.ts
 !wordpress/plugins/hizliulasim-walk-reports/README.md

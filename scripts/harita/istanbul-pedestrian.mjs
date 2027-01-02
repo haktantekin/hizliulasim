@@ -5,6 +5,7 @@ import { candidateStreet, pedestrianAnchor, pedestrianLinks } from './pedestrian
 import { terrainGrid, terrainPath, terrainSampler, terrainView } from '../../src/lib/transit/walk-terrain.ts';
 
 import { pathToFileURL } from 'node:url';
+import { writeSlopes } from './istanbul-slopes.mjs';
 
 // The local recheck uses the same geometry, restrictions and grade calculation
 // in memory. It cannot replace the full-city assets.
@@ -171,5 +172,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const file = gzipSync(Buffer.concat([header, Buffer.from(Int32Array.from(xy).buffer),
     Buffer.from(Int32Array.from(edges).buffer), Buffer.from(JSON.stringify(metadata))]), { level: 9 });
   await writeFile('src/data/transit/istanbul-pedestrian-v3.bin', file);
+  await writeSlopes(xy, edges);
   console.log({ nodes: xy.length / 2, edges: edges.length / 5, bytes: file.length });
 }

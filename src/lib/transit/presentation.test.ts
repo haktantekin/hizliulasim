@@ -463,6 +463,43 @@ test('discards autocomplete, place details, and geolocation responses superseded
 
 const alternatives = [itinerary, { ...itinerary, durationMinutes: 28 }];
 
+test('switching to 3D requests a new walking path without reusing Google geometry', () => {
+  const initial = submit(createPlannerState({ origin, destination, travelMode: 'walking' }));
+  assert.equal(initial.route.kind, 'loading');
+  const google = { ...itinerary, metadata: { ...itinerary.metadata, dataVersion: 'google-directions' } };
+  const result = reducePlanner(initial, { type: 'route-succeeded', id: initial.route.id, departureAt, alternatives: [google] });
+  const next = reducePlanner(result, { type: 'leave-google', departureAt, browsing: true });
+  assert.equal(next.route.kind, 'loading');
+  assert.equal(next.travelMode, 'walking');
+  assert.equal(next.origin, initial.origin);
+  assert.equal(next.destination, initial.destination);
+});
+
+test('leaving Google drops provider choices but preserves the selected local trip and step', () => {
+  const initial = submit(createPlannerState({ origin, destination }));
+  assert.equal(initial.route.kind, 'loading');
+  const google = { ...itinerary, metadata: { ...itinerary.metadata, dataVersion: 'google-transit' } };
+  const result = reducePlanner(initial, { type: 'route-succeeded', id: initial.route.id,
+    departureAt, alternatives: [google, itinerary] });
+  assert.equal(reducePlanner(result, { type: 'leave-google', departureAt }).route.kind, 'loading');
+  const browsing = reducePlanner(result, { type: 'leave-google', departureAt, browsing: true });
+  assert.equal(browsing.route.kind, 'success');
+  assert.deepEqual(browsing.route.alternatives, [itinerary]);
+  const googleOnly = reducePlanner(initial, { type: 'route-succeeded', id: initial.route.id,
+    departureAt, alternatives: [google] });
+  const back = reducePlanner(googleOnly, { type: 'leave-google', departureAt, browsing: true });
+  assert.equal(back.route.kind, 'idle');
+  assert.equal(back.origin, initial.origin);
+  assert.equal(back.destination, initial.destination);
+  const local = reducePlanner(result, { type: 'select-alternative', index: 1 });
+  const selected = reducePlanner(local, { type: 'select-step', index: 0 });
+  const next = reducePlanner(selected, { type: 'leave-google', departureAt });
+  assert.equal(next.route.kind, 'success');
+  assert.deepEqual(next.route.alternatives, [itinerary]);
+  assert.equal(next.route.selectedStep, 0);
+  assert.equal(next.route.selectedAlternative, 0);
+});
+
 test('labels every fixed destination map marker with the article title without changing the API response', () => {
   const fixedDestination = { name: 'Kadıköy İskelesi Nasıl Gidilir?', latitude: 41.0201, longitude: 29.03 };
   const initial = submit(createPlannerState({ origin }, fixedDestination));

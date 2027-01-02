@@ -82,6 +82,7 @@ interface FareRefund {
 }
 
 export interface TransitRouteFare {
+  includesMinibus?: boolean;
   effectiveDate: string;
   fullKurus: number | null;
   studentKurus: number | null;

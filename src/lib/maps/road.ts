@@ -36,6 +36,7 @@ export async function googleDirections(params: URLSearchParams, signal?: AbortSi
   });
   if (!response.ok) return null;
   const result = await response.json();
+  if (result?.status === 'ZERO_RESULTS') return [];
   return result?.status === 'OK' && Array.isArray(result.routes) ? result.routes : null;
 }
 

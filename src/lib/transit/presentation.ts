@@ -90,6 +90,9 @@ export function getTransitCoverageNotice(
 ): string | null {
   const rides = itinerary.steps.filter(step => step.kind === 'ride');
   if (!rides.length) return null;
+  if (itinerary.metadata.dataVersion === 'google-transit') {
+    return 'Google Maps · Sefer saatleri ve varış süresi tahminidir. İlk bekleme süreye dahildir.';
+  }
   if (rides.every(step => step.iettTiming)) {
     const live = rides.filter(step => step.iettTiming?.source === 'vehicle').map(step => step.lineCode);
     const wait = rides.reduce((total, step) => total + (step.iettTiming?.waitMinutes ?? 0), 0);
@@ -251,6 +254,7 @@ export type PlannerAction =
   }
   | { type: 'route-failed'; id: number; message: string }
   | { type: 'cancel-route' }
+  | { type: 'leave-google'; departureAt: string; browsing?: boolean }
   | { type: 'retry-route'; departureAt: string }
   | { type: 'select-alternative'; index: number }
   | { type: 'select-step'; index: number };
@@ -480,6 +484,21 @@ export function reducePlanner(state: PlannerState, action: PlannerAction): Plann
     case 'route-failed':
       if (route.kind !== 'loading' || route.id !== action.id) return state;
       return { ...state, route: { kind: 'error', message: action.message } };
+    case 'leave-google': {
+      if (route.kind !== 'success') return state;
+      const selected = route.alternatives[route.selectedAlternative];
+      const local = route.alternatives.filter(item => !item.metadata.dataVersion.startsWith('google-'));
+      if (local.length === route.alternatives.length) return state;
+      if (!local.includes(selected)) {
+        // Walking uses the selected basemap's provider, so requesting the
+        // path again in 3D cannot switch the user back to Google.
+        if (!action.browsing || state.travelMode === 'walking') return calculateRoute(state, action.departureAt);
+        // Explicitly switching to 3D must not loop back into Google search.
+        if (!local.length) return invalidateRoute(state);
+        return { ...state, route: { ...route, alternatives: local, selectedAlternative: 0, selectedStep: null } };
+      }
+      return { ...state, route: { ...route, alternatives: local, selectedAlternative: local.indexOf(selected) } };
+    }
     case 'cancel-route':
       return route.kind === 'loading' ? { ...state, route: { kind: 'idle' } } : state;
     case 'retry-route':

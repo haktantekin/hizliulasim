@@ -250,6 +250,7 @@ export type TransitLeg = TransitLegDetails & (
       kind: 'ride';
       mode: Exclude<TransitMode, 'walking'>;
       lineCode: string;
+      operator?: string;
       /** Direction displayed by the trip provider, when available. */
       headsign?: string;
       color: string;
@@ -285,6 +286,9 @@ export interface TransitItinerary {
     dataVersion: string;
     notices?: string[];
     walkOnlyReason?: 'no-transit' | 'unavailable';
+    /** Provider has no evidence for step-free transfers. Never start accessible guidance. */
+    unverifiedAccess?: Mobility;
+    previewBarriers?: { steps: number; kerbs: number; slopes: number };
     agencies?: {name: string; url: string}[];
     generatedAt: string;
     serviceDate: string;

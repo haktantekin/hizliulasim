@@ -14,7 +14,6 @@ import { useQuery } from '@tanstack/react-query';
 import { Suspense, useCallback, useEffect, useId, useMemo, useReducer, useRef, useState, type CSSProperties, type Dispatch, type ReactNode } from 'react';
 import { ArrowLeft, ArrowLeftRight, ChevronUp, Download, Info, ListChecks, MapPinned, Maximize2, Navigation, Route, WifiOff, X } from 'lucide-react';
 import { emitTransitActivity } from '@/lib/activityEvent';
-import { walkingDirectionsLink } from '@/lib/maps/walkingDirections';
 import { requestCurrentPosition } from '@/lib/browserGeolocation';
 import { requestTransitRoutes, TransitRouteError } from '@/lib/transit/client';
 import { isMobility, mobilityArea, mobilityLevel, sidewalkGaps } from '@/lib/transit/mobility';
@@ -113,7 +112,8 @@ export interface TransitPlannerProps {
   sourceNotice?: ReactNode;
 }
 
-function useRouteRequest(route: PlannerRoute, dispatch: Dispatch<PlannerAction>, googleMap: boolean | undefined, onFallback: () => void) {
+function useRouteRequest(route: PlannerRoute, dispatch: Dispatch<PlannerAction>, googleMap: boolean | undefined,
+  onFallback: () => void, chooseGoogle: (value: boolean) => void) {
   const request = route.kind === 'loading' ? route : null;
   useEffect(() => {
     if (!request || googleMap === undefined) return;
@@ -142,6 +142,9 @@ function useRouteRequest(route: PlannerRoute, dispatch: Dispatch<PlannerAction>,
         }, signal, googleMap);
         if (signal.aborted) return;
         if (googleMap && metadata.dataVersion === 'mapbox-directions') onFallback();
+        // Switch the embedded renderer in the same update as the route. The
+        // user stays on this page and both endpoints remain in the planner.
+        if (googleMap && itineraries.some(i => i.metadata.dataVersion.startsWith('google-'))) chooseGoogle(true);
         dispatch({
           type: 'route-succeeded', id, departureAt: departureAt.toISOString(), alternatives: itineraries,
           providerCoverage: metadata.providerCoverage,
@@ -150,7 +153,9 @@ function useRouteRequest(route: PlannerRoute, dispatch: Dispatch<PlannerAction>,
         if (!signal.aborted) dispatch({
           type: 'route-failed',
           id,
-          message: isMobility(preference) && error instanceof TransitRouteError && error.code === 'NO_ROUTE'
+          message: travelMode === 'metro' && error instanceof TransitRouteError && error.code === 'DATA_UNAVAILABLE'
+            ? 'Metro seferleri şu anda sorgulanamıyor. Biraz sonra tekrar deneyin.'
+            : isMobility(preference) && error instanceof TransitRouteError && error.code === 'NO_ROUTE'
             ? 'Bu tercihle kesintisiz bir yol bulunamadı. Başlangıç veya hedefi yakındaki bir yaya yoluna taşıyıp tekrar deneyin.'
             : travelMode === 'metro' && error instanceof TransitRouteError && error.code === 'NO_ROUTE'
             ? 'Bu konum ve saat için metro rotası bulunamadı. Diğer hatlar için “Tümü” seçeneğini deneyin.'
@@ -159,7 +164,7 @@ function useRouteRequest(route: PlannerRoute, dispatch: Dispatch<PlannerAction>,
       }
     });
     return () => controller.abort();
-  }, [dispatch, request, googleMap, onFallback]);
+  }, [dispatch, request, googleMap, onFallback, chooseGoogle]);
 
   useEffect(() => {
     if (route.kind === 'success') emitTransitActivity('route_result');
@@ -305,7 +310,7 @@ function PlannerControls({
     enabled: travelMode === 'metro',
     queryFn: async ({ signal }): Promise<MetroStationOption[]> => {
       const response = await fetch('/api/transit/metro-stations', { signal });
-      if (!response.ok) throw Error('Metro tarifesi alınamadı');
+      if (!response.ok) throw Error('Metro istasyonları alınamadı');
       return (await response.json()).stations;
     },
     staleTime: 60_000, retry: 1, retryDelay: 2_200,
@@ -340,16 +345,22 @@ function PlannerControls({
   const inCity = istanbulMap && !compact && !classicMap && (!initialVenueCity || initialVenueCity === 'istanbul') &&
     [origin.value, destination.value].every(point => !point || insideIstanbulMap(point));
   const useGoogle = mapAllowed && (!inCity || selectedGoogle) && !fallback;
-  // Choosing a basemap in Istanbul must not replace an active local itinerary.
-  const requestGoogleRoute = useGoogle && !inCity;
-  const waitingForMap = requestGoogleRoute && !hasGoogle;
+  const compareTransit = travelMode === 'transit' || travelMode === 'metro' || travelMode === 'minibus';
+  // Standard walking directions use the displayed Google map. Mobility
+  // routing still requires locally reviewed pedestrian evidence.
+  const googleWalking = useGoogle && travelMode === 'walking' && !isMobility(preference);
+  const requestGoogleRoute = mapAllowed && !fallback && (compareTransit || !inCity || googleWalking);
+  // Transit schedules can load alongside tiles. A slow first paint should not
+  // discard a metro route before the embedded renderer finishes starting.
+  const waitingForMap = useGoogle && requestGoogleRoute && !compareTransit && !inCity && !hasGoogle;
   useEffect(() => {
     if (!waitingForMap || route.kind !== 'loading') return;
     // Slow or blocked tiles must not hold up a submitted route indefinitely.
     const timer = window.setTimeout(onGoogleUnavailable, 4500);
     return () => window.clearTimeout(timer);
   }, [waitingForMap, route.kind, onGoogleUnavailable]);
-  useRouteRequest(route, dispatch, consent === undefined || waitingForMap ? undefined : requestGoogleRoute, onGoogleUnavailable);
+  useRouteRequest(route, dispatch, consent === undefined || waitingForMap ? undefined : requestGoogleRoute,
+    onGoogleUnavailable, chooseGoogle);
 
   const currentLocationButtons = getCurrentLocationButtonVisibility(variant, origin, destination);
   const canCalculate = Boolean(origin.value && destination.value);
@@ -363,10 +374,11 @@ function PlannerControls({
   const compactModel = useMemo(() => compact && route.kind === 'success' && activeItinerary
     ? buildTransitMapModel(activeItinerary, route.selectedStep) : null, [compact, route, activeItinerary]);
   useEffect(() => {
-    if (!googleRoute || useGoogle || route.kind !== 'success') return;
-    // Recalculate instead of drawing a Google result on a different provider.
-    dispatch({ type: 'submit-route', departureAt: getCurrentDepartureAt() });
-  }, [googleRoute, useGoogle, route.kind]);
+    if (useGoogle || route.kind !== 'success') return;
+    // Keep a selected local journey intact, including its active step. Never
+    // carry provider-only alternatives over to the other basemap.
+    dispatch({ type: 'leave-google', departureAt: getCurrentDepartureAt(), browsing: !fallback && mapAllowed });
+  }, [useGoogle, route.kind, fallback, mapAllowed]);
   const requestRemainingRoute = useCallback(async (remainingOrigin: Coordinate, signal: AbortSignal) => {
     if (!destination.value) throw new TransitRouteError('INVALID_REQUEST');
     const { itineraries } = await requestTransitRoutes({
@@ -375,13 +387,13 @@ function PlannerControls({
       departureAt: new Date(),
       preference,
       travelMode,
-    }, signal);
+    }, signal, googleRoute && useGoogle);
     const remaining = itineraries[0];
     const remainingLevel = mobilityLevel(remaining);
     if (!remaining || (remainingLevel && remainingLevel !== 'verified'))
       throw new TransitRouteError('NO_ROUTE');
     return remaining;
-  }, [destination.value, preference, travelMode]);
+  }, [destination.value, preference, travelMode, googleRoute, useGoogle]);
   const journey = useTransitJourney(compact || needsPreview ? null : activeItinerary, requestRemainingRoute);
   const providerRoute = googleRoute || mapboxRoute;
   const journeyShare = useTransitLiveJourneyShare(providerRoute ? null : journey.shareSource, journey.getShareSnapshot);
@@ -391,7 +403,7 @@ function PlannerControls({
   const currentStep = stepIndex === null ? undefined : journey.itinerary?.steps[stepIndex];
   const itinerary = journey.itinerary ?? activeItinerary;
   const canDrawWalks = !compact && mapAllowed && !waitingForMap;
-  const googleWalks = requestGoogleRoute && !mapboxRoute;
+  const googleWalks = useGoogle && (googleRoute || !inCity) && !mapboxRoute;
   const plannedWalks = usePlannedWalks(canDrawWalks ? itinerary : null, googleWalks);
   const walk = useJourneyWalk(canDrawWalks ? currentStep : undefined, journey.position, googleWalks, plannedWalks);
   const cue = liveGuidance(journey.stage, journey.progress, journey.position, journey.target, walk, journey.nextStage);
@@ -420,9 +432,6 @@ function PlannerControls({
   const offlineSaveStatus = offlineSave?.itinerary === activeItinerary && (offlineSave.status !== 'saved' || hasOfflineRoute)
     ? offlineSave.status
     : undefined;
-  const googleWalkingLink = !isMobility(preference) && travelMode === 'walking' && origin.value && destination.value
-    ? walkingDirectionsLink(destination.value, origin.value)
-    : null;
   const fieldLayout = !compact ? 'gap-1.5'
     : destinationLocked ? 'gap-3 sm:grid-cols-2' : 'gap-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]';
 
@@ -702,10 +711,10 @@ function PlannerControls({
         <TransitPlannerOptions
           preview={tipPreview === 'options'}
           travelMode={travelMode}
-          metroNotice={travelMode !== 'metro' ? undefined : stations?.length
-            ? 'Tarifesi bulunan metro hatları · ' + [...new Set(stations.map(({ lineCode }) => lineCode))].join(', ')
-            : metro.isFetching ? 'Metro istasyonları yükleniyor…' : 'Güncel metro tarifesi alınamadı.'}
-          pilotModes={pilotModes}
+          metroNotice={travelMode !== 'metro' ? undefined : !mapAllowed ? 'Ek metro rotaları için haritayı açın.' : stations?.length
+            ? fallback ? 'Harita servisi kullanılamıyor. Yerel metro kapsamı sınırlı.' : 'Metro ve Marmaray bağlantıları bu sayfadaki haritada gösterilir.'
+            : metro.isFetching ? 'Metro istasyonları yükleniyor…' : 'İstasyon listesi alınamadı. Adresle arayabilirsiniz.'}
+          pilotModes={mapAllowed && !fallback && inCity ? ['minibus'] : pilotModes}
           onTravelModeChange={(value) => dispatch({ type: 'set-travel-mode', travelMode: value })}
           preference={preference}
           onPreferenceChange={(value) => dispatch({ type: 'set-preference', preference: value })}
@@ -753,7 +762,7 @@ function PlannerControls({
   const result = route.kind === 'success' && activeItinerary && (
     <div className="grid gap-2">
       {compact && <><MobilityNotice itinerary={activeItinerary} />{previewChoices}</>}
-      {previewOnly ? null : route.alternatives.length > 1 ? (
+      {previewOnly && !route.alternatives.some(i => i.metadata.unverifiedAccess) ? null : route.alternatives.length > 1 ? (
         <TransitAlternatives
           alternatives={route.alternatives}
           selectedAlternative={route.selectedAlternative}
@@ -774,7 +783,7 @@ function PlannerControls({
           {offlineSaveFeedback}
         </div>
       )}
-      {previewOnly ? (
+      {previewOnly && !activeItinerary.metadata.unverifiedAccess ? (
         <ul aria-label="Kaldırım bilgisi eksik bölümler" className="divide-y divide-gray-200 text-xs text-gray-700 empty:hidden">
           {gaps.map(gap => (
             <li key={gap.start} className="flex justify-between gap-2 py-1.5">
@@ -794,11 +803,6 @@ function PlannerControls({
         providerCoverage={route.providerCoverage}
       />}
       {compact && !mapAllowed && <CookiePreferencesButton>Rota haritasını aç</CookiePreferencesButton>}
-      {googleWalkingLink && (
-        <a {...googleWalkingLink} className="inline-flex min-h-10 items-center justify-self-start rounded text-sm font-semibold text-brand-soft-blue underline underline-offset-2">
-          <span>Yürüyüş rotasını <span translate="no">Google Maps</span>’te aç</span>
-        </a>
-      )}
       {compact && origin.value && destination.value && (
         // The coordinate-bearing URL needs a document load for the planner's telemetry sanitization.
         <a
@@ -1032,7 +1036,12 @@ function PlannerControls({
                   </button>
                 </div>
               </div>
-              {!detailsOpen && activeItinerary && (activeItinerary.metadata.topologyReferenceDate
+              {!detailsOpen && activeItinerary?.metadata.dataVersion === 'google-transit' && (
+                <p className="text-sm font-semibold text-brand-dark-blue md:hidden">
+                  {activeItinerary.steps.flatMap(step => step.kind === 'ride' ? [step.lineCode] : []).join(' → ')}
+                </p>
+              )}
+              {!detailsOpen && activeItinerary && (activeItinerary.metadata.dataVersion === 'google-transit' || activeItinerary.metadata.topologyReferenceDate
                 || activeItinerary.steps.some(s => s.kind === 'ride' && s.iettTiming)) && (
                 <p className="text-xs leading-relaxed text-gray-600 md:hidden">{getTransitCoverageNotice(activeItinerary)}</p>
               )}
@@ -1055,7 +1064,7 @@ function PlannerControls({
                 )}
                 {activeItinerary && <MobilityNotice itinerary={activeItinerary} warnings={walkAccess.items} />}
                 {previewChoices}
-                <WalkAccessPanel access={walkAccess} />
+                <WalkAccessPanel access={walkAccess} itinerary={mapItinerary} />
                 {!walkAccess.selected && <WalkElevationPanel key={route.selectedAlternative}
                   elevation={elevation} selectedStep={route.selectedStep} walkingOnly={travelMode === 'walking'}
                   compact={isMobility(preference)} />}
@@ -1082,7 +1091,7 @@ function PlannerControls({
         </section>
       </div>
       {mapAllowed && <TransitExploreMap
-        cityMap={inCity && !googleRoute}
+        cityMap={inCity && (!googleRoute || useGoogle)}
         chooseGoogle={chooseGoogle}
         googleFailed={googleFailed && inCity}
         initialService={initialService}

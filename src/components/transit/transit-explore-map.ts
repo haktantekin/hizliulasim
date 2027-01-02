@@ -23,6 +23,7 @@ export interface TransitMapPosition {
   longitude: number;
   accuracy: number;
   zoom?: number;
+  preserveZoom?: boolean;
 }
 
 export interface TransitMapControls {
@@ -31,6 +32,7 @@ export interface TransitMapControls {
 }
 
 export interface TransitExploreMapViewProps {
+  neighborhood?: import('@/lib/transit/nearby-access').Neighborhood;
   paused?: boolean;
   camera?: { current: TransitMapPosition | null };
   selectedLocation?: PlannerLocation;

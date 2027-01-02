@@ -15,15 +15,17 @@ function formatFare(kurus: number | null, fallback: string) {
 
 export default function TransitRouteFare({ fare, summaryClassName = '', showDetails = true }: TransitRouteFareProps) {
   const effectiveAt = Date.parse(fare.effectiveDate);
+  const missing = fare.rides.filter(ride => ride.fullKurus === null || ride.studentKurus === null);
+  const known = fare.rides.filter(ride => ride.fullKurus !== null && ride.studentKurus !== null);
 
   return (
     <div className="grid gap-1.5">
       <div className={`rounded-lg border border-blue-100 bg-blue-50/60 px-2.5 py-1.5 text-brand-dark-blue ${summaryClassName}`}>
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-          <p className="text-xs font-medium">Yaklaşık İstanbulkart ücreti</p>
+          <p className="text-xs font-medium">{fare.includesMinibus ? 'Yaklaşık yolculuk ücreti' : 'Yaklaşık İstanbulkart ücreti'}</p>
           {fare.tariff?.fallback && <p className="text-xs text-amber-900">Yedek tarife</p>}
           {fare.fullKurus === null && fare.studentKurus === null ? (
-            <p className="text-xs font-semibold">Toplam hesaplanamadı</p>
+            <p className="text-xs font-semibold">Tarife eksik</p>
           ) : (
             <dl className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs">
               <div className="inline-flex items-baseline gap-1">
@@ -35,6 +37,14 @@ export default function TransitRouteFare({ fare, summaryClassName = '', showDeta
             </dl>
           )}
         </div>
+        {fare.includesMinibus && <p className="text-xs">Minibüs ayrı ödenir. Varsa minibüs tutarı her iki hesapta da tam ücrettir.</p>}
+        {missing.length > 0 && <div className="mt-1 grid gap-0.5 text-xs">
+          {known.length > 0 && <p>
+            Sadece {known.map(r => r.lineCode).join(' + ')} için tam {formatFare(known.reduce((n, r) => n + (r.fullKurus ?? 0), 0), '–')},
+            öğrenci {formatFare(known.reduce((n, r) => n + (r.studentKurus ?? 0), 0), '–')}.
+          </p>}
+          {missing.map((r, i) => <p key={i}>{r.lineCode} · {r.note || 'Ücret doğrulanamadı'}</p>)}
+        </div>}
       </div>
       {showDetails && fare.rides.length > 0 && (
         <details className="rounded-lg border border-slate-200 bg-white">
